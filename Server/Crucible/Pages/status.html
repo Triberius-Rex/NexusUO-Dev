@@ -1,0 +1,129 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>NexusUO Status</title>
+
+    <link rel="stylesheet" href="css/status.css">
+
+</head>
+<body>
+
+    <nav class="nav">
+        <a href="/">Home</a>
+        <a href="/status">Status</a>
+        <a href="/journal">Journal</a>
+        <a href="/spawn">Spawns</a>
+    </nav>
+
+    <div class="canvas">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+    </div>
+
+    <main>
+
+        <h2 class="welcome-text">
+            LIVE SERVER INFORMATION
+        </h2>
+
+        <h1 class="page-title">
+            NexusUO <span>Status</span>
+        </h1>
+
+        <div class="divider"></div>
+
+        <section class="stats-grid">
+
+            <div class="card">
+                <span class="label">
+                    Online Players
+                </span>
+
+                <span class="value">
+                    {{OnlinePlayers}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Accounts Online
+                </span>
+
+                <span class="value">
+                    {{AccountsOnline}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Uptime
+                </span>
+
+                <span class="value">
+                    {{Uptime}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Version
+                </span>
+
+                <span class="value">
+                    {{Version}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Mobiles
+                </span>
+
+                <span class="value">
+                    {{Mobiles}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Items
+                </span>
+
+                <span class="value">
+                    {{Items}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Spawn Definitions
+                </span>
+
+                <span class="value">
+                    {{SpawnDefinitions}}
+                </span>
+            </div>
+
+            <div class="card">
+                <span class="label">
+                    Server Started
+                </span>
+
+                <span class="value">
+                    {{StartTime}}
+                </span>
+            </div>
+
+        </section>
+
+        <div class="footer">
+            Powered by Crucible
+        </div>
+
+    </main>
+
+</body>
+</html>

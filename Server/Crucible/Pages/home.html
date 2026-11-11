@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>NexusUO</title>
+
+    <style>
+
+        :root {
+            --bg-color: #fcfbfa;
+            --text-color: #1a1a1a;
+            --accent-color: #d44d26;
+            --secondary-text: #706f6c;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-color: #121212;
+                --text-color: #e5e5e5;
+                --accent-color: #e26d5c;
+                --secondary-text: #a0a0a0;
+            }
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* NAVIGATION */
+
+        .nav {
+            position: absolute;
+            top: 2rem;
+            right: 2rem;
+            display: flex;
+            gap: 1.75rem;
+            z-index: 20;
+        }
+
+            .nav a {
+                color: var(--secondary-text);
+                text-decoration: none;
+                text-transform: uppercase;
+                letter-spacing: .08em;
+                font-size: .85rem;
+                transition: color .2s ease, transform .2s ease;
+            }
+
+                .nav a:hover {
+                    color: var(--accent-color);
+                    transform: translateY(-2px);
+                }
+
+        /* BACKGROUND */
+
+        .canvas {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .shape {
+            position: absolute;
+            background: var(--accent-color);
+            border-radius: 50%;
+            filter: blur(60px);
+            opacity: .04;
+        }
+
+        .shape-1 {
+            width: 40vw;
+            height: 40vw;
+            top: -10%;
+            right: -5%;
+        }
+
+        .shape-2 {
+            width: 50vw;
+            height: 50vw;
+            left: -10%;
+            bottom: -15%;
+        }
+
+        main {
+            position: relative;
+            z-index: 2;
+            text-align: center;
+        }
+
+        .welcome-text {
+            color: var(--secondary-text);
+            text-transform: uppercase;
+            letter-spacing: .25em;
+            margin-bottom: 8rem;
+            animation: fadeInAndUp 1.2s forwards;
+        }
+
+        .greeting {
+            font-size: clamp(3rem,8vw,5.5rem);
+            font-weight: 300;
+            letter-spacing: -.03em;
+            animation: fadeInAndUp 1.2s .2s forwards;
+            opacity: 0;
+        }
+
+            .greeting span {
+                color: var(--accent-color);
+            }
+
+        .divider {
+            width: 40px;
+            height: 1px;
+            background: var(--text-color);
+            margin: 1.5rem auto 2rem auto;
+            opacity: .3;
+        }
+
+        .subtext {
+            color: var(--secondary-text);
+            text-transform: uppercase;
+            letter-spacing: .1em;
+            margin-bottom: .75rem;
+            opacity: 0;
+            animation: fadeIn 1.5s 1s forwards;
+        }
+
+        @keyframes fadeInAndUp {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="nav">
+        <a href="/">Home</a>
+        <a href="/status">Status</a>
+        <a href="/journal">Journal</a>
+        <a href="/spawn">Spawns</a>
+    </nav>
+
+    <div class="canvas">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+    </div>
+
+    <main>
+
+        <h2 class="welcome-text">
+            Welcome to NexusUO's
+        </h2>
+
+        <h1 class="greeting">
+            Hello <span>World</span>
+        </h1>
+
+        <div class="divider"></div>
+
+        <p class="subtext">
+            Authoring Utility
+        </p>
+
+        <p class="subtext">
+            Powered by Crucible
+        </p>
+
+    </main>
+
+</body>
+</html>

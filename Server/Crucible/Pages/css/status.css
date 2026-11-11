@@ -1,0 +1,167 @@
+﻿:root {
+    --bg-color: #fcfbfa;
+    --text-color: #1a1a1a;
+    --accent-color: #d44d26;
+    --secondary-text: #706f6c;
+    --card-background: rgba(0,0,0,0.03);
+    --card-border: rgba(0,0,0,0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-color: #121212;
+        --text-color: #e5e5e5;
+        --accent-color: #e26d5c;
+        --secondary-text: #a0a0a0;
+        --card-background: rgba(255,255,255,0.04);
+        --card-border: rgba(255,255,255,0.08);
+    }
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+}
+
+/* Navigation */
+
+.nav {
+    position: absolute;
+    top: 2rem;
+    right: 2rem;
+    display: flex;
+    gap: 1.5rem;
+    z-index: 10;
+}
+
+    .nav a {
+        color: var(--secondary-text);
+        text-decoration: none;
+        text-transform: uppercase;
+        letter-spacing: .08em;
+        font-size: .85rem;
+        font-weight: 500;
+        transition: color .2s ease, transform .2s ease;
+    }
+
+        .nav a:hover {
+            color: var(--accent-color);
+            transform: translateY(-2px);
+        }
+
+/* Background */
+
+.canvas {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.shape {
+    position: absolute;
+    background: var(--accent-color);
+    opacity: .04;
+    filter: blur(60px);
+    border-radius: 50%;
+}
+
+.shape-1 {
+    width: 40vw;
+    height: 40vw;
+    top: -10%;
+    right: -5%;
+}
+
+.shape-2 {
+    width: 50vw;
+    height: 50vw;
+    bottom: -15%;
+    left: -10%;
+    opacity: .03;
+}
+
+/* Layout */
+
+main {
+    position: relative;
+    z-index: 2;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 120px 2rem 4rem 2rem;
+}
+
+.welcome-text {
+    text-align: center;
+    color: var(--secondary-text);
+    text-transform: uppercase;
+    letter-spacing: .25em;
+    margin-bottom: 3rem;
+}
+
+.page-title {
+    text-align: center;
+    font-size: clamp(3rem, 7vw, 5rem);
+    font-weight: 300;
+    margin-bottom: 1.5rem;
+}
+
+    .page-title span {
+        color: var(--accent-color);
+        font-weight: 400;
+    }
+
+.divider {
+    width: 40px;
+    height: 1px;
+    background: var(--text-color);
+    opacity: .3;
+    margin: 0 auto 3rem auto;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat( auto-fit, minmax(260px,1fr) );
+    gap: 1.5rem;
+}
+
+.card {
+    background: var(--card-background);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 1.5rem;
+}
+
+.label {
+    display: block;
+    color: var(--secondary-text);
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font-size: .8rem;
+    margin-bottom: 1rem;
+}
+
+.value {
+    display: block;
+    font-size: 2rem;
+    font-weight: 300;
+}
+
+.footer {
+    text-align: center;
+    color: var(--secondary-text);
+    margin-top: 4rem;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font-size: .85rem;
+}
