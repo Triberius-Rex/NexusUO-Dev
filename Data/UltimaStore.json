@@ -1,0 +1,815 @@
+[
+  {
+    "ItemType": "PotionOfGloriousFortune",
+    "NameNumbers": [],
+    "Tooltip": 1158738,
+    "ItemID": 41446,
+    "GumpID": 0,
+    "Hue": 1195,
+    "Cost": 200,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "KnightChessPieceGuildstone",
+    "NameNumbers": [],
+    "Tooltip": 1159491,
+    "ItemID": 42369,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "RobeTransmogrificationPotion",
+    "NameNumbers": [],
+    "Tooltip": 1159496,
+    "ItemID": 41449,
+    "GumpID": 0,
+    "Hue": 2741,
+    "Cost": 1500,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "AnvilofArtifactsDeed",
+    "NameNumbers": [],
+    "Tooltip": 1159466,
+    "ItemID": 41224,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "VirtueShield",
+    "NameNumbers": [],
+    "Tooltip": 1158384,
+    "ItemID": 30744,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "PetBondingPotion",
+    "NameNumbers": [],
+    "Tooltip": 1156678,
+    "ItemID": 0,
+    "GumpID": 40124,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Featured"
+  },
+  {
+    "ItemType": "HABPromotionalToken",
+    "NameNumbers": [],
+    "Tooltip": 1158740,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "MysticalPolymorphTotem",
+    "NameNumbers": [],
+    "Tooltip": 1158781,
+    "ItemID": 41590,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "GreenGoblinStatuette",
+    "NameNumbers": [],
+    "Tooltip": 1158015,
+    "ItemID": 41109,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "GreyGoblinStatuette",
+    "NameNumbers": [],
+    "Tooltip": 1158015,
+    "ItemID": 41111,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "StableSlotIncreaseToken",
+    "NameNumbers": [],
+    "Tooltip": 1157609,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "MythicCharacterToken",
+    "NameNumbers": [],
+    "Tooltip": 1156679,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 2500,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "CharacterReincarnationToken",
+    "NameNumbers": [],
+    "Tooltip": 1156677,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 2000,
+    "Category": "Character"
+  }
+  ,
+  {
+    "ItemType": "AbyssalHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40058,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40045,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40046,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40047,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40049,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40050,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40048,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "GenderChangeToken",
+    "NameNumbers": [],
+    "Tooltip": 1156642,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "NameChangeToken",
+    "NameNumbers": [],
+    "Tooltip": 1156641,
+    "ItemID": 10922,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Character"
+  },
+  {
+    "ItemType": "ShieldTransmogrificationPotion",
+    "NameNumbers": [],
+    "Tooltip": 1159567,
+    "ItemID": 41449,
+    "GumpID": 0,
+    "Hue": 2732,
+    "Cost": 700,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [],
+    "Tooltip": 1158016,
+    "ItemID": 41131,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40127,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40125,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40104,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40111,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40101,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "CommemorativeRobe",
+    "NameNumbers": [],
+    "Tooltip": 1156908,
+    "ItemID": 19357,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "SmugglersEdge",
+    "NameNumbers": [],
+    "Tooltip": 1156664,
+    "ItemID": 0,
+    "GumpID": 40035,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "UndertakersStaff",
+    "NameNumbers": [],
+    "Tooltip": 1156663,
+    "ItemID": 5112,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "QuiverOfInfinity",
+    "NameNumbers": [],
+    "Tooltip": 1156971,
+    "ItemID": 11010,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "LeggingsOfEmbers",
+    "NameNumbers": [],
+    "Tooltip": 1156956,
+    "ItemID": 5137,
+    "GumpID": 0,
+    "Hue": 44,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "DupresShield",
+    "NameNumbers": [],
+    "Tooltip": 1156963,
+    "ItemID": 11009,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "HoodedShroudOfShadows",
+    "NameNumbers": [],
+    "Tooltip": 1156643,
+    "ItemID": 9860,
+    "GumpID": 0,
+    "Hue": 1109,
+    "Cost": 1000,
+    "Category": "Equipment"
+  }
+  ,
+  {
+    "ItemType": "DecorativeMagesSet",
+    "NameNumbers": [],
+    "Tooltip": 1159524,
+    "ItemID": 0,
+    "GumpID": 40258,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeGardenSculpture",
+    "NameNumbers": [],
+    "Tooltip": 1159465,
+    "ItemID": 42341,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WineRack",
+    "NameNumbers": [],
+    "Tooltip": 1159463,
+    "ItemID": 42344,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SpiralStaircaseDeed",
+    "NameNumbers": [],
+    "Tooltip": 1159481,
+    "ItemID": 0,
+    "GumpID": 40257,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeDungeonSet",
+    "NameNumbers": [],
+    "Tooltip": 1159475,
+    "ItemID": 0,
+    "GumpID": 40256,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MetalLadderDeed",
+    "NameNumbers": [],
+    "Tooltip": 1159479,
+    "ItemID": 42332,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "LionMailbox",
+    "NameNumbers": [],
+    "Tooltip": 1158857,
+    "ItemID": 41975,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FieldGardenBedDeed",
+    "NameNumbers": [],
+    "Tooltip": 1159076,
+    "ItemID": 0,
+    "GumpID": 40245,
+    "Hue": 0,
+    "Cost": 700,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeFarmSet",
+    "NameNumbers": [],
+    "Tooltip": 1159077,
+    "ItemID": 0,
+    "GumpID": 40171,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SecretChest",
+    "NameNumbers": [],
+    "Tooltip": 1156909,
+    "ItemID": 38662,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40112,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "RaisedGardenDeed",
+    "NameNumbers": [],
+    "Tooltip": 1156680,
+    "ItemID": 0,
+    "GumpID": 40075,
+    "Hue": 0,
+    "Cost": 2000,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "HouseTeleporterTileBag",
+    "NameNumbers": [],
+    "Tooltip": 1156668,
+    "ItemID": 16569,
+    "GumpID": 0,
+    "Hue": 1201,
+    "Cost": 1000,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeStableSet",
+    "NameNumbers": [],
+    "Tooltip": 1159278,
+    "ItemID": 0,
+    "GumpID": 40252,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SittingKittenMailbox",
+    "NameNumbers": [],
+    "Tooltip": 1158857,
+    "ItemID": 41963,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "ScarecrowMailbox",
+    "NameNumbers": [],
+    "Tooltip": 1158857,
+    "ItemID": 41972,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeKitchenSet",
+    "NameNumbers": [],
+    "Tooltip": 1158971,
+    "ItemID": 0,
+    "GumpID": 40168,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeBlackwidowDeed",
+    "NameNumbers": [],
+    "Tooltip": 1157898,
+    "ItemID": 0,
+    "GumpID": 40151,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "HildebrandtDragonRugDeed",
+    "NameNumbers": [],
+    "Tooltip": 1157890,
+    "ItemID": 0,
+    "GumpID": 40152,
+    "Hue": 0,
+    "Cost": 700,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DawnsMusicBox",
+    "NameNumbers": [],
+    "Tooltip": 1156968,
+    "ItemID": 11001,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FountainOfLifeDeed",
+    "NameNumbers": [],
+    "Tooltip": 1156964,
+    "ItemID": 10944,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "TapestryOfSosaria",
+    "NameNumbers": [],
+    "Tooltip": 1156961,
+    "ItemID": 9038,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "RoseOfTrinsic",
+    "NameNumbers": [],
+    "Tooltip": 1156960,
+    "ItemID": 9037,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WoodworkersBenchDeed",
+    "NameNumbers": [],
+    "Tooltip": 1156670,
+    "ItemID": 5360,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Decorations"
+  }
+  ,
+  {
+    "ItemType": "CapybaraStatue",
+    "NameNumbers": [],
+    "Tooltip": 1159493,
+    "ItemID": 42363,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "CoconutCrabStatue",
+    "NameNumbers": [],
+    "Tooltip": 1159166,
+    "ItemID": 41781,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "SkeletalCatStatue",
+    "NameNumbers": [],
+    "Tooltip": 1158738,
+    "ItemID": 41272,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "ChargerOfTheFallen",
+    "NameNumbers": [],
+    "Tooltip": 1156646,
+    "ItemID": 11676,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "EowmuStatue",
+    "NameNumbers": [],
+    "Tooltip": 1158433,
+    "ItemID": 41152,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "WindrunnerStatue",
+    "NameNumbers": [],
+    "Tooltip": 1157373,
+    "ItemID": 40661,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "LasherStatue",
+    "NameNumbers": [],
+    "Tooltip": 1157305,
+    "ItemID": 40501,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 2721,
+    "Cost": 1000,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "EnchantedSoulstoneVessel",
+    "NameNumbers": [],
+    "Tooltip": 1159627,
+    "ItemID": 42815,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "PetWhistle",
+    "NameNumbers": [],
+    "Tooltip": 1159394,
+    "ItemID": 42215,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "WeddingChest",
+    "NameNumbers": [],
+    "Tooltip": 1157896,
+    "ItemID": 0,
+    "GumpID": 40140,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "TotemOfChromaticFortune",
+    "NameNumbers": [],
+    "Tooltip": 1157604,
+    "ItemID": 0,
+    "GumpID": 40137,
+    "Hue": 0,
+    "Cost": 300,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "ForgedMetalOfArtifacts",
+    "NameNumbers": [],
+    "Tooltip": 1156674,
+    "ItemID": 0,
+    "GumpID": 40037,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "BritannianShipDeed",
+    "NameNumbers": [],
+    "Tooltip": 1156673,
+    "ItemID": 0,
+    "GumpID": 40042,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "VaultToken",
+    "NameNumbers": [],
+    "Tooltip": 1158316,
+    "ItemID": 40936,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 300,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "BagOfBulkOrderCovers",
+    "NameNumbers": [],
+    "Tooltip": 1157603,
+    "ItemID": 0,
+    "GumpID": 40134,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "PetBrandingIron",
+    "NameNumbers": [],
+    "Tooltip": 1157372,
+    "ItemID": 0,
+    "GumpID": 40131,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "ImprovedRockHammer",
+    "NameNumbers": [],
+    "Tooltip": 1157306,
+    "ItemID": 0,
+    "GumpID": 40123,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "PenOfWisdom",
+    "NameNumbers": [],
+    "Tooltip": 1156669,
+    "ItemID": 0,
+    "GumpID": 39954,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "MerchantsTrinket",
+    "NameNumbers": [],
+    "Tooltip": 1156666,
+    "ItemID": 0,
+    "GumpID": 39959,
+    "Hue": 0,
+    "Cost": 300,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "ArmorEngravingToolToken",
+    "NameNumbers": [],
+    "Tooltip": 1156652,
+    "ItemID": 0,
+    "GumpID": 40037,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Misc"
+  }
+]

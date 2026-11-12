@@ -1,50 +1,423 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Spawn Framework</title>
-
-<style>
-body {
-    background: #121212;
-    color: #e5e5e5;
-    font-family: system-ui, sans-serif;
-    margin: 0;
-    padding: 2rem;
-}
-
-nav {
-    margin-bottom: 2rem;
-}
-
-nav a {
-    color: #e26d5c;
-    margin-right: 1rem;
-    text-decoration: none;
-}
-
-h1 {
-    font-weight: 300;
-}
-</style>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NexusUO - Spawn Manager</title>
 </head>
 
 <body>
 
-<nav>
-    <a href="/">Home</a>
-    <a href="/journal">Journal</a>
-    <a href="/spawn">Spawns</a>
-</nav>
+<aside id="sidebar" class="sidebar">
 
-<h1>Spawn Framework</h1>
+    <div class="sidebar-header">
 
-<p>Spawn workspace placeholder.</p>
+        <div class="sidebar-top">
 
-<p>
-Node management, reconciliation, and facet maps will live here.
-</p>
+            <span class="brand">
+                NexusUO
+            </span>
+      
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/" class="active">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community">
+            Community
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">NexusUO Capability</div>
+
+    <h1><span>Spawn</span> Manager</h1>
+
+    <p class="lead">
+        The Spawn Manager provides a world-scale view of population,
+        encounter, and spawn activity through interactive maps, node
+        visualization, heat maps, density analysis, and direct world editing.
+        It transforms spawn management from a collection of files and commands
+        into a visual world-building tool.
+    </p>
+
+    <div class="divider"></div>
+
+    <section class="section">
+        <h2>What Problem Does It Solve?</h2>
+
+        <p>
+            As worlds grow, spawn systems become increasingly difficult to
+            understand and maintain. Administrators often lose visibility into
+            where encounters exist, how populations are distributed, and
+            whether regions remain balanced.
+        </p>
+
+        <p style="margin-top:1rem;">
+            The Spawn Manager centralizes that information into a single,
+            visual interface designed for both creators and administrators.
+        </p>
+
+        <div class="quote">
+            Where is content located?<br><br>
+            How dense is this region?<br><br>
+            What happens if I add another node?<br><br>
+            Is this area overpopulated or underutilized?
+        </div>
+    </section>
+
+    <section class="section">
+        <h2>Interactive Spawn Maps</h2>
+
+        <p>
+            Every managed node can be visualized directly on the world map.
+            Administrators can move seamlessly from regional analysis to
+            individual node management.
+        </p>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Node Visualization</h3>
+                <pre>
+View Existing Nodes
+
+Filter By Type
+
+Inspect Definitions
+
+Locate Regions
+
+Review Coverage
+                </pre>
+            </div>
+
+            <div class="card">
+                <h3>Regional Analysis</h3>
+                <pre>
+Dungeons
+
+Wilderness
+
+Champion Areas
+
+Quest Zones
+
+Event Regions
+                </pre>
+            </div>
+
+        </div>
+    </section>
+
+    <section class="section">
+
+        <h2>Heat Maps & Density Overlays</h2>
+
+        <p>
+            Large worlds become difficult to evaluate through raw data
+            alone. The Spawn Manager visualizes population information
+            through map overlays and density analysis.
+        </p>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Population Density</h3>
+                <p>
+                    Identify heavily populated and underutilized regions across
+                    the world.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Spawn Distribution</h3>
+                <p>
+                    Visualize overall encounter coverage and clustering.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Resource Analysis</h3>
+                <p>
+                    Understand where gathering and harvesting opportunities
+                    are concentrated.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Activity Mapping</h3>
+                <p>
+                    Review encounter, champion, and event-related activity.
+                </p>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Visual Node Creation</h2>
+
+        <p>
+            New spawn nodes can be created directly from the world map.
+        </p>
+
+        <div class="workflow">
+            <pre>
+Open Map
+    ↓
+Select Location
+    ↓
+Create Node
+    ↓
+Configure Properties
+    ↓
+Save
+            </pre>
+        </div>
+
+        <p style="margin-top:1.5rem;">
+            The world itself becomes the editor.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Existing World Management</h2>
+
+        <p>
+            The Spawn Manager is designed to assist with both new and
+            established worlds.
+        </p>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Inspection</h3>
+                <p>
+                    View definitions, populations, and configuration settings.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Relocation</h3>
+                <p>
+                    Move nodes directly through map interaction.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Cloning</h3>
+                <p>
+                    Duplicate existing node configurations into new locations.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Balancing</h3>
+                <p>
+                    Adjust regional populations using visual analysis tools.
+                </p>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Map-First Design</h2>
+
+        <p>
+            Traditional spawn administration often relies on commands,
+            configuration files, and disconnected tools.
+        </p>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Traditional</h3>
+                <pre>
+Search Definitions
+
+Review Coordinates
+
+Modify Settings
+
+Reload Systems
+
+Verify Results
+                </pre>
+            </div>
+
+            <div class="card">
+                <h3>Spawn Manager</h3>
+                <pre>
+Open World Map
+
+Inspect Region
+
+Edit Node
+
+Visualize Impact
+
+Save Changes
+                </pre>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Framework Integration</h2>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Prototyping Lab</h3>
+                <p>
+                    Newly created prototypes become immediately available for
+                    placement and distribution.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Quest Engine</h3>
+                <p>
+                    Quest objectives can reference existing populations and
+                    encounter locations.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Event Engine</h3>
+                <p>
+                    Event workflows can activate, disable, and modify nodes.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Journal</h3>
+                <p>
+                    Administrative changes and node activity can be recorded
+                    for review and investigation.
+                </p>
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Long-Term Vision</h2>
+
+        <p>
+            The Spawn Manager serves as the operational control center for
+            world population management.
+        </p>
+
+        <p style="margin-top:1rem;">
+            Administrators should be able to understand an entire world at a
+            glance and make informed decisions directly from the map.
+        </p>
+
+        <div class="quote">
+            View the world.<br><br>
+            Understand the world.<br><br>
+            Shape the world.
+        </div>
+
+    </section>
+
+</main>
 
 </body>
 </html>

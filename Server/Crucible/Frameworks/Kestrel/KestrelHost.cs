@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Diagnostics;
+using Server.Crucible.Frameworks.Kestrel.Modules.Status;
 
 namespace Server.Crucible.Frameworks.Kestrel
 {
@@ -85,6 +86,7 @@ namespace Server.Crucible.Frameworks.Kestrel
                         path.TrimStart('/')
                             .Replace('/', Path.DirectorySeparatorChar));
 
+                Console.WriteLine($"CSS Request: {cssPath}");
                 if (File.Exists(cssPath))
                 {
                     string css =
@@ -121,22 +123,36 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "home.html";
                     break;
 
+                case "/status":
+                    pageFile = "status.html";
+                    break;
+
                 case "/journal":
                     pageFile = "journal.html";
                     break;
 
                 case "/spawn":
-                    pageFile = "spawn.html";
+                case "/spawn-manager":
+                    pageFile = "spawn-manager.html";
                     break;
 
-                case "/status":
-                    pageFile = "status.html";
+                case "/prototyping-lab":
+                    pageFile = "prototyping-lab.html";
+                    break;
+
+                case "/quest-engine":
+                    pageFile = "quest-engine.html";
+                    break;
+
+                case "/event-engine":
+                    pageFile = "event-engine.html";
                     break;
 
                 default:
                     pageFile = "notfound.html";
                     break;
             }
+
 
             string fullPath =
                 Path.Combine(

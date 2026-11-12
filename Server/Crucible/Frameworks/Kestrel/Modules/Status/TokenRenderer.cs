@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Server.Crucible.Frameworks.Kestrel
+namespace Server.Crucible.Frameworks.Kestrel.Modules.Status
 {
     public static class TokenRenderer
     {

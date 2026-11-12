@@ -3,41 +3,134 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ShardName}} Status</title>
 
-    <title>NexusUO Status</title>
-
-    <link rel="stylesheet" href="css/status.css">
-
+    <link rel="stylesheet" href="/css/site.css">
 </head>
+
 <body>
 
-    <nav class="nav">
-        <a href="/">Home</a>
-        <a href="/status">Status</a>
-        <a href="/journal">Journal</a>
-        <a href="/spawn">Spawns</a>
-    </nav>
+<aside class="sidebar">
 
-    <div class="canvas">
-        <div class="shape shape-1"></div>
-        <div class="shape shape-2"></div>
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
     </div>
 
-    <main>
+    <div class="nav-group">
 
-        <h2 class="welcome-text">
-            LIVE SERVER INFORMATION
-        </h2>
+        <div class="nav-group-title">
+            Hello World
+        </div>
 
-        <h1 class="page-title">
-            NexusUO <span>Status</span>
-        </h1>
+        <a href="/">
+            Home
+        </a>
 
-        <div class="divider"></div>
+        <a href="/status" class="active">
+            Status
+        </a>
 
-        <section class="stats-grid">
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community">
+            Community
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Live Shard Status
+    </div>
+
+    <h1>
+        {{ShardName}} <span>Online</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Real-time operational status for the NexusUO Hello World
+        demonstration shard.
+    </p>
+
+    <section class="section">
+
+        <div class="stats-grid">
 
             <div class="card">
+
                 <span class="label">
                     Online Players
                 </span>
@@ -45,69 +138,11 @@
                 <span class="value">
                     {{OnlinePlayers}}
                 </span>
+
             </div>
 
             <div class="card">
-                <span class="label">
-                    Accounts Online
-                </span>
 
-                <span class="value">
-                    {{AccountsOnline}}
-                </span>
-            </div>
-
-            <div class="card">
-                <span class="label">
-                    Uptime
-                </span>
-
-                <span class="value">
-                    {{Uptime}}
-                </span>
-            </div>
-
-            <div class="card">
-                <span class="label">
-                    Version
-                </span>
-
-                <span class="value">
-                    {{Version}}
-                </span>
-            </div>
-
-            <div class="card">
-                <span class="label">
-                    Mobiles
-                </span>
-
-                <span class="value">
-                    {{Mobiles}}
-                </span>
-            </div>
-
-            <div class="card">
-                <span class="label">
-                    Items
-                </span>
-
-                <span class="value">
-                    {{Items}}
-                </span>
-            </div>
-
-            <div class="card">
-                <span class="label">
-                    Spawn Definitions
-                </span>
-
-                <span class="value">
-                    {{SpawnDefinitions}}
-                </span>
-            </div>
-
-            <div class="card">
                 <span class="label">
                     Server Started
                 </span>
@@ -115,15 +150,160 @@
                 <span class="value">
                     {{StartTime}}
                 </span>
+
             </div>
 
-        </section>
+            <div class="card">
 
-        <div class="footer">
-            Powered by Crucible
+                <span class="label">
+                    Uptime
+                </span>
+
+                <span
+                    class="value"
+                    id="uptime"
+                    data-uptime="{{Uptime}}">
+                    {{Uptime}}
+                </span>
+
+            </div>
+
+            <div class="card">
+
+                <span class="label">
+                    Version
+                </span>
+
+                <span class="value">
+                    {{Version}}
+                </span>
+
+            </div>
+
         </div>
 
-    </main>
+    </section>
+
+    <section class="section">
+
+        <h2>Hello World</h2>
+
+        <div class="info-grid">
+
+            <div class="info-card">
+
+                <h2>Environment</h2>
+
+                <p>
+                    A live demonstration environment showcasing the
+                    NexusUO ecosystem and creator tooling.
+                </p>
+
+            </div>
+
+            <div class="info-card">
+
+                <h2>Frameworks</h2>
+
+                <p>
+                    Spawn Manager, Quest Engine, Event Engine,
+                    Prototyping Lab, and Journal capabilities
+                    are demonstrated here.
+                </p>
+
+            </div>
+
+            <div class="info-card">
+
+                <h2>Runtime</h2>
+
+                <p>
+                    Status information is sourced directly from
+                    live shard runtime metrics.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+(function ()
+{
+    const uptime =
+        document.getElementById("uptime");
+
+    if (!uptime)
+    {
+        return;
+    }
+
+    let value =
+        uptime.dataset.uptime;
+
+    if (!value)
+    {
+        return;
+    }
+
+    const parts =
+        value.split(/[.:]/);
+
+    if (parts.length !== 4)
+    {
+        return;
+    }
+
+    let totalSeconds =
+        (parseInt(parts[0], 10) * 86400) +
+        (parseInt(parts[1], 10) * 3600) +
+        (parseInt(parts[2], 10) * 60) +
+        parseInt(parts[3], 10);
+
+    function format(seconds)
+    {
+        const days =
+            Math.floor(seconds / 86400);
+
+        const hours =
+            Math.floor((seconds % 86400) / 3600);
+
+        const minutes =
+            Math.floor((seconds % 3600) / 60);
+
+        const secs =
+            seconds % 60;
+
+        return (
+            String(days).padStart(2, "0") +
+            "." +
+            String(hours).padStart(2, "0") +
+            ":" +
+            String(minutes).padStart(2, "0") +
+            ":" +
+            String(secs).padStart(2, "0")
+        );
+    }
+
+    setInterval(function ()
+    {
+        totalSeconds++;
+
+        uptime.textContent =
+            format(totalSeconds);
+
+    }, 1000);
+
+})();
+</script>
 
 </body>
 </html>

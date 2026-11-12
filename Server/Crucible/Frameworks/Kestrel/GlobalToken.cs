@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Server.Crucible.Frameworks.Kestrel.Modules.Status;
 
 namespace Server.Crucible.Frameworks.Kestrel
 {
@@ -7,15 +8,28 @@ namespace Server.Crucible.Frameworks.Kestrel
     {
         public static Dictionary<string, string> Get()
         {
+            var status =
+                StatusPageDataSource.Build();
+
             return new Dictionary<string, string>
             {
-                ["ServerName"] = "NexusUO",
+                ["ShardName"] =
+                    status.ShardName,
 
-                ["CurrentYear"] =
-                    DateTime.UtcNow.Year.ToString(),
+                ["OnlinePlayers"] =
+                    status.OnlinePlayers.ToString(),
+
+                ["StartTime"] =
+                    status.StartTime,
+
+                ["Uptime"] =
+                    status.Uptime,
 
                 ["Version"] =
-                    "Preview"
+                    status.Version,
+
+                ["CurrentYear"] =
+                    DateTime.UtcNow.Year.ToString()
             };
         }
     }

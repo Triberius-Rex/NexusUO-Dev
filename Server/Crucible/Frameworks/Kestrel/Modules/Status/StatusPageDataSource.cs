@@ -6,15 +6,20 @@ namespace Server.Crucible.Frameworks.Kestrel.Modules.Status
 {
     public static class StatusPageDataSource
     {
-        private static readonly DateTime _startTime = DateTime.UtcNow;
+        private static readonly DateTime _startTime =
+            DateTime.UtcNow;
 
         public static StatusViewModel Build()
         {
             return new StatusViewModel
             {
-                OnlinePlayers = NetState.Instances.Count,
+                ShardName =
+                    Config.Get(
+                        "Server.Name",
+                        "NexusUO"),
 
-                AccountsOnline = NetState.Instances.Count,
+                OnlinePlayers =
+                    NetState.Instances.Count,
 
                 Uptime =
                     (DateTime.UtcNow - _startTime)
@@ -25,21 +30,8 @@ namespace Server.Crucible.Frameworks.Kestrel.Modules.Status
                         .ToLocalTime()
                         .ToString("g"),
 
-                Mobiles =
-                    World.Mobiles.Count,
-
-                Items =
-                    World.Items.Count,
-
-                // Temporarily hardcoded until you
-                // decide how versioning is handled.
                 Version =
-                    "NexusUO Preview",
-
-                // Re-enable later once the Spawn
-                // service exposes a formal count.
-                SpawnDefinitions =
-                    0
+                    "NexusUO Preview"
             };
         }
     }

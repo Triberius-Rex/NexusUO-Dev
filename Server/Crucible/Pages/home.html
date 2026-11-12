@@ -2,199 +2,403 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>NexusUO</title>
 
-    <style>
-
-        :root {
-            --bg-color: #fcfbfa;
-            --text-color: #1a1a1a;
-            --accent-color: #d44d26;
-            --secondary-text: #706f6c;
-        }
-
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg-color: #121212;
-                --text-color: #e5e5e5;
-                --accent-color: #e26d5c;
-                --secondary-text: #a0a0a0;
-            }
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            background: var(--bg-color);
-            color: var(--text-color);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-            position: relative;
-            overflow: hidden;
-        }
-
-        /* NAVIGATION */
-
-        .nav {
-            position: absolute;
-            top: 2rem;
-            right: 2rem;
-            display: flex;
-            gap: 1.75rem;
-            z-index: 20;
-        }
-
-            .nav a {
-                color: var(--secondary-text);
-                text-decoration: none;
-                text-transform: uppercase;
-                letter-spacing: .08em;
-                font-size: .85rem;
-                transition: color .2s ease, transform .2s ease;
-            }
-
-                .nav a:hover {
-                    color: var(--accent-color);
-                    transform: translateY(-2px);
-                }
-
-        /* BACKGROUND */
-
-        .canvas {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-        }
-
-        .shape {
-            position: absolute;
-            background: var(--accent-color);
-            border-radius: 50%;
-            filter: blur(60px);
-            opacity: .04;
-        }
-
-        .shape-1 {
-            width: 40vw;
-            height: 40vw;
-            top: -10%;
-            right: -5%;
-        }
-
-        .shape-2 {
-            width: 50vw;
-            height: 50vw;
-            left: -10%;
-            bottom: -15%;
-        }
-
-        main {
-            position: relative;
-            z-index: 2;
-            text-align: center;
-        }
-
-        .welcome-text {
-            color: var(--secondary-text);
-            text-transform: uppercase;
-            letter-spacing: .25em;
-            margin-bottom: 8rem;
-            animation: fadeInAndUp 1.2s forwards;
-        }
-
-        .greeting {
-            font-size: clamp(3rem,8vw,5.5rem);
-            font-weight: 300;
-            letter-spacing: -.03em;
-            animation: fadeInAndUp 1.2s .2s forwards;
-            opacity: 0;
-        }
-
-            .greeting span {
-                color: var(--accent-color);
-            }
-
-        .divider {
-            width: 40px;
-            height: 1px;
-            background: var(--text-color);
-            margin: 1.5rem auto 2rem auto;
-            opacity: .3;
-        }
-
-        .subtext {
-            color: var(--secondary-text);
-            text-transform: uppercase;
-            letter-spacing: .1em;
-            margin-bottom: .75rem;
-            opacity: 0;
-            animation: fadeIn 1.5s 1s forwards;
-        }
-
-        @keyframes fadeInAndUp {
-            from {
-                opacity: 0;
-                transform: translateY(15px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @keyframes fadeIn {
-            to {
-                opacity: 1;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="/css/site.css">
 </head>
 
 <body>
 
-    <nav class="nav">
-        <a href="/">Home</a>
-        <a href="/status">Status</a>
-        <a href="/journal">Journal</a>
-        <a href="/spawn">Spawns</a>
-    </nav>
+<aside id="sidebar" class="sidebar">
 
-    <div class="canvas">
-        <div class="shape shape-1"></div>
-        <div class="shape shape-2"></div>
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+      
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
     </div>
 
-    <main>
+    <div class="nav-group">
 
-        <h2 class="welcome-text">
-            Welcome to NexusUO's
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/" class="active">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community">
+            Community
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Welcome to NexusUO's
+    </div>
+
+    <h1>
+        Hello <span>World</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        A framework-first platform for building Ultima Online worlds through
+        reusable capabilities, visual tooling, and creator-focused workflows.
+    </p>
+
+    <section class="section">
+
+        <h2>
+            Shared Foundations. Infinite Worlds.
         </h2>
 
-        <h1 class="greeting">
-            Hello <span>World</span>
-        </h1>
-
-        <div class="divider"></div>
-
-        <p class="subtext">
-            Authoring Utility
+        <p>
+            NexusUO exists to make world-building scalable.
         </p>
 
-        <p class="subtext">
-            Powered by Crucible
+        <p style="margin-top:1rem;">
+            Frameworks provide capabilities. Creators provide vision.
+            Together they create worlds that can evolve beyond collections
+            of isolated scripts and systems.
         </p>
 
-    </main>
+    </section>
+
+    <section class="section">
+
+        <h2>
+            Hello World
+        </h2>
+
+        <p>
+            This page, and many others throughout NexusUO, are served through
+            the WebUX Framework known as <strong>Hello World</strong>.
+        </p>
+
+        <p style="margin-top:1rem;">
+            Hello World provides the foundation for both public pages and
+            creator-facing tools.
+        </p>
+
+        <div class="workflow">
+
+<pre>
+Hello World
+      ↓
+
+Home
+Status
+Lab
+Spawn Manager
+Quest Engine
+Event Engine
+Journal
+</pre>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>
+            Frameworks, Modules, and Nodes
+        </h2>
+
+        <p>
+            Every system in NexusUO is built from three fundamental concepts.
+        </p>
+
+        <div class="workflow">
+
+<pre>
+Framework
+    ↓
+Module
+    ↓
+Node
+</pre>
+
+        </div>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Frameworks</h3>
+
+                <p>
+                    Frameworks provide reusable capabilities that power the platform.
+                </p>
+
+<pre>
+WebUX Framework
+
+Spawn Framework
+
+Quest Framework
+
+Event Framework
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Modules</h3>
+
+                <p>
+                    Modules provide complete solutions built on top of frameworks.
+                </p>
+
+<pre>
+Hello World
+
+Spawn Manager
+
+Quest Engine
+
+Event Engine
+
+Journal
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Nodes</h3>
+
+                <p>
+                    Nodes are reusable building blocks used to assemble workflows.
+                </p>
+
+<pre>
+Timer Node
+
+Condition Node
+
+Spawn Node
+
+Reward Node
+
+Message Node
+</pre>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>
+            Core Systems
+        </h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Prototyping Lab</h3>
+
+                <p>
+                    Design creatures, items, encounters, and concepts before
+                    committing them to the world.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Spawn Manager</h3>
+
+                <p>
+                    Visualize populations through maps, density overlays,
+                    and node management tools.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Quest Engine</h3>
+
+                <p>
+                    Build objectives, progression systems, and stories
+                    through reusable workflows.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Event Engine</h3>
+
+                <p>
+                    Create dynamic world activity through visual workflow orchestration.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>
+            Creator Workflow
+        </h2>
+
+        <div class="workflow">
+
+<pre>
+Idea
+    ↓
+Prototype
+    ↓
+Spawn Manager
+    ↓
+Quest Engine
+    ↓
+Event Engine
+    ↓
+Journal
+</pre>
+
+        </div>
+
+        <p style="margin-top:1.5rem;">
+            Build content once. Reuse it everywhere.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>
+            Build Once. Create Forever.
+        </h2>
+
+        <div class="quote">
+            Build capabilities.<br><br>
+            Create worlds.<br><br>
+            Share knowledge.
+        </div>
+
+    </section>
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+(function () {
+
+    const sidebar =
+        document.getElementById("sidebar");
+
+    const overlay =
+        document.getElementById("sidebarOverlay");
+
+    const toggle =
+        document.getElementById("navToggle");
+
+    function isMobile() {
+        return window.innerWidth <= 900;
+    }
+
+  
+})();
+</script>
 
 </body>
 </html>

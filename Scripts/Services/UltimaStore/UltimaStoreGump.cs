@@ -3,6 +3,7 @@ using Server.Mobiles;
 using Server.Network;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Server.Engines.UOStore
 {
@@ -23,12 +24,7 @@ namespace Server.Engines.UOStore
             get
             {
                 PlayerProfile profile = UltimaStore.GetProfile(User, false);
-
-                if (profile != null)
-                {
-                    return profile.Category;
-                }
-
+                if (profile != null) return profile.Category;
                 return PlayerProfile.DefaultCategory;
             }
         }
@@ -38,12 +34,7 @@ namespace Server.Engines.UOStore
             get
             {
                 PlayerProfile profile = UltimaStore.GetProfile(User, false);
-
-                if (profile != null)
-                {
-                    return profile.SortBy;
-                }
-
+                if (profile != null) return profile.SortBy;
                 return PlayerProfile.DefaultSortBy;
             }
         }
@@ -53,20 +44,13 @@ namespace Server.Engines.UOStore
             get
             {
                 PlayerProfile profile = UltimaStore.GetProfile(User, false);
-
-                if (profile != null)
-                {
-                    return profile.Cart;
-                }
-
+                if (profile != null) return profile.Cart;
                 return null;
             }
         }
-
         public int Page { get; private set; }
         public string SearchText { get; private set; }
         public List<StoreEntry> StoreList { get; private set; }
-
         public bool Search { get; private set; }
 
         public UltimaStoreGump(PlayerMobile pm, StoreEntry forcedEntry = null)
@@ -87,7 +71,6 @@ namespace Server.Engines.UOStore
         public override void OnDispose()
         {
             ColUtility.Free(StoreList);
-
             StoreList = null;
         }
 
@@ -106,7 +89,6 @@ namespace Server.Engines.UOStore
 
             AddButton(36, 126, Category == StoreCategory.Character ? 0x9C5F : 0x9C55, 0x9C5F, 101, GumpButtonType.Reply, 0);
             AddHtmlLocalized(36, 129, 125, 25, 1114513, "#1156588", 0x7FFF, false, false); // Character
-
             AddECHandleInput();
             AddECHandleInput();
 
@@ -144,9 +126,7 @@ namespace Server.Engines.UOStore
             AddHtmlLocalized(36, 303, 125, 25, 1114513, "#1156875", 0x7FFF, false, false); // FAQ
 
             AddECHandleInput();
-
             AddImage(36, 331, 0x9C4A);
-
             AddHtmlLocalized(36, 334, 125, 25, 1114513, "#1044580", 0x2945, false, false); // Sort By
 
             AddButton(43, 360, SortBy == SortBy.Name ? 0x9C4F : 0x9C4E, SortBy == SortBy.Name ? 0x9C4F : 0x9C4E, 108, GumpButtonType.Reply, 0);
@@ -172,17 +152,13 @@ namespace Server.Engines.UOStore
             AddHtmlLocalized(628, 39, 123, 25, 1156593, $"@{UltimaStore.CartCount(User)}@{Configuration.CartCapacity}", 0x7FFF, false, false);
 
             AddECHandleInput();
-
             AddBackground(167, 516, 114, 22, 0x2486);
             AddTextEntry(169, 518, 110, 18, 0, 0, "", 169);
 
             AddECHandleInput();
-
             AddButton(286, 516, 0x9C52, 0x9C5C, 114, GumpButtonType.Reply, 0);
             AddHtmlLocalized(286, 519, 64, 22, 1114513, "#1154641", 0x7FFF, false, false); // Search
-
             AddECHandleInput();
-
             AddImage(36, 74, 0x9C56);
             AddLabelCropped(59, 74, 100, 14, 0x1C7, UltimaStore.GetCurrency(User).ToString("N0"));
 
@@ -191,39 +167,42 @@ namespace Server.Engines.UOStore
             if (!Search && Category == StoreCategory.Cart)
             {
                 PlayerProfile profile = UltimaStore.GetProfile(User);
-
                 AddImage(167, 74, 0x9C4C);
 
                 if (profile != null && profile.Cart != null && profile.Cart.Count > 0)
                 {
                     int i = 0;
-
                     foreach (KeyValuePair<StoreEntry, int> kvp in profile.Cart)
                     {
-                        StoreEntry entry = kvp.Key;
-                        int amount = kvp.Value;
-
+                        StoreEntry entry = kvp.Key; int amount = kvp.Value;
                         int index = UltimaStore.Entries.IndexOf(entry);
 
-                        if (entry.Name[0].Number > 0)
-                            AddHtmlLocalized(175, 84 + 35 * i, 256, 25, entry.Name[0].Number, 0x6B55, false, false);
+                        // --- FIXED: ENFORCES ARRAY LENGTH PROTECTION GATES ---
+                        if (entry.Name != null && entry.Name.Length > 0)
+                        {
+                            if (entry.Name[0].Number > 0)
+                                AddHtmlLocalized(175, 84 + 35 * i, 256, 25, entry.Name[0].Number, 0x6B55, false, false);
+                            else
+                                AddHtml(175, 84 + 35 * i, 256, 25, Color(C16232(0x6B55), entry.Name[0].String), false, false);
+                        }
                         else
-                            AddHtml(175, 84 + 35 * i, 256, 25, Color(C16232(0x6B55), entry.Name[0].String), false, false);
+                        {
+                            string cartItemName = entry.ItemType != null ?
+                                System.Text.RegularExpressions.Regex.Replace(entry.ItemType.Name, "([a-z])([A-Z])", "$1 $2")
+                                : "Store Merchandise";
+                            AddHtml(175, 84 + 35 * i, 256, 25, Color(C16232(0x6B55), cartItemName), false, false);
+                        }
 
                         AddButton(431, 81 + 35 * i, 0x9C52, 0x9C5C, index + 2000, GumpButtonType.Reply, 0);
-
                         AddLabelCropped(457, 82 + 35 * i, 38, 22, 0x9C2, amount.ToString());
                         AddLabelCropped(531, 82 + 35 * i, 100, 14, 0x1C7, (entry.Cost * amount).ToString("N0"));
 
                         AddButton(653, 81 + 35 * i, 0x9C52, 0x9C5C, index + 3000, GumpButtonType.Reply, 0);
                         AddHtmlLocalized(653, 84 + 35 * i, 64, 22, 1114513, "#1011403", 0x7FFF, false, false); // Remove
-
                         AddImage(175, 109 + 35 * i, 0x9C4D);
-
                         ++i;
                     }
                 }
-
                 AddHtmlLocalized(508, 482, 125, 25, 1156594, 0x6B55, false, false); // Subtotal:
                 AddImage(588, 482, 0x9C56);
                 AddLabelCropped(611, 480, 100, 14, 0x1C7, UltimaStore.GetSubTotal(Cart).ToString("N0"));
@@ -239,65 +218,58 @@ namespace Server.Engines.UOStore
                 if (Search)
                 {
                     StoreList = UltimaStore.GetSortedList(SearchText);
-
                     UltimaStore.SortList(StoreList, SortBy);
 
                     if (StoreList.Count == 0)
                     {
-                        User.SendLocalizedMessage(1154587, "", 1281); // No items matched your search.
+                        User.SendLocalizedMessage(1154587, "", 1281); // No items matched.
                         return;
                     }
                 }
 
-                int listIndex = Page * 6;
-                int pageIndex = 0;
+                int listIndex = Page * 6; int pageIndex = 0;
                 int pages = (int)Math.Ceiling((double)StoreList.Count / 6);
 
                 for (int i = listIndex; i < StoreList.Count && pageIndex < 6; i++)
                 {
                     StoreEntry entry = StoreList[i];
-                    int x = _Offset[pageIndex][0];
-                    int y = _Offset[pageIndex][1];
+                    int x = _Offset[pageIndex][0]; int y = _Offset[pageIndex][1];
 
                     AddButton(x, y, 0x9C4B, 0x9C4B, i + 1000, GumpButtonType.Reply, 0);
 
-                    if (entry.Tooltip > 0)
-                    {
-                        AddTooltip(entry.Tooltip);
-                    }
+                    if (entry.Tooltip > 0) AddTooltip(entry.Tooltip);
                     else
                     {
                         Item item = UltimaStore.UltimaStoreContainer.FindDisplayItem(entry.ItemType);
+                        if (item != null) AddItemProperty(item);
+                    }
 
-                        if (item != null)
+                    if (IsFeatured(entry)) AddImage(x, y + 189, 0x9C58);
+                    // --- FIXED: AUTO-POPULATES LABELS IF THE JSON BLUEPRINT IS EMPTY ---
+                    if (entry.Name != null && entry.Name.Length > 0)
+                    {
+                        for (int j = 0; j < entry.Name.Length; j++)
                         {
-                            AddItemProperty(item);
+                            if (entry.Name[j].Number > 0)
+                                AddHtmlLocalized(x, y + j * 14 + 4, 183, 25, 1114513, $"#{entry.Name[j].Number.ToString()}", 0x7FFF, false, false);
+                            else
+                                AddHtml(x, y + j * 14 + 4, 183, 25, ColorAndCenter("#FFFFFF", entry.Name[j].String), false, false);
                         }
                     }
-
-                    if (IsFeatured(entry))
+                    else
                     {
-                        AddImage(x, y + 189, 0x9C58);
-                    }
-
-                    for (int j = 0; j < entry.Name.Length; j++)
-                    {
-                        if (entry.Name[j].Number > 0)
-                            AddHtmlLocalized(x, y + j * 14 + 4, 183, 25, 1114513, $"#{entry.Name[j].Number.ToString()}", 0x7FFF, false, false);
-                        else
-                            AddHtml(x, y + j * 14 + 4, 183, 25, ColorAndCenter("#FFFFFF", entry.Name[j].String), false, false);
+                        string dynamicName = entry.ItemType != null ?
+                            System.Text.RegularExpressions.Regex.Replace(entry.ItemType.Name, "([a-z])([A-Z])", "$1 $2")
+                            : "Catalog Item";
+                        AddHtml(x, y + 11, 183, 25, ColorAndCenter("#FFFFFF", dynamicName), false, false);
                     }
 
                     if (entry.ItemID > 0)
                     {
                         Rectangle2D b = ItemBounds.Table[entry.ItemID];
-
                         AddItem(x + 91 - b.Width / 2 - b.X, y + 108 - b.Height / 2 - b.Y, entry.ItemID, entry.Hue);
                     }
-                    else
-                    {
-                        AddImage(x + 91 - 72, y + 108 - 72, entry.GumpID);
-                    }
+                    else AddImage(x + 91 - 72, y + 108 - 72, entry.GumpID);
 
                     AddImage(x + 60, y + 192, 0x9C56);
                     AddLabelCropped(x + 80, y + 190, 143, 25, 0x9C2, entry.Cost.ToString("N0"));
@@ -305,19 +277,11 @@ namespace Server.Engines.UOStore
                     AddECHandleInput();
                     AddECHandleInput();
 
-                    ++pageIndex;
-                    ++listIndex;
+                    ++pageIndex; ++listIndex;
                 }
 
-                if (Page + 1 < pages)
-                {
-                    AddButton(692, 516, 0x9C51, 0x9C5B, 116, GumpButtonType.Reply, 0);
-                }
-
-                if (Page > 0)
-                {
-                    AddButton(648, 516, 0x9C50, 0x9C5A, 117, GumpButtonType.Reply, 0);
-                }
+                if (Page + 1 < pages) AddButton(692, 516, 0x9C51, 0x9C5B, 116, GumpButtonType.Reply, 0);
+                if (Page > 0) AddButton(648, 516, 0x9C50, 0x9C5A, 117, GumpButtonType.Reply, 0);
             }
 
             if (Configuration.CurrencyDisplay)
@@ -326,22 +290,17 @@ namespace Server.Engines.UOStore
                 AddHtml(43, 518, 120, 16, Color("#FFFFFF", Configuration.CurrencyName), false, false);
             }
         }
-
         public static bool IsFeatured(StoreEntry entry)
         {
             bool isFeatured = false;
-
             for (var index = 0; index < UltimaStore.Entries.Count; index++)
             {
                 var e = UltimaStore.Entries[index];
-
                 if (e.ItemType == entry.ItemType && e.Category == StoreCategory.Featured)
                 {
-                    isFeatured = true;
-                    break;
+                    isFeatured = true; break;
                 }
             }
-
             return entry.Category == StoreCategory.Featured || isFeatured;
         }
 
@@ -352,40 +311,21 @@ namespace Server.Engines.UOStore
             {
                 return;
             }
-
-            pm.Frozen = false;
-            pm.TempSquelched = false;
-            pm.SendLocalizedMessage(501235, "", 0x35); // Help request aborted.
-
-            if (pm.AccessLevel < AccessLevel.Counselor)
-            {
-                pm.RevealingAction();
-            }
+            pm.Frozen = false; pm.TempSquelched = false;
+            pm.SendLocalizedMessage(501235, "", 0x35); // Request aborted.
+            if (pm.AccessLevel < AccessLevel.Counselor) pm.RevealingAction();
         }
 
-        public override void OnServerClose(NetState owner)
-        {
-            if (owner.Mobile is PlayerMobile mobile)
-            {
-                ReleaseHidden(mobile);
-            }
-        }
+        public override void OnServerClose(NetState owner) { if (owner.Mobile is PlayerMobile mobile) ReleaseHidden(mobile); }
 
         public override void OnResponse(RelayInfo info)
         {
             int id = info.ButtonID;
-
-            if (id == 0)
-            {
-                ReleaseHidden(User);
-                return;
-            }
+            if (id == 0) { ReleaseHidden(User); return; }
 
             PlayerProfile profile = UltimaStore.GetProfile(User);
-
             switch (id)
             {
-                // Change Category
                 case 100:
                 case 101:
                 case 102:
@@ -393,190 +333,72 @@ namespace Server.Engines.UOStore
                 case 104:
                 case 105:
                     {
-                        Search = false;
-
-                        StoreCategory oldCat = profile.Category;
-
+                        Search = false; StoreCategory oldCat = profile.Category;
                         profile.Category = (StoreCategory)id - 99;
-
-                        if (oldCat != profile.Category)
-                        {
-                            StoreList = UltimaStore.GetList(Category);
-                            Page = 0;
-                        }
-
-                        Refresh();
-                        return;
+                        if (oldCat != profile.Category) { StoreList = UltimaStore.GetList(Category); Page = 0; }
+                        Refresh(); return;
                     }
-
-                // Promo Code
-                case 106:
-                    {
-                        Refresh();
-                        SendGump(new PromoCodeGump(User, this));
-                        return;
-                    }
-
-                // FAQ
+                case 106: Refresh(); SendGump(new PromoCodeGump(User, this)); return;
                 case 107:
                     {
-                        if (!string.IsNullOrWhiteSpace(Configuration.Website))
-                        {
-                            User.LaunchBrowser(Configuration.Website);
-                        }
-                        else
-                        {
-                            User.LaunchBrowser("https://uo.com/ultima-store/");
-                        }
-
-                        Refresh();
-                        return;
+                        if (!string.IsNullOrWhiteSpace(Configuration.Website)) User.LaunchBrowser(Configuration.Website);
+                        else User.LaunchBrowser("https://uo.com");
+                        Refresh(); return;
                     }
-
-                // Change Sort Method
                 case 108:
                 case 109:
                 case 110:
                 case 111:
                 case 112:
                     {
-                        SortBy oldSort = profile.SortBy;
-
-                        profile.SortBy = (SortBy)id - 108;
-
+                        SortBy oldSort = profile.SortBy; profile.SortBy = (SortBy)id - 108;
                         if (oldSort != profile.SortBy)
                         {
-                            // re-orders the list
                             if (oldSort == SortBy.Newest || oldSort == SortBy.Oldest)
-                            {
-                                ColUtility.Free(StoreList);
-
-                                StoreList = UltimaStore.GetList(Category);
-                            }
-
-                            UltimaStore.SortList(StoreList, profile.SortBy);
-
-                            Page = 0;
+                            { ColUtility.Free(StoreList); StoreList = UltimaStore.GetList(Category); }
+                            UltimaStore.SortList(StoreList, profile.SortBy); Page = 0;
                         }
-
-                        Refresh();
-                        return;
+                        Refresh(); return;
                     }
-
-                // Cart View
-                case 113:
-                    {
-                        if (profile != null)
-                        {
-                            profile.Category = StoreCategory.Cart;
-                        }
-
-                        Refresh();
-                        return;
-                    }
-
-                // Search
+                case 113: if (profile != null) profile.Category = StoreCategory.Cart; Refresh(); return;
                 case 114:
                     {
                         TextRelay searchTxt = info.GetTextEntry(0);
-
                         if (searchTxt != null && !string.IsNullOrEmpty(searchTxt.Text))
-                        {
-                            Search = true;
-                            SearchText = searchTxt.Text;
-                        }
-                        else
-                        {
-                            User.SendLocalizedMessage(1150315); // That text is unacceptable.
-                        }
-
-                        Refresh();
-                        return;
+                        { Search = true; SearchText = searchTxt.Text; }
+                        else User.SendLocalizedMessage(1150315);
+                        Refresh(); return;
                     }
-
-                // Buy
                 case 115:
                     {
-                        if (UltimaStore.CartCount(User) == 0)
-                        {
-                            if (profile != null)
-                            {
-                                profile.Category = StoreCategory.Cart;
-                            }
-
-                            Refresh();
-                            return;
-                        }
-
+                        if (UltimaStore.CartCount(User) == 0) { if (profile != null) profile.Category = StoreCategory.Cart; Refresh(); return; }
                         int total = UltimaStore.GetSubTotal(Cart);
-
-                        if (total <= UltimaStore.GetCurrency(User, true))
-                        {
-                            SendGump(new ConfirmPurchaseGump(User));
-                        }
-                        else
-                        {
-                            SendGump(new NoFundsGump(User));
-                        }
-
+                        if (total <= UltimaStore.GetCurrency(User, true)) SendGump(new ConfirmPurchaseGump(User));
+                        else SendGump(new NoFundsGump(User));
                         return;
                     }
-
-                // Next Page
-                case 116:
-                    {
-                        ++Page;
-
-                        Refresh();
-                        return;
-                    }
-
-                // Previous Page
-                case 117:
-                    {
-                        --Page;
-
-                        Refresh();
-                        return;
-                    }
+                case 116: ++Page; Refresh(); return;
+                case 117: --Page; Refresh(); return;
             }
 
-            if (id < 2000) // Add To Cart
+            if (id < 2000)
             {
-                Refresh();
-
-                StoreEntry entry = StoreList[id - 1000];
-
-                if (Cart == null || Cart.Count < 10)
-                {
-                    SendGump(new ConfirmCartGump(User, this, entry));
-                    return;
-                }
-
-                User.SendLocalizedMessage(1156745); // Your store cart is currently full.
+                Refresh(); StoreEntry entry = StoreList[id - 1000];
+                if (Cart == null || Cart.Count < 10) { SendGump(new ConfirmCartGump(User, this, entry)); return; }
+                User.SendLocalizedMessage(1156745);
             }
-            else if (id < 3000) // Change Amount In Cart
+            else if (id < 3000)
             {
-                Refresh();
-
-                StoreEntry entry = UltimaStore.Entries[id - 2000];
-
+                Refresh(); StoreEntry entry = UltimaStore.Entries[id - 2000];
                 SendGump(new ConfirmCartGump(User, this, entry, Cart != null && Cart.ContainsKey(entry) ? Cart[entry] : 0));
                 return;
             }
-            else if (id < 4000) // Remove From Cart
+            else if (id < 4000)
             {
                 StoreEntry entry = UltimaStore.Entries[id - 3000];
-
-                if (profile != null)
-                {
-                    profile.RemoveFromCart(entry);
-                }
-
-                Refresh();
-                return;
+                if (profile != null) profile.RemoveFromCart(entry);
+                Refresh(); return;
             }
-
             ReleaseHidden(User);
         }
     }
@@ -590,92 +412,62 @@ namespace Server.Engines.UOStore
         public ConfirmCartGump(PlayerMobile pm, UltimaStoreGump gump, StoreEntry entry, int current = 0)
             : base(pm, gump.X + 760 / 2 - 205, gump.Y + 574 / 2 - 100)
         {
-            Gump = gump;
-            Entry = entry;
-            Current = current;
-
+            Gump = gump; Entry = entry; Current = current;
             pm.CloseGump(typeof(ConfirmCartGump));
         }
 
         public override void AddGumpLayout()
         {
             AddBackground(0, 0, 410, 200, 0x9C40);
-            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1077826", 0x7FFF, false, false); // Quantity
+            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1077826", 0x7FFF, false, false);
 
-            for (int i = 0; i < Entry.Name.Length; i++)
+            if (Entry.Name != null && Entry.Name.Length > 0)
             {
-                if (Entry.Name[i].Number > 0)
+                for (int i = 0; i < Entry.Name.Length; i++)
                 {
-                    AddHtmlLocalized(10, 60 + i * 14, 400, 20, 1114513, $"#{Entry.Name[i].Number}", 0x6B45, false, false);
-                }
-                else
-                {
-                    AddHtml(10, 60 + i * 14, 400, 20, ColorAndCenter(C16232(0x6B45), Entry.Name[i].String), false, false);
+                    if (Entry.Name[i].Number > 0) AddHtmlLocalized(10, 60 + i * 14, 400, 20, 1114513, $"#{Entry.Name[i].Number}", 0x6B45, false, false);
+                    else AddHtml(10, 60 + i * 14, 400, 20, ColorAndCenter(C16232(0x6B45), Entry.Name[i].String), false, false);
                 }
             }
+            else
+            {
+                string confirmName = Entry.ItemType != null ? System.Text.RegularExpressions.Regex.Replace(Entry.ItemType.Name, "([a-z])([A-Z])", "$1 $2") : "Quantity Confirmation";
+                AddHtml(10, 60, 400, 20, ColorAndCenter(C16232(0x6B45), confirmName), false, false);
+            }
 
-            AddHtmlLocalized(30, 100, 200, 20, 1114514, "#1150152", 0x7FFF, false, false); // Quantity to Buy:
-
+            AddHtmlLocalized(30, 100, 200, 20, 1114514, "#1150152", 0x7FFF, false, false);
             AddBackground(233, 100, 50, 20, 0x2486);
             AddTextEntry(238, 100, 50, 20, 0, 0, Current > 0 ? Current.ToString() : "", 2);
 
             AddECHandleInput();
-
             AddButton(45, 150, 0x9C53, 0x9C5D, 195, GumpButtonType.Reply, 0);
-            AddHtmlLocalized(45, 153, 126, 25, 1114513, "#1156596", 0x7FFF, false, false); // Okay
+            AddHtmlLocalized(45, 153, 126, 25, 1114513, "#1156596", 0x7FFF, false, false);
 
-            AddECHandleInput();
-            AddECHandleInput();
-
+            AddECHandleInput(); AddECHandleInput();
             AddButton(240, 150, 0x9C53, 0x9C5D, 0, GumpButtonType.Reply, 0);
-            AddHtmlLocalized(240, 153, 126, 25, 1114513, "#1006045", 0x7FFF, false, false); // Cancel
-
+            AddHtmlLocalized(240, 153, 126, 25, 1114513, "#1006045", 0x7FFF, false, false);
             AddECHandleInput();
         }
 
-        public override void OnServerClose(NetState owner)
-        {
-            if (owner.Mobile is PlayerMobile)
-            {
-                UltimaStoreGump.ReleaseHidden(User);
-            }
-        }
+        public override void OnServerClose(NetState owner) { if (owner.Mobile is PlayerMobile) UltimaStoreGump.ReleaseHidden(User); }
 
         public override void OnResponse(RelayInfo info)
         {
             if (info.ButtonID == 195)
             {
                 TextRelay amtText = info.GetTextEntry(0);
-
                 if (amtText != null && !string.IsNullOrWhiteSpace(amtText.Text))
                 {
                     int amount = Utility.ToInt32(amtText.Text);
-
-                    if (amount > 0)
-                    {
-                        if (amount <= 10)
-                        {
-                            UltimaStore.GetProfile(User).SetCartAmount(Entry, amount);
-                        }
-                        else
-                        {
-                            User.SendLocalizedMessage(1150315); // That text is unacceptable.
-                            //User.SendLocalizedMessage(1156836); // You can't exceed 125 items per purchase. 
-                        }
-
-                        Gump.Refresh();
-                    }
+                    if (amount > 0 && amount <= 10) UltimaStore.GetProfile(User).SetCartAmount(Entry, amount);
+                    else User.SendLocalizedMessage(1150315);
+                    Gump.Refresh();
                 }
-                else
-                {
-                    User.SendLocalizedMessage(1150315); // That text is unacceptable.
-                }
+                else User.SendLocalizedMessage(1150315);
             }
-
             UltimaStoreGump.ReleaseHidden(User);
         }
     }
-
     public class ConfirmPurchaseGump : BaseGump
     {
         public ConfirmPurchaseGump(PlayerMobile pm)
@@ -687,11 +479,10 @@ namespace Server.Engines.UOStore
         public override void AddGumpLayout()
         {
             AddPage(0);
-
             AddBackground(0, 0, 410, 200, 0x9C40);
-            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1156750", 0x7FFF, false, false); // Purchase Confirmation
 
-            AddHtmlLocalized(30, 60, 350, 60, 1156749, 0x7FFF, false, false); // Are you sure you want to complete this purchase?
+            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1156750", 0x7FFF, false, false); // Purchase Confirmation
+            AddHtmlLocalized(30, 60, 350, 60, 1156749, 0x7FFF, false, false); // Are you sure?
 
             AddECHandleInput();
 
@@ -725,7 +516,6 @@ namespace Server.Engines.UOStore
             UltimaStoreGump.ReleaseHidden(User);
         }
     }
-
     public class NoFundsGump : BaseGump
     {
         public NoFundsGump(PlayerMobile pm)
@@ -737,10 +527,9 @@ namespace Server.Engines.UOStore
         public override void AddGumpLayout()
         {
             AddPage(0);
-
             AddBackground(0, 0, 410, 200, 0x9C40);
-            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1156747", 0x7FFF, false, false); // Insufficient Funds
 
+            AddHtmlLocalized(10, 10, 400, 20, 1114513, "#1156747", 0x7FFF, false, false); // Insufficient Funds
             AddHtml(30, 60, 350, 60, Color("#da0000", $"This transaction cannot be completed due to insufficient funds available. Visit your shards website for more information on how to obtain {Configuration.CurrencyName}."), false, false);
 
             AddECHandleInput();
@@ -775,14 +564,13 @@ namespace Server.Engines.UOStore
                 }
                 else
                 {
-                    User.LaunchBrowser("https://uo.com/ultima-store/");
+                    User.LaunchBrowser("https://uo.com");
                 }
             }
 
             UltimaStoreGump.ReleaseHidden(User);
         }
     }
-
     public class PromoCodeGump : BaseGump
     {
         public BaseGump Gump { get; }
@@ -791,55 +579,57 @@ namespace Server.Engines.UOStore
             : base(pm, 10, 10)
         {
             Gump = gump;
-
             pm.CloseGump(typeof(PromoCodeGump));
         }
 
         public override void AddGumpLayout()
         {
             AddPage(0);
-
             AddBackground(0, 0, 400, 340, 0x9C40);
 
             AddHtmlLocalized(0, 10, 400, 20, 1114513, "#1062516", 0x7FFF, false, false); // Enter Promotional Code
-            AddHtmlLocalized(20, 60, 355, 160, 1062869, C32216(0xFFFF00), false, true); // Enter your promotional code EXACTLY as it was given to you (including dashes). Enter no other text in the box aside from your promotional code.
+            AddHtmlLocalized(20, 60, 355, 160, 1062869, C32216(0xFFFF00), false, true); // Enter code EXACTLY as given (with dashes).
 
             AddECHandleInput();
-
             AddBackground(80, 220, 240, 22, 0x2486);
             AddTextEntry(81, 220, 239, 20, 0, 0, "");
 
-            AddButton(40, 260, 0x9C53, 0x9C5D, 1, GumpButtonType.Reply, 0);
+            AddButton(40, 260, 0x9C53, 0x9C5D, 195, GumpButtonType.Reply, 0);
             AddHtmlLocalized(40, 262, 125, 25, 1114513, "#1156596", 0x7FFF, false, false);
 
-            AddECHandleInput();
-            AddECHandleInput();
-
-            AddButton(234, 260, 0x9C53, 0x9C5D, 1, GumpButtonType.Reply, 0);
+            AddECHandleInput(); AddECHandleInput();
+            AddButton(234, 260, 0x9C53, 0x9C5D, 0, GumpButtonType.Reply, 0);
             AddHtmlLocalized(234, 262, 126, 25, 1114513, "#1006045", 0x7FFF, false, false);
 
             AddECHandleInput();
         }
 
-        public override void OnServerClose(NetState owner)
-        {
-            if (owner.Mobile is PlayerMobile)
-            {
-                UltimaStoreGump.ReleaseHidden(User);
-            }
-        }
+        public override void OnServerClose(NetState owner) { if (owner.Mobile is PlayerMobile) UltimaStoreGump.ReleaseHidden(User); }
 
         public override void OnResponse(RelayInfo info)
         {
-            if (info.ButtonID == 1)
+            if (info.ButtonID == 195)
             {
-                TextRelay text = info.GetTextEntry(1);
+                TextRelay text = info.GetTextEntry(0);
 
                 if (text != null && !string.IsNullOrEmpty(text.Text))
                 {
-                    // execute code here
+                    if (PromoCodeSystem.RedeemCode(User as PlayerMobile, text.Text))
+                    {
+                        if (Gump is UltimaStoreGump usg) usg.Refresh();
+                        return;
+                    }
+                    else
+                    {
+                        User.SendMessage(0x22, "That is not a recognized promotional code.");
+                        User.PlaySound(0x5C);
+                    }
                 }
+                else User.SendLocalizedMessage(1150315);
             }
+
+            if (Gump is UltimaStoreGump parent) parent.Refresh();
+            UltimaStoreGump.ReleaseHidden(User);
         }
     }
 
@@ -847,69 +637,23 @@ namespace Server.Engines.UOStore
     {
         public int Image { get; }
         public StoreEntry Entry { get; }
-
-        public PromoItemGump(PlayerMobile pm, StoreEntry entry, int image)
-            : base(pm, 150, 200)
-        {
-            Image = image;
-            Entry = entry;
-        }
-
+        public PromoItemGump(PlayerMobile pm, StoreEntry entry, int image) : base(pm, 150, 200) { Image = image; Entry = entry; }
         public override void AddGumpLayout()
         {
-            AddImage(0, 0, 0x9CE1);
-
-            AddECHandleInput();
-
+            AddImage(0, 0, 0x9CE1); AddECHandleInput();
             AddButton(76, 88, 0x9C4B, 0x9C4B, 1198, GumpButtonType.Reply, 0);
-
-            if (Entry.Tooltip > 0)
+            if (Entry.Tooltip > 0) AddTooltip(Entry.Tooltip);
+            else { Item item = UltimaStore.UltimaStoreContainer.FindDisplayItem(Entry.ItemType); if (item != null) AddItemProperty(item); }
+            if (Entry.Name != null && Entry.Name.Length > 0)
             {
-                AddTooltip(Entry.Tooltip);
-            }
-            else
-            {
-                Item item = UltimaStore.UltimaStoreContainer.FindDisplayItem(Entry.ItemType);
-
-                if (item != null)
+                for (int j = 0; j < Entry.Name.Length; j++)
                 {
-                    AddItemProperty(item);
+                    if (Entry.Name[j].Number > 0) AddHtmlLocalized(76, 92 + j * 14 + 4, 183, 25, 1114513, $"#{Entry.Name[j].Number.ToString()}", 0x7FFF, false, false);
+                    else AddHtml(76, 92 + j * 14 + 4, 183, 25, ColorAndCenter("#FFFFFF", Entry.Name[j].String), false, false);
                 }
             }
-
-            for (int j = 0; j < Entry.Name.Length; j++)
-            {
-                if (Entry.Name[j].Number > 0)
-                {
-                    AddHtmlLocalized(76, 92 + j * 14 + 4, 183, 25, 1114513, $"#{Entry.Name[j].Number.ToString()}", 0x7FFF, false, false);
-                }
-                else
-                {
-                    AddHtml(76, 92 + j * 14 + 4, 183, 25, ColorAndCenter("#FFFFFF", Entry.Name[j].String), false, false);
-                }
-            }
-
-            AddImage(94, 126, Image);
-            AddImage(136, 280, 0x9C56);
-
-            AddLabelCropped(156, 278, 143, 25, 0x9C2, Entry.Cost.ToString());
-
-            AddECHandleInput();
+            AddImage(94, 126, Image); AddImage(136, 280, 0x9C56); AddLabelCropped(156, 278, 143, 25, 0x9C2, Entry.Cost.ToString()); AddECHandleInput();
         }
-
-        public override void OnResponse(RelayInfo info)
-        {
-            if (info.ButtonID == 1198)
-            {
-                PlayerProfile profile = UltimaStore.GetProfile(User, false);
-
-                if (profile != null)
-                {
-                    profile.Category = StoreCategory.None;
-                }
-
-                UltimaStore.OpenStore(User, Entry);
-            }
-        }
+        public override void OnResponse(RelayInfo info) { if (info.ButtonID == 1198) { PlayerProfile profile = UltimaStore.GetProfile(User, false); if (profile != null) profile.Category = StoreCategory.None; UltimaStore.OpenStore(User, Entry); } }
     }
 }

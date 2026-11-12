@@ -1,0 +1,16 @@
+{
+  "StandardCodes": {
+    "StarterPack": [
+      "FORGE-START-2026"
+    ]
+  },
+  "TimedCodes": {
+    "FoundersPack": [
+      {
+        "Code": "FORGE-START-2027",
+        "ValidFrom": "2026-11-08T00:22:27.8417361Z",
+        "ValidTo": "2026-12-08T00:22:27.8417464Z"
+      }
+    ]
+  }
+}

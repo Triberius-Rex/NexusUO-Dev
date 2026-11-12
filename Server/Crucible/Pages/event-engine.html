@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusUO - Event Engine</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+
+<body>
+
+<aside class="sidebar">
+
+    <div class="sidebar-header">
+
+        <span class="brand">
+            NexusUO
+        </span>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine" class="active">
+            Event Engine
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community">
+            Community
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        NexusUO Capability
+    </div>
+
+    <h1>
+        <span>Event</span> Engine
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        The Event Engine provides a graphical workflow system for creating
+        dynamic world activity, seasonal content, invasions, encounters,
+        and storyline events through reusable visual workflows.
+    </p>
+
+    <section class="section">
+
+        <h2>What Problem Does It Solve?</h2>
+
+        <p>
+            Traditional event creation often requires custom engineering
+            for every activity. As worlds evolve and content grows,
+            individual event scripts become increasingly difficult to
+            maintain, extend, and reuse.
+        </p>
+
+        <p style="margin-top:1rem;">
+            The Event Engine transforms event development into workflow
+            design. Creators focus on what should happen, while the
+            framework handles execution.
+        </p>
+
+        <div class="quote">
+            Create events as workflows.<br><br>
+            Not scripts.
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Visual Workflow Design</h2>
+
+        <p>
+            Every event is represented as a graphical workflow that
+            documents the complete event lifecycle.
+        </p>
+
+        <div class="workflow">
+
+<pre>
+Scheduled Event
+        ↓
+Broadcast Announcement
+        ↓
+Activate Spawn Group
+        ↓
+Monitor Objectives
+        ↓
+      Success?
+      /      \
+    Yes       No
+     ↓         ↓
+ Distribute   Escalate
+  Rewards      Threat
+</pre>
+
+        </div>
+
+        <p style="margin-top:1.5rem;">
+            The workflow becomes both the implementation and the
+            documentation.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Reusable Event Templates</h2>
+
+        <div class="grid">
+
+            <div class="card">
+                <h3>Invasions</h3>
+
+<pre>
+Warning
+   ↓
+Deployment
+   ↓
+Objectives
+   ↓
+Outcome
+</pre>
+
+            </div>
+
+            <div class="card">
+                <h3>World Bosses</h3>
+
+<pre>
+Spawn
+  ↓
+Phases
+  ↓
+Objectives
+  ↓
+Rewards
+</pre>
+
+            </div>
+
+            <div class="card">
+                <h3>Seasonal Events</h3>
+
+<pre>
+Activate
+   ↓
+Content
+   ↓
+Rewards
+   ↓
+Disable
+</pre>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Node-Based Architecture</h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Trigger Nodes</h3>
+
+<pre>
+Scheduled Event
+Manual Start
+Server Startup
+World Condition
+Quest Completion
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Logic Nodes</h3>
+
+<pre>
+Branch
+Condition
+Timer
+Counter
+Delay
+Comparison
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Spawn Nodes</h3>
+
+<pre>
+Spawn Encounter
+Activate Region
+Enable Spawner
+Disable Region
+Population Control
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Communication</h3>
+
+<pre>
+System Message
+Regional Alert
+Journal Entry
+Notification
+Announcement
+</pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Reward Nodes</h3>
+
+<pre>
+Items
+Currency
+Titles
+Progression
+Quest Unlocks
+</pre>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Framework Integration</h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Prototyping Lab</h3>
+
+                <p>
+                    Newly created creatures, items, encounters,
+                    and rewards become immediately available to
+                    event workflows.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Spawn Manager</h3>
+
+                <p>
+                    Events can activate regions, encounters,
+                    spawn groups, and world population changes.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Quest Engine</h3>
+
+                <p>
+                    Events can trigger quest chains, unlock
+                    objectives, and influence progression.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Journal</h3>
+
+                <p>
+                    Event execution, outcomes, and administrative
+                    actions can be recorded and reviewed.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Example Workflow</h2>
+
+        <div class="workflow">
+
+<pre>
+Nightfall Trigger
+        ↓
+Broadcast Warning
+        ↓
+Activate Undead Spawn Nodes
+        ↓
+Spawn Boss After 30 Minutes
+        ↓
+Monitor Boss Defeat
+        ↓
+Reward Participants
+        ↓
+Disable Event
+        ↓
+Journal Entry
+</pre>
+
+        </div>
+
+        <p style="margin-top:1.5rem;">
+            No scripting. No custom event implementation.
+            Only workflow configuration.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Long-Term Vision</h2>
+
+        <p>
+            The Event Engine exists to make event creation scalable.
+            Creators should spend time designing experiences instead
+            of rebuilding infrastructure.
+        </p>
+
+        <div class="quote">
+            Visualize the event.<br><br>
+            Connect the workflow.<br><br>
+            Deploy the experience.
+        </div>
+
+    </section>
+
+</main>
+
+</body>
+</html>

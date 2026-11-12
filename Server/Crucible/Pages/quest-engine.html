@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexusUO - Quest Engine</title>
+
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+
+<button id="navToggle" class="nav-toggle">
+    ☰
+</button>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+        <span class="brand">NexusUO</span>
+
+        <span class="tagline">
+            Shared Foundations.<br>
+            Infinite Worlds.
+        </span>
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">Home</a>
+        <a href="/status">Status</a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">Prototyping Lab</a>
+        <a href="/spawn-manager">Spawn Manager</a>
+        <a href="/quest-engine" class="active">Quest Engine</a>
+        <a href="/event-engine">Event Engine</a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">Journal</a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Nexus
+        </div>
+
+        <a href="/documentation">Documentation</a>
+        <a href="/roadmap">Roadmap</a>
+        <a href="/community">Community</a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        NexusUO Capability
+    </div>
+
+    <h1>
+        <span>Quest</span> Engine
+    </h1>
+
+    <p class="lead">
+        The Quest Engine provides a visual framework for creating objectives,
+        stories, progression paths, and player-driven experiences. Rather than
+        building quests through one-off scripts, creators assemble objectives
+        using reusable nodes, conditions, rewards, and workflows.
+    </p>
+
+    <div class="divider"></div>
+
+    <section class="section">
+
+        <h2>What Problem Does It Solve?</h2>
+
+        <p>
+            Traditional quest systems often become collections of disconnected
+            scripts that are difficult to maintain, extend, and reuse.
+        </p>
+
+        <p style="margin-top:1rem;">
+            The Quest Engine converts quest creation into a design activity
+            rather than an engineering activity.
+        </p>
+
+        <div class="quote">
+            Focus on storytelling and objectives.<br><br>
+            Not infrastructure and scripting.
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Visual Quest Construction</h2>
+
+        <p>
+            Quests are assembled using reusable quest nodes connected
+            through a visual workflow.
+        </p>
+
+        <div class="card" style="margin-top:2rem;">
+
+<pre>
+Quest Accepted
+        ↓
+Speak To NPC
+        ↓
+Kill 10 Creatures
+        ↓
+Collect Reward Item
+        ↓
+Return To Quest Giver
+        ↓
+Complete Quest
+</pre>
+
+        </div>
+
+        <p style="margin-top:1.5rem;">
+            The workflow becomes both the implementation and the documentation.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Reusable Quest Nodes</h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Objective Nodes</h3>
+
+                <pre>
+Kill Target
+
+Collect Item
+
+Visit Location
+
+Escort NPC
+
+Discover Region
+                </pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Logic Nodes</h3>
+
+                <pre>
+Branch
+
+Choice
+
+Condition
+
+Counter
+
+Timer
+                </pre>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Reward Nodes</h3>
+
+                <pre>
+Items
+
+Currency
+
+Reputation
+
+Unlock Content
+
+Progression
+                </pre>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Quest Types</h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Story Quests</h3>
+
+                <p>
+                    Narrative-driven content designed to advance a storyline.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Task Quests</h3>
+
+                <p>
+                    Repeatable objectives focused on progression and rewards.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Exploration Quests</h3>
+
+                <p>
+                    Encourage players to discover and interact with the world.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Dynamic Quests</h3>
+
+                <p>
+                    Content generated through events and changing world states.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Framework Integration</h2>
+
+        <div class="grid">
+
+            <div class="card">
+
+                <h3>Prototyping Lab</h3>
+
+                <p>
+                    Prototype creatures, items, and NPCs can immediately
+                    become quest objectives and rewards.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Spawn Manager</h3>
+
+                <p>
+                    Quest objectives can reference existing spawn nodes and
+                    encounter locations.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Event Engine</h3>
+
+                <p>
+                    Events can activate quests, modify objectives, and change
+                    available progression paths.
+                </p>
+
+            </div>
+
+            <div class="card">
+
+                <h3>Journal</h3>
+
+                <p>
+                    Quest activity, progression, completion, and outcomes can
+                    be recorded and reviewed.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Living Quests</h2>
+
+        <p>
+            Quests no longer need to be static content.
+        </p>
+
+        <p style="margin-top:1rem;">
+            World events, settlement changes, creature activity, and player
+            actions can dynamically influence quest availability and outcomes.
+        </p>
+
+        <div class="card" style="margin-top:2rem;">
+
+<pre>
+Bandit Activity Increases
+            ↓
+New Quests Become Available
+            ↓
+Players Respond
+            ↓
+Bandit Presence Reduced
+            ↓
+Quest Chain Concludes
+</pre>
+
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Long-Term Vision</h2>
+
+        <p>
+            The Quest Engine exists to make storytelling scalable.
+        </p>
+
+        <p style="margin-top:1rem;">
+            Creators should be able to build rich experiences without
+            repeatedly solving the same engineering problems.
+        </p>
+
+        <div class="quote">
+            Build objectives once.<br><br>
+            Reuse them everywhere.<br><br>
+            Tell better stories.
+        </div>
+
+    </section>
+
+</main>
+
+<script>
+
+(function () {
+
+    const sidebar =
+        document.getElementById("sidebar");
+
+    const overlay =
+        document.getElementById("sidebarOverlay");
+
+    const toggle =
+        document.getElementById("navToggle");
+
+    function isMobile() {
+        return window.innerWidth <= 900;
+    }
+
+    toggle.addEventListener("click", function () {
+
+        if (isMobile()) {
+
+            sidebar.classList.toggle("mobile-open");
+            overlay.classList.toggle("active");
+
+        } else {
+
+            sidebar.classList.toggle("collapsed");
+
+            document.body.classList.toggle(
+                "nav-collapsed"
+            );
+        }
+    });
+
+    overlay.addEventListener("click", function () {
+
+        sidebar.classList.remove("mobile-open");
+        overlay.classList.remove("active");
+
+    });
+
+})();
+</script>
+
+</body>
+</html>
