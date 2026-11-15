@@ -32,5 +32,8 @@
     <Folder Include="Crucible\Frameworks\Definitions\" />
     <Folder Include="Crucible\Frameworks\Kestrel\Modules\CrucibleJournal\" />
   </ItemGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
 
 </Project>

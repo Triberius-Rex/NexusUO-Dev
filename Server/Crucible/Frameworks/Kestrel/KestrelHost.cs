@@ -1,121 +1,74 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+
 using System;
 using System.IO;
-using System.Net;
 using System.Text;
-using System.Threading;
-using System.Diagnostics;
+using System.Threading.Tasks;
+
 using Server.Crucible.Frameworks.Kestrel.Modules.Status;
 
 namespace Server.Crucible.Frameworks.Kestrel
 {
     public static class KestrelHost
     {
-        [CallPriority(2000)]
-        public static void Initialize()
-        {
-            Start();
-        }
-        private static HttpListener _listener;
+        private static IHost _host;
         private static bool _running;
 
         public static bool Running => _running;
 
-        public static void Start()
+        [CallPriority(2000)]
+        public static void Initialize()
+        {
+            _ = Task.Run(StartAsync);
+        }
+
+        public static async Task StartAsync()
         {
             if (_running)
             {
                 return;
             }
 
-            _listener = new HttpListener();
+            _host = Host.CreateDefaultBuilder()
+                .ConfigureWebHostDefaults(webBuilder =>
+                {
+                    webBuilder.UseKestrel(options =>
+                    {
+                        options.ListenAnyIP(5000);
+                    });
 
-            _listener.Prefixes.Add("http://localhost:5000/");
-
-            _listener.Start();
+                    webBuilder.Configure(app =>
+                    {
+                        app.Run(HandleRequestAsync);
+                    });
+                })
+                .Build();
 
             _running = true;
 
             Console.WriteLine(
-                "KestrelHost: Listening on http://localhost:5000/");
+                "KestrelHost: Listening on http://0.0.0.0:5000");
 
-            Thread listenerThread =
-                new Thread(ListenLoop)
-                {
-                    IsBackground = true,
-                    Name = "Kestrel Host"
-                };
-
-            listenerThread.Start();
+            await _host.RunAsync();
         }
 
-        private static void ListenLoop()
-        {
-            while (_running)
-            {
-                try
-                {
-                    HttpListenerContext context =
-                        _listener.GetContext();
-
-                    HandleRequest(context);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine(
-                        $"KestrelHost Error: {ex.Message}");
-                }
-            }
-        }
-
-        private static void HandleRequest(
-    HttpListenerContext context)
+        private static async Task HandleRequestAsync(
+            HttpContext context)
         {
             string path =
-                context.Request.Url.AbsolutePath
-                    .ToLowerInvariant();
+                context.Request.Path.Value?
+                    .ToLowerInvariant() ?? "/";
 
-            string pageFile;
             if (path.StartsWith("/css/"))
             {
-                string cssPath =
-                    Path.Combine(
-                        Core.BaseDirectory,
-                        "Server",
-                        "Crucible",
-                        "Pages",
-                        path.TrimStart('/')
-                            .Replace('/', Path.DirectorySeparatorChar));
-
-                //Console.WriteLine($"CSS Request: {cssPath}");
-                if (File.Exists(cssPath))
-                {
-                    string css =
-                        File.ReadAllText(cssPath);
-
-                    byte[] cssBuffer =
-                        Encoding.UTF8.GetBytes(css);
-
-                    context.Response.ContentType =
-                        "text/css";
-
-                    context.Response.ContentLength64 =
-                        cssBuffer.Length;
-
-                    context.Response.OutputStream.Write(
-                        cssBuffer,
-                        0,
-                        cssBuffer.Length);
-
-                    context.Response.OutputStream.Close();
-                }
-                else
-                {
-                    context.Response.StatusCode = 404;
-                    context.Response.OutputStream.Close();
-                }
-
+                await HandleCssAsync(context, path);
                 return;
             }
+
+            string pageFile;
 
             switch (path)
             {
@@ -153,7 +106,6 @@ namespace Server.Crucible.Frameworks.Kestrel
                     break;
             }
 
-
             string fullPath =
                 Path.Combine(
                     Core.BaseDirectory,
@@ -162,29 +114,45 @@ namespace Server.Crucible.Frameworks.Kestrel
                     "Pages",
                     pageFile);
 
-            //Console.WriteLine($"Path: {fullPath}");
-
             string html =
                 File.Exists(fullPath)
                     ? File.ReadAllText(fullPath)
                     : $"<h1>Missing Page</h1><p>{fullPath}</p>";
-            html = TokenRenderer.Render(html, GlobalTokens.Get());
 
-            byte[] buffer =
-                Encoding.UTF8.GetBytes(html);
+            html = TokenRenderer.Render(
+                html,
+                GlobalTokens.Get());
 
             context.Response.ContentType =
                 "text/html";
 
-            context.Response.ContentLength64 =
-                buffer.Length;
+            await context.Response.WriteAsync(html);
+        }
 
-            context.Response.OutputStream.Write(
-                buffer,
-                0,
-                buffer.Length);
+        private static async Task HandleCssAsync(
+            HttpContext context,
+            string path)
+        {
+            string cssPath =
+                Path.Combine(
+                    Core.BaseDirectory,
+                    "Server",
+                    "Crucible",
+                    "Pages",
+                    path.TrimStart('/')
+                        .Replace('/',
+                            Path.DirectorySeparatorChar));
 
-            context.Response.OutputStream.Close();
+            if (!File.Exists(cssPath))
+            {
+                context.Response.StatusCode = 404;
+                return;
+            }
+
+            context.Response.ContentType = "text/css";
+
+            await context.Response.WriteAsync(
+                File.ReadAllText(cssPath));
         }
     }
 }
