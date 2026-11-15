@@ -86,7 +86,7 @@ namespace Server.Crucible.Frameworks.Kestrel
                         path.TrimStart('/')
                             .Replace('/', Path.DirectorySeparatorChar));
 
-                Console.WriteLine($"CSS Request: {cssPath}");
+                //Console.WriteLine($"CSS Request: {cssPath}");
                 if (File.Exists(cssPath))
                 {
                     string css =
@@ -162,7 +162,7 @@ namespace Server.Crucible.Frameworks.Kestrel
                     "Pages",
                     pageFile);
 
-            Console.WriteLine($"Path: {fullPath}");
+            //Console.WriteLine($"Path: {fullPath}");
 
             string html =
                 File.Exists(fullPath)

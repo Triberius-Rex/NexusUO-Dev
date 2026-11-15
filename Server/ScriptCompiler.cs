@@ -71,7 +71,7 @@ namespace Server
             {
                 MethodInfo m = invoke[index];
 
-                Console.WriteLine($"INIT: {m.DeclaringType.FullName}");
+               // Console.WriteLine($"INIT: {m.DeclaringType.FullName}");
                 m.Invoke(null, null);
             }
         }

@@ -110,6 +110,9 @@ namespace Server
 
         public static bool Unix { get; private set; }
 
+        public static DateTime StartTime { get; private set; }
+        
+
         public static string FindDataFile(string path)
         {
             if (DataDirectories.Count == 0)
@@ -340,6 +343,7 @@ namespace Server
 
         public static void Setup(IEnumerable<string> args)
         {
+            StartTime = DateTime.UtcNow;
 #if DEBUG
             Debug = true;
 #endif
