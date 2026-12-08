@@ -145,19 +145,19 @@ In-game operator commands are listed in [Documentation/user/commands.md](Documen
 
 ## License
 
-NexusUO is distributed under the **GNU General Public License v3.0 or later**. The full text is in
-[LICENSE](LICENSE).
+NexusUO is distributed under the **GNU General Public License v2.0**, the same license as the
+TrueUO tree it derives from. The full text is in [LICENSE](LICENSE).
 
-The tree is a combination of three licenses of origin, which is why v3 is the only coherent target:
+Three origins meet in this repository, and one of them is still open:
 
-- **RunUO / ServUO / TrueUO** code — GPL v2 *or later* (28 files carry the header explicitly)
-- **ModernUO** code — GPL v3 *or later* (`Server/HashUtility.cs`, `Server/Logging/*`,
-  `Server/Timer/*`)
-- **NexusUO**'s own code — GPL v3, as the work above is under
+- **RunUO / ServUO / TrueUO** code — GPL v2; the 20 inherited RunUO files say "v2 or later"
+- **NexusUO**'s own code — GPL v2, following the tree it lives in
+- **ModernUO** components — GPL **v3** (`Server/HashUtility.cs`, `Server/Logging/*`,
+  `Server/Timer/*`). These came in with the TrueUO import, which ships them the same way, and they
+  cannot be redistributed under v2 — the one item still to resolve, by grant or replacement
 
-The inherited GPL v2 text is preserved at
-[Documentation/licenses/GPL-2.0.txt](Documentation/licenses/GPL-2.0.txt). What is *not* covered by
-this license — Ultima Online client data and the third-party content origins — is set out in
+Ultima Online client data is Electronic Arts' and is not distributed here. The full inventory,
+the spawn-data provenance and the open licensing question are set out in
 [Documentation/licensing.md](Documentation/licensing.md).
 
 ## Credits

@@ -85,6 +85,17 @@ to avoid file locks. It belongs to that build command, not to the project.
   cleared; an out-of-tree `-o` build additionally reports `NETSDK1194`).
 - `dotnet publish -r linux-x64`: succeeds.
 - Static checks: no unguarded Windows-only calls reported by the analyzer.
-- **Not verified at runtime on Linux**: no Linux host has been available. Map
-  colour output was confirmed on Windows using the radar path (`NEXUSUO_MAP_RENDERER=radar`),
-  which is the same code Linux takes by default.
+- **Linux runtime was exercised, but not by this build.** An earlier Linux host
+  was in use during the spawn-map work, and it is where the wrong-colour problem
+  appeared: the old renderer tinted tiles by height, which does not reproduce
+  client colours, and the fix — reading `radarcol.mul` and replicating the client
+  block rule — was arrived at and checked against renders from that host (see
+  `map-rendering.md` §History). So "no Linux host has ever run this code" is
+  wrong, and an earlier version of this section said it.
+- **What is still unverified** is the portability work in section 1 as it stands
+  today: the POSIX signal handlers, the native library resolver, the GDI+
+  fallbacks and the stdin guards have been built and published for `linux-x64`,
+  not observed. This machine has no Linux host, so the radar path
+  (`NEXUSUO_MAP_RENDERER=radar`) was confirmed on Windows instead. It is the code
+  Linux takes by default, which is why the colour fix carries over — an argument
+  from the code path, not a run.

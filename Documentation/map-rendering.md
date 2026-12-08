@@ -64,3 +64,16 @@ The Linux/wrong-colour issue was not a channel-order or pipeline bug (a pixel
 comparison matched the old pipeline at 99.93%). The old renderer tinted tiles by
 height, which does not reproduce client colours at all. Reading `radarcol.mul`
 and replicating the block rule fixed it.
+
+## Verification
+
+- **Run on a Linux host:** the wrong colours appeared there, and the
+  `radarcol.mul` block rule was checked against renders from that machine. This is
+  the only part of the Linux port with runtime evidence attached to it.
+- **Run on Windows:** the radar path (`NEXUSUO_MAP_RENDERER=radar`) reproduces the
+  same output here, and it is the path Linux selects by default, so the two
+  agree by code path as well as by observation.
+- **Not recorded:** which client data set or facet the Linux comparison was
+  rendered from, and no date — so this cannot be re-run from this document alone.
+  The art renderer is Windows-only by construction (`ArtData` returns "no art"
+  elsewhere), so it has never been exercised on Linux and never will be.
