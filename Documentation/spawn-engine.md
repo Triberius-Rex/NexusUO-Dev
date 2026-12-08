@@ -887,6 +887,89 @@ file is missing.
    `ExploringTheDeep/Generate.cs`. They keep working after deletion but should be
    retired with it.
 
+## Taming
+
+### Release on tame
+
+A creature leaves its node once it becomes controlled. `ReleaseTamedCreature` is the only
+implementation; the sweep, `ReleaseControlledCreatures`, walks each node's own
+`ActiveSpawnState.LiveEntities` and picks out the `BaseCreature.Controlled` entries.
+`LiveEntities` is per node, so nothing the engine did not spawn is ever considered.
+
+It runs from two places:
+
+- **`TameWatcher`**, a `Timer` on a `TameScanSeconds` (5 s) interval, in the same idempotent
+  start block as the proximity and save watchers. Taming fires no `EventSink` event in this tree,
+  so it has to be polled: delaying a release by a few seconds costs nothing, because the
+  replacement is queued on the node's own delay anyway.
+- **`ValidatePopulation`** at load/reload, which is what releases pets tamed under the old
+  behaviour when a restart re-adopts them through `RebuildOwnershipGlobal`.
+
+**Rejected: hooking taming where it happens.** `SetControlMaster`, stabling and the GM
+`controlmaster` command are separate paths, and subscribing them is not worth putting framework
+code in `Server/` for one rule. The watcher reads a property and a per-node set the engine
+already owns.
+
+What is released, in this order:
+
+1. `Ownership.Remove(mob)` and `state.UnregisterEntity(mob)`.
+2. The entry resolves from the ownership record's `EntryId` **before** the attachment is deleted,
+   because `ResolveEntry` uses the attachment as its last fallback.
+3. `entry.CurrentCount--`.
+4. The `JsonSpawnerAttachment` is deleted.
+5. `QueueRespawn(state, entry)` — the replacement arrives on the node's `MinDelay`/`MaxDelay`,
+   exactly as after a kill.
+
+Deliberately withheld: `SpawnerHooks.OnSpawnedDeath` and `HandleProgressiveKill`. The slot comes
+back; the kill credit does not. A tamed creature that later dies therefore hits the "ownership not
+found" branch in `HandleMobileDeath`, which now returns quietly with a trace line instead of
+reporting a missing record.
+
+Why release at all: a tamed pet used to keep its attachment and its count. It occupied node
+capacity for the rest of its life, `RebuildOwnershipGlobal` re-adopted it at every restart (it
+resets each `CurrentCount` to 0 and re-counts from attachments), and `DeleteNode` — which retires
+everything in `Ownership` under the node's id — **killed the pets** when a node was deleted or
+recreated.
+
+Deleting the attachment rather than marking it is deliberate: a kept marker would let
+`RebuildOwnershipGlobal` and `DeleteNode` find the pet again, which is exactly what release exists
+to prevent.
+
+**Rejected: OSI's "tamed and left the region" rule.** `Data/Regions.xml` defines 460 regions but
+only 50 `<spawn>` entries, and those are small named parcels (fields, farms). The overland between
+them is one catch-all region or none, so a region-exit test would either never fire or fire on
+stabling. `Controlled` alone is the trigger.
+
+**Accepted consequence:** tame → release is uncounted. The slot is freed at tame time and the node
+refills it, so the released pet is a wild creature no node accounts for. Repeated cycles add
+creatures the node does not count. `[SpawnAudit` can count unowned wild creatures if that ever
+needs measuring.
+
+### Progressive nodes are untamable
+
+`SpawnMobile` sets `Tamable = false` on every creature it places for a node with `IsProgressive`,
+after the template's properties are applied. The node wins over a definition's `tamable` field
+(`PrototypeGraph.cs:836`) and over any spawn argument that set it.
+
+Reason: tiers advance on kills (`HandleProgressiveKill`), and a tamed creature has left the node,
+so taming one would advance a tier on a path that is not a kill.
+
+`Tamable` (`BaseCreature.cs:3661`) is per-mobile and serialized, so it survives a restart. Both
+taming gates read it: `AnimalTaming.cs:141` on the first attempt and `:287` on a re-tame.
+
+Not retroactive: creatures spawned by a progressive node and tamed before this change stay tamed.
+
+### Verification
+
+- **Built:** 2026-12-08, `dotnet build Scripts/Scripts.csproj -v q -o <temp>` — succeeded, 0
+errors, 0 warnings in `Scripts`. The first run also reported four pre-existing `Server/` warnings
+(`HashUtility.cs` CS8632 ×2, `ArtData.cs` and `FileIndex.cs` CA2022); this change adds none.
+- **Not run:** neither rule has been exercised on the shard. What would confirm them:
+  tame a standard-node creature and watch `CurrentCount` drop and a respawn queue on the node's
+  delay; `[props` the creature to confirm the `JsonSpawnerAttachment` is gone; restart and confirm
+  the count does not come back; delete a node a pet was tamed from and confirm the pet survives;
+  attempt to tame a progressive node's creature and be refused at the skill check.
+
 ## Known limitations
 
 - The external-change guard blocks writes but cannot merge: an operator has to

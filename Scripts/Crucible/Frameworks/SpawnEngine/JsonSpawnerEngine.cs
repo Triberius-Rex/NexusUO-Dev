@@ -173,6 +173,16 @@ namespace Server.Engines.JsonSpawner
                 _proximityWatcher.Start();
             }
 
+            //
+            // Taming has no event to subscribe to, so it is polled. Same
+            // idempotence rule as the proximity and save watchers.
+            //
+            if (_tameWatcher == null)
+            {
+                _tameWatcher = new TameWatcher();
+                _tameWatcher.Start();
+            }
+
             WatchDatabase();
         }
         private static void ReconcileWorld()
@@ -718,6 +728,14 @@ namespace Server.Engines.JsonSpawner
         private const int ProximityScanSeconds = 2;
 
         //
+        // How often a tamed creature is noticed and released. Nothing
+        // breaks if this is slow: the slot is freed a few seconds late
+        // and the replacement waits on the node's own delay anyway. The
+        // scan walks each node's own LiveEntities, never the world.
+        //
+        private const int TameScanSeconds = 5;
+
+        //
         // Failed fills in a row before a node stops trying. Ten is
         // roughly ten respawn cycles: long enough that a transient
         // blockage is not punished, short enough that a node underwater
@@ -733,6 +751,8 @@ namespace Server.Engines.JsonSpawner
         private const int CurrentSchemaVersion = 1;
 
         private static ProximityWatcher _proximityWatcher;
+
+        private static TameWatcher _tameWatcher;
 
         private static string _lastSpawnError;
 
@@ -855,8 +875,16 @@ namespace Server.Engines.JsonSpawner
 
         private static void ValidatePopulation()
         {
-            SpawnTrace.Write("ENTER ValidatePopulation");
+                        SpawnTrace.Write("ENTER ValidatePopulation");
+
             SpawnTrace.Write($"ValidatePopulation: States={ActiveStates.Count}");
+
+            //
+            // Tamed creatures go before the fill, so a slot freed here is
+            // queued on the normal delay rather than refilled at once.
+            //
+            ReleaseControlledCreatures();
+
             foreach (var state in ActiveStates.Values)
             {
                 foreach (var entry
@@ -1300,6 +1328,35 @@ namespace Server.Engines.JsonSpawner
                 {
                     Console.WriteLine(
                         $"[JsonSpawner] Proximity scan failed: {ex.Message}");
+                }
+            }
+        }
+
+        //
+        // Releases creatures that have become controlled since the last
+        // pass. Taming is not an EventSink event in this tree, and the
+        // alternatives (hooking SetControlMaster, stabling and the GM
+        // command) would put framework code in Server/ for one rule.
+        //
+        private sealed class TameWatcher : Timer
+        {
+            public TameWatcher()
+                : base(
+                    TimeSpan.FromSeconds(TameScanSeconds),
+                    TimeSpan.FromSeconds(TameScanSeconds))
+            {
+            }
+
+            protected override void OnTick()
+            {
+                try
+                {
+                    ReleaseControlledCreatures();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"[JsonSpawner] Tame scan failed: {ex.Message}");
                 }
             }
         }
@@ -3039,6 +3096,19 @@ namespace Server.Engines.JsonSpawner
                 InvasionRoute.Apply(routed, def);
             }
 
+            //
+            // A progressive node advances its tiers on kills. A tamed
+            // creature leaves the node at the moment it is tamed, so
+            // allowing taming would let a player feed a tier without a
+            // kill. The node wins over the template's own Tamable value,
+            // which PrototypeGraph or a spawn argument may have set.
+            //
+            if (def.IsProgressive &&
+                mob is BaseCreature untameable)
+            {
+                untameable.Tamable = false;
+            }
+
             AttachOwnership(
                 mob,
                 def.Id,
@@ -3179,6 +3249,129 @@ namespace Server.Engines.JsonSpawner
         }
         //
         // ============================================================
+        //  TAME RELEASE
+        // ============================================================
+        //
+
+        //
+        // Taming takes a creature out of the node's ownership for good.
+        //
+        // It is treated as a kill for capacity purposes and nothing
+        // else: the record and the attachment go, the count drops, and a
+        // replacement is queued on the node's usual delay. The pet keeps
+        // existing and keeps its loot; it simply stops being the node's
+        // creature.
+        //
+        // The attachment has to go with the record. Leaving it would
+        // re-adopt the pet in RebuildOwnershipGlobal, which inflates the
+        // count again at every restart, and would let DeleteNode retire a
+        // player's pet along with the node.
+        //
+        private static bool ReleaseTamedCreature(Mobile mob)
+        {
+            if (mob == null || mob.Deleted)
+            {
+                return false;
+            }
+
+            if (!Ownership.TryGetValue(
+                    mob,
+                    out var info))
+            {
+                return false;
+            }
+
+            ActiveSpawnState state = info.State;
+
+            Ownership.Remove(mob);
+
+            state?.UnregisterEntity(mob);
+
+            var attachment =
+                XmlAttach.FindAttachment(
+                    mob,
+                    typeof(JsonSpawnerAttachment))
+                as JsonSpawnerAttachment;
+
+            //
+            // Resolve before the attachment is deleted: it is the last
+            // fallback when the ownership record's entry id no longer
+            // matches the node.
+            //
+            SpawnEntry entry =
+                state == null
+                    ? null
+                    : ResolveEntry(state, info.EntryId, attachment);
+
+            if (entry != null && entry.CurrentCount > 0)
+            {
+                entry.CurrentCount--;
+            }
+
+            attachment?.Delete();
+
+            if (state != null && entry != null)
+            {
+                QueueRespawn(state, entry);
+            }
+
+            SpawnTrace.Write(
+                $"[JsonSpawner] Released tamed {mob.Name} " +
+                $"({(entry == null ? "unknown entry" : entry.TemplateName)}) " +
+                $"from {info.Id}");
+
+            //
+            // Not SpawnerHooks.OnSpawnedDeath and not HandleProgressiveKill:
+            // the slot comes back, the kill credit does not.
+            //
+            return true;
+        }
+
+        //
+        // Walk each node's own creatures and release the ones that are
+        // controlled. LiveEntities is per node, so this never looks at a
+        // creature the engine did not spawn. The list is copied because
+        // releasing mutates the set.
+        //
+        private static void ReleaseControlledCreatures()
+        {
+            foreach (var state in ActiveStates.Values)
+            {
+                if (state == null || state.Definition == null)
+                {
+                    continue;
+                }
+
+                List<Mobile> controlled = null;
+
+                foreach (object entity in state.LiveEntities)
+                {
+                    if (entity is BaseCreature creature &&
+                        creature.Controlled)
+                    {
+                        if (controlled == null)
+                        {
+                            controlled = new List<Mobile>();
+                        }
+
+                        controlled.Add(creature);
+                    }
+                }
+
+                if (controlled == null)
+                {
+                    continue;
+                }
+
+                foreach (Mobile creature in controlled)
+                {
+                    ReleaseTamedCreature(creature);
+                }
+            }
+        }
+
+        //
+        // ============================================================
         //  DEATH HANDLING
         // ============================================================
         //
@@ -3195,6 +3388,20 @@ namespace Server.Engines.JsonSpawner
                     mob,
                     out var info))
             {
+                //
+                // A tamed creature left the node when it was tamed, so
+                // its death frees no slot and queues no replacement. That
+                // is the expected outcome, not a missing record.
+                //
+                if (mob is BaseCreature tamed && tamed.Controlled)
+                {
+                    SpawnTrace.Write(
+                        $"[JsonSpawner] {mob.Name} died tamed; the node " +
+                        $"already replaced it.");
+
+                    return;
+                }
+
                 SpawnTrace.Write(
                     $"[JsonSpawner] Ownership not found for mobile {mob}");
 
