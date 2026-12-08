@@ -162,7 +162,7 @@ this license â€” Ultima Online client data and the third-party content origins â
 
 ## Credits
 
-NexusUO stands on [RunUO](https://www.runuo.com), ServUO and
+NexusUO stands on [RunUO](https://www.runuo.com), ServUO(https://www.serveruo.dev) and
 [TrueUO](https://www.trueuo.com) for the engine, and on
 [ModernUO](https://github.com/modernuo/ModernUO) for the timer wheel, logging and hashing
 components. The Heritage Sovereign elements come from Dan Tasar's system at TrueUO. *Ultima Online*
