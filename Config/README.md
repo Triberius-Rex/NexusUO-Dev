@@ -14,3 +14,23 @@ To force an option to use its default setting, prefix it with an `@`, ex:
 
 This will ignore the current value setting and suppress config warnings about options using their default values.
 
+## Where a key's name comes from
+
+Every entry is stored as `<FileName>.<Key>`, so the file a setting lives in is part
+of its name:
+
+| File | How code reads it |
+| --- | --- |
+| `Config/Server.cfg` | `Config.Get("Server.Port", 2595)` |
+| `Config/AutoSave.cfg` | `Config.Get("AutoSave.Enabled", true)` |
+| `Config/Accounts.cfg` | `Config.Get("Accounts.RestrictDeletion", true)` |
+
+A bare key is never found: the lookup misses, the caller falls back to its own
+default, and the shard prints `Config: Warning, using default value for <key>` at
+startup. That warning means **the file is being ignored**, not that the value is
+wrong.
+
+The `@` prefix above is the other way to make a value inert, and the opposite
+trap: it suppresses that warning, so a dead setting looks healthy. A key that is
+meant to apply must carry neither a missing scope nor an `@`.
+

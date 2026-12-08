@@ -58,6 +58,14 @@ Saves/Crucible/
 - A delete is audited too. It snapshots the file first, so a deletion is
   recoverable from history even though there is no restore endpoint yet.
 
+`Saves/Crucible` sits inside the tree the world backup moves. `AutoSave.Backup`
+takes the whole of `Saves/` into `Backups/Automatic/Most Recent` and `World.Save`
+recreates `Saves/` from world state, which does not include `Crucible` — so
+without help the live trail was relocated on every autosave and the log restarted
+from the first save afterwards. `Backup` now copies `Saves/Crucible` aside before
+the move and copies it back immediately after, keeping it in both places; see
+`Documentation/content-backups.md`.
+
 ## Revision protocol
 
 1. A `GET` that serves a content document adds:
@@ -96,10 +104,15 @@ new token; the author has to reload, which is the point.
 
 ## Journal page
 
-`/api/journal/entries?count=100` returns the newest entries first. The Journal page renders them as a list of time, action, kind/id, actor and
-`old → new` revision, with the save summary underneath. It polls nothing: the
-page loads once and the Refresh button re-reads. The endpoint is read-only and
-the page sits at GameMaster, next to the content builders, because the log
+The Journal page shows **the four most recent changes only** — time, action,
+kind/id, actor, `old → new` revision and the save summary underneath. It asks
+`/api/journal/entries?count=5` for one entry more than it draws, so it can tell
+whether the log continues and, when it does, say where to look:
+`Saves/Crucible/content-audit.jsonl`, read by hand. The page requests one extra
+entry rather than a total, so `/api/journal/entries` keeps its single
+`?count=` parameter (clamped to 1–500) with no second route. It polls nothing:
+the page loads once and the Refresh button re-reads. The endpoint is read-only
+and the page sits at GameMaster, next to the content builders, because the log
 names accounts and document ids.
 
 The previous page was a vision statement for a world-event ledger. The existing
@@ -128,6 +141,11 @@ real today.
   `WebSessions.MinimumAccess` rather than adding a third tier.
 - **Delete is guarded and audited.** The request only named saves, but a stale
   tab deleting a newer document is the same failure with a worse outcome.
+- **Four entries on the page, the file for everything else.** The page is a
+  glance, not a viewer: staff want the last few changes, and a long list pushes
+  the reference material below the fold. Everything older belongs in the JSONL,
+  which is the authoritative record anyway. `MAX_ENTRIES = 4` in
+  `journal.html` is the single place the cap lives.
 
 ## Rejected alternatives
 
@@ -142,6 +160,10 @@ real today.
 - **Automatic merge or last-write-wins with a warning.** A merge needs a
   document-aware diff that does not exist; a warning still loses the other
   author's save.
+- **Paging controls, or clamping the cap on the server.** Paging turns a glance
+  into a browsing session and needs cursor state the log does not have; a
+  server-side clamp would let one page's layout rule the API's contract for
+  every future reader.
 
 ## Verification
 
@@ -153,6 +175,11 @@ real today.
   `NETSDK1194`, two `CS8632` notes in `Server/HashUtility.cs` and two `CA2022`
   notes in `Server/ArtData.cs` and `Server/FileIndex.cs`; none is in the new
   files.
+- Rebuilt for the shard on 2026-12-08 with `dotnet build -c Debug` into the
+  repository root: **0 errors, 4 warnings**, the same `CS8632` and `CA2022`
+  notes (`NETSDK1194` only appears when `-o` is passed). The root `Server.dll`
+  and `Server/bin/Debug/Server.dll` are byte-identical and `NexusUO.exe` was
+  rebuilt in the same minute, so the shard that ran held this code.
 - All inline `<script>` blocks in the five touched pages parse under Bun
   (`new Function`): `prototyping-lab.html`, `quest-engine.html`,
   `event-engine.html`, `tribe-tools.html`, `journal.html`.
@@ -163,22 +190,57 @@ real today.
   token, the audit line keeps both revisions and the actor, and the history copy
   holds the previous bytes. **This does not cover the HTTP routes or the
   editors** — it only proves the file-level service.
-- **Not run.** The shard was not restarted, so no audit line has been written,
-  no history copy has been made, the journal table has never loaded, and no
-  `409` has been observed. The following are the first checks on the next
-  start:
-  1. Save a definition once → `Saves/Crucible/content-audit.jsonl` gains one
-     `create` line and `/journal` shows it.
-  2. Save it again → the first file appears under
-     `Saves/Crucible/history/definition/<id>/`, the line says `save`, and the
-     revision changes.
-  3. Open the same definition in a second tab, save there, then save the first
-     tab → the first tab gets a `409` and its file on disk is unchanged.
-  4. Delete a definition → a `delete` line and a history copy exist.
-  5. Repeat one save for a quest, an event and the tribe file, and confirm each
-     has its own `kind` folder.
-  6. Sign in as a Player and open `/journal` → the navigation entry is hidden
-     and the direct URL is refused at GameMaster.
+- **Runtime, 2026-12-08.** The shard was restarted and one definition
+  (`urchillian`, stored at `Encyclopedia/urchillian.json`) was created and then
+  saved again from the Prototyping Lab as `Cron949`. The log recorded:
+
+  ```
+  create  definition/urchillian  07:28:55Z  ""                -> 0b1b0e2553ea39a7  overrides=2
+  save    definition/urchillian  07:29:19Z  0b1b0e2553ea39a7 -> 934a860e9adff6e7  overrides=3
+  save    definition/urchillian  07:52:05Z  1157dc6f9d056041 -> 4b493cf4841acca7  overrides=3
+  ```
+
+  Against the real files this confirms:
+  - the `create` line carries an empty `oldRevision` and made **no** snapshot,
+    because there was no previous file to keep;
+  - the `save` line kept both revisions and the actor, and the summary followed
+    the content (`overrides=2` → `3`);
+  - `Saves/Crucible/history/definition/urchillian/20261208T072919481Z-0b1b0e2553ea39a7.json`
+    holds the previous bytes: its SHA-256 prefix is `0b1b0e2553ea39a7`, exactly
+    the `oldRevision` in the audit line;
+  - the live `Encyclopedia/urchillian.json` hashes to `934a860e9adff6e7`,
+    exactly the `newRevision` — direct proof that the token is the file-byte
+    hash and not a stored field;
+  - `at` is UTC: `07:28:55Z` against a local file time of `02:28`.
+  - the third line was written after a shard restart, so the log appended to the
+    restored file instead of starting over, and its snapshot
+    (`...20261208T075205632Z-1157dc6f9d056041.json`, 550 bytes) hashes to
+    `1157dc6f9d056041` — the token the save replaced.
+- **A stale save is refused, observed 2026-12-08.** With `urchillian` loaded in
+  the Prototyping Lab, `meta.updated` was rewritten on disk behind the open tab
+  and Save was pressed. The editor showed the red toast `NOT SAVED - it changed
+  since you loaded it. Reload before saving.`, `Encyclopedia/urchillian.json`
+  kept the token it had (`8b8431ea1159b0c1`), and the log stayed at nine lines —
+  a refused save writes nothing. This is the conflict path the feature exists
+  for, and the first time it has fired.
+- **Still not observed.** The other three editors and the Journal have not been
+  exercised: `/journal` has not been loaded against this log (including the
+  four-entry cap and its "older entries" line), no `delete` has been audited,
+  and the 25-version prune has not run because only eight versions exist. The
+  remaining checks:
+  1. Delete a definition → a `delete` line and a snapshot of the deleted file.
+  2. One save each for a quest, an event and the tribe file, and confirm the
+     `quest/`, `event/` and `tribe/tribes/` history folders appear.
+  3. Sign in below GameMaster and open `/journal` → the navigation entry is
+     hidden and the direct URL is refused.
+- **The `AutoSave` hold/restore survives a rotation, observed 2026-12-08.** The
+  first run of the staged order (shard built 03:17:19) rotated at 03:17:34: the
+  ten lines already in `Saves/Crucible/content-audit.jsonl` were still there
+  afterwards instead of restarting, all three generations
+  (03:17:34 / 03:14:44 / 03:12:39) hold a `Crucible/` folder, `Saves-Pending` was
+  gone and `Backups/Temp/` was empty. The earlier 02:54:09 rotation proved the
+  same thing for the pre-staging version. A copy back that genuinely fails — the
+  `Preserve` rescue into `Recovered/` — has still not been forced.
 
 ## Known gaps and next step
 
@@ -189,6 +251,12 @@ real today.
   restore itself is audited).
 - **The audit file is never rotated.** It is one line per save, so growth is
   slow, but a busy shard should rotate by month and keep the last N months.
+- **A save during the `Backup` hold/restore window can be lost.** `Backup` copies
+  the trail out, moves `Saves/`, then copies it back; an audit line written in
+  between lands in the newly created `Saves/Crucible` and is overwritten by the
+  restored copy, and it never reached the backup either. The window is short and
+  a content save at that instant is unlikely, but a lock shared with
+  `ContentAudit` is the real fix.
 - **`Recent(500)` reads the whole file.** Fine at current volume; rotation is
   the fix if it ever grows into the hundreds of thousands.
 - **History is capped per document, not per shard.** Twenty-five copies of a

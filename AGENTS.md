@@ -43,6 +43,7 @@ Systems documented so far:
 - `Documentation/loot-fidelity.md`
 - `Documentation/script-index.md`
 - `Documentation/content-audit.md`
+- `Documentation/config.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/event-engine.md` and

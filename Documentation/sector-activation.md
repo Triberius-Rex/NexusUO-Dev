@@ -51,7 +51,8 @@ two cannot drift apart and oscillate.
 ## The change
 
 `SectorActiveRange` was `private const int SectorActiveRange = 2;`. It is now a
-lazily-read property backed by `Config.Get("SectorActiveRange", 3)`:
+lazily-read property backed by `Config.Get("Server.SectorActiveRange", 2)` — the
+default kept at 2 so a missing key preserves the old behaviour:
 
 ```csharp
 private static int m_SectorActiveRange = -1;
@@ -62,13 +63,21 @@ private static int SectorActiveRange
     {
         if (m_SectorActiveRange < 0)
         {
-            m_SectorActiveRange = Math.Max(0, Config.Get("SectorActiveRange", 2));
+            m_SectorActiveRange = Math.Max(0, Config.Get("Server.SectorActiveRange", 2));
         }
 
         return m_SectorActiveRange;
     }
 }
 ```
+
+The scope prefix is not decoration. `Config.LoadFile` stores every entry as
+`"<FileName>.<Key>"`, so a key in `Config/Server.cfg` is `Server.SectorActiveRange`
+and a key in `Config/AutoSave.cfg` is `AutoSave.Enabled`. The first version of this
+change asked for the bare `"SectorActiveRange"`, which is never found: the shard
+logged `Config: Warning, using default value for SectorActiveRange` at startup and
+ran on the default, silently ignoring the file. Every other `Config.Get` call in
+the tree uses the prefixed form; this was the only bare key.
 
 `Config/Server.cfg` carries the key with the tile sizes written beside it. The
 value is read once, on the first player entry, and cached in the field.
@@ -127,10 +136,18 @@ a moment before it starts to wander, even inside the box.
 the session log; this change was compiled with the spawn-engine changes of the
 same day and the build reported 0 errors (1 `NETSDK1194` out-of-tree warning).
 
-**Not run.** Nothing here was observed on a live shard, and no creature was
-watched waking at a different distance. Only the mechanism is verified — the key
-is read and the default matches the old constant, so a shard that leaves
-`Config/Server.cfg` alone behaves exactly as it did before this file existed.
+**Key resolution verified at runtime, wake box not.** The first version asked
+for the bare `Config.Get("SectorActiveRange", 2)`, which could never match the
+scoped key `Server.SectorActiveRange`: every boot printed
+`Config: Warning, using default value for SectorActiveRange` and the property
+fell back to 2 whatever the file said. After the scope fix and a restart on
+2026-12-08 that warning is gone, so the value in `Config/Server.cfg` is now the
+one being applied.
+
+No creature was watched waking at a different distance, and the file still says
+`SectorActiveRange=2`, which is also the code default. So what is proven is that
+the key resolves, not that raising it widens the box — that needs a run at 3 with
+the AI watched at 90+ tiles.
 
 ## Gaps and next step
 

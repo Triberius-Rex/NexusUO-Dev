@@ -433,6 +433,47 @@
             color: #7fd36a;
         }
 
+        .proto-toast {
+            position: fixed;
+            right: 1.25rem;
+            bottom: 1.25rem;
+            z-index: 80;
+
+            max-width: 24rem;
+            padding: .7rem 1rem;
+
+            border: 1px solid rgba(255, 255, 255, .18);
+            border-radius: 10px;
+
+            background: rgba(18, 18, 22, .96);
+            color: #f2f2f4;
+
+            font-size: .85rem;
+            line-height: 1.35;
+
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+
+            opacity: 0;
+            transform: translateY(.6rem);
+            transition: opacity .18s ease, transform .18s ease;
+
+            pointer-events: none;
+        }
+
+        .proto-toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .proto-toast.ok {
+            border-color: #7fd36a;
+        }
+
+        .proto-toast.error {
+            border-color: #ff7b6b;
+            color: #ffd9d3;
+        }
+
         .proto-sub {
             font-size: .78rem;
             letter-spacing: .08em;
@@ -1301,6 +1342,33 @@
     function setStatus(text, cls) {
         dom.status.textContent = text;
         dom.status.className = "proto-status" + (cls ? " " + cls : "");
+    }
+
+    //
+    // The status line under the header is easy to miss, so an outcome that
+    // matters - saved, refused, failed - also gets a toast. Errors stay long
+    // enough to read a conflict message; a success clears itself.
+    //
+    var toastTimer = 0;
+
+    function notify(text, cls) {
+        var toast = document.getElementById("protoToast");
+
+        if (!toast) {
+            return;
+        }
+
+        toast.textContent = text;
+        toast.className = "proto-toast" + (cls ? " " + cls : "") + " show";
+
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+            toastTimer = 0;
+        }
+
+        toastTimer = setTimeout(function () {
+            toast.className = "proto-toast" + (cls ? " " + cls : "");
+        }, cls === "error" ? 8000 : 3500);
     }
 
     function api(url, options) {
@@ -2897,6 +2965,11 @@
                     "This definition changed since it was loaded. Reload it before saving.",
                     "error"
                 );
+
+                notify(
+                    "NOT SAVED - it changed since you loaded it. Reload before saving.",
+                    "error"
+                );
                 return;
             }
 
@@ -2907,8 +2980,21 @@
                         data.error || "unknown error"),
                     "error"
                 );
+
+                notify(
+                    "NOT SAVED - " +
+                    ((data.errors && data.errors.join(" ")) ||
+                        data.error || "unknown error"),
+                    "error"
+                );
                 return;
             }
+
+            notify(
+                "Saved \"" + state.name + "\" - " + data.nodes +
+                " nodes, " + data.connections + " connections.",
+                "ok"
+            );
 
             state.id = data.id;
             state.revision = data.revision || "";
@@ -2921,6 +3007,7 @@
             loadEntries();
         }).catch(function (error) {
             setStatus("Save failed: " + error.message, "error");
+            notify("NOT SAVED - " + error.message, "error");
         });
     }
 
@@ -3087,6 +3174,8 @@
     })();
 
 </script>
+
+<div class="proto-toast" id="protoToast" role="status" aria-live="polite"></div>
 
 </body>
 </html>

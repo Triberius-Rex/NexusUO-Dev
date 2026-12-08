@@ -322,6 +322,11 @@ Manual Modification
         const status = document.getElementById("journalStatus");
         const refresh = document.getElementById("journalRefresh");
 
+        // The page shows the newest few changes only; everything older is
+        // read from Saves/Crucible/content-audit.jsonl. One extra entry is
+        // requested so the page can tell whether more exist.
+        const MAX_ENTRIES = 4;
+
         if (!entries || !status || !refresh) {
             return;
         }
@@ -338,7 +343,7 @@ Manual Modification
             return value ? String(value).slice(0, 8) : "new";
         }
 
-        function render(list) {
+        function render(list, more) {
             if (!list.length) {
                 entries.innerHTML =
                     '<p class="journal-empty">No content changes recorded yet.</p>';
@@ -365,14 +370,18 @@ Manual Modification
                     '</div>' +
                     summary +
                     '</article>';
-            }).join("");
+            }).join("") + (more
+                ? '<p class="journal-more">Showing the ' + MAX_ENTRIES +
+                  ' most recent changes. Older entries are in ' +
+                  '<code>Saves/Crucible/content-audit.jsonl</code>.</p>'
+                : "");
         }
 
         function load() {
             status.textContent = "Loading...";
             refresh.disabled = true;
 
-            fetch("/api/journal/entries?count=100", {
+            fetch("/api/journal/entries?count=" + (MAX_ENTRIES + 1), {
                 cache: "no-store",
                 credentials: "same-origin"
             })
@@ -391,8 +400,13 @@ Manual Modification
                         return;
                     }
 
-                    render(result.data.entries || []);
-                    status.textContent = result.data.count + " change(s)";
+                    const list = result.data.entries || [];
+                    const more = list.length > MAX_ENTRIES;
+
+                    render(list.slice(0, MAX_ENTRIES), more);
+                    status.textContent = more
+                        ? "Latest " + MAX_ENTRIES + " changes"
+                        : list.length + " change(s)";
                 })
                 .catch(function () {
                     refresh.disabled = false;

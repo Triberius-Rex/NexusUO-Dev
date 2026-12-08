@@ -279,6 +279,13 @@ author's save. The previous file is copied to
 `Saves/Crucible/history/definition/<id>/` before the write, and one line is
 appended to `Saves/Crucible/content-audit.jsonl`. See `content-audit.md`.
 
+The outcome is announced in `#protoToast` as well as the `#protoStatus` line,
+because the status line sits under the header at `.75rem` and a save is easy to
+misread as a no-op. `notify(text, cls)` shows a fixed-position toast: green
+`Saved "<name>" - n nodes, m connections.` for 3.5 s, red `NOT SAVED - ...` for
+8 s on a refusal or a validation failure. The toast does not replace the status
+line, which keeps the longer detail.
+
 ### Nested (attribute-set) properties
 
 Properties that live inside one of an item's attribute sets - Spell Channeling,

@@ -937,6 +937,11 @@ main {
     border-radius: 10px;
 }
 
+.journal-more {
+    color: var(--secondary-text);
+    font-size: .85rem;
+}
+
 @media (max-width: 720px) {
     .journal-entry {
         grid-template-columns: 1fr;

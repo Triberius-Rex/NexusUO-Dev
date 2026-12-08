@@ -308,6 +308,12 @@ namespace Server
         // grows with the square, so it is read from Config/Server.cfg
         // ("SectorActiveRange") instead of being fixed at compile time.
         //
+        // The key needs its scope: Config stores every entry as
+        // "<FileName>.<Key>", so Config/Server.cfg yields
+        // "Server.SectorActiveRange". A bare "SectorActiveRange" is never
+        // found, logs "Config: Warning, using default value", and silently
+        // ignores the file.
+        //
         private static int m_SectorActiveRange = -1;
 
         private static int SectorActiveRange
@@ -316,7 +322,7 @@ namespace Server
             {
                 if (m_SectorActiveRange < 0)
                 {
-                    m_SectorActiveRange = Math.Max(0, Config.Get("SectorActiveRange", 2));
+                    m_SectorActiveRange = Math.Max(0, Config.Get("Server.SectorActiveRange", 2));
                 }
 
                 return m_SectorActiveRange;

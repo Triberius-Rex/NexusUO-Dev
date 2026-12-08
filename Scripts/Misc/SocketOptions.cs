@@ -6,11 +6,17 @@ namespace Server
 {
     public class SocketOptions
     {
+        //
+        // Server.Port comes from Config/Server.cfg. The key is scoped by file
+        // name, and an entry written as "@Port=..." forces the default instead
+        // of applying the value, so that prefix is the thing to check first when
+        // a port in the file seems to be ignored.
+        //
         public static readonly int Port = Config.Get("Server.Port", 2595);
 
         private static readonly IPEndPoint[] m_ListenerEndPoints =
         {
-            new IPEndPoint(IPAddress.Any, Port) // Default: Listen on port 2593 on all IP addresses
+            new IPEndPoint(IPAddress.Any, Port) // Default: port 2595 on all IP addresses
  			
             // Examples:
             // new IPEndPoint( IPAddress.Any, 80 ), // Listen on port 80 on all IP addresses
