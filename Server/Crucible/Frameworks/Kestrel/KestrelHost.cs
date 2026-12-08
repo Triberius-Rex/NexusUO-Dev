@@ -2,13 +2,19 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using Server.Crucible.Frameworks.Kestrel.Modules.Status;
+using Server.Crucible.Kestrel;
 
 namespace Server.Crucible.Frameworks.Kestrel
 {
@@ -33,6 +39,20 @@ namespace Server.Crucible.Frameworks.Kestrel
             }
 
             _host = Host.CreateDefaultBuilder()
+                .ConfigureLogging(logging =>
+                {
+                    //
+                    // The default builder prints every request twice
+                    // ("Request starting" / "Request finished") at
+                    // information level. The spawn manager polls twice a
+                    // second, which drowns the shard's own output.
+                    // Warnings and errors, including Kestrel's transport
+                    // warnings, still reach the console.
+                    //
+                    logging.ClearProviders();
+                    logging.AddConsole();
+                    logging.SetMinimumLevel(LogLevel.Warning);
+                })
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
                     webBuilder.UseKestrel(options =>
@@ -62,6 +82,45 @@ namespace Server.Crucible.Frameworks.Kestrel
                 context.Request.Path.Value?
                     .ToLowerInvariant() ?? "/";
 
+            if (!await AuthorizeAsync(context, path))
+            {
+                return;
+            }
+
+            //
+            // Framework supplied endpoints first.
+            //
+            for (int index = 0; index < Apis.Length; index++)
+            {
+                IKestrelApi api = Apis[index];
+
+                if (!api.CanHandle(path))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await api.HandleAsync(context, path);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"[Kestrel] {api.Name} failed: {ex}");
+
+                    if (!context.Response.HasStarted)
+                    {
+                        context.Response.StatusCode = 500;
+                        context.Response.ContentType = "application/json";
+
+                        await context.Response.WriteAsync(
+                            "{\"error\":\"request failed\"}");
+                    }
+                }
+
+                return;
+            }
+
             if (path.StartsWith("/css/"))
             {
                 await HandleCssAsync(context, path);
@@ -76,12 +135,39 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "home.html";
                     break;
 
+                case "/login":
+                case "/signin":
+                    pageFile = "login.html";
+                    break;
+
                 case "/status":
                     pageFile = "status.html";
                     break;
 
                 case "/journal":
                     pageFile = "journal.html";
+                    break;
+
+                //
+                // One page file serves every guide: the address picks
+                // the article, so each tool has its own link and the
+                // navigation is written once.
+                //
+                //
+                // The command reference is a user page, like the guides: no
+                // staff gate, and no data behind it.
+                //
+                case "/commands":
+                    pageFile = "commands.html";
+                    break;
+
+                case "/documentation":
+                case "/documentation/prototyping-lab":
+                case "/documentation/spawn-manager":
+                case "/documentation/quest-engine":
+                case "/documentation/event-engine":
+                case "/documentation/tribe-tools":
+                    pageFile = "documentation.html";
                     break;
 
                 case "/spawn":
@@ -99,6 +185,10 @@ namespace Server.Crucible.Frameworks.Kestrel
 
                 case "/event-engine":
                     pageFile = "event-engine.html";
+                    break;
+
+                case "/tribe-tools":
+                    pageFile = "tribe-tools.html";
                     break;
 
                 default:
@@ -123,10 +213,409 @@ namespace Server.Crucible.Frameworks.Kestrel
                 html,
                 GlobalTokens.Get());
 
+            //
+            // Roadmap and Community read their address from Config/Links.cfg.
+            //
+            html = ApplyConfigurableLinks(html);
+
+            html = HideInaccessibleLinks(
+                html,
+                WebSessions.FromRequest(context));
+
             context.Response.ContentType =
                 "text/html";
 
+            //
+            // Pages are read from disk on every request, so a stale copy
+            // in the browser is never wanted: an edit to Pages/*.html must
+            // show on the next reload.
+            //
+            context.Response.Headers["Cache-Control"] = "no-store";
+
             await context.Response.WriteAsync(html);
+        }
+
+        //
+        // Everything except the sign in page, its assets and the auth
+        // endpoints requires a valid game account session.
+        //
+        private static async Task<bool> AuthorizeAsync(
+            HttpContext context,
+            string path)
+        {
+            if (IsPublic(path))
+            {
+                return true;
+            }
+
+            bool isApi =
+                path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
+
+            WebSession session = WebSessions.FromRequest(context);
+
+            if (session == null)
+            {
+                if (isApi)
+                {
+                    context.Response.StatusCode = 401;
+                    context.Response.ContentType = "application/json";
+                    context.Response.Headers["Cache-Control"] = "no-store";
+
+                    await context.Response.WriteAsync(
+                        "{\"ok\":false,\"error\":\"Not signed in.\",\"login\":\"/login\"}");
+                }
+                else
+                {
+                    string next = Uri.EscapeDataString(
+                        path + context.Request.QueryString.Value);
+
+                    context.Response.StatusCode = 302;
+                    context.Response.Headers["Location"] = "/login?next=" + next;
+                }
+
+                return false;
+            }
+
+            AccessLevel required = RequiredAccess(path);
+
+            if (session.AccessLevel >= required)
+            {
+                return true;
+            }
+
+            if (isApi)
+            {
+                context.Response.StatusCode = 403;
+                context.Response.ContentType = "application/json";
+                context.Response.Headers["Cache-Control"] = "no-store";
+
+                await context.Response.WriteAsync(
+                    "{\"ok\":false,\"error\":\"This account does not have " +
+                    required +
+                    " access.\",\"login\":\"/login\"}");
+            }
+            else
+            {
+                context.Response.StatusCode = 403;
+                context.Response.ContentType = "text/html";
+                context.Response.Headers["Cache-Control"] = "no-store";
+
+                await context.Response.WriteAsync(
+                    "<!DOCTYPE html><html lang=\"en\"><head>" +
+                    "<meta charset=\"utf-8\">" +
+                    "<title>Hello World - Access Denied</title>" +
+                    "<link rel=\"stylesheet\" href=\"/css/site.css\">" +
+                    "</head><body style=\"display:flex;align-items:center;" +
+                    "justify-content:center;min-height:100vh;padding:2rem\">" +
+                    "<main style=\"max-width:34rem;background:var(--card-background);" +
+                    "border:1px solid var(--card-border);border-radius:14px;padding:2rem\">" +
+                    "<h1 style=\"font-size:1.6rem;font-weight:300\">Access Denied</h1>" +
+                    "<p style=\"color:var(--secondary-text);margin-top:.9rem;line-height:1.7\">" +
+                    "This page requires " +
+                    System.Net.WebUtility.HtmlEncode(required.ToString()) +
+                    " access. You are signed in as " +
+                    System.Net.WebUtility.HtmlEncode(session.Username) +
+                    " (" +
+                    System.Net.WebUtility.HtmlEncode(session.AccessLevel.ToString()) +
+                    ").</p>" +
+                    "<p style=\"margin-top:1.25rem\">" +
+                    "<a href=\"/\" style=\"color:var(--accent-color)\">Back to Hello World</a>" +
+                    "</p></main></body></html>");
+            }
+
+            return false;
+        }
+
+        //
+        // The spawn manager and the Prototyping Lab are staff only:
+        // both write content definitions. The Lab sits one rank higher
+        // (Seer) because a definition is an arbitrary compiled type
+        // plus a behaviour graph. Everything else in the WebUX is
+        // available to any signed in account.
+        //
+        private static AccessLevel RequiredAccess(string path)
+        {
+            if (path.Equals("/prototyping-lab", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/proto/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.LabMinimumAccess;
+            }
+
+            if (path.Equals("/quest-engine", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/quests/", StringComparison.OrdinalIgnoreCase))
+            {
+                // Quest documents are authored content in the same
+                // Encyclopedia/ store as the Lab, so the builder sits at
+                // the same rank and its menu entry hides below it.
+                return WebSessions.LabMinimumAccess;
+            }
+
+            if (path.Equals("/event-engine", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/events/", StringComparison.OrdinalIgnoreCase))
+            {
+                // Event documents are authored content that also touches
+                // running world state (spawn groups), so the builder sits
+                // at the same rank as the quest builder.
+                return WebSessions.LabMinimumAccess;
+            }
+
+            //
+            // The journal is staff information: it names accounts and
+            // content ids, so it sits with the builders rather than with
+            // the player-facing pages.
+            //
+            if (path.Equals("/journal", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/journal/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.MinimumAccess;
+            }
+
+            if (path.Equals("/tribe-tools", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/tribes/", StringComparison.OrdinalIgnoreCase))
+            {
+                // The tribe tool writes Data/Tribes.json, a shard-wide
+                // opposition table every creature consults: same rank as
+                // the other content builders.
+                return WebSessions.LabMinimumAccess;
+            }
+
+            if (path.Equals("/spawn", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/spawn-manager", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/spawn/", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/spawn/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.MinimumAccess;
+            }
+
+            return AccessLevel.Player;
+        }
+
+        private static readonly Regex NavLinkPattern = new Regex(
+            "<a\\b[^>]*\\bhref=\"(?<href>[^\"]*)\"[^>]*>.*?</a>",
+            RegexOptions.IgnoreCase |
+            RegexOptions.Singleline |
+            RegexOptions.Compiled);
+
+        private static readonly Regex ConfigurableLinkPattern = new Regex(
+            "<a\\s[^>]*\\bhref=\"(?<href>[^\"]*)\"[^>]*\\bdata-config-link=\"(?<key>[^\"]+)\"[^>]*>.*?</a>",
+            RegexOptions.IgnoreCase |
+            RegexOptions.Singleline |
+            RegexOptions.Compiled);
+
+        //
+        // Roadmap and Community have no page here: they point wherever
+        // the shard owner keeps them, and the address comes from
+        // Config/Links.cfg. Each anchor names the key that supplies its
+        // href, so the sidebar stays one block on every page and an unset
+        // or unusable value removes the entry instead of leaving a link
+        // that leads to the "not found" page.
+        //
+        private static string ApplyConfigurableLinks(string html)
+        {
+            if (string.IsNullOrEmpty(html) ||
+                html.IndexOf(
+                    "data-config-link",
+                    StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return html;
+            }
+
+            //
+            // A page can be requested before anything else touches Config.
+            //
+            Config.Load();
+
+            return ConfigurableLinkPattern.Replace(
+                html,
+                match =>
+                {
+                    Config.Entry entry =
+                        Config.Find(match.Groups["key"].Value);
+
+                    string url =
+                        entry != null && !entry.UseDefault
+                            ? entry.Value?.Trim()
+                            : null;
+
+                    bool external =
+                        url != null &&
+                        (url.StartsWith(
+                             "https://",
+                             StringComparison.OrdinalIgnoreCase) ||
+                         url.StartsWith(
+                             "http://",
+                             StringComparison.OrdinalIgnoreCase));
+
+                    //
+                    // Only an absolute address or a rooted path is used:
+                    // an entry is a promise, so an unrecognised value
+                    // removes it rather than guessing a target.
+                    //
+                    if (string.IsNullOrEmpty(url) ||
+                        (!external &&
+                         (url.Length < 2 ||
+                          url[0] != '/' ||
+                          url[1] == '/')))
+                    {
+                        return string.Empty;
+                    }
+
+                    string oldHref =
+                        "href=\"" + match.Groups["href"].Value + "\"";
+
+                    string newHref =
+                        "href=\"" +
+                        System.Net.WebUtility.HtmlEncode(url) +
+                        "\"";
+
+                    string anchor = match.Value.Replace(oldHref, newHref);
+
+                    if (!external)
+                    {
+                        return anchor;
+                    }
+
+                    //
+                    // An owner's site opens beside the shard, never in place
+                    // of a page that holds an unsaved edit.
+                    //
+                    return Regex.Replace(
+                        anchor,
+                        "^<a\\b",
+                        "<a target=\"_blank\" rel=\"noopener\"",
+                        RegexOptions.IgnoreCase);
+                });
+        }
+
+        //
+        // A menu entry is a promise that the page will open. Entries
+        // this account cannot use are removed from the HTML that is
+        // delivered, instead of being shown and then refused: the
+        // sidebar is the same markup on every page, so filtering here
+        // keeps the rule in one place. Directly typing the URL still
+        // gets the 403 page.
+        //
+        private static string HideInaccessibleLinks(
+            string html,
+            WebSession session)
+        {
+            if (string.IsNullOrEmpty(html) || session == null)
+            {
+                return html;
+            }
+
+            return NavLinkPattern.Replace(
+                html,
+                match =>
+                {
+                    string href = match.Groups["href"].Value;
+
+                    if (href.Length == 0 || href[0] != '/')
+                    {
+                        return match.Value;
+                    }
+
+                    int query = href.IndexOf('?');
+                    string path = query >= 0
+                        ? href.Substring(0, query)
+                        : href;
+
+                    return session.AccessLevel >= RequiredAccess(path)
+                        ? match.Value
+                        : string.Empty;
+                });
+        }
+
+        private static bool IsPublic(string path)
+        {
+            switch (path)
+            {
+                case "/login":
+                case "/signin":
+                case "/favicon.ico":
+                    return true;
+            }
+
+            return path.StartsWith("/css/", StringComparison.OrdinalIgnoreCase) ||
+                   path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static readonly object _apiLock = new object();
+
+        private static IKestrelApi[] _apis;
+
+        private static IKestrelApi[] Apis
+        {
+            get
+            {
+                if (_apis != null)
+                {
+                    return _apis;
+                }
+
+                lock (_apiLock)
+                {
+                    if (_apis != null)
+                    {
+                        return _apis;
+                    }
+
+                    var apis = new List<IKestrelApi>();
+
+                    Assembly[] assemblies =
+                        ScriptCompiler.Assemblies;
+
+                    if (assemblies == null ||
+                        assemblies.Length == 0)
+                    {
+                        assemblies = new[]
+                        {
+                            typeof(KestrelHost).Assembly
+                        };
+                    }
+
+                    foreach (Assembly assembly in assemblies.Distinct())
+                    {
+                        Type[] types;
+
+                        try
+                        {
+                            types = assembly.GetTypes();
+                        }
+                        catch (ReflectionTypeLoadException ex)
+                        {
+                            types = ex.Types
+                                .Where(t => t != null)
+                                .ToArray();
+                        }
+
+                        foreach (Type type in types)
+                        {
+                            if (!typeof(IKestrelApi).IsAssignableFrom(type) ||
+                                type.IsAbstract ||
+                                type.IsInterface)
+                            {
+                                continue;
+                            }
+
+                            try
+                            {
+                                apis.Add(
+                                    (IKestrelApi)Activator.CreateInstance(type));
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine(
+                                    $"[Kestrel] Could not create API [{type.Name}]: {ex.Message}");
+                            }
+                        }
+                    }
+
+                    _apis = apis.ToArray();
+
+                    return _apis;
+                }
+            }
         }
 
         private static async Task HandleCssAsync(

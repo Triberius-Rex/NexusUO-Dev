@@ -263,7 +263,7 @@ namespace Server.Engines.Quests
         public static Arnold TramInstance { get; set; }
         public static Arnold FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

@@ -1,0 +1,204 @@
+# NexusUO commands
+
+Every command is typed in the game client and starts with a bracket: `[JsonReload`.
+Arguments are separated by spaces.
+
+- `<angle brackets>` mean required, `[square brackets]` mean optional.
+- `a|b|c` means pick one.
+- Some commands ask you to **target** something after you press Enter; those say
+  "then target" in the description.
+- Access level is the minimum a character needs. A command refuses silently or
+  with "you do not have access" below that level.
+- The stock RunUO/ServUO commands (`[add`, `[props`, `[help` and the rest of the
+  original shard) are still there; `[help` lists everything your access level
+  allows. This page covers the commands NexusUO adds.
+
+The same list is served in the web UI at `/commands`. The page is a hand-kept
+copy of this file, so an edit here wants the same edit there.
+
+| Level | Typical account |
+| --- | --- |
+| Player | a normal player |
+| Counselor | junior staff |
+| GameMaster | staff who build and run content |
+| Seer | event staff |
+| Administrator | shard operators |
+| Developer / Owner | code owners |
+
+## Spawn engine
+
+The spawn database is `Spawns/all_spawns.json`, holding every spawn node. See
+`Documentation/spawn-engine.md` for how it works.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[JsonReload` | Administrator | Re-reads `Spawns/all_spawns.json` into the running shard and reconciles the world. **Never** rewrites the file and never runs the XML migration. This is the safe command after editing the JSON or pasting in a new database. |
+| `[JsonSave` | Administrator | Writes the shard's in-memory spawn set over `Spawns/all_spawns.json`, discarding any edit made to the file since it was loaded. Use it deliberately, for example to clear the "file changed on disk" block when you mean to keep the shard's copy. |
+| `[JsonResetNode <nodeId>` | Administrator | Clears one node's "abandoned" flag and failed-fill count so it starts trying again without a restart. Runtime only; the database is not changed. |
+| `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling, counted population and actually alive. With a node id (or part of one) it prints that node entry by entry. It also lists creatures whose node is no longer in the database. |
+| `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands: despawns what it owns, resets tier progression and refills. Dry run unless you add `confirm`. The work is spread over timer pulses, so the shard keeps running. |
+| `[SpawnPurge [confirm]` | Administrator | Finds the stray probe creatures left at internal map `0,0,0` by the old tile validator, lists them and writes the list to `Logs/SpawnAudit/`. Dry run unless you add `confirm`, which deletes them. |
+| `[AddJsonSpawn` / `[AddJSpawn` | Administrator | Target a location to create an empty spawn node there. It gets an id like `manual_spawn_1a2b3c4d`; configure it by double-clicking the invisible proxy or from the spawn manager page. |
+| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`. It undoes hand edits, including per-entry counts and added nodes. |
+| `[BuildWorld` | Administrator | The full setup pipeline: XML migration, JSON reload, then `[CreateWorld`. Destructive for the same reason as `[MigrateSpawns`. |
+
+## Spawn node tools
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[JAddMob <template>` | GameMaster | Spawns a creature at your feet by class name or encyclopedia definition id. |
+| `[JAddItem <itemID>` | GameMaster | Spawns a raw item by graphic id, for example `[JAddItem 3822`. |
+| `[JAddTier <spawnerId> <tier>` | GameMaster | Adds an empty tier to a progressive node, starting at 0 kills, and saves the database. |
+| `[JDebug` | GameMaster | One-screen summary: definitions, active states, ownership entries, queued respawns. |
+| `[JDebugNode <spawnerId>` | GameMaster | Prints one node's definition: map, location, radius, delays, progressive flag and every entry with its Min/Max/Tier. |
+| `[JDebugState <spawnerId>` | GameMaster | Prints one node's live state: current tier, kills in tier, last activity and every entity it currently owns. |
+| `[JDebugQueue` | GameMaster | Lists pending respawns with their node, entry and due time. |
+| `[JDebugOwnership` | GameMaster | Lists every creature and item the engine currently counts as spawned, with its node. |
+
+## Invasions
+
+An invasion is a spawn node whose creatures march a route. The panel is
+`[Invasion gump <id>`; the commands do the same things. Node ids are 2-64
+characters of `a-z`, `0-9`, `-` and `_`.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[Invasion list` | GameMaster | Every invasion node with map, position, live count and route length. |
+| `[Invasion show <id>` | GameMaster | One node's kind, map, position, radius, entry count, live count, patrol state and route points. |
+| `[Invasion create <id>` | GameMaster | Creates an invasion node where you stand. |
+| `[Invasion add <id> <template> [count]` | GameMaster | Adds a creature to the node's spawn list (default count 1). |
+| `[Invasion point <id>` | GameMaster | Then target a location: appends it to the route. |
+| `[Invasion undo <id>` | GameMaster | Removes the last route point. |
+| `[Invasion march <id>` | GameMaster | Then target a creature: sends that creature down the route now. |
+| `[Invasion patrol <id>` | GameMaster | Toggles whether the force walks the route again after the last point. |
+| `[Invasion start <id>` | GameMaster | Spawns the force and starts it marching. |
+| `[Invasion stop <id>` | GameMaster | Despawns what the node owns. |
+| `[Invasion gump <id>` | GameMaster | Opens the invasion panel. |
+
+## Events
+
+Event documents live in `Encyclopedia/events/`. The browser editor is the
+authoring surface; these are the in-game controls.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[Events list` | Seer | Lists every event document with its phase, duration and step count. |
+| `[Events status <id>` | Seer | Shows one run: phase, next step, timers. |
+| `[Events start <id> [force]` | Seer | Starts the event now, ignoring its schedule. Refuses while the document has validation errors; `force` starts anyway. |
+| `[Events stop <id>` | Seer | Stops a running event. |
+| `[Events reload` | Seer | Re-reads the event documents from disk. |
+
+## Quests
+
+Quest documents live in `Encyclopedia/quests/`.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[PrototypeQuest list` | GameMaster | Lists the quest documents and chains. |
+| `[PrototypeQuest info <id>` | GameMaster | Prints one document: objectives, rewards, chain links. |
+| `[PrototypeQuest chain <chainId> [player]` | GameMaster | Walks a chain and reports each step; defaults to you. |
+| `[PrototypeQuest validate` | GameMaster | Checks every document for missing definitions, regions or classes. |
+| `[PrototypeQuest reload` | GameMaster | Clears the definition cache so edited files are read again. |
+| `[PrototypeQuest give <id> [player]` | GameMaster | Offers the quest to a player; defaults to you. |
+| `[PrototypeQuest state [player]` | GameMaster | Prints a player's running quests and completed history. |
+| `[PrototypeQuest clear <id> [player]` | GameMaster | Removes a quest from the player's restart history so it can be given again. |
+
+## Prototypes (encyclopedia definitions)
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[PrototypeSpawn <definition id> [x y [z]] [facet]` | GameMaster | Spawns a creature or item from `Encyclopedia/<id>.json`. With no coordinates it targets like `[add`; with coordinates it spawns there directly. |
+| `[PrototypeInfo <template>` | GameMaster | Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is. |
+| `[VendorStock add <itemType> <price> [amount] [stack]` | GameMaster | Adds a buy line to a prototype vendor, then target the vendor. |
+| `[VendorStock sell <itemType\|*> <price>` | GameMaster | Adds a sell line (`*` means anything), then target the vendor. |
+| `[VendorStock remove <n>` | GameMaster | Removes line `n` (its index in `[VendorStock list`) from the vendor you target. |
+| `[VendorStock clear` | GameMaster | Empties the vendor's catalogue. |
+| `[VendorStock reload [definitionId]` | GameMaster | Re-reads the catalogue from the definition file. |
+| `[VendorStock list` | GameMaster | Prints the vendor's current buy and sell lines. |
+| `[VendorStock why` | GameMaster | Then target the vendor: lists everything you carry with its type and whether one of the vendor's sell lines accepts it. |
+
+## Tribes (opposition groupings)
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[TribeList` | GameMaster | Re-reads `Data/Tribes.json` and prints every group with who it fights. |
+| `[TribeSet <group\|clear>` | GameMaster | Then target a creature: puts it in that group, or `clear` returns it to its compiled tribe. For testing a pairing before authoring it. |
+
+## Doors, banners and attachments
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[PlaceDoor` | GameMaster | Opens the door placement tool; see `Documentation/door-placer.md`. |
+| `[ToggleRBanner` | Player | Turns the region banner on or off for your client. |
+| `[GetAtt` | GameMaster | Lists the XML attachments on the item or creature you target. |
+| `[AddAtt` | GameMaster | Then target an object: adds an XML attachment by type name. |
+| `[AvailAtt` | GameMaster | Lists the attachment types you can add. |
+| `[XmlGetAtt` | GameMaster | Attachment browser gump for the object you target. |
+
+## Content generators
+
+These build or remove fixed world content. Several are one-way in practice: run
+the delete command first if you want to regenerate.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[GenWrongRevamp` | Administrator | Builds the revamped Wrong dungeon. |
+| `[GenBlackthorn` | Administrator | Builds Blackthorn's dungeon spawns. |
+| `[GenerateNewShame` / `[DeleteShame` | Administrator | Builds / removes the revamped Shame. |
+| `[SetupNewCovetous` / `[DeleteCovetous` | Administrator | Builds / removes the void Covetous spawns. |
+| `[SetupDespise` / `[DeleteDespise` | GameMaster | Builds / removes the revamped Despise. |
+| `[CheckSpawnersVersion3` | Administrator | Re-checks Despise's spawner versions. |
+| `[GenKhaldun` / `[DeleteKhaldun` | Administrator | Builds / removes the Khaldun generation. |
+| `[GenGauntlet` / `[DeleteGauntlet` | Administrator | Builds / removes the Doom gauntlet spawner. |
+| `[GenLeverPuzzle` / `[LampPuzzleDelete` | Administrator | Builds / removes the Doom lever puzzle. |
+| `[GenNavrey` | Developer | Builds Navrey's lair. |
+| `[FixNavreyPillars` / `[NavreyStatus` | GameMaster | Repairs / reports Navrey's pillars. |
+| `[GenToK` | Developer | Builds the Tomb of Kings generation. |
+| `[ArisenGenerate` / `[ArisenDelete` | Owner | Builds / removes the Arisen invasion. |
+| `[GenExodusQuest` / `[GenExodusNexus` | Administrator | Builds the Exodus encounter quest and nexus. |
+| `[TomeAltarGump` | Administrator | Opens the Exodus tome altar setup. |
+| `[ExodusArchZealotGump` | GameMaster | Opens the Arch Zealot control gump. |
+| `[GenBlackGate` / `[DelBlackGate` | Administrator | Builds / removes The Black Gate quest content. |
+| `[GenSutek` | Developer | Builds the Mad Scientist quest content. |
+| `[AddController` / `[CompleteAllRooms` | Administrator / GameMaster | Adds the Shadowguard controller / marks every room complete. |
+| `[NewTargetOfTheDay` | GameMaster | Rerolls the Eodon target of the day. |
+| `[FishMongerStatus` | Player | Shows your fishing quest progress. |
+
+## Diagnostics
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[CrucibleVerbose [on\|off]` | GameMaster | Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print. |
+
+## Stock commands you will need
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[add <type>` | GameMaster | Adds an item or creature by class name. |
+| `[props` | Counselor | Opens the property list on the object you target. |
+| `[go [x y [z]]` / `[go <serial>` | Counselor | With no argument it opens a destination gump; with three arguments it teleports you to those coordinates on your current map; with one argument it treats it as an entity serial and goes there. |
+| `[move` | GameMaster | Then target a location: moves you there. |
+| `[where` | Counselor | Prints your position and map. |
+| `[help` | Player | Lists the commands your access level allows. |
+| `[save` | Administrator | Saves the world. |
+| `[shutdown [nosave]` | Administrator | Stops the shard. `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
+| `[createworld [nogump]` | Administrator | Generates the standard world content. `nogump` skips the confirmation gump, which is how `[BuildWorld` calls it. |
+| `[decorate` | Administrator | Applies the decoration data. |
+| `[xmlload <file>` | Administrator | Loads an XmlSpawner file, for example `[XmlLoad Spawns/Destard.xml`. The command's own name is `XmlLoad`; the file path is the argument. |
+| `[xmlunload <file>` | Administrator | Unloads the spawners a file created. |
+| `[xmlsave <file>` | Administrator | Saves the spawners in the world to an XmlSpawner file. |
+| `[xmlfind` | GameMaster | Searches spawners, items and creatures by type, name and properties. |
+| `[xmlset <property> <value>` | Administrator | Then target: sets a property on XmlSpawners you target. |
+
+## Cautions
+
+- `[MigrateSpawns`, `[BuildWorld` and `[JsonSave` all overwrite
+  `Spawns/all_spawns.json`. The first two replace it with the XML migration's
+  output; the third replaces it with what the shard holds in memory.
+- `[JsonReload` is the only command that picks up a hand-edited database without
+  overwriting it.
+- `[SpawnRespawnAll confirm` resets tier progression on every node, so a
+  progressive dungeon under way starts again from tier 1.
+- `[SpawnPurge confirm` deletes world entities. Read the dry-run list first.
+- Generator commands add content; run their delete counterpart before generating
+  again or the world ends up with two copies.

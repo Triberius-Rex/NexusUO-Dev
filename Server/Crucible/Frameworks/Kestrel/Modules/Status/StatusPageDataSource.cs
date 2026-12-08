@@ -29,7 +29,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Modules.Status
         .ToString("g"),
 
                 Version =
-                    "NexusUO Preview"
+                    "Hello World Preview"
             };
         }
     }

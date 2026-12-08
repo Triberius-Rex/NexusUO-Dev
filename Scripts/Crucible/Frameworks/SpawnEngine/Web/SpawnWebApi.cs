@@ -1,0 +1,1400 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Http;
+
+using Server.Accounting;
+using Server.Crucible.Content;
+using Server.Crucible.Frameworks.Prototyping;
+using Server.Crucible.Kestrel;
+using Server.Engines.JsonSpawner;
+using Server.Network;
+
+namespace Server.Crucible.Frameworks.Spawn.Web
+{
+    //
+    // Web editor surface for the spawn engine.
+    //
+    // All world state is touched on the game thread so the
+    // web UI can never race the spawn timers.
+    //
+    public sealed class SpawnWebApi : IKestrelApi
+    {
+        private const string Prefix = "/api/spawn/";
+
+        private static readonly JsonSerializerOptions SerializerOptions =
+            new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                PropertyNameCaseInsensitive = true
+            };
+
+        private static readonly string[] MapNames =
+        {
+            "Trammel",
+            "Felucca",
+            "Ilshenar",
+            "Malas",
+            "Tokuno",
+            "TerMur"
+        };
+
+        private static string[] _templates;
+
+        public string Name => "Spawn Engine API";
+
+        public bool CanHandle(string path)
+        {
+            return path != null &&
+                   path.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task HandleAsync(HttpContext context, string path)
+        {
+            string route = path.Substring(Prefix.Length);
+
+            switch (route)
+            {
+                case "maps":
+                    await WriteJson(context, await GetMapsAsync());
+                    return;
+
+                case "nodes":
+                    await WriteJson(context, await GetNodesAsync(context));
+                    return;
+
+                case "node":
+                    await HandleNodeAsync(context);
+                    return;
+
+                case "node/delete":
+                    await DeleteNodeAsync(context);
+                    return;
+
+                case "node/move":
+                    await MoveNodeAsync(context);
+                    return;
+
+                case "node/create":
+                    await CreateNodeAsync(context);
+                    return;
+
+                case "map.png":
+                    await SendMapImageAsync(context);
+                    return;
+
+                case "character":
+                    await WriteJson(context, await GetCharacterAsync(context));
+                    return;
+
+                case "character/goto":
+                    await GotoCharacterAsync(context);
+                    return;
+
+                case "players":
+                    await WriteJson(context, await GetPlayersAsync(context));
+                    return;
+
+                case "templates":
+                    await WriteJson(context, GetTemplates(context));
+                    return;
+
+                case "regions":
+                    await WriteJson(context, await GetRegionsAsync(context));
+                    return;
+
+                case "regions/export":
+                    await WriteJson(context, await ExportRegionsAsync(context));
+                    return;
+
+                default:
+                    await WriteJson(
+                        context,
+                        new { error = "Unknown spawn endpoint." },
+                        404);
+                    return;
+            }
+        }
+
+        // ============================================================
+        //  REGIONS
+        // ============================================================
+
+        //
+        // The outlines the spawn manager draws, and the same per-region
+        // counts the export files hold - both answered by SpawnRegions so
+        // the map and the files cannot describe different splits.
+        //
+        private static Task<object> GetRegionsAsync(HttpContext context)
+        {
+            string mapName = CanonicalMap(context.Request.Query["map"]);
+
+            return OnGameThread<object>(() =>
+            {
+                try
+                {
+                    Map map = ResolveMap(mapName);
+
+                    if (map == null)
+                    {
+                        return new { error = $"Unknown map '{mapName}'." };
+                    }
+
+                    SpawnRegions.Snapshot snapshot =
+                        SpawnRegions.Describe(map, JsonSpawnerEngine.Definitions.Values);
+
+                    //
+                    // This line is what tells an empty overlay apart from a
+                    // broken one: zero shapes here means the shard has no
+                    // region geometry to draw, not that the browser failed.
+                    //
+                    Console.WriteLine(
+                        $"[SpawnWebApi] Regions {mapName}: {snapshot.Regions.Count} shapes, " +
+                        $"{snapshot.Unnamed} unnamed regions skipped, " +
+                        $"{snapshot.Wilderness} unregioned nodes, default " +
+                        $"'{(string.IsNullOrEmpty(snapshot.DefaultRegion) ? "(none)" : snapshot.DefaultRegion)}'");
+
+                    return new
+                    {
+                        map = new
+                        {
+                            name = mapName,
+                            width = map.Width,
+                            height = map.Height
+                        },
+                        defaultRegion = snapshot.DefaultRegion,
+                        unnamed = snapshot.Unnamed,
+                        wilderness = snapshot.Wilderness,
+                        regions = snapshot.Regions
+                    };
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[SpawnWebApi] Regions {mapName} failed: {ex}");
+
+                    return new { error = $"Region lookup failed: {ex.Message}" };
+                }
+            });
+        }
+
+        //
+        // Writes Spawns/regions/<map>/<region>.json. The engine keeps reading
+        // Spawns/all_spawns.json, so this is a mirror for authors, never a
+        // second source of truth.
+        //
+        private static Task<object> ExportRegionsAsync(HttpContext context)
+        {
+            string mapName = CanonicalMap(context.Request.Query["map"]);
+
+            return OnGameThread<object>(() =>
+            {
+                Map map = ResolveMap(mapName);
+
+                if (map == null)
+                {
+                    return new { error = $"Unknown map '{mapName}'." };
+                }
+
+                SpawnRegions.ExportResult result = SpawnRegions.Export(
+                    map,
+                    JsonSpawnerEngine.Definitions.Values,
+                    Core.BaseDirectory);
+
+                return new
+                {
+                    map = result.Map,
+                    directory = result.Directory,
+                    nodes = result.Nodes,
+                    files = result.Files
+                };
+            });
+        }
+
+        // ============================================================
+        //  MAPS
+        // ============================================================
+
+        private static Task<object> GetMapsAsync()
+        {
+            return OnGameThread<object>(() =>
+            {
+                var maps = new List<object>();
+
+                foreach (string name in MapNames)
+                {
+                    Map map = ResolveMap(name);
+
+                    if (map == null)
+                    {
+                        continue;
+                    }
+
+                    int nodes =
+                        JsonSpawnerEngine.Definitions.Values.Count(
+                            d => string.Equals(
+                                d.MapName,
+                                name,
+                                StringComparison.OrdinalIgnoreCase));
+
+                    maps.Add(new
+                    {
+                        name,
+                        width = map.Width,
+                        height = map.Height,
+                        nodes
+                    });
+                }
+
+                return new { maps };
+            });
+        }
+
+        // ============================================================
+        //  NODES
+        // ============================================================
+
+        private static Task<object> GetNodesAsync(HttpContext context)
+        {
+            string mapName = CanonicalMap(context.Request.Query["map"]);
+
+            return OnGameThread<object>(() =>
+            {
+                Map map = ResolveMap(mapName);
+
+                if (map == null)
+                {
+                    return new
+                    {
+                        error = $"Unknown map '{mapName}'."
+                    };
+                }
+
+                var nodes = new List<NodeSummary>();
+
+                foreach (SpawnDefinition definition in
+                    JsonSpawnerEngine.Definitions.Values)
+                {
+                    if (!string.Equals(
+                            definition.MapName,
+                            mapName,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    nodes.Add(new NodeSummary
+                    {
+                        Id = definition.Id,
+                        X = definition.Location.X,
+                        Y = definition.Location.Y,
+                        Z = definition.Location.Z,
+                        Radius = definition.Radius,
+                        Entries = definition.SpawnEntries?.Count ?? 0,
+                        Progressive = definition.IsProgressive,
+                        Templates = (definition.SpawnEntries ?? new List<SpawnEntry>())
+                            .Where(e => e != null &&
+                                        !String.IsNullOrWhiteSpace(e.TemplateName))
+                            .Select(e => e.TemplateName.Trim())
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                            .ToArray()
+                    });
+                }
+
+                nodes.Sort((a, b) => String.CompareOrdinal(a.Id, b.Id));
+
+                return new
+                {
+                    map = new
+                    {
+                        name = mapName,
+                        width = map.Width,
+                        height = map.Height
+                    },
+                    nodes
+                };
+            });
+        }
+
+        private static async Task HandleNodeAsync(HttpContext context)
+        {
+            if (HttpMethods.IsPost(context.Request.Method))
+            {
+                NodeDetail detail = await ReadNodeAsync(context);
+
+                if (detail == null)
+                {
+                    await WriteJson(
+                        context,
+                        new { error = "Malformed node payload." },
+                        400);
+
+                    return;
+                }
+
+                object result = await OnGameThread(() => SaveNode(detail));
+
+                await WriteJson(context, result);
+                return;
+            }
+
+            string id = context.Request.Query["id"];
+
+            if (String.IsNullOrWhiteSpace(id))
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Missing node id." },
+                    400);
+
+                return;
+            }
+
+            object node = await OnGameThread<object>(() => GetNode(id));
+
+            if (node == null)
+            {
+                await WriteJson(
+                    context,
+                    new { error = $"Node '{id}' not found." },
+                    404);
+
+                return;
+            }
+
+            await WriteJson(context, node);
+        }
+
+        private static NodeDetail GetNode(string id)
+        {
+            if (!JsonSpawnerEngine.Definitions.TryGetValue(
+                    id,
+                    out SpawnDefinition definition))
+            {
+                return null;
+            }
+
+            var detail = new NodeDetail
+            {
+                Id = definition.Id,
+                Map = definition.MapName,
+                X = definition.Location.X,
+                Y = definition.Location.Y,
+                Z = definition.Location.Z,
+                Radius = definition.Radius,
+                HomeRange = definition.HomeRange,
+                HomeRangeIsRelative = definition.HomeRangeIsRelative,
+                MinDelaySeconds = definition.MinDelay.TotalSeconds,
+                MaxDelaySeconds = definition.MaxDelay.TotalSeconds,
+                Progressive = definition.IsProgressive,
+                TierAdvancementKills = definition.TierAdvancementKills == null
+                    ? new Dictionary<int, int>()
+                    : new Dictionary<int, int>(definition.TierAdvancementKills),
+                Entries = new List<EntryDetail>()
+            };
+
+            foreach (SpawnEntry entry in definition.SpawnEntries)
+            {
+                //
+                // Kills to leave this entry's tier, from the node-wide
+                // map. Shown per row because that is how the tier is
+                // picked; written back to the same map on save.
+                //
+                int tier = entry.Tier < 1 ? 1 : entry.Tier;
+                int kills = 0;
+
+                if (definition.TierAdvancementKills != null &&
+                    definition.TierAdvancementKills.TryGetValue(tier, out int required))
+                {
+                    kills = required;
+                }
+
+                detail.Entries.Add(new EntryDetail
+                {
+                    EntryId = entry.EntryId,
+                    Template = entry.TemplateName,
+                    Min = entry.MinCount,
+                    Max = entry.MaxCount,
+                    Tier = entry.Tier,
+                    Kills = kills,
+                    Stack = entry.SpawnAsStack,
+                    Args = entry.SpawnArguments?.ToList()
+                        ?? new List<string>(),
+                    Properties = entry.Properties == null
+                        ? new Dictionary<string, string>(
+                            StringComparer.OrdinalIgnoreCase)
+                        : new Dictionary<string, string>(
+                            entry.Properties,
+                            StringComparer.OrdinalIgnoreCase)
+                });
+            }
+
+            return detail;
+        }
+
+        private static object SaveNode(NodeDetail detail)
+        {
+            if (!JsonSpawnerEngine.Definitions.TryGetValue(
+                    detail.Id,
+                    out SpawnDefinition definition))
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Node '{detail.Id}' no longer exists."
+                };
+            }
+
+            string mapName = CanonicalMap(detail.Map);
+            Map map = ResolveMap(mapName);
+
+            if (map == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{detail.Map}'."
+                };
+            }
+
+            Point3D location = new Point3D(
+                Math.Max(0, Math.Min(map.Width - 1, detail.X)),
+                Math.Max(0, Math.Min(map.Height - 1, detail.Y)),
+                detail.Z);
+
+            //
+            // Respawn delays are authored in seconds: a kill-to-respawn
+            // cycle is measured against a one second queue tick.
+            //
+            double minSeconds = Math.Max(0, detail.MinDelaySeconds);
+            double maxSeconds = Math.Max(minSeconds, detail.MaxDelaySeconds);
+
+            //
+            // Mutate in place so the active spawn state keeps
+            // pointing at the same definition object.
+            //
+            definition.MapName = mapName;
+            definition.Location = location;
+            definition.Radius = Math.Max(0, detail.Radius);
+            definition.HomeRange = Math.Max(0, detail.HomeRange);
+            definition.HomeRangeIsRelative = detail.HomeRangeIsRelative;
+            definition.MinDelay = TimeSpan.FromSeconds(minSeconds);
+            definition.MaxDelay = TimeSpan.FromSeconds(maxSeconds);
+            definition.IsProgressive = detail.Progressive;
+
+            definition.SpawnEntries = MergeEntries(
+                definition,
+                detail.Entries);
+
+            //
+            // Tier advancement is stored once per tier, keyed off the
+            // entries the editor just saved. Zero (or absent) means the
+            // node stays in that tier, which is what GetRequiredKills
+            // already expects.
+            //
+            var tierKills = new Dictionary<int, int>();
+
+            foreach (EntryDetail entry in detail.Entries ?? new List<EntryDetail>())
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                int tier = entry.Tier < 1 ? 1 : entry.Tier;
+
+                if (entry.Kills > 0)
+                {
+                    tierKills[tier] = entry.Kills;
+                }
+            }
+
+            definition.TierAdvancementKills = tierKills;
+
+            JsonSpawnerEngine.MoveProxyObject(detail.Id, location, map);
+
+            //
+            // Force a full respawn: the node rebuilds its population
+            // from the edited entries, so nothing stale is left
+            // behind and new entries appear immediately.
+            //
+            int removed = JsonSpawnerEngine.RespawnNode(detail.Id);
+
+            //
+            // The editor mutates the definition in place, so tell the
+            // content registry before the node is saved.
+            //
+            SpawnContentSource.Refresh(definition);
+
+            bool queued = JsonSpawnerEngine.ForceSaveDatabase();
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Saved node '{detail.Id}' " +
+                $"(map={mapName}, {location}, " +
+                $"entries={definition.SpawnEntries.Count}, " +
+                $"removed={removed})");
+
+            return new
+            {
+                ok = true,
+                id = detail.Id,
+                entries = definition.SpawnEntries.Count,
+                respawned = removed,
+                queued,
+                message = queued
+                    ? "Spawn node saved and respawned."
+                    : "Spawn node updated in memory, but the shard did not write " +
+                      "Spawns/all_spawns.json because the file changed on disk. " +
+                      "Run [JsonReload to adopt that file or [JsonSave to overwrite it."
+            };
+        }
+
+        //
+        // Reuse existing entries by id so the counts and the
+        // attachments already in the world keep pointing at the same
+        // entry objects; replacing them blinds the engine to the
+        // creatures it has already spawned.
+        //
+        private static List<SpawnEntry> MergeEntries(
+            SpawnDefinition definition,
+            List<EntryDetail> source)
+        {
+            var existing = new Dictionary<string, SpawnEntry>(
+                StringComparer.OrdinalIgnoreCase);
+
+            if (definition.SpawnEntries != null)
+            {
+                foreach (SpawnEntry old in definition.SpawnEntries)
+                {
+                    if (old != null &&
+                        !String.IsNullOrWhiteSpace(old.EntryId))
+                    {
+                        existing[old.EntryId] = old;
+                    }
+                }
+            }
+
+            var entries = new List<SpawnEntry>();
+            var seen = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (EntryDetail item in source ?? new List<EntryDetail>())
+            {
+                if (item == null ||
+                    String.IsNullOrWhiteSpace(item.Template))
+                {
+                    continue;
+                }
+
+                string entryId = String.IsNullOrWhiteSpace(item.EntryId)
+                    ? Guid.NewGuid().ToString()
+                    : item.EntryId.Trim();
+
+                if (!seen.Add(entryId))
+                {
+                    entryId = Guid.NewGuid().ToString();
+                    seen.Add(entryId);
+                }
+
+                if (!existing.TryGetValue(entryId, out SpawnEntry entry))
+                {
+                    entry = new SpawnEntry { EntryId = entryId };
+                }
+
+                entry.EntryId = entryId;
+                entry.TemplateName = item.Template.Trim();
+                entry.MinCount = Math.Max(1, item.Min);
+                entry.MaxCount = Math.Max(1, item.Max);
+                entry.Tier = item.Tier < 1 ? 1 : item.Tier;
+                entry.SpawnAsStack = item.Stack;
+                entry.SpawnArguments = item.Args ?? new List<string>();
+                entry.Properties = item.Properties == null
+                    ? new Dictionary<string, string>(
+                        StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(
+                        item.Properties,
+                        StringComparer.OrdinalIgnoreCase);
+
+                if (entry.MaxCount < entry.MinCount)
+                {
+                    entry.MaxCount = entry.MinCount;
+                }
+
+                entries.Add(entry);
+            }
+
+            return entries;
+        }
+
+        private static async Task DeleteNodeAsync(HttpContext context)
+        {
+            string id = context.Request.Query["id"];
+
+            if (String.IsNullOrWhiteSpace(id))
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Missing node id." },
+                    400);
+
+                return;
+            }
+
+            object result = await OnGameThread<object>(() =>
+            {
+                if (!JsonSpawnerEngine.Definitions.ContainsKey(id))
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Node '{id}' not found."
+                    };
+                }
+
+                JsonSpawnerProxy proxy = JsonSpawnerEngine.GetProxy(id);
+
+                JsonSpawnerEngine.DeleteNode(id);
+
+                if (proxy != null && !proxy.Deleted)
+                {
+                    proxy.Delete();
+                }
+
+                return new
+                {
+                    ok = true,
+                    message = $"Node '{id}' deleted."
+                };
+            });
+
+            await WriteJson(context, result);
+        }
+
+        // ============================================================
+        //  MOVE / CREATE
+        // ============================================================
+
+        private static async Task MoveNodeAsync(HttpContext context)
+        {
+            MoveNodeRequest request =
+                await ReadJsonAsync<MoveNodeRequest>(context);
+
+            if (request == null ||
+                String.IsNullOrWhiteSpace(request.Id))
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Malformed move payload." },
+                    400);
+
+                return;
+            }
+
+            object result = await OnGameThread(() => MoveNode(request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object MoveNode(MoveNodeRequest request)
+        {
+            if (!JsonSpawnerEngine.Definitions.TryGetValue(
+                    request.Id,
+                    out SpawnDefinition definition))
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Node '{request.Id}' no longer exists."
+                };
+            }
+
+            string mapName = String.IsNullOrWhiteSpace(request.Map)
+                ? definition.MapName
+                : CanonicalMap(request.Map);
+
+            Map map = ResolveMap(mapName);
+
+            if (map == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            int x = Math.Max(0, Math.Min(map.Width - 1, request.X));
+            int y = Math.Max(0, Math.Min(map.Height - 1, request.Y));
+            int preferredZ = request.Z ?? definition.Location.Z;
+
+            //
+            // Dragging a pin onto a hill or into a building must not
+            // leave the node buried below the surface.
+            //
+            Point3D location = new Point3D(
+                x,
+                y,
+                TileValidator.ResolveSurfaceHeight(map, x, y, preferredZ));
+
+            definition.MapName = mapName;
+            definition.Location = location;
+
+            JsonSpawnerEngine.MoveProxyObject(
+                request.Id,
+                location,
+                map);
+
+            //
+            // Rebuild the node where the pin now sits so its
+            // creatures follow it instead of clinging to the old
+            // location.
+            //
+            JsonSpawnerEngine.RespawnNode(request.Id);
+
+            SpawnContentSource.Refresh(definition);
+
+            bool queued = JsonSpawnerEngine.ForceSaveDatabase();
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Moved node '{request.Id}' " +
+                $"to {location} on {mapName}");
+
+            return new
+            {
+                ok = true,
+                id = request.Id,
+                map = mapName,
+                x = location.X,
+                y = location.Y,
+                z = location.Z,
+                queued,
+                message = queued
+                    ? $"Node moved to {location} on {mapName} and respawned."
+                    : "Node moved in memory, but the shard did not write " +
+                      "Spawns/all_spawns.json because the file changed on disk. " +
+                      "Run [JsonReload to adopt that file or [JsonSave to overwrite it."
+            };
+        }
+
+        private static async Task CreateNodeAsync(HttpContext context)
+        {
+            CreateNodeRequest request =
+                await ReadJsonAsync<CreateNodeRequest>(context);
+
+            if (request == null)
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Malformed node payload." },
+                    400);
+
+                return;
+            }
+
+            object result = await OnGameThread(() => CreateNode(request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object CreateNode(CreateNodeRequest request)
+        {
+            string mapName = CanonicalMap(request.Map);
+            Map map = ResolveMap(mapName);
+
+            if (map == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            int x = Math.Max(0, Math.Min(map.Width - 1, request.X));
+            int y = Math.Max(0, Math.Min(map.Height - 1, request.Y));
+
+            //
+            // Placing a pin uses tile validation so the node sits on
+            // the walkable surface instead of at an assumed z of 0.
+            //
+            Point3D location = new Point3D(
+                x,
+                y,
+                TileValidator.ResolveSurfaceHeight(map, x, y, request.Z));
+
+            string id = Guid.NewGuid().ToString();
+
+            JsonSpawnerEngine.CreateNode(
+                id,
+                location,
+                map,
+                request.Radius <= 0 ? 10 : request.Radius);
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Created node '{id}' " +
+                $"at {location} on {mapName}");
+
+            return new
+            {
+                ok = true,
+                id,
+                map = mapName,
+                x = location.X,
+                y = location.Y,
+                z = location.Z,
+                queued = !JsonSpawnerEngine.DatabaseWriteBlocked,
+                message = $"Node created at {location} on {mapName}."
+            };
+        }
+
+        // ============================================================
+        //  MAP IMAGE
+        // ============================================================
+
+        private static async Task SendMapImageAsync(HttpContext context)
+        {
+            string mapName = CanonicalMap(context.Request.Query["map"]);
+
+            string path = await Task.Run(
+                () => SpawnMapRenderer.RenderPng(mapName));
+
+            if (path == null)
+            {
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        error =
+                            "Ultima Online client data was not found. " +
+                            "Set CustomPath in Config/DataPath.cfg."
+                    },
+                    503);
+
+                return;
+            }
+
+            byte[] png = File.ReadAllBytes(path);
+
+            context.Response.StatusCode = 200;
+            context.Response.ContentType = "image/png";
+            context.Response.Headers["Cache-Control"] = "max-age=60";
+
+            await context.Response.Body.WriteAsync(png, 0, png.Length);
+        }
+
+        // ============================================================
+        //  TEMPLATES
+        // ============================================================
+
+        private static object GetTemplates(HttpContext context)
+        {
+            string query = context.Request.Query["q"];
+
+            string[] templates = _templates ?? (_templates = BuildTemplates());
+
+            IEnumerable<string> matches = templates;
+
+            if (!String.IsNullOrWhiteSpace(query))
+            {
+                string needle = query.Trim();
+
+                matches = templates.Where(
+                    t => t.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+
+            return new
+            {
+                templates = matches.Take(25).ToArray()
+            };
+        }
+
+        private static string[] BuildTemplates()
+        {
+            var names = new List<string>();
+
+            Assembly[] assemblies = ScriptCompiler.Assemblies;
+
+            if (assemblies == null)
+            {
+                return names.ToArray();
+            }
+
+            foreach (Assembly assembly in assemblies)
+            {
+                Type[] types;
+
+                try
+                {
+                    types = assembly.GetTypes();
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    types = ex.Types.Where(t => t != null).ToArray();
+                }
+
+                foreach (Type type in types)
+                {
+                    if (type == null ||
+                        !type.IsClass ||
+                        type.IsAbstract ||
+                        type.IsGenericTypeDefinition)
+                    {
+                        continue;
+                    }
+
+                    if (!typeof(Mobile).IsAssignableFrom(type) &&
+                        !typeof(Item).IsAssignableFrom(type))
+                    {
+                        continue;
+                    }
+
+                    names.Add(type.Name);
+                }
+            }
+
+            //
+            // Encyclopedia definitions are spawnable too, and their ids
+            // are what a spawn node's template should name.
+            //
+            foreach (string id in DefinitionSpawner.DefinitionIds())
+            {
+                names.Add(id);
+            }
+
+            return names
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        // ============================================================
+        //  CHARACTER
+        // ============================================================
+
+        //
+        // The character the signed in account is currently playing, so
+        // the editor can track them and move them with a map click.
+        //
+        private static Task<object> GetCharacterAsync(HttpContext context)
+        {
+            string username = WebSessions.FromRequest(context)?.Username;
+
+            return OnGameThread<object>(() =>
+            {
+                Mobile character = FindOnlineCharacter(username);
+
+                if (character == null)
+                {
+                    return new
+                    {
+                        online = false
+                    };
+                }
+
+                return new
+                {
+                    online = true,
+                    name = character.Name,
+                    map = character.Map?.Name ?? String.Empty,
+                    x = character.X,
+                    y = character.Y,
+                    z = character.Z
+                };
+            });
+        }
+
+        //
+        // Every character currently logged into the shard, so the map
+        // can show other players next to the spawn nodes.
+        //
+        private static Task<object> GetPlayersAsync(HttpContext context)
+        {
+            string username = WebSessions.FromRequest(context)?.Username;
+
+            return OnGameThread<object>(() =>
+            {
+                Mobile self = FindOnlineCharacter(username);
+
+                var players = new List<object>();
+
+                foreach (NetState state in NetState.Instances)
+                {
+                    Mobile mobile = state.Mobile;
+
+                    if (mobile == null ||
+                        mobile.Deleted ||
+                        mobile.Map == null ||
+                        mobile.Map == Map.Internal)
+                    {
+                        continue;
+                    }
+
+                    players.Add(new
+                    {
+                        name = mobile.Name,
+                        map = mobile.Map.Name,
+                        x = mobile.X,
+                        y = mobile.Y,
+                        z = mobile.Z,
+                        self = mobile == self
+                    });
+                }
+
+                return new { players };
+            });
+        }
+
+        private static async Task GotoCharacterAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "Use POST to move." },
+                    405);
+
+                return;
+            }
+
+            GotoRequest request = await ReadJsonAsync<GotoRequest>(context);
+
+            if (request == null)
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "Malformed goto payload." },
+                    400);
+
+                return;
+            }
+
+            string username = WebSessions.FromRequest(context)?.Username;
+
+            object result = await OnGameThread(
+                () => MoveCharacter(username, request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object MoveCharacter(
+            string username,
+            GotoRequest request)
+        {
+            Mobile character = FindOnlineCharacter(username);
+
+            if (character == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = "No character of this account is logged in."
+                };
+            }
+
+            Map map = ResolveMap(request.Map);
+
+            if (map == null || map == Map.Internal)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            int x = Math.Max(0, Math.Min(map.Width - 1, request.X));
+            int y = Math.Max(0, Math.Min(map.Height - 1, request.Y));
+
+            //
+            // Keep the height the character already has when the move
+            // stays on their facet, otherwise use the walkable surface.
+            //
+            int preferredZ = character.Map == map ? character.Z : 0;
+            int z = TileValidator.ResolveSurfaceHeight(map, x, y, preferredZ);
+
+            var location = new Point3D(x, y, z);
+
+            if (character.Map != map)
+            {
+                character.MoveToWorld(location, map);
+            }
+            else
+            {
+                character.Location = location;
+            }
+
+            return new
+            {
+                ok = true,
+                message = $"{character.Name} moved to {map.Name} ({x}, {y}, {z}).",
+                name = character.Name,
+                map = map.Name,
+                x,
+                y,
+                z
+            };
+        }
+
+        private static Mobile FindOnlineCharacter(string username)
+        {
+            if (String.IsNullOrEmpty(username))
+            {
+                return null;
+            }
+
+            IAccount account = Accounts.GetAccount(username);
+
+            if (account == null)
+            {
+                return null;
+            }
+
+            for (int index = 0; index < account.Count; index++)
+            {
+                Mobile mobile = account[index];
+
+                if (mobile != null &&
+                    !mobile.Deleted &&
+                    mobile.NetState != null &&
+                    mobile.Map != null &&
+                    mobile.Map != Map.Internal)
+                {
+                    return mobile;
+                }
+            }
+
+            return null;
+        }
+
+        // ============================================================
+        //  HELPERS
+        // ============================================================
+
+        private static string CanonicalMap(string name)
+        {
+            string value = (name ?? String.Empty).Trim()
+                .ToLowerInvariant()
+                .Replace(" ", String.Empty);
+
+            foreach (string map in MapNames)
+            {
+                if (String.Equals(
+                        map.ToLowerInvariant(),
+                        value,
+                        StringComparison.Ordinal))
+                {
+                    return map;
+                }
+            }
+
+            return MapNames[0];
+        }
+
+        private static Map ResolveMap(string name)
+        {
+            switch (CanonicalMap(name).ToLowerInvariant())
+            {
+                case "trammel":
+                    return Map.Trammel;
+
+                case "felucca":
+                    return Map.Felucca;
+
+                case "ilshenar":
+                    return Map.Ilshenar;
+
+                case "malas":
+                    return Map.Malas;
+
+                case "tokuno":
+                    return Map.Tokuno;
+
+                case "termur":
+                    return Map.TerMur;
+
+                default:
+                    return null;
+            }
+        }
+
+        private static Task<NodeDetail> ReadNodeAsync(HttpContext context)
+        {
+            return ReadJsonAsync<NodeDetail>(context);
+        }
+
+        private static async Task<T> ReadJsonAsync<T>(HttpContext context)
+            where T : class
+        {
+            try
+            {
+                using (var reader = new StreamReader(context.Request.Body))
+                {
+                    string body = await reader.ReadToEndAsync();
+
+                    if (String.IsNullOrWhiteSpace(body))
+                    {
+                        return null;
+                    }
+
+                    return JsonSerializer.Deserialize<T>(
+                        body,
+                        SerializerOptions);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static async Task WriteJson(
+            HttpContext context,
+            object payload,
+            int status = 200)
+        {
+            context.Response.StatusCode = status;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            context.Response.Headers["Cache-Control"] = "no-store";
+
+            await context.Response.WriteAsync(
+                JsonSerializer.Serialize(payload, SerializerOptions));
+        }
+
+        private static Task<T> OnGameThread<T>(Func<T> action)
+        {
+            var completion = new TaskCompletionSource<T>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Timer.DelayCall(TimeSpan.Zero, () =>
+            {
+                try
+                {
+                    completion.TrySetResult(action());
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            });
+
+            return completion.Task;
+        }
+
+        // ============================================================
+        //  TRANSPORT
+        // ============================================================
+
+        private sealed class NodeSummary
+        {
+            public string Id { get; set; }
+
+            public int X { get; set; }
+
+            public int Y { get; set; }
+
+            public int Z { get; set; }
+
+            public int Radius { get; set; }
+
+            public int Entries { get; set; }
+
+            public bool Progressive { get; set; }
+
+            public string[] Templates { get; set; } = new string[0];
+        }
+
+        private sealed class GotoRequest
+        {
+            public string Map { get; set; }
+
+            public int X { get; set; }
+
+            public int Y { get; set; }
+        }
+
+        private sealed class MoveNodeRequest
+        {
+            public string Id { get; set; }
+
+            public string Map { get; set; }
+
+            public int X { get; set; }
+
+            public int Y { get; set; }
+
+            public int? Z { get; set; }
+        }
+
+        private sealed class CreateNodeRequest
+        {
+            public string Map { get; set; }
+
+            public int X { get; set; }
+
+            public int Y { get; set; }
+
+            public int Z { get; set; }
+
+            public int Radius { get; set; }
+        }
+
+        private sealed class NodeDetail
+        {
+            public string Id { get; set; }
+
+            public string Map { get; set; }
+
+            public int X { get; set; }
+
+            public int Y { get; set; }
+
+            public int Z { get; set; }
+
+            public int Radius { get; set; }
+
+            public int HomeRange { get; set; }
+
+            public bool HomeRangeIsRelative { get; set; }
+
+            public double MinDelaySeconds { get; set; }
+
+            public double MaxDelaySeconds { get; set; }
+
+            public bool Progressive { get; set; }
+
+            public Dictionary<int, int> TierAdvancementKills { get; set; }
+                = new Dictionary<int, int>();
+
+            public List<EntryDetail> Entries { get; set; }
+                = new List<EntryDetail>();
+        }
+
+        private sealed class EntryDetail
+        {
+            public string EntryId { get; set; }
+
+            public string Template { get; set; }
+
+            public int Min { get; set; }
+
+            public int Max { get; set; }
+
+            public int Tier { get; set; }
+
+            public int Kills { get; set; }
+
+            public bool Stack { get; set; }
+
+            public List<string> Args { get; set; }
+                = new List<string>();
+
+            public Dictionary<string, string> Properties { get; set; }
+                = new Dictionary<string, string>();
+        }
+    }
+}

@@ -763,7 +763,7 @@ namespace Server.Multis
             return false;
         }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             EventSink.MultiDesign += QueryDesignDetails;
             PacketHandlers.RegisterExtended(0x1E, true, QueryDesignDetails);

@@ -19,7 +19,7 @@ namespace Server.Engines.Khaldun
         public static GraveDigger TramInstance { get; set; }
         //public static GraveDigger FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

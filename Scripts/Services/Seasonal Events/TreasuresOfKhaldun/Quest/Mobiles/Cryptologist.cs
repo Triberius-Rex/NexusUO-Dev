@@ -18,7 +18,7 @@ namespace Server.Engines.Khaldun
         {
         }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

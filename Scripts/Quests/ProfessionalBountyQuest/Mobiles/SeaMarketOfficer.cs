@@ -135,7 +135,7 @@ namespace Server.Mobiles
         public static SeaMarketOfficer TramInstance { get; set; }
         public static SeaMarketOfficer FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

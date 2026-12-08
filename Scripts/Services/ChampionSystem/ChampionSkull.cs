@@ -43,6 +43,10 @@ namespace Server.Items
                 case ChampionSkullType.Pain:
                     Hue = 0x035;
                     break;
+                case ChampionSkullType.Lust:
+                    Hue = 0x455;
+                    Name = "a skull of lust";
+                    break;
             }
         }
 
@@ -61,7 +65,13 @@ namespace Server.Items
             }
         }
 
-        public override int LabelNumber => 1049479 + (int)m_Type;
+        //
+        // The shipped clilocs stop at Death. Lust has no localised entry, so
+        // it names itself in the constructor instead of asking the client for
+        // a number that does not exist.
+        //
+        public override int LabelNumber =>
+            m_Type == ChampionSkullType.Lust ? 1049479 : 1049479 + (int)m_Type;
 
         public override void Serialize(GenericWriter writer)
         {

@@ -168,12 +168,97 @@ namespace Server.Misc
                 }
             }
 
+            string mostRecent = Path.Combine(root, m_Backups[m_Backups.Length - 1]);
             string saves = Path.Combine(Core.BaseDirectory, "Saves");
 
             if (Directory.Exists(saves))
-                Directory.Move(saves, Path.Combine(root, m_Backups[m_Backups.Length - 1]));
+                Directory.Move(saves, mostRecent);
+
+            if (Directory.Exists(mostRecent))
+                CopyContent(mostRecent);
 
             return anySuccess;
+        }
+
+        //
+        // The content documents live outside Saves/, so a world backup that
+        // only moves Saves/ is a backup of the world as it is, not of the
+        // world as it was made. They are copied into the same "Most Recent"
+        // folder, which means the existing rotation carries them with the save
+        // they belong to: three backups, three matching content snapshots.
+        //
+        // Content is small next to a world save, and copying it whole avoids
+        // the only alternative worth considering - deciding which files
+        // changed - which would need a hash store and would still have to walk
+        // every file to decide. Config/ is deliberately not copied: a config
+        // change is an operator action, and the file is in source control
+        // where a rollback is visible.
+        //
+        private static void CopyContent(string target)
+        {
+            //
+            // Data/ is copied beside Encyclopedia/ because the authored
+            // documents resolve against it: Regions.xml names the places a
+            // season is scoped to and the tribes live there, so a backup of
+            // the definitions without it would restore documents that no
+            // longer resolve.
+            //
+            CopyFolder("Encyclopedia", target);
+            CopyFolder("Data", target);
+        }
+
+        private static void CopyFolder(string name, string target)
+        {
+            string source = Path.Combine(Core.BaseDirectory, name);
+
+            if (!Directory.Exists(source))
+                return;
+
+            string destination = Path.Combine(target, name);
+
+            string[] files;
+
+            try
+            {
+                files = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"WARNING: content backup could not read {name}: {e.Message}");
+                Diagnostics.ExceptionLogging.LogException(e);
+                return;
+            }
+
+            int failed = 0;
+
+            foreach (string file in files)
+            {
+                string relative = file.Substring(source.Length)
+                    .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+                if (relative.Length == 0)
+                    continue;
+
+                string copy = Path.Combine(destination, relative);
+
+                try
+                {
+                    string folder = Path.GetDirectoryName(copy);
+
+                    if (!string.IsNullOrEmpty(folder))
+                        Directory.CreateDirectory(folder);
+
+                    File.Copy(file, copy, true);
+                }
+                catch (Exception e)
+                {
+                    failed++;
+                    Diagnostics.ExceptionLogging.LogException(e);
+                }
+            }
+
+            if (failed > 0)
+                Console.WriteLine($"WARNING: content backup missed {failed} of {files.Length} file(s) in {target}");
         }
 
         private static DirectoryInfo Match(IReadOnlyList<string> paths, string match)

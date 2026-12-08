@@ -3,20 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NexusUO - Event Engine</title>
+    <title>Hello World - Event Engine</title>
 
     <link rel="stylesheet" href="/css/site.css">
 </head>
 
 <body>
 
-<aside class="sidebar">
+<aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
 
-        <span class="brand">
-            NexusUO
-        </span>
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
 
         <span class="tagline">
             Build Capabilities.<br>
@@ -63,6 +67,10 @@
             Event Engine
         </a>
 
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -87,12 +95,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -106,8 +130,387 @@
 
 <main class="container">
 
+    <style>
+        .ev-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+            align-items: center;
+            margin: 1rem 0 .75rem;
+        }
+
+        .ev-input,
+        .ev-form input[type="text"],
+        .ev-form input[type="number"],
+        .ev-form input[type="datetime-local"],
+        .ev-form textarea,
+        .ev-form select {
+            background: rgba(0, 0, 0, .25);
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .4rem .5rem;
+            font: inherit;
+            font-size: .84rem;
+            width: 100%;
+        }
+
+        .ev-input {
+            max-width: 16rem;
+        }
+
+        .ev-btn {
+            background: var(--accent-color);
+            color: #1b1210;
+            border: 0;
+            border-radius: 8px;
+            padding: .42rem .8rem;
+            font: inherit;
+            font-size: .78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .ev-btn.secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .ev-btn.danger {
+            background: transparent;
+            color: #ff8f80;
+            border: 1px solid rgba(255, 123, 107, .5);
+        }
+
+        .ev-btn:disabled {
+            opacity: .4;
+            cursor: default;
+        }
+
+        .ev-body {
+            display: grid;
+            grid-template-columns: 16rem minmax(0, 1fr);
+            gap: .75rem;
+            align-items: start;
+        }
+
+        @media (max-width: 900px) {
+            .ev-body {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        .ev-panel {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .75rem;
+        }
+
+        .ev-panel h2,
+        .ev-section-head h2 {
+            font-size: .7rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: 0 0 .5rem;
+            font-weight: 600;
+        }
+
+        .ev-list {
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+            max-height: calc(100vh - 16rem);
+            overflow: auto;
+        }
+
+        .ev-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: .45rem .55rem;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .ev-item:hover {
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .ev-item.active {
+            border-color: var(--accent-color);
+            background: rgba(226, 109, 92, .08);
+        }
+
+        .ev-item-name {
+            display: block;
+            font-size: .84rem;
+            line-height: 1.3;
+        }
+
+        .ev-item-meta {
+            display: block;
+            color: var(--secondary-text);
+            font-size: .68rem;
+            margin-top: .15rem;
+        }
+
+        .ev-badge {
+            display: inline-block;
+            margin-top: .25rem;
+            padding: .05rem .35rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, .18);
+            color: var(--secondary-text);
+            font-size: .6rem;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+
+        .ev-badge.running {
+            border-color: rgba(120, 220, 140, .5);
+            color: #8fe0a4;
+        }
+
+        .ev-badge.scheduled {
+            border-color: rgba(120, 180, 255, .5);
+            color: #9dc4ff;
+        }
+
+        .ev-badge.finished {
+            border-color: rgba(255, 123, 107, .45);
+            color: #ff9b8e;
+        }
+
+        .ev-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 18rem;
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .ev-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+            gap: .6rem;
+        }
+
+        .ev-form label {
+            display: block;
+            font-size: .68rem;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+        }
+
+        .ev-form label input,
+        .ev-form label textarea {
+            margin-top: .25rem;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+
+        .ev-check {
+            display: flex !important;
+            align-items: center;
+            gap: .4rem;
+            text-transform: none !important;
+            letter-spacing: 0 !important;
+            font-size: .78rem !important;
+            padding-top: 1.1rem;
+        }
+
+        .ev-full {
+            display: block;
+            margin-top: .6rem;
+        }
+
+        .ev-section {
+            border-top: 1px solid var(--card-border);
+            margin-top: .9rem;
+            padding-top: .8rem;
+        }
+
+        .ev-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+        }
+
+        .ev-steps,
+        .ev-objectives,
+        .ev-drops {
+            display: flex;
+            flex-direction: column;
+            gap: .35rem;
+        }
+
+        .ev-section-head h3 {
+            font-size: .95rem;
+            margin: 0;
+        }
+
+        .ev-drop {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 5.5rem 6.5rem 1.9rem;
+            gap: .3rem;
+            align-items: center;
+        }
+
+        .ev-drop input {
+            font-size: .78rem !important;
+            padding: .32rem .4rem !important;
+        }
+
+        .ev-drop-count {
+            display: flex;
+            align-items: center;
+            gap: .3rem;
+            font-size: .78rem;
+            color: var(--secondary-text);
+        }
+
+        .ev-objective {
+            display: grid;
+            grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1fr) 4rem minmax(0, .9fr) minmax(0, .9fr) 3.5rem 1.9rem;
+            gap: .3rem;
+            align-items: center;
+        }
+
+        @media (max-width: 1100px) {
+            .ev-objective {
+                grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1fr) 4rem 1.9rem;
+            }
+        }
+
+        .ev-objective input,
+        .ev-objective select {
+            font-size: .78rem !important;
+            padding: .32rem .4rem !important;
+        }
+
+        .ev-step {
+            display: grid;
+            grid-template-columns: 4.5rem 9rem minmax(0, 1fr) minmax(0, 1fr) 1.9rem;
+            gap: .3rem;
+            align-items: center;
+        }
+
+        @media (max-width: 760px) {
+            .ev-step {
+                grid-template-columns: 4.5rem minmax(0, 1fr);
+            }
+        }
+
+        .ev-step input,
+        .ev-step select {
+            font-size: .78rem !important;
+            padding: .32rem .4rem !important;
+        }
+
+        .ev-step-remove {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            color: var(--secondary-text);
+            cursor: pointer;
+            font-size: .8rem;
+            padding: .25rem 0;
+        }
+
+        .ev-hint {
+            color: var(--secondary-text);
+            font-size: .72rem;
+            line-height: 1.5;
+            margin: .45rem 0 0;
+        }
+
+        .ev-issues {
+            margin-top: .6rem;
+            font-size: .74rem;
+            line-height: 1.55;
+        }
+
+        .ev-issue {
+            color: #ff9b8e;
+        }
+
+        .ev-issue.note {
+            color: var(--secondary-text);
+        }
+
+        .ev-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+            margin-top: .8rem;
+        }
+
+        .ev-status {
+            margin-top: .7rem;
+            border-top: 1px solid var(--card-border);
+            padding-top: .6rem;
+            font-size: .74rem;
+            color: var(--secondary-text);
+            line-height: 1.6;
+        }
+
+        .ev-status strong {
+            color: var(--text-color);
+        }
+
+        .ev-log-panel {
+            margin-top: .75rem;
+        }
+
+        .ev-log {
+            max-height: 14rem;
+            overflow: auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: .7rem;
+            line-height: 1.6;
+        }
+
+        .ev-log-line {
+            color: var(--secondary-text);
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .ev-log-line.fail {
+            color: #ff9b8e;
+        }
+
+        .ev-json {
+            margin-top: .6rem;
+            max-height: 22rem;
+            overflow: auto;
+            background: rgba(0, 0, 0, .3);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .6rem;
+            font-size: .7rem;
+            line-height: 1.5;
+            white-space: pre;
+        }
+
+        .ev-save-note {
+            color: var(--secondary-text);
+            font-size: .74rem;
+        }
+    </style>
+
     <div class="eyebrow">
-        NexusUO Capability
+        Hello World Capability
     </div>
 
     <h1>
@@ -117,315 +520,1578 @@
     <div class="divider"></div>
 
     <p class="lead">
-        The Event Engine provides a graphical workflow system for creating
-        dynamic world activity, seasonal content, invasions, encounters,
-        and storyline events through reusable visual workflows.
+        An event is a timeline: what happens, how many minutes after the
+        run starts. Nothing here is compiled — a step names one of the
+        action kinds below, and the shard executes them on schedule.
     </p>
 
-    <section class="section">
+    <a class="help-link" href="/documentation/event-engine">
+        How to use this tool
+    </a>
 
-        <h2>What Problem Does It Solve?</h2>
+    <div class="ev-toolbar">
+        <input type="search" id="evFilter" class="ev-input" placeholder="Filter events">
+        <button type="button" id="evNew" class="ev-btn secondary">New event</button>
+        <button type="button" id="evRefresh" class="ev-btn secondary">Refresh</button>
+        <span id="evNote" class="ev-save-note"></span>
+    </div>
 
-        <p>
-            Traditional event creation often requires custom engineering
-            for every activity. As worlds evolve and content grows,
-            individual event scripts become increasingly difficult to
-            maintain, extend, and reuse.
-        </p>
+    <div class="ev-body">
 
-        <p style="margin-top:1rem;">
-            The Event Engine transforms event development into workflow
-            design. Creators focus on what should happen, while the
-            framework handles execution.
-        </p>
-
-        <div class="quote">
-            Create events as workflows.<br><br>
-            Not scripts.
+        <div class="ev-panel">
+            <h2>Events</h2>
+            <div id="evList" class="ev-list"></div>
+            <p id="evListEmpty" class="ev-hint">No event documents yet.</p>
         </div>
 
-    </section>
+        <div class="ev-panel">
+            <div id="evEmpty" class="ev-empty">
+                Select an event, or create a new one.
+            </div>
 
-    <section class="section">
+            <form id="evForm" class="ev-form" hidden autocomplete="off">
 
-        <h2>Visual Workflow Design</h2>
+                <div class="ev-grid">
+                    <label>
+                        Id
+                        <input type="text" id="evId" maxlength="64" required>
+                    </label>
 
-        <p>
-            Every event is represented as a graphical workflow that
-            documents the complete event lifecycle.
-        </p>
+                    <label>
+                        Name
+                        <input type="text" id="evName" maxlength="120">
+                    </label>
 
-        <div class="workflow">
+                    <label>
+                        Starts (UTC, empty = manual)
+                        <input type="datetime-local" id="evStart">
+                    </label>
 
-<pre>
-Scheduled Event
-        ↓
-Broadcast Announcement
-        ↓
-Activate Spawn Group
-        ↓
-Monitor Objectives
-        ↓
-      Success?
-      /      \
-    Yes       No
-     ↓         ↓
- Distribute   Escalate
-  Rewards      Threat
-</pre>
+                    <label>
+                        Duration (minutes)
+                        <input type="number" id="evDuration" min="1" max="10080" step="1" value="60">
+                    </label>
 
+                    <label>
+                        Repeat (minutes, 0 = once)
+                        <input type="number" id="evRepeat" min="0" max="10080" step="1" value="0">
+                    </label>
+
+                    <label class="ev-check">
+                        <input type="checkbox" id="evEnabled" checked>
+                        Enabled
+                    </label>
+                </div>
+
+                <label class="ev-full">
+                    Description
+                    <textarea id="evDescription" rows="3" maxlength="4000"></textarea>
+                </label>
+
+                <label class="ev-full">
+                    Completion line (broadcast when the objectives are met)
+                    <input type="text" id="evComplete" maxlength="1000">
+                </label>
+
+                <div class="ev-section">
+                    <div class="ev-section-head">
+                        <h2>Objectives</h2>
+                        <button type="button" id="evAddObjective" class="ev-btn secondary">
+                            Add objective
+                        </button>
+                    </div>
+
+                    <div id="evObjectives" class="ev-objectives"></div>
+
+                    <p class="ev-hint">
+                        Optional. Without objectives the duration alone ends the run.
+                        With them, the last one met ends it early and the rest of the
+                        timeline runs at once, so put the payout and the cleanup at the
+                        end and they still happen. A slay objective counts kills by
+                        players of that definition (or class); a visit is met when any
+                        online player reaches the region or the point.
+                    </p>
+                </div>
+
+                <div class="ev-section">
+                    <div class="ev-section-head">
+                        <h2>Collection</h2>
+                        <label class="ev-check">
+                            <input type="checkbox" id="evCollectOn">
+                            Enabled
+                        </label>
+                    </div>
+
+                    <div class="ev-grid">
+                        <label>
+                            Facet (Any = the whole shard)
+                            <select id="evCollectMap">
+                                <option value="">Any facet</option>
+                                <option value="Trammel">Trammel</option>
+                                <option value="Felucca">Felucca</option>
+                                <option value="Ilshenar">Ilshenar</option>
+                                <option value="Malas">Malas</option>
+                                <option value="Tokuno">Tokuno</option>
+                                <option value="TerMur">TerMur</option>
+                            </select>
+                        </label>
+
+                        <label>
+                            Tokens per reward
+                            <input type="number" id="evCollectRequired" min="1" max="100" step="1" value="10">
+                        </label>
+
+                        <label>
+                            Regions (none selected = the whole facet)
+                            <select id="evCollectRegions" multiple size="6"></select>
+                        </label>
+                    </div>
+
+                    <label class="ev-check">
+                        <input type="checkbox" id="evCollectAllowCrafted" checked>
+                        Allow crafted items
+                    </label>
+
+                    <p class="ev-hint">
+                        A facet on its own covers all of it, which is the Treasures
+                        season shape: Tokuno has seven regions and one valid facet.
+                        Selecting regions narrows the season to those places,
+                        optionally on the chosen facet. A drop or reward named as
+                        an item class can be met by a crafted item; untick Allow
+                        crafted items to refuse those and require the season's
+                        own drops.
+                    </p>
+
+                    <div class="ev-section-head">
+                        <h3>Drops</h3>
+                        <button type="button" id="evAddDrop" class="ev-btn secondary">
+                            Add drop
+                        </button>
+                    </div>
+
+                    <div id="evDrops" class="ev-drops"></div>
+
+                    <label class="ev-full">
+                        Rewards (item definition ids or item class names, comma separated)
+                        <input type="text" id="evCollectRewards" placeholder="artifact-a, Robe">
+                    </label>
+
+                    <p class="ev-hint">
+                        Optional. A collection turns the run into a treasure hunt
+                        for its duration. Every drop rolls on its own for each
+                        kill a player makes of an unowned creature. A drop with
+                        "counts" ticked is currency: the collector placed by a
+                        "Place a collector" step takes it and trades the amount for
+                        one reward of the player's choice. An unticked drop is
+                        loot the player keeps, so a season can mix wearable finds
+                        with turn-in pieces. A drop or a reward may name an item
+                        definition id or a compiled item class, so a season can
+                        mix authored treasures with plain items. A definition is
+                        matched by the id the spawner stamps on the item, so a
+                        lookalike cannot be passed off as one; a class name is
+                        matched by the item's exact type.
+                    </p>
+                </div>
+
+                <div class="ev-section">
+                    <div class="ev-section-head">
+                        <h2>Timeline</h2>
+                        <button type="button" id="evAddStep" class="ev-btn secondary">
+                            Add step
+                        </button>
+                    </div>
+
+                    <div id="evSteps" class="ev-steps"></div>
+
+                    <p class="ev-hint">
+                        At is minutes from the start of the run. Announce needs text;
+                        activate and clear need a spawn node id; reward needs an item
+                        definition and an amount; gate needs a definition and a
+                        location; a collector needs a location and the collection
+                        above. The run removes what it placed when it stops.
+                    </p>
+                </div>
+
+                <div id="evIssues" class="ev-issues"></div>
+
+                <div class="ev-actions">
+                    <button type="submit" id="evSave" class="ev-btn">Save</button>
+                    <button type="button" id="evDelete" class="ev-btn danger">Delete</button>
+                    <button type="button" id="evStart" class="ev-btn secondary">Start now</button>
+                    <button type="button" id="evStop" class="ev-btn secondary">Stop</button>
+                    <button type="button" id="evJson" class="ev-btn secondary">Show JSON</button>
+                </div>
+
+                <div id="evStatus" class="ev-status"></div>
+
+                <pre id="evJsonOut" class="ev-json" hidden></pre>
+            </form>
         </div>
 
-        <p style="margin-top:1.5rem;">
-            The workflow becomes both the implementation and the
-            documentation.
-        </p>
+    </div>
 
-    </section>
-
-    <section class="section">
-
-        <h2>Reusable Event Templates</h2>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Invasions</h3>
-
-<pre>
-Warning
-   ↓
-Deployment
-   ↓
-Objectives
-   ↓
-Outcome
-</pre>
-
-            </div>
-
-            <div class="card">
-                <h3>World Bosses</h3>
-
-<pre>
-Spawn
-  ↓
-Phases
-  ↓
-Objectives
-  ↓
-Rewards
-</pre>
-
-            </div>
-
-            <div class="card">
-                <h3>Seasonal Events</h3>
-
-<pre>
-Activate
-   ↓
-Content
-   ↓
-Rewards
-   ↓
-Disable
-</pre>
-
-            </div>
-
+    <div class="ev-panel ev-log-panel">
+        <div class="ev-section-head">
+            <h2>Recent activity</h2>
+            <button type="button" id="evLogRefresh" class="ev-btn secondary">
+                Refresh
+            </button>
         </div>
+        <div id="evLog" class="ev-log"></div>
+    </div>
 
-    </section>
+    <datalist id="evNodeList"></datalist>
+    <datalist id="evItemList"></datalist>
+    <datalist id="evDefList"></datalist>
+    <datalist id="evCreatureList"></datalist>
+    <datalist id="evQuestList"></datalist>
 
-    <section class="section">
+    <script>
+        (function () {
+            "use strict";
 
-        <h2>Node-Based Architecture</h2>
+            var kinds = [];
+            var objectiveKinds = [];
+            var nodes = [];
+            var definitions = [];
+            var quests = [];
+            var events = [];
+            var steps = [];
+            var objectives = [];
+            var collection = null;
+            var currentId = "";
+            var currentRevision = "";
+            var isNew = true;
 
-        <div class="grid">
+            function el(id) {
+                return document.getElementById(id);
+            }
 
-            <div class="card">
+            function note(text) {
+                el("evNote").textContent = text || "";
+            }
 
-                <h3>Trigger Nodes</h3>
+            function api(path, options) {
+                options = options || {};
 
-<pre>
-Scheduled Event
-Manual Start
-Server Startup
-World Condition
-Quest Completion
-</pre>
+                return fetch("/api/events/" + path, {
+                    method: options.method || "GET",
+                    headers: options.headers || (options.body
+                        ? { "Content-Type": "application/json" }
+                        : undefined),
+                    body: options.body || undefined
+                }).then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, status: response.status, data: data };
+                    });
+                });
+            }
 
-            </div>
+            function pad(value) {
+                return value < 10 ? "0" + value : String(value);
+            }
 
-            <div class="card">
+            function toLocalInput(iso) {
+                if (!iso) {
+                    return "";
+                }
 
-                <h3>Logic Nodes</h3>
+                var date = new Date(iso);
 
-<pre>
-Branch
-Condition
-Timer
-Counter
-Delay
-Comparison
-</pre>
+                if (isNaN(date.getTime())) {
+                    return "";
+                }
 
-            </div>
+                return date.getFullYear() + "-" +
+                    pad(date.getMonth() + 1) + "-" +
+                    pad(date.getDate()) + "T" +
+                    pad(date.getHours()) + ":" +
+                    pad(date.getMinutes());
+            }
 
-            <div class="card">
+            function toIsoUtc(local) {
+                if (!local) {
+                    return "";
+                }
 
-                <h3>Spawn Nodes</h3>
+                var date = new Date(local);
 
-<pre>
-Spawn Encounter
-Activate Region
-Enable Spawner
-Disable Region
-Population Control
-</pre>
+                if (isNaN(date.getTime())) {
+                    return "";
+                }
 
-            </div>
+                return date.toISOString().replace(".000Z", "Z");
+            }
 
-            <div class="card">
+            //
+            // A row shows only the fields its kind needs, and the definition
+            // input offers items for a reward and every definition for a
+            // gate.
+            //
+            function applyKindView(view, kind) {
+                view.text.hidden = !(kind && kind.needsText);
+                view.node.hidden = !(kind && kind.needsNode);
+                view.item.hidden = !(kind && kind.needsItem);
+                view.amount.hidden = !(kind && kind.needsAmount);
+                view.where.hidden = !(kind && kind.needsWhere);
 
-                <h3>Communication</h3>
+                view.item.setAttribute(
+                    "list",
+                    kind && kind.id === "reward" ? "evItemList" : "evDefList");
+            }
 
-<pre>
-System Message
-Regional Alert
-Journal Entry
-Notification
-Announcement
-</pre>
+            function kindById(id) {
+                for (var i = 0; i < kinds.length; i++) {
+                    if (kinds[i].id === id) {
+                        return kinds[i];
+                    }
+                }
 
-            </div>
+                return null;
+            }
 
-            <div class="card">
+            function loadCatalog() {
+                return api("catalog").then(function (result) {
+                    if (!result.ok) {
+                        note("Could not load the action catalog.");
+                        return;
+                    }
 
-                <h3>Reward Nodes</h3>
+                    kinds = result.data.kinds || [];
+                    objectiveKinds = result.data.objectiveKinds || [];
+                    nodes = result.data.nodes || [];
+                    definitions = result.data.definitions || [];
+                    quests = result.data.quests || [];
 
-<pre>
-Items
-Currency
-Titles
-Progression
-Quest Unlocks
-</pre>
+                    var list = el("evNodeList");
+                    list.innerHTML = "";
 
-            </div>
+                    nodes.forEach(function (node) {
+                        var option = document.createElement("option");
+                        option.value = node.id;
+                        list.appendChild(option);
+                    });
 
-        </div>
+                    var items = el("evItemList");
+                    var all = el("evDefList");
+                    var creatures = el("evCreatureList");
 
-    </section>
+                    items.innerHTML = "";
+                    all.innerHTML = "";
+                    creatures.innerHTML = "";
 
-    <section class="section">
+                    definitions.forEach(function (definition) {
+                        var label = (definition.name || definition.id) +
+                            " (" + definition.id + ")";
 
-        <h2>Framework Integration</h2>
+                        var option = document.createElement("option");
+                        option.value = definition.id;
+                        option.label = label;
+                        all.appendChild(option);
 
-        <div class="grid">
+                        if (definition.item) {
+                            var itemOption = document.createElement("option");
+                            itemOption.value = definition.id;
+                            itemOption.label = label;
+                            items.appendChild(itemOption);
+                        } else {
+                            var creatureOption = document.createElement("option");
+                            creatureOption.value = definition.id;
+                            creatureOption.label = label;
+                            creatures.appendChild(creatureOption);
+                        }
+                    });
 
-            <div class="card">
+                    var questList = el("evQuestList");
+                    questList.innerHTML = "";
 
-                <h3>Prototyping Lab</h3>
+                    quests.forEach(function (quest) {
+                        var option = document.createElement("option");
+                        option.value = quest.id;
+                        option.label = (quest.name || quest.id) +
+                            " (" + quest.id + ")";
+                        questList.appendChild(option);
+                    });
+                });
+            }
 
-                <p>
-                    Newly created creatures, items, encounters,
-                    and rewards become immediately available to
-                    event workflows.
-                </p>
+            function loadList() {
+                return api("list").then(function (result) {
+                    if (!result.ok) {
+                        note("Could not load events.");
+                        return;
+                    }
 
-            </div>
+                    events = result.data.events || [];
+                    renderList();
+                });
+            }
 
-            <div class="card">
+            function renderList() {
+                var filter = (el("evFilter").value || "").toLowerCase();
+                var target = el("evList");
 
-                <h3>Spawn Manager</h3>
+                target.innerHTML = "";
 
-                <p>
-                    Events can activate regions, encounters,
-                    spawn groups, and world population changes.
-                </p>
+                var shown = 0;
 
-            </div>
+                events.forEach(function (item) {
+                    var haystack = (item.id + " " + item.name).toLowerCase();
 
-            <div class="card">
+                    if (filter && haystack.indexOf(filter) === -1) {
+                        return;
+                    }
 
-                <h3>Quest Engine</h3>
+                    shown++;
 
-                <p>
-                    Events can trigger quest chains, unlock
-                    objectives, and influence progression.
-                </p>
+                    var button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "ev-item" + (item.id === currentId ? " active" : "");
 
-            </div>
+                    var name = document.createElement("span");
+                    name.className = "ev-item-name";
+                    name.textContent = item.name || item.id;
+                    button.appendChild(name);
 
-            <div class="card">
+                    var meta = document.createElement("span");
+                    meta.className = "ev-item-meta";
+                    meta.textContent = item.id +
+                        (item.manual ? " · manual" : "") +
+                        " · " + item.durationMinutes + "m" +
+                        " · " + item.stepCount + " steps" +
+                        (item.outcome ? " · " + item.outcome : "");
+                    button.appendChild(meta);
 
-                <h3>Journal</h3>
+                    var badge = document.createElement("span");
+                    badge.className = "ev-badge " + item.phase;
+                    badge.textContent = item.phase +
+                        (item.phase === "running"
+                            ? " " + item.stepsFired + "/" + item.stepCount
+                            : "");
+                    button.appendChild(badge);
 
-                <p>
-                    Event execution, outcomes, and administrative
-                    actions can be recorded and reviewed.
-                </p>
+                    button.addEventListener("click", function () {
+                        openEvent(item.id);
+                    });
 
-            </div>
+                    target.appendChild(button);
+                });
 
-        </div>
+                el("evListEmpty").hidden = shown !== 0;
+            }
 
-    </section>
+            function statusFor(id) {
+                for (var i = 0; i < events.length; i++) {
+                    if (events[i].id === id) {
+                        return events[i];
+                    }
+                }
 
-    <section class="section">
+                return null;
+            }
 
-        <h2>Example Workflow</h2>
+            function escapeHtml(text) {
+                return String(text == null ? "" : text)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;");
+            }
 
-        <div class="workflow">
+            function renderStatus() {
+                var status = statusFor(currentId);
+                var target = el("evStatus");
 
-<pre>
-Nightfall Trigger
-        ↓
-Broadcast Warning
-        ↓
-Activate Undead Spawn Nodes
-        ↓
-Spawn Boss After 30 Minutes
-        ↓
-Monitor Boss Defeat
-        ↓
-Reward Participants
-        ↓
-Disable Event
-        ↓
-Journal Entry
-</pre>
+                if (!status) {
+                    target.innerHTML = "";
+                    return;
+                }
 
-        </div>
+                var parts = [];
+                parts.push("phase: <strong>" + status.phase + "</strong>");
 
-        <p style="margin-top:1.5rem;">
-            No scripting. No custom event implementation.
-            Only workflow configuration.
-        </p>
+                if (status.outcome) {
+                    parts.push("outcome: <strong>" + escapeHtml(status.outcome) + "</strong>");
+                }
 
-    </section>
+                parts.push("steps fired: <strong>" + status.stepsFired + "/" +
+                    status.stepCount + "</strong>");
 
-    <section class="section">
+                var list = status.objectives || [];
 
-        <h2>Long-Term Vision</h2>
+                for (var i = 0; i < list.length; i++) {
+                    var line = "objective: " + list[i].progress + "/" +
+                        list[i].amount + " " + escapeHtml(list[i].name);
 
-        <p>
-            The Event Engine exists to make event creation scalable.
-            Creators should spend time designing experiences instead
-            of rebuilding infrastructure.
-        </p>
+                    parts.push(list[i].complete
+                        ? "<strong>" + line + "</strong>"
+                        : line);
+                }
 
-        <div class="quote">
-            Visualize the event.<br><br>
-            Connect the workflow.<br><br>
-            Deploy the experience.
-        </div>
+                if (status.occurrenceStartUtc) {
+                    parts.push("run started: " + status.occurrenceStartUtc);
+                }
 
-    </section>
+                if (status.endsUtc) {
+                    parts.push("ends: " + status.endsUtc);
+                }
+
+                if (status.nextStartUtc) {
+                    parts.push("next start: " + status.nextStartUtc);
+                } else if (status.manual) {
+                    parts.push("next start: manual only");
+                }
+
+                target.innerHTML = parts.join("<br>");
+            }
+
+            function objectiveKindById(id) {
+                for (var i = 0; i < objectiveKinds.length; i++) {
+                    if (objectiveKinds[i].id === id) {
+                        return objectiveKinds[i];
+                    }
+                }
+
+                return null;
+            }
+
+            function applyObjectiveView(view, kind) {
+                view.target.hidden = !(kind && kind.needsTarget);
+                view.type.hidden = !(kind && kind.needsTarget);
+                view.amount.hidden =
+                    !(kind && (kind.needsTarget || kind.needsQuest));
+                view.quest.hidden = !(kind && kind.needsQuest);
+                view.region.hidden = !(kind && kind.needsPlace);
+                view.location.hidden = !(kind && kind.needsPlace);
+                view.radius.hidden = !(kind && kind.needsPlace);
+
+                view.amount.title = kind && kind.needsQuest
+                    ? "How many players must finish the quest"
+                    : "How many kills the objective needs";
+            }
+
+            function renderObjectives() {
+                var target = el("evObjectives");
+                target.innerHTML = "";
+
+                objectives.forEach(function (objective, index) {
+                    var row = document.createElement("div");
+                    row.className = "ev-objective";
+
+                    var select = document.createElement("select");
+
+                    objectiveKinds.forEach(function (kind) {
+                        var option = document.createElement("option");
+                        option.value = kind.id;
+                        option.textContent = kind.label;
+                        option.selected = kind.id === objective.kind;
+                        select.appendChild(option);
+                    });
+
+                    row.appendChild(select);
+
+                    var quest = document.createElement("input");
+                    quest.type = "text";
+                    quest.setAttribute("list", "evQuestList");
+                    quest.placeholder = "quest id";
+                    quest.value = objective.quest || "";
+                    quest.addEventListener("input", function () {
+                        objectives[index].quest = quest.value;
+                    });
+                    row.appendChild(quest);
+
+                    var definition = document.createElement("input");
+                    definition.type = "text";
+                    definition.setAttribute("list", "evCreatureList");
+                    definition.placeholder = "creature definition id";
+                    definition.value = objective.definition || "";
+                    definition.addEventListener("input", function () {
+                        objectives[index].definition = definition.value;
+                    });
+                    row.appendChild(definition);
+
+                    var type = document.createElement("input");
+                    type.type = "text";
+                    type.placeholder = "or creature type";
+                    type.value = objective.type || "";
+                    type.addEventListener("input", function () {
+                        objectives[index].type = type.value;
+                    });
+                    row.appendChild(type);
+
+                    var amount = document.createElement("input");
+                    amount.type = "number";
+                    amount.min = "1";
+                    amount.max = "100";
+                    amount.step = "1";
+                    amount.title = "How many kills the objective needs";
+                    amount.value = objective.amount || 1;
+                    amount.addEventListener("input", function () {
+                        objectives[index].amount = parseInt(amount.value, 10) || 1;
+                    });
+                    row.appendChild(amount);
+
+                    var region = document.createElement("input");
+                    region.type = "text";
+                    region.placeholder = "region name";
+                    region.value = objective.region || "";
+                    region.addEventListener("input", function () {
+                        objectives[index].region = region.value;
+                    });
+                    row.appendChild(region);
+
+                    var location = document.createElement("input");
+                    location.type = "text";
+                    location.placeholder = "x,y or x,y,map";
+                    location.value = objective.location || "";
+                    location.addEventListener("input", function () {
+                        objectives[index].location = location.value;
+                    });
+                    row.appendChild(location);
+
+                    var radius = document.createElement("input");
+                    radius.type = "number";
+                    radius.min = "1";
+                    radius.max = "64";
+                    radius.step = "1";
+                    radius.title = "How close the player has to be, in tiles";
+                    radius.value = objective.radius || 4;
+                    radius.addEventListener("input", function () {
+                        objectives[index].radius = parseInt(radius.value, 10) || 4;
+                    });
+                    row.appendChild(radius);
+
+                    var remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "ev-step-remove";
+                    remove.textContent = "×";
+                    remove.title = "Remove objective";
+                    remove.addEventListener("click", function () {
+                        objectives.splice(index, 1);
+                        renderObjectives();
+                    });
+                    row.appendChild(remove);
+
+                    var view = {
+                        target: definition,
+                        type: type,
+                        amount: amount,
+                        quest: quest,
+                        region: region,
+                        location: location,
+                        radius: radius
+                    };
+
+                    applyObjectiveView(view, objectiveKindById(objective.kind));
+
+                    select.addEventListener("change", function () {
+                        objectives[index].kind = select.value;
+                        applyObjectiveView(view, objectiveKindById(select.value));
+                    });
+
+                    target.appendChild(row);
+                });
+            }
+
+            function renderSteps() {
+                var target = el("evSteps");
+                target.innerHTML = "";
+
+                steps.forEach(function (step, index) {
+                    var row = document.createElement("div");
+                    row.className = "ev-step";
+
+                    var at = document.createElement("input");
+                    at.type = "number";
+                    at.min = "0";
+                    at.step = "1";
+                    at.value = step.atMinutes;
+                    at.title = "Minutes from the start of the run";
+                    at.addEventListener("input", function () {
+                        steps[index].atMinutes = parseInt(at.value, 10) || 0;
+                    });
+                    row.appendChild(at);
+
+                    var select = document.createElement("select");
+
+                    kinds.forEach(function (kind) {
+                        var option = document.createElement("option");
+                        option.value = kind.id;
+                        option.textContent = kind.label;
+                        option.selected = kind.id === step.kind;
+                        select.appendChild(option);
+                    });
+
+                    row.appendChild(select);
+
+                    var text = document.createElement("input");
+                    text.type = "text";
+                    text.maxLength = 1000;
+                    text.placeholder = "Announcement text";
+                    text.value = step.text || "";
+                    text.addEventListener("input", function () {
+                        steps[index].text = text.value;
+                    });
+                    row.appendChild(text);
+
+                    var node = document.createElement("input");
+                    node.type = "text";
+                    node.setAttribute("list", "evNodeList");
+                    node.placeholder = "spawn node id";
+                    node.value = step.node || "";
+                    node.addEventListener("input", function () {
+                        steps[index].node = node.value;
+                    });
+                    row.appendChild(node);
+
+                    var item = document.createElement("input");
+                    item.type = "text";
+                    item.placeholder = "definition id";
+                    item.value = step.item || "";
+                    item.addEventListener("input", function () {
+                        steps[index].item = item.value;
+                    });
+                    row.appendChild(item);
+
+                    var amount = document.createElement("input");
+                    amount.type = "number";
+                    amount.min = "1";
+                    amount.max = "100";
+                    amount.step = "1";
+                    amount.title = "How many each online player receives";
+                    amount.value = step.amount || 1;
+                    amount.addEventListener("input", function () {
+                        steps[index].amount = parseInt(amount.value, 10) || 1;
+                    });
+                    row.appendChild(amount);
+
+                    var where = document.createElement("input");
+                    where.type = "text";
+                    where.placeholder = "x,y or x,y,map";
+                    where.value = step.where || "";
+                    where.addEventListener("input", function () {
+                        steps[index].where = where.value;
+                    });
+                    row.appendChild(where);
+
+                    var remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "ev-step-remove";
+                    remove.textContent = "×";
+                    remove.title = "Remove step";
+                    remove.addEventListener("click", function () {
+                        steps.splice(index, 1);
+                        renderSteps();
+                    });
+                    row.appendChild(remove);
+
+                    var view = {
+                        text: text,
+                        node: node,
+                        item: item,
+                        amount: amount,
+                        where: where
+                    };
+
+                    applyKindView(view, kindById(step.kind));
+
+                    select.addEventListener("change", function () {
+                        steps[index].kind = select.value;
+                        applyKindView(view, kindById(select.value));
+                    });
+
+                    target.appendChild(row);
+                });
+            }
+
+            function collectionDrops() {
+                if (!collection) {
+                    collection = { items: [], rewards: [] };
+                }
+
+                if (!collection.items) {
+                    //
+                    // Documents saved before a season could drop more than
+                    // one item carry a single token.
+                    //
+                    collection.items = collection.item
+                        ? [{
+                            item: collection.item,
+                            chance: collection.chance || 0.05,
+                            turnIn: true
+                        }]
+                        : [];
+                }
+
+                return collection.items;
+            }
+
+            function renderDrops() {
+                var target = el("evDrops");
+                target.innerHTML = "";
+
+                if (!collection) {
+                    return;
+                }
+
+                var drops = collectionDrops();
+
+                drops.forEach(function (drop, index) {
+                    var row = document.createElement("div");
+                    row.className = "ev-drop";
+
+                    var item = document.createElement("input");
+                    item.type = "text";
+                    item.setAttribute("list", "evItemList");
+                    item.placeholder = "item definition id or class name";
+                    item.value = drop.item || "";
+                    item.addEventListener("input", function () {
+                        drops[index].item = item.value;
+                    });
+                    row.appendChild(item);
+
+                    var chance = document.createElement("input");
+                    chance.type = "number";
+                    chance.min = "0.001";
+                    chance.max = "1";
+                    chance.step = "0.001";
+                    chance.title = "Chance per player kill";
+                    chance.value = drop.chance || 0.05;
+                    chance.addEventListener("input", function () {
+                        drops[index].chance = parseFloat(chance.value) || 0.05;
+                    });
+                    row.appendChild(chance);
+
+                    var countsLabel = document.createElement("label");
+                    countsLabel.className = "ev-drop-count";
+                    countsLabel.title =
+                        "Tick to count toward a reward; leave clear for loot the player keeps";
+
+                    var counts = document.createElement("input");
+                    counts.type = "checkbox";
+                    counts.checked = drop.turnIn !== false;
+                    counts.addEventListener("change", function () {
+                        drops[index].turnIn = counts.checked;
+                    });
+
+                    countsLabel.appendChild(counts);
+                    countsLabel.appendChild(document.createTextNode("counts"));
+                    row.appendChild(countsLabel);
+
+                    var remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "ev-step-remove";
+                    remove.textContent = "×";
+                    remove.title = "Remove drop";
+                    remove.addEventListener("click", function () {
+                        drops.splice(index, 1);
+                        renderDrops();
+                        applyCollectionView();
+                    });
+                    row.appendChild(remove);
+
+                    target.appendChild(row);
+                });
+            }
+
+            //
+            // The region picker asks the shard, through the spawn manager's
+            // region endpoint, which regions exist per facet. An unnamed
+            // region is not offered: there is no string an author could put
+            // in a document to match it.
+            //
+            var regionFacets = ["Trammel", "Felucca", "Ilshenar", "Malas", "Tokuno", "TerMur"];
+            var regionCache = {};
+            var regionPending = {};
+
+            function loadFacetRegions(facet) {
+                if (regionCache[facet]) {
+                    return Promise.resolve(regionCache[facet]);
+                }
+
+                if (regionPending[facet]) {
+                    return regionPending[facet];
+                }
+
+                regionPending[facet] = fetch("/api/spawn/regions?map=" + encodeURIComponent(facet), {
+                    credentials: "same-origin"
+                }).then(function (response) {
+                    return response.ok ? response.json() : { regions: [] };
+                }).then(function (data) {
+                    regionCache[facet] = (data.regions || [])
+                        .map(function (region) { return region.name; })
+                        .filter(function (name) { return !!name; })
+                        .filter(function (name) {
+                            // "Teleport Region 42" is the marker TeleportRegion
+                            // puts where a teleporter lands. It is not a place a
+                            // season is set in, and the list is long enough
+                            // without them.
+                            return name.toLowerCase().indexOf("teleport region") !== 0;
+                        });
+
+                    return regionCache[facet];
+                }).catch(function () {
+                    regionCache[facet] = [];
+                    return regionCache[facet];
+                });
+
+                return regionPending[facet];
+            }
+
+            //
+            // One facet at a time, cached per facet. A region belongs to exactly
+            // one map, and each lookup walks the whole spawn database on the
+            // world thread: six at once was slow and the abandoned ones made
+            // Kestrel log "application never completed" for every closed tab.
+            //
+            function loadRegionNames(facet) {
+                if (facet) {
+                    return loadFacetRegions(facet);
+                }
+
+                return regionFacets.reduce(function (chain, name) {
+                    return chain.then(function () {
+                        return loadFacetRegions(name);
+                    });
+                }, Promise.resolve());
+            }
+
+            function regionNames(facet) {
+                if (facet) {
+                    return regionCache[facet] || [];
+                }
+
+                var all = [];
+
+                Object.keys(regionCache).forEach(function (key) {
+                    regionCache[key].forEach(function (name) {
+                        if (all.indexOf(name) < 0) {
+                            all.push(name);
+                        }
+                    });
+                });
+
+                return all.sort();
+            }
+
+            function selectedCollectionRegions() {
+                var select = el("evCollectRegions");
+                var chosen = [];
+
+                for (var i = 0; i < select.options.length; i++) {
+                    if (select.options[i].selected) {
+                        chosen.push(select.options[i].value);
+                    }
+                }
+
+                return chosen;
+            }
+
+            function fillCollectionRegions(keep) {
+                var select = el("evCollectRegions");
+                var chosen = keep || selectedCollectionRegions();
+                var names = regionNames(el("evCollectMap").value);
+
+                select.innerHTML = "";
+
+                names.forEach(function (name) {
+                    var option = document.createElement("option");
+                    option.value = name;
+                    option.textContent = name;
+                    option.selected = chosen.indexOf(name) >= 0;
+                    select.appendChild(option);
+                });
+            }
+
+            function applyCollectionView() {
+                var on = el("evCollectOn").checked;
+                var fields = [
+                    "evCollectMap",
+                    "evCollectRegions",
+                    "evCollectRequired",
+                    "evCollectRewards",
+                    "evCollectAllowCrafted",
+                    "evAddDrop"
+                ];
+
+                fields.forEach(function (id) {
+                    el(id).disabled = !on;
+                });
+
+                var rows = el("evDrops").querySelectorAll("input, button");
+
+                for (var i = 0; i < rows.length; i++) {
+                    rows[i].disabled = !on;
+                }
+            }
+
+            function fillCollection() {
+                var on = !!collection;
+
+                el("evCollectOn").checked = on;
+                el("evCollectMap").value = on ? (collection.map || "") : "";
+
+                var wanted = on ? (collection.regions || []) : [];
+
+                loadRegionNames(el("evCollectMap").value).then(function () {
+                    fillCollectionRegions(wanted);
+                });
+                el("evCollectRequired").value =
+                    on && collection.required ? collection.required : 10;
+                el("evCollectRewards").value = on
+                    ? (collection.rewards || []).join(", ")
+                    : "";
+                el("evCollectAllowCrafted").checked =
+                    on ? collection.allowCrafted !== false : true;
+
+                if (on) {
+                    collectionDrops();
+                }
+
+                renderDrops();
+                applyCollectionView();
+            }
+
+            function readCollection() {
+                if (!el("evCollectOn").checked) {
+                    return null;
+                }
+
+                var items = collectionDrops()
+                    .map(function (drop) {
+                        return {
+                            item: (drop.item || "").trim(),
+                            chance: drop.chance || 0.05,
+                            turnIn: drop.turnIn !== false
+                        };
+                    })
+                    .filter(function (drop) {
+                        return drop.item.length > 0;
+                    });
+
+                var rewards = el("evCollectRewards").value
+                    .split(",")
+                    .map(function (id) {
+                        return id.trim();
+                    })
+                    .filter(function (id) {
+                        return id.length > 0;
+                    });
+
+                return {
+                    items: items,
+                    map: el("evCollectMap").value || "",
+                    regions: selectedCollectionRegions(),
+                    required: parseInt(el("evCollectRequired").value, 10) || 10,
+                    allowCrafted: !!el("evCollectAllowCrafted").checked,
+                    rewards: rewards
+                };
+            }
+
+            function fillForm(document) {
+                el("evForm").hidden = false;
+                el("evEmpty").hidden = true;
+
+                el("evId").value = document.id || "";
+                el("evId").disabled = !isNew;
+                el("evName").value = document.name || "";
+                el("evDescription").value = document.description || "";
+                el("evStart").value = document.startUtc ? toLocalInput(document.startUtc) : "";
+                el("evDuration").value = document.durationMinutes || 60;
+                el("evRepeat").value = document.repeatMinutes || 0;
+                el("evEnabled").checked = document.enabled !== false;
+                el("evComplete").value = document.complete || "";
+
+                collection = document.collection || null;
+                fillCollection();
+
+                objectives = (document.objectives || []).map(function (objective) {
+                    return {
+                        kind: objective.kind || "slay",
+                        quest: objective.quest || "",
+                        definition: objective.definition || "",
+                        type: objective.type || "",
+                        name: objective.name || "",
+                        region: objective.region || "",
+                        location: objective.location || "",
+                        radius: objective.radius || 4,
+                        amount: objective.amount || 1
+                    };
+                });
+
+                steps = (document.steps || []).map(function (step) {
+                    return {
+                        atMinutes: step.atMinutes || 0,
+                        kind: step.kind || "announce",
+                        text: step.text || "",
+                        node: step.node || "",
+                        item: step.item || "",
+                        amount: step.amount || 1,
+                        where: step.where || ""
+                    };
+                });
+
+                el("evJsonOut").hidden = true;
+                renderObjectives();
+                renderSteps();
+                renderStatus();
+            }
+
+            function openEvent(id) {
+                api("entry?id=" + encodeURIComponent(id)).then(function (result) {
+                    if (!result.ok) {
+                        note(result.data.error || "Could not open event.");
+                        return;
+                    }
+
+                    currentId = id;
+                    currentRevision = result.data.revision || "";
+                    isNew = false;
+
+                    var parsed = {};
+
+                    try {
+                        parsed = JSON.parse(result.data.document);
+                    } catch (e) {
+                        note("Stored document is not valid JSON.");
+                        return;
+                    }
+
+                    fillForm(parsed);
+                    renderList();
+                    renderIssues(result.data.issues || []);
+                    note("Loaded " + result.data.file + ".");
+                });
+            }
+
+            function renderIssues(issues) {
+                var target = el("evIssues");
+                target.innerHTML = "";
+
+                issues.forEach(function (issue) {
+                    var line = document.createElement("div");
+                    line.className = "ev-issue" +
+                        (issue.indexOf("note:") === 0 ? " note" : "");
+                    line.textContent = issue;
+                    target.appendChild(line);
+                });
+            }
+
+            function readForm() {
+                var document = {
+                    kind: "event",
+                    id: el("evId").value.trim().toLowerCase(),
+                    name: el("evName").value.trim(),
+                    description: el("evDescription").value.trim(),
+                    durationMinutes: parseInt(el("evDuration").value, 10) || 60,
+                    repeatMinutes: parseInt(el("evRepeat").value, 10) || 0,
+                    enabled: el("evEnabled").checked,
+                    objectives: objectives.map(function (objective) {
+                        var entry = { kind: objective.kind };
+
+                        if (objective.quest) {
+                            entry.quest = objective.quest;
+                        }
+
+                        if (objective.definition) {
+                            entry.definition = objective.definition;
+                        }
+
+                        if (objective.type) {
+                            entry.type = objective.type;
+                        }
+
+                        if (objective.name) {
+                            entry.name = objective.name;
+                        }
+
+                        if (objective.region) {
+                            entry.region = objective.region;
+                        }
+
+                        if (objective.location) {
+                            entry.location = objective.location;
+                        }
+
+                        if (objective.radius && objective.radius !== 4) {
+                            entry.radius = objective.radius;
+                        }
+
+                        if (objective.amount && objective.amount !== 1) {
+                            entry.amount = objective.amount;
+                        }
+
+                        return entry;
+                    }),
+                    steps: steps.map(function (step) {
+                        var entry = {
+                            atMinutes: step.atMinutes || 0,
+                            kind: step.kind
+                        };
+
+                        if (step.text) {
+                            entry.text = step.text;
+                        }
+
+                        if (step.node) {
+                            entry.node = step.node;
+                        }
+
+                        if (step.item) {
+                            entry.item = step.item;
+                        }
+
+                        if (step.amount && step.amount !== 1) {
+                            entry.amount = step.amount;
+                        }
+
+                        if (step.where) {
+                            entry.where = step.where;
+                        }
+
+                        return entry;
+                    })
+                };
+
+                var collectionDocument = readCollection();
+
+                if (collectionDocument) {
+                    document.collection = collectionDocument;
+                }
+
+                var start = toIsoUtc(el("evStart").value);
+
+                if (start) {
+                    document.startUtc = start;
+                }
+
+                var complete = el("evComplete").value.trim();
+
+                if (complete) {
+                    document.complete = complete;
+                }
+
+                return document;
+            }
+
+            function save() {
+                var document = readForm();
+
+                if (!document.id) {
+                    note("An id is required.");
+                    return;
+                }
+
+                api("save", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Content-Revision": currentRevision
+                    },
+                    body: JSON.stringify(document)
+                }).then(function (result) {
+                    if (!result.ok) {
+                        renderIssues(result.data.issues || [result.data.error]);
+                        note(result.status === 409
+                            ? (result.data.error ||
+                                "This event changed since it was loaded. Reload it before saving.")
+                            : (result.data.error || "Save failed."));
+                        return;
+                    }
+
+                    currentId = result.data.id;
+                    currentRevision = result.data.revision || "";
+                    isNew = false;
+                    el("evId").disabled = true;
+
+                    renderIssues(result.data.issues || []);
+                    note("Saved Encyclopedia/events/" + result.data.id + ".json.");
+
+                    return loadList();
+                });
+            }
+
+            function remove() {
+                if (isNew || !currentId) {
+                    note("Nothing to delete.");
+                    return;
+                }
+
+                if (!window.confirm("Delete event '" + currentId + "'?")) {
+                    return;
+                }
+
+                api("delete?id=" + encodeURIComponent(currentId), {
+                    method: "POST",
+                    headers: { "X-Content-Revision": currentRevision }
+                }).then(function (result) {
+                    note(result.ok ? "Deleted." : (result.data.error || "Delete failed."));
+
+                    if (result.ok) {
+                        reset();
+                        loadList();
+                    }
+                });
+            }
+
+            function startNow() {
+                if (!currentId) {
+                    note("Save the event first.");
+                    return;
+                }
+
+                api("start?id=" + encodeURIComponent(currentId), {
+                    method: "POST"
+                }).then(function (result) {
+                    if (result.ok) {
+                        note("Started.");
+                        loadList().then(renderStatus);
+                        loadLog();
+                        return;
+                    }
+
+                    var reason = result.data.error || "Start failed.";
+
+                    //
+                    // The activation gate refused: the document was valid when
+                    // it was saved, but something it names has gone since. An
+                    // explicit yes is the only way past it, and it is logged as
+                    // a forced start so it never looks like a clean one.
+                    //
+                    if (!window.confirm(reason + "\n\nStart it anyway?")) {
+                        note(reason);
+                        loadList().then(renderStatus);
+                        loadLog();
+                        return;
+                    }
+
+                    api(
+                        "start?id=" + encodeURIComponent(currentId) + "&force=1",
+                        { method: "POST" }
+                    ).then(function (forced) {
+                        note(forced.ok
+                            ? "Started anyway, past validation errors."
+                            : (forced.data.error || "Start failed."));
+                        loadList().then(renderStatus);
+                        loadLog();
+                    });
+                });
+            }
+
+            function stopNow() {
+                if (!currentId) {
+                    return;
+                }
+
+                api("stop?id=" + encodeURIComponent(currentId), {
+                    method: "POST"
+                }).then(function (result) {
+                    note(result.ok ? "Stopped." : (result.data.error || "Stop failed."));
+                    loadList().then(renderStatus);
+                    loadLog();
+                });
+            }
+
+            function showJson() {
+                var target = el("evJsonOut");
+
+                target.hidden = !target.hidden;
+                target.textContent = JSON.stringify(readForm(), null, 2);
+            }
+
+            function reset() {
+                currentId = "";
+                currentRevision = "";
+                isNew = true;
+                steps = [];
+                objectives = [];
+                collection = null;
+
+                el("evForm").hidden = false;
+                el("evEmpty").hidden = true;
+                el("evId").disabled = false;
+                el("evId").value = "";
+                el("evName").value = "";
+                el("evDescription").value = "";
+                el("evStart").value = "";
+                el("evDuration").value = 60;
+                el("evRepeat").value = 0;
+                el("evEnabled").checked = true;
+                el("evComplete").value = "";
+                el("evIssues").innerHTML = "";
+                el("evStatus").innerHTML = "";
+                el("evJsonOut").hidden = true;
+
+                steps.push({
+                    atMinutes: 0,
+                    kind: "announce",
+                    text: "",
+                    node: "",
+                    item: "",
+                    amount: 1,
+                    where: ""
+                });
+
+                fillCollection();
+                renderObjectives();
+                renderSteps();
+                renderList();
+                note("New event — give it an id and save.");
+                el("evName").focus();
+            }
+
+            function loadLog() {
+                api("log?count=25").then(function (result) {
+                    if (!result.ok) {
+                        return;
+                    }
+
+                    var target = el("evLog");
+                    target.innerHTML = "";
+
+                    var entries = result.data.entries || [];
+
+                    if (entries.length === 0) {
+                        target.innerHTML = '<div class="ev-log-line">No activity yet.</div>';
+                        return;
+                    }
+
+                    entries.forEach(function (entry) {
+                        var line = document.createElement("div");
+                        line.className = "ev-log-line" + (entry.ok ? "" : " fail");
+                        line.textContent = entry.atUtc + "  " + entry.eventId +
+                            "  " + entry.message;
+                        target.appendChild(line);
+                    });
+                });
+            }
+
+            el("evFilter").addEventListener("input", renderList);
+            el("evRefresh").addEventListener("click", function () {
+                loadList();
+                loadLog();
+                note("Refreshed.");
+            });
+            el("evNew").addEventListener("click", reset);
+            el("evCollectOn").addEventListener("change", applyCollectionView);
+
+            el("evCollectMap").addEventListener("change", function () {
+                loadRegionNames(el("evCollectMap").value).then(function () {
+                    fillCollectionRegions([]);
+                });
+            });
+
+            //
+            // Names load on demand, one facet at a time: the picker fills when
+            // a collection is opened or switched on, not on every page load.
+            //
+            el("evCollectOn").addEventListener("change", function () {
+                if (el("evCollectOn").checked) {
+                    loadRegionNames(el("evCollectMap").value).then(function () {
+                        fillCollectionRegions();
+                    });
+                }
+            });
+
+            el("evAddDrop").addEventListener("click", function () {
+                collectionDrops().push({
+                    item: "",
+                    chance: 0.05,
+                    turnIn: true
+                });
+
+                renderDrops();
+                applyCollectionView();
+            });
+            el("evAddObjective").addEventListener("click", function () {
+                objectives.push({
+                    kind: "slay",
+                    definition: "",
+                    type: "",
+                    name: "",
+                    region: "",
+                    location: "",
+                    radius: 4,
+                    amount: 1
+                });
+
+                renderObjectives();
+            });
+            el("evAddStep").addEventListener("click", function () {
+                var duration = parseInt(el("evDuration").value, 10) || 60;
+
+                steps.push({
+                    atMinutes: duration,
+                    kind: "announce",
+                    text: "",
+                    node: "",
+                    item: "",
+                    amount: 1,
+                    where: ""
+                });
+
+                renderSteps();
+            });
+            el("evSave").addEventListener("click", function (event) {
+                event.preventDefault();
+                save();
+            });
+            el("evForm").addEventListener("submit", function (event) {
+                event.preventDefault();
+                save();
+            });
+            el("evDelete").addEventListener("click", remove);
+            el("evStart").addEventListener("click", startNow);
+            el("evStop").addEventListener("click", stopNow);
+            el("evJson").addEventListener("click", showJson);
+            el("evLogRefresh").addEventListener("click", loadLog);
+
+            loadCatalog().then(function () {
+                return loadList();
+            }).then(function () {
+                loadLog();
+                reset();
+            });
+
+            setInterval(function () {
+                loadList().then(renderStatus);
+                loadLog();
+            }, 15000);
+        })();
+    </script>
 
 </main>
 
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
 </body>
-</html>
+</html>

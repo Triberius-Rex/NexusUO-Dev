@@ -1,0 +1,475 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Server.Crucible.Frameworks.Prototyping;
+using Server.Engines.XmlSpawner2;
+using Server.Items;
+
+namespace Server.Crucible.Frameworks.Events
+{
+    //
+    // One item a season's kills can drop.
+    //
+    // `TurnIn` separates currency from loot. A Treasures-of-Tokuno season
+    // dropped minor artifacts that were worth wearing in their own right
+    // (Lecurocian's Mempo of Fortune) next to pieces that existed only to be
+    // traded, so a drop that does not count is still dropped: the player
+    // keeps it, wears it or sells it, and the collector ignores it.
+    //
+    public sealed class EventCollectionDrop
+    {
+        public const double MinChance = 0.001;
+
+        public string Item { get; set; } = string.Empty;
+
+        // Per kill for this item alone. Each drop rolls independently, so a
+        // rare desirable item does not have to compete with the currency for
+        // one shared chance.
+        public double Chance { get; set; } = 0.05;
+
+        // True when the collector takes this item toward `Required`.
+        public bool TurnIn { get; set; } = true;
+
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(Item);
+
+        public string ItemLabel
+        {
+            get
+            {
+                string id = (Item ?? string.Empty).Trim();
+
+                if (id.Length == 0)
+                {
+                    return "treasure";
+                }
+
+                string name = EventCollection.DisplayName(id);
+
+                return string.IsNullOrWhiteSpace(name) ? id : name;
+            }
+        }
+    }
+
+    //
+    // A collection an event run turns on: kills drop one or more item
+    // definitions, and the collector the run places takes the ones marked
+    // for turn-in in exchange for a reward.
+    //
+    // This is the Treasures-of-Tokuno shape without a compiled system per
+    // season. The stock TreasuresOfTokuno service still exists and is not
+    // touched; what differs between one season and the next here - the
+    // drops, the region, their rates, the price of a reward - is a field on
+    // this class, so a new season is a JSON document.
+    //
+    public sealed class EventCollection
+    {
+        public const int MaxRewards = 10;
+        public const int MaxDrops = 10;
+        public const int MaxRequired = 100;
+        public const int MaxRegions = 24;
+        public const double MinChance = EventCollectionDrop.MinChance;
+
+        // What a kill can drop. A drop marked for turn-in is currency; the
+        // rest are loot that stays with the player.
+        public List<EventCollectionDrop> Drops { get; } =
+            new List<EventCollectionDrop>();
+
+        //
+        // Where the season is live.
+        //
+        // A Treasures season is usually one facet: Tokuno has seven regions
+        // but the whole facet is valid for its drops, so the facet is the
+        // natural unit and naming a region there would be wrong. A hunt or an
+        // invasion that only pays out in named places is a region list
+        // instead, optionally bounded to one facet.
+        //
+        // Map is a facet name (empty = any facet). Regions holds region names
+        // (empty = no region restriction). Both together mean "these regions,
+        // on this facet".
+        //
+        public string Map { get; set; } = string.Empty;
+
+        public List<string> Regions { get; } = new List<string>();
+
+        // Turned-in drops handed in for one reward.
+        public int Required { get; set; } = 10;
+
+        public List<string> Rewards { get; } = new List<string>();
+
+        //
+        // Whether a player-crafted item satisfies a token.
+        //
+        // A definition token has no crafted form - matching is by the
+        // definition id the spawner stamps on the item - so this only changes
+        // what a class-name token accepts. Ticked (the default, and what a
+        // document that predates the field means) is the classic behaviour:
+        // any item of that type counts, however it was made. Untick it for a
+        // season whose drops are the point, such as a hunt for gathered goods.
+        //
+        // The flag read is IQuality.PlayerConstructed, the same one
+        // RunicReforging and Imbuing gate on. A class that does not implement
+        // IQuality reports no flag, so a crafted item of such a class is
+        // still accepted - the check narrows the hole rather than closing it
+        // for every item type.
+        //
+        public bool AllowCrafted { get; set; } = true;
+
+        public bool IsConfigured =>
+            Drops.Any(drop => drop != null && drop.IsConfigured);
+
+        //
+        // Whether a kill at this place counts for the season. Null-safe: a
+        // creature in no region is still covered by a facet-only season, and
+        // a region-only season still wants a region on the creature.
+        //
+        public bool Covers(Mobile mobile)
+        {
+            return mobile != null && Covers(mobile.Map, mobile.Region);
+        }
+
+        public bool Covers(Map map, Region region)
+        {
+            string facet = (Map ?? string.Empty).Trim();
+
+            if (facet.Length > 0 &&
+                (map == null ||
+                 !string.Equals(map.Name, facet, StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            int named = 0;
+
+            foreach (string name in Regions)
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                named++;
+
+                if (region != null && region.IsPartOf(name.Trim()))
+                {
+                    return true;
+                }
+            }
+
+            // Nothing named: the facet - or, with no facet either, anywhere.
+            return named == 0;
+        }
+
+        //
+        // What the console line and the collector gump call the scope:
+        // "anywhere", "Tokuno", "Khaldun" or "Khaldun, Wrong on Tokuno".
+        //
+        public string WhereLabel
+        {
+            get
+            {
+                List<string> names = Regions
+                    .Where(name => !string.IsNullOrWhiteSpace(name))
+                    .Select(name => name.Trim())
+                    .ToList();
+
+                string facet = (Map ?? string.Empty).Trim();
+
+                if (names.Count == 0)
+                {
+                    return facet.Length == 0 ? "anywhere" : facet;
+                }
+
+                string places = string.Join(", ", names);
+
+                return facet.Length == 0 ? places : places + " on " + facet;
+            }
+        }
+
+        //
+        // The drops the collector accepts. A season made only of keepable
+        // items has no currency, and the validator says so rather than
+        // leaving a collector that can never pay out.
+        //
+        public IEnumerable<EventCollectionDrop> TurnInDrops =>
+            Drops.Where(drop => drop != null && drop.IsConfigured && drop.TurnIn);
+
+        //
+        // The name used in the collector's lines and gump title. One turn-in
+        // item is named; several are called treasures, because listing every
+        // one of them in a sentence reads badly and the turn-in gump already
+        // shows the items themselves.
+        //
+        public string ItemLabel
+        {
+            get
+            {
+                List<EventCollectionDrop> drops = TurnInDrops.ToList();
+
+                if (drops.Count == 0)
+                {
+                    return "treasure";
+                }
+
+                if (drops.Count == 1)
+                {
+                    return drops[0].ItemLabel;
+                }
+
+                return "treasures";
+            }
+        }
+
+        public string Describe()
+        {
+            string where = WhereLabel;
+
+            string drops = string.Join(
+                ", ",
+                Drops.Where(drop => drop != null && drop.IsConfigured)
+                     .Select(
+                         drop =>
+                             $"'{drop.ItemLabel}' at {drop.Chance:P0}" +
+                             (drop.TurnIn ? string.Empty : " to keep")));
+
+            if (drops.Length == 0)
+            {
+                drops = "no drops";
+            }
+
+            return $"{drops} per kill in {where}, {Required} per reward";
+        }
+
+        //
+        // Whether the collector takes this item. A turn-in drop is an item
+        // definition, matched by the attachment the spawner stamps, so a
+        // lookalike cannot be passed off as one.
+        //
+        public bool IsTurnIn(Item item)
+        {
+            if (item == null || item.Deleted)
+            {
+                return false;
+            }
+
+            //
+            // The flag sits here rather than in Matches: the name still
+            // matches, and it is the collector that declines to take it.
+            //
+            if (!AllowCrafted &&
+                item is IQuality quality &&
+                quality.PlayerConstructed)
+            {
+                return false;
+            }
+
+            foreach (EventCollectionDrop drop in TurnInDrops)
+            {
+                if (Matches(item, drop.Item))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        //
+        // Tokens are recognised by the attachment the spawner puts on every
+        // definition-built entity. Comparing the definition id is what stops
+        // a plain gold ring satisfying a ring-shaped token.
+        //
+        // A class name has no document behind it, so the item's own type is
+        // its identity. Exact type equality keeps the same strictness: a
+        // lookalike subclass does not satisfy it either.
+        //
+        public static bool Matches(Item item, string definitionOrClass)
+        {
+            if (item == null ||
+                item.Deleted ||
+                string.IsNullOrWhiteSpace(definitionOrClass))
+            {
+                return false;
+            }
+
+            string name = definitionOrClass.Trim();
+
+            if (IsDefinitionName(name))
+            {
+                var attachment = XmlAttach.FindAttachment(
+                    item,
+                    typeof(PrototypeAttachment)) as PrototypeAttachment;
+
+                return attachment != null &&
+                       string.Equals(
+                           attachment.DefinitionId,
+                           name,
+                           StringComparison.OrdinalIgnoreCase);
+            }
+
+            Type type = ScriptCompiler.FindTypeByName(name, true);
+
+            return type != null && item.GetType() == type;
+        }
+
+        //
+        // What a drop or a reward may name: an item definition id, or a
+        // compiled item class. The quest reward path already accepts both -
+        // DefinitionReward for the document, the stock Type path for the
+        // class - and a season should not be narrower than a quest.
+        //
+        // The string is kept exactly as it was typed, so a document that names
+        // a class keeps naming the class. Validation deliberately does not
+        // build anything: an editor check must not construct an item to find
+        // out whether the name is spelled right.
+        //
+        public static bool IsValidItem(string itemName, out string reason)
+        {
+            reason = null;
+
+            string name = (itemName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                reason = "is empty.";
+                return false;
+            }
+
+            if (DefinitionSpawner.TryFind(name, out string path))
+            {
+                if (!DefinitionSpawner.IsItemDefinition(path))
+                {
+                    reason = "is not an item definition.";
+                    return false;
+                }
+
+                return true;
+            }
+
+            if (!IsItemClass(name))
+            {
+                reason = "is neither an item definition nor an item class name.";
+                return false;
+            }
+
+            return true;
+        }
+
+        //
+        // Whether the reward is a document rather than a class. Only a
+        // document is a content reference; see EventContentSource.
+        //
+        public static bool IsDefinitionName(string itemName)
+        {
+            return DefinitionSpawner.TryFind(itemName, out _);
+        }
+
+        public static string DisplayName(string itemName)
+        {
+            string name = (itemName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                return "reward";
+            }
+
+            if (DefinitionSpawner.TryFind(name, out _))
+            {
+                return DefinitionSpawner.DefinitionName(name);
+            }
+
+            return name;
+        }
+
+        //
+        // Builds one reward, definition first and compiled class second, which
+        // is the order TryCreateDefinitionEntity reports: false means "not a
+        // definition, try the class", true with a null entity means "a
+        // definition that could not be built".
+        //
+        public static bool TryCreateItem(
+            string itemName,
+            out Item item,
+            out string error)
+        {
+            item = null;
+            error = null;
+
+            string name = (itemName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                error = "names nothing.";
+                return false;
+            }
+
+            if (DefinitionSpawner.TryCreateDefinitionEntity(
+                    name,
+                    out object entity,
+                    out error))
+            {
+                item = entity as Item;
+
+                if (item != null)
+                {
+                    return true;
+                }
+
+                // A creature definition is a document mistake; nothing placed
+                // it, so it must not be left standing in the world.
+                if (entity is Mobile mobile)
+                {
+                    mobile.Delete();
+                }
+
+                if (string.IsNullOrWhiteSpace(error))
+                {
+                    error = "is not an item definition.";
+                }
+
+                return false;
+            }
+
+            Type type = ScriptCompiler.FindTypeByName(name, true);
+
+            if (type == null || !typeof(Item).IsAssignableFrom(type))
+            {
+                error = "is neither an item definition nor an item class name.";
+                return false;
+            }
+
+            if (type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null)
+            {
+                error = "cannot be created: no parameterless constructor.";
+                return false;
+            }
+
+            try
+            {
+                item = Activator.CreateInstance(type) as Item;
+            }
+            catch (Exception ex)
+            {
+                error = "failed to build: " + ex.Message;
+            }
+
+            if (item == null)
+            {
+                error = error ?? "did not build an item.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsItemClass(string name)
+        {
+            Type type = ScriptCompiler.FindTypeByName(name, true);
+
+            return type != null &&
+                   typeof(Item).IsAssignableFrom(type) &&
+                   !type.IsAbstract &&
+                   type.GetConstructor(Type.EmptyTypes) != null;
+        }
+    }
+}

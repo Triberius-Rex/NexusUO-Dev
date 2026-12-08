@@ -1,8 +1,10 @@
 [
   {
     "ItemType": "PotionOfGloriousFortune",
-    "NameNumbers": [],
-    "Tooltip": 1158738,
+    "NameNumbers": [
+      1158688
+    ],
+    "Tooltip": 1158739,
     "ItemID": 41446,
     "GumpID": 0,
     "Hue": 1195,
@@ -11,7 +13,9 @@
   },
   {
     "ItemType": "KnightChessPieceGuildstone",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159490
+    ],
     "Tooltip": 1159491,
     "ItemID": 42369,
     "GumpID": 0,
@@ -21,7 +25,9 @@
   },
   {
     "ItemType": "RobeTransmogrificationPotion",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159501
+    ],
     "Tooltip": 1159496,
     "ItemID": 41449,
     "GumpID": 0,
@@ -31,7 +37,9 @@
   },
   {
     "ItemType": "AnvilofArtifactsDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159437
+    ],
     "Tooltip": 1159466,
     "ItemID": 41224,
     "GumpID": 0,
@@ -41,7 +49,9 @@
   },
   {
     "ItemType": "VirtueShield",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1109616
+    ],
     "Tooltip": 1158384,
     "ItemID": 30744,
     "GumpID": 0,
@@ -51,7 +61,9 @@
   },
   {
     "ItemType": "PetBondingPotion",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1156613
+    ],
     "Tooltip": 1156678,
     "ItemID": 0,
     "GumpID": 40124,
@@ -61,7 +73,10 @@
   },
   {
     "ItemType": "HABPromotionalToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158741,
+      1156615
+    ],
     "Tooltip": 1158740,
     "ItemID": 10922,
     "GumpID": 0,
@@ -71,7 +86,9 @@
   },
   {
     "ItemType": "MysticalPolymorphTotem",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158780
+    ],
     "Tooltip": 1158781,
     "ItemID": 41590,
     "GumpID": 0,
@@ -81,7 +98,9 @@
   },
   {
     "ItemType": "GreenGoblinStatuette",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1125133
+    ],
     "Tooltip": 1158015,
     "ItemID": 41109,
     "GumpID": 0,
@@ -91,7 +110,9 @@
   },
   {
     "ItemType": "GreyGoblinStatuette",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1125135
+    ],
     "Tooltip": 1158015,
     "ItemID": 41111,
     "GumpID": 0,
@@ -101,7 +122,9 @@
   },
   {
     "ItemType": "StableSlotIncreaseToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157608
+    ],
     "Tooltip": 1157609,
     "ItemID": 10922,
     "GumpID": 0,
@@ -111,7 +134,10 @@
   },
   {
     "ItemType": "MythicCharacterToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1156614,
+      1156615
+    ],
     "Tooltip": 1156679,
     "ItemID": 10922,
     "GumpID": 0,
@@ -121,18 +147,22 @@
   },
   {
     "ItemType": "CharacterReincarnationToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1156612,
+      1156615
+    ],
     "Tooltip": 1156677,
     "ItemID": 10922,
     "GumpID": 0,
     "Hue": 0,
     "Cost": 2000,
     "Category": "Character"
-  }
-  ,
+  },
   {
     "ItemType": "AbyssalHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1149822
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40058,
@@ -142,67 +172,192 @@
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071439
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40056,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071470
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40045,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071471
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40046,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071438
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40047,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071469
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40049,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071472
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40050,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "SpecialHairDye",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071387,
+      1071472
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40069,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071474
+    ],
     "Tooltip": 1156676,
     "ItemID": 0,
     "GumpID": 40048,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Character"
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071473
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40051,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071440
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40054,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071437
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40055,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071442
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40052,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
+  },
+  {
+    "ItemType": "SpecialHairDye",
+    "NameNumbers": [
+      1071387,
+      1071441
+    ],
+    "Tooltip": 1156676,
+    "ItemID": 0,
+    "GumpID": 40053,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Character",
+    "Constructor": "ConstructHairDye"
   },
   {
     "ItemType": "GenderChangeToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1156609,
+      1156615
+    ],
     "Tooltip": 1156642,
     "ItemID": 10922,
     "GumpID": 0,
@@ -212,7 +367,10 @@
   },
   {
     "ItemType": "NameChangeToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1156608,
+      1156615
+    ],
     "Tooltip": 1156641,
     "ItemID": 10922,
     "GumpID": 0,
@@ -222,7 +380,10 @@
   },
   {
     "ItemType": "ShieldTransmogrificationPotion",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159501,
+      1159562
+    ],
     "Tooltip": 1159567,
     "ItemID": 41449,
     "GumpID": 0,
@@ -231,68 +392,352 @@
     "Category": "Equipment"
   },
   {
-    "ItemType": "HoodedBritanniaRobe",
-    "NameNumbers": [],
-    "Tooltip": 1158016,
-    "ItemID": 41131,
+    "ItemType": "RobeTransmogrificationPotion",
+    "NameNumbers": [
+      1159501,
+      1159503
+    ],
+    "Tooltip": 1159496,
+    "ItemID": 41449,
+    "GumpID": 0,
+    "Hue": 2741,
+    "Cost": 700,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "VirtueShield",
+    "NameNumbers": [
+      1109616
+    ],
+    "Tooltip": 1158384,
+    "ItemID": 30744,
     "GumpID": 0,
     "Hue": 0,
     "Cost": 1500,
     "Category": "Equipment"
   },
   {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [
+      1125155
+    ],
+    "Tooltip": 1158016,
+    "ItemID": 41131,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment",
+    "Constructor": "ConstructRobe"
+  },
+  {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [
+      1125155
+    ],
+    "Tooltip": 1158016,
+    "ItemID": 41132,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment",
+    "Constructor": "ConstructRobe"
+  },
+  {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [
+      1125155
+    ],
+    "Tooltip": 1158016,
+    "ItemID": 41133,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment",
+    "Constructor": "ConstructRobe"
+  },
+  {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [
+      1125155
+    ],
+    "Tooltip": 1158016,
+    "ItemID": 41134,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment",
+    "Constructor": "ConstructRobe"
+  },
+  {
+    "ItemType": "HoodedBritanniaRobe",
+    "NameNumbers": [
+      1125155
+    ],
+    "Tooltip": 1158016,
+    "ItemID": 41135,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1500,
+    "Category": "Equipment",
+    "Constructor": "ConstructRobe"
+  },
+  {
     "ItemType": "HaochisPigment",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071249,
+      1157275
+    ],
     "Tooltip": 1156671,
     "ItemID": 0,
     "GumpID": 40127,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Equipment"
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
   },
   {
     "ItemType": "HaochisPigment",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071249,
+      1157274
+    ],
     "Tooltip": 1156671,
     "ItemID": 0,
     "GumpID": 40125,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Equipment"
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1157273
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40130,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1157272
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40128,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1157269
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40129,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
   },
   {
     "ItemType": "PigmentsOfTokuno",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1070933,
+      1070994
+    ],
     "Tooltip": 1156906,
     "ItemID": 0,
     "GumpID": 40104,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Equipment"
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
   },
   {
     "ItemType": "PigmentsOfTokuno",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1070933,
+      1079584
+    ],
     "Tooltip": 1156906,
     "ItemID": 0,
     "GumpID": 40111,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Equipment"
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
   },
   {
     "ItemType": "PigmentsOfTokuno",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1070933,
+      1070995
+    ],
     "Tooltip": 1156906,
     "ItemID": 0,
     "GumpID": 40101,
     "Hue": 0,
     "Cost": 400,
-    "Category": "Equipment"
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079580
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40100,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079582
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40099,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079581
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40098,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070988
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40097,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079585
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40098,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070996
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40095,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079586
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40094,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079583
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40103,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079587
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40105,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070990
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40106,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
   },
   {
     "ItemType": "CommemorativeRobe",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157009
+    ],
     "Tooltip": 1156908,
     "ItemID": 19357,
     "GumpID": 0,
@@ -301,8 +746,234 @@
     "Category": "Equipment"
   },
   {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070992
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40111,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070989
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40110,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070991
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40109,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070993
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40108,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1079579
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40107,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "PigmentsOfTokuno",
+    "NameNumbers": [
+      1070933,
+      1070987
+    ],
+    "Tooltip": 1156906,
+    "ItemID": 0,
+    "GumpID": 40093,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructPigments"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1071246
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40111,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1018352
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40067,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1071247
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40061,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1071245
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40069,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1071244
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40064,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1071248
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40065,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1023856
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40063,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1115467
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40066,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1115468
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40062,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
+    "ItemType": "HaochisPigment",
+    "NameNumbers": [
+      1071249,
+      1115471
+    ],
+    "Tooltip": 1156671,
+    "ItemID": 0,
+    "GumpID": 40068,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Equipment",
+    "Constructor": "ConstructHaochisPigment"
+  },
+  {
     "ItemType": "SmugglersEdge",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071499
+    ],
     "Tooltip": 1156664,
     "ItemID": 0,
     "GumpID": 40035,
@@ -312,7 +983,9 @@
   },
   {
     "ItemType": "UndertakersStaff",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071498
+    ],
     "Tooltip": 1156663,
     "ItemID": 5112,
     "GumpID": 0,
@@ -321,8 +994,23 @@
     "Category": "Equipment"
   },
   {
+    "ItemType": "ReptalonFormTalisman",
+    "NameNumbers": [
+      1157010,
+      1075202
+    ],
+    "Tooltip": 1156967,
+    "ItemID": 12121,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
     "ItemType": "QuiverOfInfinity",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1075201
+    ],
     "Tooltip": 1156971,
     "ItemID": 11010,
     "GumpID": 0,
@@ -331,8 +1019,36 @@
     "Category": "Equipment"
   },
   {
+    "ItemType": "CuSidheFormTalisman",
+    "NameNumbers": [
+      1157010,
+      1031670
+    ],
+    "Tooltip": 1156970,
+    "ItemID": 12121,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "FerretFormTalisman",
+    "NameNumbers": [
+      1157010,
+      1031672
+    ],
+    "Tooltip": 1156969,
+    "ItemID": 12121,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
     "ItemType": "LeggingsOfEmbers",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1062911
+    ],
     "Tooltip": 1156956,
     "ItemID": 5137,
     "GumpID": 0,
@@ -341,8 +1057,46 @@
     "Category": "Equipment"
   },
   {
+    "ItemType": "ShaminoCrossbow",
+    "NameNumbers": [
+      1062915
+    ],
+    "Tooltip": 1156957,
+    "ItemID": 9923,
+    "GumpID": 0,
+    "Hue": 1284,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "SamuraiHelm",
+    "NameNumbers": [
+      1062923
+    ],
+    "Tooltip": 1156959,
+    "ItemID": 9068,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "HolySword",
+    "NameNumbers": [
+      1062921
+    ],
+    "Tooltip": 1156962,
+    "ItemID": 3937,
+    "GumpID": 0,
+    "Hue": 1154,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
     "ItemType": "DupresShield",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1075196
+    ],
     "Tooltip": 1156963,
     "ItemID": 11009,
     "GumpID": 0,
@@ -351,19 +1105,113 @@
     "Category": "Equipment"
   },
   {
+    "ItemType": "OssianGrimoire",
+    "NameNumbers": [
+      1078148
+    ],
+    "Tooltip": 1156965,
+    "ItemID": 8787,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "SquirrelFormTalisman",
+    "NameNumbers": [
+      1157010,
+      1031671
+    ],
+    "Tooltip": 1156966,
+    "ItemID": 12121,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Equipment"
+  },
+  {
+    "ItemType": "EarringsOfProtection",
+    "NameNumbers": [
+      1156821,
+      1156822
+    ],
+    "Tooltip": 1156659,
+    "ItemID": 0,
+    "GumpID": 40038,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Equipment",
+    "Constructor": "ConstructEarrings"
+  },
+  {
+    "ItemType": "EarringsOfProtection",
+    "NameNumbers": [
+      1071092
+    ],
+    "Tooltip": 1156659,
+    "ItemID": 0,
+    "GumpID": 40038,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Equipment",
+    "Constructor": "ConstructEarrings"
+  },
+  {
+    "ItemType": "EarringsOfProtection",
+    "NameNumbers": [
+      1071093
+    ],
+    "Tooltip": 1156659,
+    "ItemID": 0,
+    "GumpID": 40038,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Equipment",
+    "Constructor": "ConstructEarrings"
+  },
+  {
+    "ItemType": "EarringsOfProtection",
+    "NameNumbers": [
+      1071094
+    ],
+    "Tooltip": 1156659,
+    "ItemID": 0,
+    "GumpID": 40038,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Equipment",
+    "Constructor": "ConstructEarrings"
+  },
+  {
+    "ItemType": "EarringsOfProtection",
+    "NameNumbers": [
+      1071095
+    ],
+    "Tooltip": 1156659,
+    "ItemID": 0,
+    "GumpID": 40038,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Equipment",
+    "Constructor": "ConstructEarrings"
+  },
+  {
     "ItemType": "HoodedShroudOfShadows",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1079727
+    ],
     "Tooltip": 1156643,
     "ItemID": 9860,
     "GumpID": 0,
     "Hue": 1109,
     "Cost": 1000,
     "Category": "Equipment"
-  }
-  ,
+  },
   {
     "ItemType": "DecorativeMagesSet",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159521
+    ],
     "Tooltip": 1159524,
     "ItemID": 0,
     "GumpID": 40258,
@@ -373,7 +1221,9 @@
   },
   {
     "ItemType": "DecorativeGardenSculpture",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159464
+    ],
     "Tooltip": 1159465,
     "ItemID": 42341,
     "GumpID": 0,
@@ -383,7 +1233,9 @@
   },
   {
     "ItemType": "WineRack",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159462
+    ],
     "Tooltip": 1159463,
     "ItemID": 42344,
     "GumpID": 0,
@@ -393,7 +1245,9 @@
   },
   {
     "ItemType": "SpiralStaircaseDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159480
+    ],
     "Tooltip": 1159481,
     "ItemID": 0,
     "GumpID": 40257,
@@ -403,7 +1257,9 @@
   },
   {
     "ItemType": "DecorativeDungeonSet",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159468
+    ],
     "Tooltip": 1159475,
     "ItemID": 0,
     "GumpID": 40256,
@@ -413,7 +1269,9 @@
   },
   {
     "ItemType": "MetalLadderDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159478
+    ],
     "Tooltip": 1159479,
     "ItemID": 42332,
     "GumpID": 0,
@@ -422,78 +1280,10 @@
     "Category": "Decorations"
   },
   {
-    "ItemType": "LionMailbox",
-    "NameNumbers": [],
-    "Tooltip": 1158857,
-    "ItemID": 41975,
-    "GumpID": 0,
-    "Hue": 0,
-    "Cost": 400,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "FieldGardenBedDeed",
-    "NameNumbers": [],
-    "Tooltip": 1159076,
-    "ItemID": 0,
-    "GumpID": 40245,
-    "Hue": 0,
-    "Cost": 700,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "DecorativeFarmSet",
-    "NameNumbers": [],
-    "Tooltip": 1159077,
-    "ItemID": 0,
-    "GumpID": 40171,
-    "Hue": 0,
-    "Cost": 1200,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "SecretChest",
-    "NameNumbers": [],
-    "Tooltip": 1156909,
-    "ItemID": 38662,
-    "GumpID": 0,
-    "Hue": 0,
-    "Cost": 500,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "MiniHouseDeed",
-    "NameNumbers": [],
-    "Tooltip": 1156916,
-    "ItemID": 0,
-    "GumpID": 40112,
-    "Hue": 0,
-    "Cost": 200,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "RaisedGardenDeed",
-    "NameNumbers": [],
-    "Tooltip": 1156680,
-    "ItemID": 0,
-    "GumpID": 40075,
-    "Hue": 0,
-    "Cost": 2000,
-    "Category": "Decorations"
-  },
-  {
-    "ItemType": "HouseTeleporterTileBag",
-    "NameNumbers": [],
-    "Tooltip": 1156668,
-    "ItemID": 16569,
-    "GumpID": 0,
-    "Hue": 1201,
-    "Cost": 1000,
-    "Category": "Decorations"
-  },
-  {
     "ItemType": "DecorativeStableSet",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159272
+    ],
     "Tooltip": 1159278,
     "ItemID": 0,
     "GumpID": 40252,
@@ -502,8 +1292,22 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "LionMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41975,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "SittingKittenMailbox",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158859
+    ],
     "Tooltip": 1158857,
     "ItemID": 41963,
     "GumpID": 0,
@@ -513,7 +1317,9 @@
   },
   {
     "ItemType": "ScarecrowMailbox",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158859
+    ],
     "Tooltip": 1158857,
     "ItemID": 41972,
     "GumpID": 0,
@@ -522,8 +1328,70 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "StandingKittenMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41967,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FieldGardenBedDeed",
+    "NameNumbers": [
+      1159056
+    ],
+    "Tooltip": 1159076,
+    "ItemID": 0,
+    "GumpID": 40245,
+    "Hue": 0,
+    "Cost": 700,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DecorativeFarmSet",
+    "NameNumbers": [
+      1159046
+    ],
+    "Tooltip": 1159077,
+    "ItemID": 0,
+    "GumpID": 40171,
+    "Hue": 0,
+    "Cost": 1200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DolphinMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41475,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "LightMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41576,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "DecorativeKitchenSet",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158970
+    ],
     "Tooltip": 1158971,
     "ItemID": 0,
     "GumpID": 40168,
@@ -532,8 +1400,34 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "BarrelMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41463,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SquirrelMailbox",
+    "NameNumbers": [
+      1158859
+    ],
+    "Tooltip": 1158857,
+    "ItemID": 41479,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 400,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "DecorativeBlackwidowDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157897
+    ],
     "Tooltip": 1157898,
     "ItemID": 0,
     "GumpID": 40151,
@@ -543,7 +1437,9 @@
   },
   {
     "ItemType": "HildebrandtDragonRugDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157889
+    ],
     "Tooltip": 1157890,
     "ItemID": 0,
     "GumpID": 40152,
@@ -552,8 +1448,135 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "SmallWorldTreeRugAddonDeed",
+    "NameNumbers": [
+      1157206
+    ],
+    "Tooltip": 1157898,
+    "ItemID": 0,
+    "GumpID": 40122,
+    "Hue": 0,
+    "Cost": 300,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "LargeWorldTreeRugAddonDeed",
+    "NameNumbers": [
+      1157207
+    ],
+    "Tooltip": 1157898,
+    "ItemID": 0,
+    "GumpID": 40122,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MountedPixieWhiteDeed",
+    "NameNumbers": [
+      1074482,
+      1156915
+    ],
+    "Tooltip": 1156974,
+    "ItemID": 10873,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MountedPixieLimeDeed",
+    "NameNumbers": [
+      1074482,
+      1156914
+    ],
+    "Tooltip": 1156974,
+    "ItemID": 10871,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MountedPixieBlueDeed",
+    "NameNumbers": [
+      1074482,
+      1156913
+    ],
+    "Tooltip": 1156974,
+    "ItemID": 10869,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MountedPixieOrangeDeed",
+    "NameNumbers": [
+      1074482,
+      1156912
+    ],
+    "Tooltip": 1156974,
+    "ItemID": 10867,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MountedPixieGreenDeed",
+    "NameNumbers": [
+      1074482,
+      1156911
+    ],
+    "Tooltip": 1156974,
+    "ItemID": 10865,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "UnsettlingPortraitDeed",
+    "NameNumbers": [
+      1074480
+    ],
+    "Tooltip": 1156973,
+    "ItemID": 10853,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "CreepyPortraitDeed",
+    "NameNumbers": [
+      1074481
+    ],
+    "Tooltip": 1156972,
+    "ItemID": 10857,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "DisturbingPortraitDeed",
+    "NameNumbers": [
+      1074479
+    ],
+    "Tooltip": 1156955,
+    "ItemID": 10845,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "DawnsMusicBox",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1075198
+    ],
     "Tooltip": 1156968,
     "ItemID": 11001,
     "GumpID": 0,
@@ -562,8 +1585,154 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "BedOfNailsDeed",
+    "NameNumbers": [
+      1074801
+    ],
+    "Tooltip": 1156975,
+    "ItemID": 0,
+    "GumpID": 40077,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenCoveredChairDeed",
+    "NameNumbers": [
+      1076257
+    ],
+    "Tooltip": 1156950,
+    "ItemID": 3095,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BoilingCauldronDeed",
+    "NameNumbers": [
+      1076267
+    ],
+    "Tooltip": 1156949,
+    "ItemID": 0,
+    "GumpID": 40121,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SuitOfGoldArmorDeed",
+    "NameNumbers": [
+      1076265
+    ],
+    "Tooltip": 1156943,
+    "ItemID": 15786,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenBedDeed",
+    "NameNumbers": [
+      1076263
+    ],
+    "Tooltip": 1156945,
+    "ItemID": 0,
+    "GumpID": 40079,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenArmoireDeed",
+    "NameNumbers": [
+      1076262
+    ],
+    "Tooltip": 1156946,
+    "ItemID": 3090,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenVanityDeed",
+    "NameNumbers": [
+      1076260
+    ],
+    "Tooltip": 1156947,
+    "ItemID": 0,
+    "GumpID": 40080,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenBookcaseDeed",
+    "NameNumbers": [
+      1076258
+    ],
+    "Tooltip": 1156948,
+    "ItemID": 3092,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SacrificialAltarDeed",
+    "NameNumbers": [
+      1074818
+    ],
+    "Tooltip": 1156954,
+    "ItemID": 0,
+    "GumpID": 40078,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "HauntedMirrorDeed",
+    "NameNumbers": [
+      1074800
+    ],
+    "Tooltip": 1156953,
+    "ItemID": 10875,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenChestOfDrawersDeed",
+    "NameNumbers": [
+      1076261
+    ],
+    "Tooltip": 1156951,
+    "ItemID": 3108,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "StandingBrokenChairDeed",
+    "NameNumbers": [
+      1076259
+    ],
+    "Tooltip": 1156952,
+    "ItemID": 3099,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "FountainOfLifeDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1075197
+    ],
     "Tooltip": 1156964,
     "ItemID": 10944,
     "GumpID": 0,
@@ -573,7 +1742,9 @@
   },
   {
     "ItemType": "TapestryOfSosaria",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1062917
+    ],
     "Tooltip": 1156961,
     "ItemID": 9038,
     "GumpID": 0,
@@ -583,7 +1754,9 @@
   },
   {
     "ItemType": "RoseOfTrinsic",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1062913
+    ],
     "Tooltip": 1156960,
     "ItemID": 9037,
     "GumpID": 0,
@@ -592,19 +1765,813 @@
     "Category": "Decorations"
   },
   {
+    "ItemType": "HearthOfHomeFireDeed",
+    "NameNumbers": [
+      1062919
+    ],
+    "Tooltip": 1156958,
+    "ItemID": 0,
+    "GumpID": 40087,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "StoreSingingBall",
+    "NameNumbers": [
+      1041245
+    ],
+    "Tooltip": 1156907,
+    "ItemID": 0,
+    "GumpID": 40120,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SecretChest",
+    "NameNumbers": [
+      1151583
+    ],
+    "Tooltip": 1156909,
+    "ItemID": 38662,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1157015
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40117,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011317
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8949,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011307
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8928,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011308
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8929,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011312
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40114,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011313
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40113,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011314
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40112,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "HangingSwordsDeed",
+    "NameNumbers": [
+      1076272
+    ],
+    "Tooltip": 1156936,
+    "ItemID": 0,
+    "GumpID": 40086,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "UnmadeBedDeed",
+    "NameNumbers": [
+      1076279
+    ],
+    "Tooltip": 1156935,
+    "ItemID": 0,
+    "GumpID": 40091,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "CurtainsDeed",
+    "NameNumbers": [
+      1076280
+    ],
+    "Tooltip": 1156934,
+    "ItemID": 0,
+    "GumpID": 40083,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "TableWithOrangeClothDeed",
+    "NameNumbers": [
+      1157012,
+      1157013
+    ],
+    "Tooltip": 1156933,
+    "ItemID": 4494,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011320
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8947,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011316
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40115,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011319
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8960,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1157014
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40118,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011315
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40116,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011309
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 0,
+    "GumpID": 40119,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011304
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8905,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011306
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8927,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011305
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8926,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011303
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8929,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011318
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8955,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011321
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8950,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "MiniHouseDeed",
+    "NameNumbers": [
+      1062096,
+      1011322
+    ],
+    "Tooltip": 1156916,
+    "ItemID": 8948,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructMiniHouseDeed"
+  },
+  {
+    "ItemType": "TableWithBlueClothDeed",
+    "NameNumbers": [
+      1076276
+    ],
+    "Tooltip": 1156932,
+    "ItemID": 4492,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "CherryBlossomTreeDeed",
+    "NameNumbers": [
+      1076268
+    ],
+    "Tooltip": 1156940,
+    "ItemID": 0,
+    "GumpID": 40081,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "IronMaidenDeed",
+    "NameNumbers": [
+      1076288
+    ],
+    "Tooltip": 1156924,
+    "ItemID": 4681,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SmallFishingNetDeed",
+    "NameNumbers": [
+      1076286
+    ],
+    "Tooltip": 1156923,
+    "ItemID": 7843,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "StoneStatueDeed",
+    "NameNumbers": [
+      1076284
+    ],
+    "Tooltip": 1156922,
+    "ItemID": 0,
+    "GumpID": 40090,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WallTorchDeed",
+    "NameNumbers": [
+      1076282
+    ],
+    "Tooltip": 1156921,
+    "ItemID": 15768,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "HouseLadderDeed",
+    "NameNumbers": [
+      1076287
+    ],
+    "Tooltip": 1156920,
+    "ItemID": 12254,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "LargeFishingNetDeed",
+    "NameNumbers": [
+      1076285
+    ],
+    "Tooltip": 1156919,
+    "ItemID": 15758,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FountainDeed",
+    "NameNumbers": [
+      1076283
+    ],
+    "Tooltip": 1156918,
+    "ItemID": 0,
+    "GumpID": 40084,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "ScarecrowDeed",
+    "NameNumbers": [
+      1076608
+    ],
+    "Tooltip": 1156917,
+    "ItemID": 7732,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "HangingAxesDeed",
+    "NameNumbers": [
+      1076271
+    ],
+    "Tooltip": 1156937,
+    "ItemID": 0,
+    "GumpID": 40085,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "AppleTreeDeed",
+    "NameNumbers": [
+      1076269
+    ],
+    "Tooltip": 1156938,
+    "ItemID": 0,
+    "GumpID": 40076,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "GuillotineDeed",
+    "NameNumbers": [
+      1024656
+    ],
+    "Tooltip": 1156941,
+    "ItemID": 4702,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SuitOfSilverArmorDeed",
+    "NameNumbers": [
+      1076266
+    ],
+    "Tooltip": 1156942,
+    "ItemID": 15750,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "PeachTreeDeed",
+    "NameNumbers": [
+      1076270
+    ],
+    "Tooltip": 1156939,
+    "ItemID": 0,
+    "GumpID": 40088,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "CherryBlossomTrunkDeed",
+    "NameNumbers": [
+      1076784
+    ],
+    "Tooltip": 1156925,
+    "ItemID": 9966,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "PeachTrunkDeed",
+    "NameNumbers": [
+      1076786
+    ],
+    "Tooltip": 1156926,
+    "ItemID": 3484,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "BrokenFallenChairDeed",
+    "NameNumbers": [
+      1076264
+    ],
+    "Tooltip": 1156944,
+    "ItemID": 3097,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "TableWithRedClothDeed",
+    "NameNumbers": [
+      1076277
+    ],
+    "Tooltip": 1156930,
+    "ItemID": 4494,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "VanityDeed",
+    "NameNumbers": [
+      1074027
+    ],
+    "Tooltip": 1156931,
+    "ItemID": 0,
+    "GumpID": 40092,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "AppleTrunkDeed",
+    "NameNumbers": [
+      1076785
+    ],
+    "Tooltip": 1156927,
+    "ItemID": 3480,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "TableWithPurpleClothDeed",
+    "NameNumbers": [
+      1157011,
+      1157013
+    ],
+    "Tooltip": 1156929,
+    "ItemID": 4491,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WoodenCoffinDeed",
+    "NameNumbers": [
+      1076274
+    ],
+    "Tooltip": 1156928,
+    "ItemID": 0,
+    "GumpID": 40082,
+    "Hue": 0,
+    "Cost": 100,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "RaisedGardenDeed",
+    "NameNumbers": [
+      1150359,
+      1156688
+    ],
+    "Tooltip": 1156680,
+    "ItemID": 0,
+    "GumpID": 40075,
+    "Hue": 0,
+    "Cost": 2000,
+    "Category": "Decorations",
+    "Constructor": "ConstructRaisedGarden"
+  },
+  {
+    "ItemType": "HouseTeleporterTileBag",
+    "NameNumbers": [
+      1156683,
+      1156826
+    ],
+    "Tooltip": 1156668,
+    "ItemID": 16569,
+    "GumpID": 0,
+    "Hue": 1201,
+    "Cost": 1000,
+    "Category": "Decorations"
+  },
+  {
     "ItemType": "WoodworkersBenchDeed",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1026641
+    ],
     "Tooltip": 1156670,
     "ItemID": 5360,
     "GumpID": 0,
     "Hue": 0,
     "Cost": 600,
     "Category": "Decorations"
-  }
-  ,
+  },
+  {
+    "ItemType": "LargeGlowingLadyBug",
+    "NameNumbers": [
+      1071400
+    ],
+    "Tooltip": 1156660,
+    "ItemID": 11517,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FreshGreenLadyBug",
+    "NameNumbers": [
+      1071401
+    ],
+    "Tooltip": 1156661,
+    "ItemID": 11521,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WillowTreeDeed",
+    "NameNumbers": [
+      1071105
+    ],
+    "Tooltip": 1156658,
+    "ItemID": 8778,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "FallenLogDeed",
+    "NameNumbers": [
+      1071088
+    ],
+    "Tooltip": 1156649,
+    "ItemID": 0,
+    "GumpID": 40072,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "LampPost2",
+    "NameNumbers": [
+      1071089
+    ],
+    "Tooltip": 1156650,
+    "ItemID": 2850,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructLampPost"
+  },
+  {
+    "ItemType": "HitchingPost",
+    "NameNumbers": [
+      1071090
+    ],
+    "Tooltip": 1156651,
+    "ItemID": 5351,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations",
+    "Constructor": "ConstructHitchingPost"
+  },
+  {
+    "ItemType": "AncestralGravestone",
+    "NameNumbers": [
+      1071096
+    ],
+    "Tooltip": 1156653,
+    "ItemID": 4468,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "WoodenBookcase",
+    "NameNumbers": [
+      1071102
+    ],
+    "Tooltip": 1156655,
+    "ItemID": 2717,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "SnowTreeDeed",
+    "NameNumbers": [
+      1071103
+    ],
+    "Tooltip": 1156656,
+    "ItemID": 0,
+    "GumpID": 40074,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
+  {
+    "ItemType": "MapleTreeDeed",
+    "NameNumbers": [
+      1071104
+    ],
+    "Tooltip": 1156657,
+    "ItemID": 0,
+    "GumpID": 40071,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Decorations"
+  },
   {
     "ItemType": "CapybaraStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159492
+    ],
     "Tooltip": 1159493,
     "ItemID": 42363,
     "GumpID": 0,
@@ -614,7 +2581,9 @@
   },
   {
     "ItemType": "CoconutCrabStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159165
+    ],
     "Tooltip": 1159166,
     "ItemID": 41781,
     "GumpID": 0,
@@ -624,7 +2593,9 @@
   },
   {
     "ItemType": "SkeletalCatStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158462
+    ],
     "Tooltip": 1158738,
     "ItemID": 41272,
     "GumpID": 0,
@@ -633,18 +2604,10 @@
     "Category": "Mounts"
   },
   {
-    "ItemType": "ChargerOfTheFallen",
-    "NameNumbers": [],
-    "Tooltip": 1156646,
-    "ItemID": 11676,
-    "GumpID": 0,
-    "Hue": 0,
-    "Cost": 1000,
-    "Category": "Mounts"
-  },
-  {
     "ItemType": "EowmuStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158082
+    ],
     "Tooltip": 1158433,
     "ItemID": 41152,
     "GumpID": 0,
@@ -654,7 +2617,9 @@
   },
   {
     "ItemType": "WindrunnerStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1124685
+    ],
     "Tooltip": 1157373,
     "ItemID": 40661,
     "GumpID": 0,
@@ -664,7 +2629,9 @@
   },
   {
     "ItemType": "LasherStatue",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157214
+    ],
     "Tooltip": 1157305,
     "ItemID": 40501,
     "GumpID": 0,
@@ -673,18 +2640,35 @@
     "Category": "Mounts"
   },
   {
+    "ItemType": "ChargerOfTheFallen",
+    "NameNumbers": [
+      1075187
+    ],
+    "Tooltip": 1156646,
+    "ItemID": 11676,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Mounts"
+  },
+  {
     "ItemType": "SoulstoneToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159573
+    ],
     "Tooltip": 1158405,
     "ItemID": 13044,
     "GumpID": 0,
     "Hue": 2721,
     "Cost": 1000,
-    "Category": "Misc"
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
   },
   {
     "ItemType": "EnchantedSoulstoneVessel",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1126839
+    ],
     "Tooltip": 1159627,
     "ItemID": 42815,
     "GumpID": 0,
@@ -693,8 +2677,70 @@
     "Category": "Misc"
   },
   {
+    "ItemType": "PotionOfGloriousFortune",
+    "NameNumbers": [
+      1158688
+    ],
+    "Tooltip": 1158739,
+    "ItemID": 41446,
+    "GumpID": 0,
+    "Hue": 1195,
+    "Cost": 200,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "RookChessPieceGuildstone",
+    "NameNumbers": [
+      1159490
+    ],
+    "Tooltip": 1159491,
+    "ItemID": 42371,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "LegacyGuildstone",
+    "NameNumbers": [
+      1159490
+    ],
+    "Tooltip": 1159491,
+    "ItemID": 3796,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "KnightChessPieceGuildstone",
+    "NameNumbers": [
+      1159490
+    ],
+    "Tooltip": 1159491,
+    "ItemID": 42369,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "AnvilofArtifactsDeed",
+    "NameNumbers": [
+      1159437
+    ],
+    "Tooltip": 1159466,
+    "ItemID": 41224,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc"
+  },
+  {
     "ItemType": "PetWhistle",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1159374
+    ],
     "Tooltip": 1159394,
     "ItemID": 42215,
     "GumpID": 0,
@@ -703,48 +2749,62 @@
     "Category": "Misc"
   },
   {
-    "ItemType": "WeddingChest",
-    "NameNumbers": [],
-    "Tooltip": 1157896,
-    "ItemID": 0,
-    "GumpID": 40140,
-    "Hue": 0,
-    "Cost": 500,
-    "Category": "Misc"
-  },
-  {
-    "ItemType": "TotemOfChromaticFortune",
-    "NameNumbers": [],
-    "Tooltip": 1157604,
-    "ItemID": 0,
-    "GumpID": 40137,
-    "Hue": 0,
-    "Cost": 300,
-    "Category": "Misc"
-  },
-  {
-    "ItemType": "ForgedMetalOfArtifacts",
-    "NameNumbers": [],
-    "Tooltip": 1156674,
-    "ItemID": 0,
-    "GumpID": 40037,
-    "Hue": 0,
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1158869
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 43,
     "Cost": 1000,
-    "Category": "Misc"
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
   },
   {
-    "ItemType": "BritannianShipDeed",
-    "NameNumbers": [],
-    "Tooltip": 1156673,
-    "ItemID": 0,
-    "GumpID": 40042,
-    "Hue": 0,
-    "Cost": 1200,
-    "Category": "Misc"
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1158870
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 53,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
+  },
+  {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1158868
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 1150,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
+  },
+  {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1158867
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 1106,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
   },
   {
     "ItemType": "VaultToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1158315
+    ],
     "Tooltip": 1158316,
     "ItemID": 40936,
     "GumpID": 0,
@@ -753,18 +2813,60 @@
     "Category": "Misc"
   },
   {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1158404
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 13044,
+    "GumpID": 0,
+    "Hue": 2598,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
+  },
+  {
+    "ItemType": "WeddingChest",
+    "NameNumbers": [
+      1157895
+    ],
+    "Tooltip": 1157896,
+    "ItemID": 0,
+    "GumpID": 40140,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
     "ItemType": "BagOfBulkOrderCovers",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1071116
+    ],
     "Tooltip": 1157603,
     "ItemID": 0,
     "GumpID": 40134,
     "Hue": 0,
     "Cost": 200,
+    "Category": "Misc",
+    "Constructor": "ConstructBOBCoverOne"
+  },
+  {
+    "ItemType": "TotemOfChromaticFortune",
+    "NameNumbers": [
+      1157606
+    ],
+    "Tooltip": 1157604,
+    "ItemID": 0,
+    "GumpID": 40137,
+    "Hue": 0,
+    "Cost": 300,
     "Category": "Misc"
   },
   {
     "ItemType": "PetBrandingIron",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157314
+    ],
     "Tooltip": 1157372,
     "ItemID": 0,
     "GumpID": 40131,
@@ -773,8 +2875,34 @@
     "Category": "Misc"
   },
   {
+    "ItemType": "WeddingPackageAddonToken",
+    "NameNumbers": [
+      1157342
+    ],
+    "Tooltip": 1157371,
+    "ItemID": 0,
+    "GumpID": 40133,
+    "Hue": 0,
+    "Cost": 900,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "WeddingPackageToken",
+    "NameNumbers": [
+      1157339
+    ],
+    "Tooltip": 1157370,
+    "ItemID": 0,
+    "GumpID": 40132,
+    "Hue": 0,
+    "Cost": 2900,
+    "Category": "Misc"
+  },
+  {
     "ItemType": "ImprovedRockHammer",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1157177
+    ],
     "Tooltip": 1157306,
     "ItemID": 0,
     "GumpID": 40123,
@@ -783,33 +2911,146 @@
     "Category": "Misc"
   },
   {
+    "ItemType": "PetBondingPotion",
+    "NameNumbers": [
+      1156613
+    ],
+    "Tooltip": 1156678,
+    "ItemID": 0,
+    "GumpID": 40124,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc"
+  },
+  {
+    "ItemType": "ForgedMetalOfArtifacts",
+    "NameNumbers": [
+      1149868,
+      1156686
+    ],
+    "Tooltip": 1156674,
+    "ItemID": 0,
+    "GumpID": 40037,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructForgedMetal"
+  },
+  {
+    "ItemType": "ForgedMetalOfArtifacts",
+    "NameNumbers": [
+      1149868,
+      1156687
+    ],
+    "Tooltip": 1156675,
+    "ItemID": 0,
+    "GumpID": 40037,
+    "Hue": 0,
+    "Cost": 600,
+    "Category": "Misc",
+    "Constructor": "ConstructForgedMetal"
+  },
+  {
     "ItemType": "PenOfWisdom",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1115358
+    ],
     "Tooltip": 1156669,
     "ItemID": 0,
-    "GumpID": 39954,
+    "GumpID": 40034,
     "Hue": 0,
     "Cost": 600,
     "Category": "Misc"
   },
   {
-    "ItemType": "MerchantsTrinket",
-    "NameNumbers": [],
-    "Tooltip": 1156666,
+    "ItemType": "BritannianShipDeed",
+    "NameNumbers": [
+      1150100
+    ],
+    "Tooltip": 1156673,
     "ItemID": 0,
-    "GumpID": 39959,
+    "GumpID": 40042,
     "Hue": 0,
-    "Cost": 300,
+    "Cost": 1200,
     "Category": "Misc"
   },
   {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1078835
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 10972,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
+  },
+  {
+    "ItemType": "SoulstoneToken",
+    "NameNumbers": [
+      1078834
+    ],
+    "Tooltip": 1158405,
+    "ItemID": 10899,
+    "GumpID": 0,
+    "Hue": 0,
+    "Cost": 1000,
+    "Category": "Misc",
+    "Constructor": "ConstructSoulstone"
+  },
+  {
+    "ItemType": "MerchantsTrinket",
+    "NameNumbers": [
+      1156827,
+      1156681
+    ],
+    "Tooltip": 1156666,
+    "ItemID": 0,
+    "GumpID": 40039,
+    "Hue": 0,
+    "Cost": 300,
+    "Category": "Misc",
+    "Constructor": "ConstructMerchantsTrinket"
+  },
+  {
+    "ItemType": "MerchantsTrinket",
+    "NameNumbers": [
+      1156828,
+      1156682
+    ],
+    "Tooltip": 1156667,
+    "ItemID": 0,
+    "GumpID": 40039,
+    "Hue": 0,
+    "Cost": 500,
+    "Category": "Misc",
+    "Constructor": "ConstructMerchantsTrinket"
+  },
+  {
     "ItemType": "ArmorEngravingToolToken",
-    "NameNumbers": [],
+    "NameNumbers": [
+      1080547
+    ],
     "Tooltip": 1156652,
     "ItemID": 0,
     "GumpID": 40037,
     "Hue": 0,
     "Cost": 200,
     "Category": "Misc"
+  },
+  {
+    "ItemType": "BagOfBulkOrderCovers",
+    "NameNumbers": [
+      1071116
+    ],
+    "Tooltip": 1156654,
+    "ItemID": 0,
+    "GumpID": 40134,
+    "Hue": 0,
+    "Cost": 200,
+    "Category": "Misc",
+    "Constructor": "ConstructBOBCoverTwo"
   }
 ]

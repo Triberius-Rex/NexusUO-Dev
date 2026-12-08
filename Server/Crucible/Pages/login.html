@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hello World - Sign In</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+
+        .login-card {
+            position: relative;
+            z-index: 1;
+            width: min(390px, 100%);
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 2rem;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+        }
+
+        .login-brand {
+            font-size: 1.9rem;
+            font-weight: 300;
+            letter-spacing: -.03em;
+        }
+
+        .login-sub {
+            display: block;
+            margin: .35rem 0 1.75rem;
+            color: var(--secondary-text);
+            font-size: .85rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+        }
+
+        .login-form {
+            display: grid;
+            gap: .9rem;
+        }
+
+        .login-form label {
+            display: grid;
+            gap: .35rem;
+            color: var(--secondary-text);
+            font-size: .72rem;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+        }
+
+        .login-form input {
+            background: #1b1b1b;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .6rem .7rem;
+            color: var(--text-color);
+            font: inherit;
+            font-size: .95rem;
+        }
+
+        .login-form input:focus {
+            outline: none;
+            border-color: var(--accent-color);
+        }
+
+        .login-actions {
+            display: flex;
+            gap: .6rem;
+            margin-top: .35rem;
+        }
+
+        .login-btn {
+            flex: 1;
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 8px;
+            padding: .6rem .9rem;
+            font: inherit;
+            font-size: .9rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .login-btn:disabled {
+            opacity: .6;
+            cursor: default;
+        }
+
+        .login-btn-secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .login-error {
+            min-height: 1.15rem;
+            color: #ff8b7b;
+            font-size: .82rem;
+        }
+
+        .login-note {
+            margin-top: 1.4rem;
+            padding-top: 1.1rem;
+            border-top: 1px solid var(--card-border);
+            color: var(--secondary-text);
+            font-size: .78rem;
+            line-height: 1.65;
+        }
+
+        .signed-in {
+            display: grid;
+            gap: .35rem;
+            margin-bottom: 1rem;
+            font-size: .95rem;
+        }
+
+        .signed-in-role {
+            color: var(--secondary-text);
+            font-size: .82rem;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="login-card">
+
+    <span class="login-brand">Hello World</span>
+    <span class="login-sub">Crucible WebUX</span>
+
+    <form class="login-form" id="loginForm">
+
+        <label>
+            Account
+            <input type="text"
+                   id="username"
+                   name="username"
+                   autocomplete="username"
+                   spellcheck="false"
+                   autofocus
+                   required />
+        </label>
+
+        <label>
+            Password
+            <input type="password"
+                   id="password"
+                   name="password"
+                   autocomplete="current-password"
+                   required />
+        </label>
+
+        <div class="login-error" id="error"></div>
+
+        <div class="login-actions">
+            <button type="submit" class="login-btn" id="submitBtn">
+                Sign In
+            </button>
+        </div>
+
+    </form>
+
+    <div class="signed-in" id="signedIn" hidden>
+        <span id="signedInName"></span>
+        <span class="signed-in-role" id="signedInRole"></span>
+
+        <div class="login-actions">
+            <button type="button" class="login-btn" id="continueBtn" hidden>
+                Continue
+            </button>
+
+            <button type="button" class="login-btn login-btn-secondary" id="signOutBtn">
+                Sign Out
+            </button>
+        </div>
+    </div>
+
+    <p class="login-note" id="note">
+        Sign in with your game account. The spawn manager requires Game Master access.
+    </p>
+
+</main>
+
+<script>
+    (function () {
+        var form = document.getElementById("loginForm");
+        var usernameInput = document.getElementById("username");
+        var passwordInput = document.getElementById("password");
+        var submitBtn = document.getElementById("submitBtn");
+        var errorEl = document.getElementById("error");
+        var signedIn = document.getElementById("signedIn");
+        var signedInName = document.getElementById("signedInName");
+        var signedInRole = document.getElementById("signedInRole");
+        var continueBtn = document.getElementById("continueBtn");
+        var signOutBtn = document.getElementById("signOutBtn");
+        var note = document.getElementById("note");
+
+        var params = new URLSearchParams(window.location.search);
+        var next = params.get("next") || "/";
+
+        if (next.charAt(0) !== "/" || next.charAt(1) === "/") {
+            next = "/";
+        }
+
+        function showError(message) {
+            errorEl.textContent = message || "";
+        }
+
+        function describeAccess(session) {
+            signedInName.textContent = session.username;
+            signedInRole.textContent = session.accessLevel + " access";
+
+            continueBtn.hidden = false;
+
+            note.textContent = session.canUseTools
+                ? "You are signed in. The spawn manager is available to this account."
+                : "This account can browse the WebUX. The spawn manager requires " +
+                  session.minimumAccess + " access.";
+        }
+
+        function showSignedIn(session) {
+            if (!session || !session.authenticated) {
+                return false;
+            }
+
+            form.hidden = true;
+            signedIn.hidden = false;
+
+            describeAccess(session);
+
+            return true;
+        }
+
+        function finish() {
+            window.location.replace(next);
+        }
+
+        fetch("/api/auth/session", {
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (session) { showSignedIn(session); })
+            .catch(function () { });
+
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            showError("");
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Signing In\u2026";
+
+            fetch("/api/auth/login", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({
+                    username: usernameInput.value,
+                    password: passwordInput.value
+                })
+            })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (!result.ok || !result.data.ok) {
+                        showError(result.data.error || "Sign in failed.");
+                        passwordInput.value = "";
+                        passwordInput.focus();
+                        return;
+                    }
+
+                    finish();
+                })
+                .catch(function () {
+                    showError("Could not reach the game server.");
+                })
+                .then(function () {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = "Sign In";
+                });
+        });
+
+        continueBtn.addEventListener("click", function () {
+            window.location.replace(next);
+        });
+
+        signOutBtn.addEventListener("click", function () {
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            });
+        });
+    })();
+</script>
+
+</body>
+</html>

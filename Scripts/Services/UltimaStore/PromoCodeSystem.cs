@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Server.Commands;
 using Server.Items;
@@ -18,10 +19,25 @@ namespace Server.Engines.UOStore
 
     public static class PromoCodeSystem
     {
+        private const int MaxFailedAttempts = 5;
+        private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(10);
+        private static readonly TimeSpan AttemptCooldown = TimeSpan.FromMinutes(10);
+
         private static readonly string FilePath = Path.Combine(Core.BaseDirectory, "Data/PromoCodes.json");
-        
+
+        private static readonly Dictionary<string, AttemptRecord> Attempts =
+            new Dictionary<string, AttemptRecord>(StringComparer.OrdinalIgnoreCase);
+
         public static Dictionary<string, List<string>> StandardCodes = new Dictionary<string, List<string>>();
         public static Dictionary<string, List<TimedPromoData>> TimedCodes = new Dictionary<string, List<TimedPromoData>>();
+        public static HashSet<string> MilestoneCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private sealed class AttemptRecord
+        {
+            public int Failures;
+            public DateTime WindowStartUtc;
+            public DateTime BlockedUntilUtc;
+        }
 
         // =========================================================================
         // ⭐ CONFIGURE HOOK: PLAYER HANDLERS & [PromoReload COMMAND
@@ -51,6 +67,10 @@ namespace Server.Engines.UOStore
                 string dir = Path.GetDirectoryName(FilePath);
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
+                StandardCodes.Clear();
+                TimedCodes.Clear();
+                MilestoneCodes.Clear();
+
                 if (!File.Exists(FilePath)) 
                 { 
                     SeedDefaultTemplate();
@@ -62,9 +82,6 @@ namespace Server.Engines.UOStore
                 {
                     JsonElement root = doc.RootElement;
                     if (root.ValueKind != JsonValueKind.Object) return;
-
-                    StandardCodes.Clear();
-                    TimedCodes.Clear();
 
                     // 1. Unpack Standard Flat Code Arrays
                     if (root.TryGetProperty("StandardCodes", out JsonElement standardElement) && standardElement.ValueKind == JsonValueKind.Object)
@@ -106,7 +123,17 @@ namespace Server.Engines.UOStore
                         }
                     }
 
-                    Console.WriteLine("[Promo System]: Loaded {0} standard and {1} timed campaign tiers.", StandardCodes.Count, TimedCodes.Count);
+                    // 3. Unpack explicit milestone markers; only these codes get per-account locks.
+                    if (root.TryGetProperty("MilestoneCodes", out JsonElement milestoneElement) && milestoneElement.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement el in milestoneElement.EnumerateArray())
+                        {
+                            string code = el.GetString();
+                            if (!string.IsNullOrWhiteSpace(code)) MilestoneCodes.Add(code.Trim());
+                        }
+                    }
+
+                    Console.WriteLine("[Promo System]: Loaded {0} standard and {1} timed campaign tiers ({2} milestone codes).", StandardCodes.Count, TimedCodes.Count, MilestoneCodes.Count);
                 }
             }
             catch (Exception ex) 
@@ -114,12 +141,13 @@ namespace Server.Engines.UOStore
                 Utility.WriteConsoleColor(ConsoleColor.Red, "[Promo Load Fault]: " + ex.Message); 
             }
         }
+
         public static void Save()
         {
             try
             {
                 var options = new JsonSerializerOptions { WriteIndented = true };
-                var wrapper = new { StandardCodes, TimedCodes };
+                var wrapper = new { StandardCodes, TimedCodes, MilestoneCodes };
                 string jsonOutput = JsonSerializer.Serialize(wrapper, options);
                 File.WriteAllText(FilePath, jsonOutput);
             }
@@ -131,7 +159,10 @@ namespace Server.Engines.UOStore
 
         // =========================================================================
         // ⭐ THE SECURE ISOLATED REDEMPTION INTERCEPT ENGINE
-        // Separates standard and timed account tags to prevent lock-out collisions.
+        // Only codes listed in "MilestoneCodes" are locked per account with
+        // PromoClaimed_<code> and stay reusable by other accounts. Ordinary
+        // standard codes keep their global single-use removal and category lock;
+        // ordinary timed codes keep their category lock.
         // =========================================================================
         public static bool RedeemCode(PlayerMobile pm, string enteredCode)
         {
@@ -141,6 +172,10 @@ namespace Server.Engines.UOStore
             if (acct == null) return false;
 
             string cleanCode = enteredCode.Trim();
+            string accountKey = acct.Username ?? string.Empty;
+            string codeTag = CodeTag(cleanCode);
+
+            if (IsAttemptThrottled(pm, accountKey)) return true;
 
             // 🔍 SEARCH TRACK A: STANDARD CODES MATRIX (Isolated Standard Account Lock)
             foreach (KeyValuePair<string, List<string>> kvp in StandardCodes)
@@ -150,20 +185,35 @@ namespace Server.Engines.UOStore
 
                 if (matchIndex >= 0)
                 {
-                    string lockTag = $"StandardClaimed_{category}";
-                    if (acct.GetTag(lockTag) == "true")
+                    ResetAttempts(accountKey);
+
+                    if (IsMilestone(cleanCode))
                     {
-                        pm.SendMessage(0x22, $"Account Restriction: A character on this account has already claimed a standard '{category}' code.");
-                        pm.PlaySound(0x5C);
-                        return true;
+                        if (acct.GetTag(codeTag) == "true")
+                        {
+                            pm.SendMessage(0x22, "Account Restriction: This milestone code has already been claimed on this account.");
+                            pm.PlaySound(0x5C);
+                            return true;
+                        }
+
+                        // Milestones stay in the catalog and are reusable by other accounts.
+                        acct.SetTag(codeTag, "true");
                     }
+                    else
+                    {
+                        string lockTag = $"StandardClaimed_{category}";
+                        if (acct.GetTag(lockTag) == "true")
+                        {
+                            pm.SendMessage(0x22, $"Account Restriction: A character on this account has already claimed a standard '{category}' code.");
+                            pm.PlaySound(0x5C);
+                            return true;
+                        }
 
-                    // Purge code instantly from memory array and update file records
-                    kvp.Value.RemoveAt(matchIndex);
-                    Save();
-
-                    // Apply standard metadata lock to account structure
-                    acct.SetTag(lockTag, "true");
+                        // Ordinary standard codes keep the original global single-use behavior.
+                        kvp.Value.RemoveAt(matchIndex);
+                        Save();
+                        acct.SetTag(lockTag, "true");
+                    }
 
                     GiveReward(pm, category);
                     return true;
@@ -179,6 +229,8 @@ namespace Server.Engines.UOStore
 
                 if (matchIndex >= 0)
                 {
+                    ResetAttempts(accountKey);
+
                     TimedPromoData data = kvp.Value[matchIndex];
 
                     if (rightNow < data.ValidFrom)
@@ -194,23 +246,114 @@ namespace Server.Engines.UOStore
                         return true;
                     }
 
-                    string lockTag = $"TimedClaimed_{category}";
-                    if (acct.GetTag(lockTag) == "true")
+                    if (IsMilestone(cleanCode))
                     {
-                        pm.SendMessage(0x22, $"Account Restriction: A character on this account has already claimed the timed '{category}' campaign event.");
-                        pm.PlaySound(0x5C);
-                        return true;
-                    }
+                        if (acct.GetTag(codeTag) == "true")
+                        {
+                            pm.SendMessage(0x22, "Account Restriction: This milestone code has already been claimed on this account.");
+                            pm.PlaySound(0x5C);
+                            return true;
+                        }
 
-                    // Keeps timed code alive for other accounts, locks it only for this account structure
-                    acct.SetTag(lockTag, "true");
+                        // Milestones ignore category locks and stay reusable by other accounts.
+                        acct.SetTag(codeTag, "true");
+                    }
+                    else
+                    {
+                        string lockTag = $"TimedClaimed_{category}";
+                        if (acct.GetTag(lockTag) == "true")
+                        {
+                            pm.SendMessage(0x22, $"Account Restriction: A character on this account has already claimed the timed '{category}' campaign event.");
+                            pm.PlaySound(0x5C);
+                            return true;
+                        }
+
+                        acct.SetTag(lockTag, "true");
+                    }
 
                     GiveReward(pm, category);
                     return true;
                 }
             }
 
-            return false; 
+            return RecordAttemptFailure(pm, accountKey);
+        }
+
+        private static bool IsMilestone(string code)
+        {
+            return MilestoneCodes.Contains(code.Trim());
+        }
+
+        private static string CodeTag(string code)
+        {
+            StringBuilder builder = new StringBuilder("PromoClaimed_");
+
+            foreach (char c in code.Trim().ToUpperInvariant())
+            {
+                builder.Append(char.IsLetterOrDigit(c) ? c : '_');
+            }
+
+            return builder.ToString();
+        }
+
+        private static bool IsAttemptThrottled(PlayerMobile pm, string accountKey)
+        {
+            if (string.IsNullOrEmpty(accountKey)) return false;
+            if (!Attempts.TryGetValue(accountKey, out AttemptRecord record)) return false;
+
+            DateTime now = DateTime.UtcNow;
+
+            if (record.BlockedUntilUtc > now)
+            {
+                int minutes = Math.Max(1, (int)Math.Ceiling((record.BlockedUntilUtc - now).TotalMinutes));
+
+                pm.SendMessage(0x22, $"Too many invalid promotional codes. Try again in {minutes} minute{(minutes == 1 ? string.Empty : "s")}.");
+                pm.PlaySound(0x5C);
+
+                return true;
+            }
+
+            if (now - record.WindowStartUtc >= AttemptWindow)
+            {
+                Attempts.Remove(accountKey);
+            }
+
+            return false;
+        }
+
+        private static bool RecordAttemptFailure(PlayerMobile pm, string accountKey)
+        {
+            if (string.IsNullOrEmpty(accountKey)) return false;
+
+            if (!Attempts.TryGetValue(accountKey, out AttemptRecord record) ||
+                DateTime.UtcNow - record.WindowStartUtc >= AttemptWindow)
+            {
+                record = new AttemptRecord { WindowStartUtc = DateTime.UtcNow };
+                Attempts[accountKey] = record;
+            }
+
+            record.Failures++;
+
+            if (record.Failures < MaxFailedAttempts) return false;
+
+            record.BlockedUntilUtc = DateTime.UtcNow + AttemptCooldown;
+            record.Failures = 0;
+            record.WindowStartUtc = DateTime.UtcNow;
+
+            pm.SendMessage(0x22, $"Too many invalid promotional codes. Redemption locked for {AttemptCooldown.TotalMinutes:0} minutes.");
+            pm.PlaySound(0x5C);
+
+            Utility.WriteConsoleColor(ConsoleColor.Yellow, $"[Promo System]: Throttled promotional code attempts for account '{accountKey}'.");
+
+            return true;
+        }
+
+        private static void ResetAttempts(string accountKey)
+        {
+            if (!string.IsNullOrEmpty(accountKey))
+            {
+                Attempts.Remove(accountKey);
+            }
         }
 
         // =========================================================================
@@ -262,6 +405,7 @@ namespace Server.Engines.UOStore
             { 
                 new TimedPromoData { Code = "FORGE-START-2027", ValidFrom = DateTime.UtcNow, ValidTo = DateTime.UtcNow.AddMonths(1) } 
             };
+            MilestoneCodes.Clear();
             Save();
         }
     }

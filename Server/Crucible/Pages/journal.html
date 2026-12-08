@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NexusUO - Journal</title>
+    <title>Hello World - Journal</title>
 
     <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -19,7 +19,6 @@
             <span class="brand">
                 NexusUO
             </span>
-      
 
         </div>
 
@@ -36,7 +35,7 @@
             Hello World
         </div>
 
-        <a href="/" class="active">
+        <a href="/">
             Home
         </a>
 
@@ -68,6 +67,10 @@
             Event Engine
         </a>
 
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -76,7 +79,7 @@
             Operations
         </div>
 
-        <a href="/journal">
+        <a href="/journal" class="active">
             Journal
         </a>
 
@@ -92,12 +95,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -114,18 +133,41 @@
 
     <main class="container">
 
-        <div class="eyebrow">NexusUO Capability</div>
+        <div class="eyebrow">Hello World Capability</div>
 
         <h1><span>Journal</span></h1>
 
         <p class="lead">
-            A rolling world event ledger designed for support staff,
-            administrators, and investigators. The Journal transforms raw
-            activity into a searchable timeline of meaningful events affecting
-            items, mobiles, accounts, houses, quests, and world systems.
+            The workbench's custody record: which content document changed,
+            who changed it, and which revision replaced which. The Journal is
+            read-only by design; the writes happen beside the save paths.
         </p>
 
         <div class="divider"></div>
+
+        <section class="section">
+            <div class="journal-toolbar">
+                <h2>Content changes</h2>
+
+                <div class="journal-actions">
+                    <span id="journalStatus" class="journal-status">Loading...</span>
+                    <button type="button" id="journalRefresh" class="journal-refresh">Refresh</button>
+                </div>
+            </div>
+
+            <p>
+                Every save in the Prototyping Lab, Quest Engine, Event Engine
+                and Tribe Tools records who changed which document and which
+                revision replaced which. The previous file is copied under
+                <code>Saves/Crucible/history/</code> before the new one is
+                written; the log itself is
+                <code>Saves/Crucible/content-audit.jsonl</code>.
+            </p>
+
+            <div id="journalEntries" class="journal-entries">
+                <p class="journal-empty">Loading content changes...</p>
+            </div>
+        </section>
 
         <section class="section">
             <h2>What Problem Does It Solve?</h2>
@@ -222,7 +264,7 @@ Manual Modification
             <h2>Framework Integration</h2>
 
             <p>
-                The Journal acts as an observation layer for the NexusUO
+                The Journal acts as an observation layer for the Hello World
                 ecosystem.
             </p>
 
@@ -271,6 +313,131 @@ Manual Modification
         </section>
 
     </main>
+
+<script>
+
+    (function () {
+
+        const entries = document.getElementById("journalEntries");
+        const status = document.getElementById("journalStatus");
+        const refresh = document.getElementById("journalRefresh");
+
+        if (!entries || !status || !refresh) {
+            return;
+        }
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function shortRevision(value) {
+            return value ? String(value).slice(0, 8) : "new";
+        }
+
+        function render(list) {
+            if (!list.length) {
+                entries.innerHTML =
+                    '<p class="journal-empty">No content changes recorded yet.</p>';
+                return;
+            }
+
+            entries.innerHTML = list.map(function (entry) {
+                const summary = entry.summary
+                    ? '<div class="journal-detail">' + esc(entry.summary) + '</div>'
+                    : "";
+
+                return '<article class="journal-entry">' +
+                    '<div class="journal-when">' + esc(entry.at) + '</div>' +
+                    '<div class="journal-what">' +
+                        '<strong>' + esc(entry.action || "save") + '</strong> ' +
+                        '<span class="journal-kind">' + esc(entry.kind) + '</span> ' +
+                        '<span class="journal-id">' + esc(entry.id) + '</span>' +
+                        '<div class="journal-actor">by ' +
+                            esc(entry.actor || "unknown") + '</div>' +
+                    '</div>' +
+                    '<div class="journal-revision">' +
+                        esc(shortRevision(entry.oldRevision)) + ' &rarr; ' +
+                        esc(shortRevision(entry.newRevision)) +
+                    '</div>' +
+                    summary +
+                    '</article>';
+            }).join("");
+        }
+
+        function load() {
+            status.textContent = "Loading...";
+            refresh.disabled = true;
+
+            fetch("/api/journal/entries?count=100", {
+                cache: "no-store",
+                credentials: "same-origin"
+            })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { status: response.status, data: data };
+                    });
+                })
+                .then(function (result) {
+                    refresh.disabled = false;
+
+                    if (!result.data || !result.data.ok) {
+                        status.textContent =
+                            (result.data && result.data.error) ||
+                            "Could not read the journal.";
+                        return;
+                    }
+
+                    render(result.data.entries || []);
+                    status.textContent = result.data.count + " change(s)";
+                })
+                .catch(function () {
+                    refresh.disabled = false;
+                    status.textContent = "The shard did not answer.";
+                });
+        }
+
+        refresh.addEventListener("click", load);
+        load();
+
+    })();
+
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
 
 </body>
 </html>

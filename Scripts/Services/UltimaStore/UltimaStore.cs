@@ -142,7 +142,35 @@ namespace Server.Engines.UOStore
                             string catString = element.GetProperty("Category").GetString();
                             StoreCategory category = Enum.TryParse(catString, true, out StoreCategory parsedCat) ? parsedCat : StoreCategory.Misc;
 
-                            Register(itemType, nameDefs.ToArray(), tooltip, itemID, gumpID, hue, cost, category, GetConstructorMapping(typeString));
+                            string constructorName =
+                                element.TryGetProperty("Constructor", out JsonElement constructorNode) &&
+                                constructorNode.ValueKind == JsonValueKind.String
+                                    ? constructorNode.GetString()
+                                    : null;
+
+                            Func<Mobile, StoreEntry, Item> constructor =
+                                ResolveConstructor(constructorName, itemType);
+
+                            if (constructor == null &&
+                                itemType.GetConstructor(Type.EmptyTypes) == null)
+                            {
+                                Utility.WriteConsoleColor(
+                                    ConsoleColor.Red,
+                                    $"[Store JSON Error]: '{typeString}' has no mapped " +
+                                    "constructor and no parameterless constructor. " +
+                                    "Entry skipped.");
+
+                                continue;
+                            }
+
+                            if (nameDefs.Count == 0)
+                            {
+                                Utility.WriteConsoleColor(
+                                    ConsoleColor.Yellow,
+                                    $"[Store JSON Warning]: '{typeString}' has no display name.");
+                            }
+
+                            Register(itemType, nameDefs.ToArray(), tooltip, itemID, gumpID, hue, cost, category, constructor);
                             loadCount++;
                         }
                         catch (Exception ex)
@@ -164,6 +192,7 @@ namespace Server.Engines.UOStore
             switch (typeName.Trim().ToLower())
             {
                 case "naturalhairdye": return ConstructHairDye;
+                case "specialhairdye": return ConstructHairDye;
                 case "haochispigment": return ConstructHaochisPigment;
                 case "pigmentsoftokuno": return ConstructPigments;
                 case "earringsofprotection": return ConstructEarrings;
@@ -185,13 +214,14 @@ namespace Server.Engines.UOStore
             string fallbackContent = @"[
   {
     ""ItemType"": ""SoulstoneToken"",
-    ""NameNumbers"":,
+    ""NameNumbers"": [1078835],
     ""Tooltip"": 1158405,
     ""ItemID"": 13044,
     ""GumpID"": 0,
     ""Hue"": 2721,
     ""Cost"": 1000,
-    ""Category"": ""Misc""
+    ""Category"": ""Misc"",
+    ""Constructor"": ""ConstructSoulstone""
   }
 ]";
             try
@@ -229,20 +259,220 @@ namespace Server.Engines.UOStore
             }
         }
 
-        #region Delegate Constructors Fallback Structural Matching Pointers
-        public static Item ConstructHairDye(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructHaochisPigment(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructPigments(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructEarrings(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructRobe(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructMiniHouseDeed(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructRaisedGarden(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructLampPost(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructForgedMetal(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructSoulstone(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructMerchantsTrinket(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructBOBCoverOne(Mobile m, StoreEntry entry) { return null; }
-        public static Item ConstructHitchingPost(Mobile m, StoreEntry entry) { return null; }
+        #region Constructor delegates
+
+        private static readonly Dictionary<string, Func<Mobile, StoreEntry, Item>> Constructors =
+            new Dictionary<string, Func<Mobile, StoreEntry, Item>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ConstructHairDye"] = ConstructHairDye,
+                ["ConstructHaochisPigment"] = ConstructHaochisPigment,
+                ["ConstructPigments"] = ConstructPigments,
+                ["ConstructEarrings"] = ConstructEarrings,
+                ["ConstructRobe"] = ConstructRobe,
+                ["ConstructMiniHouseDeed"] = ConstructMiniHouseDeed,
+                ["ConstructRaisedGarden"] = ConstructRaisedGarden,
+                ["ConstructLampPost"] = ConstructLampPost,
+                ["ConstructForgedMetal"] = ConstructForgedMetal,
+                ["ConstructSoulstone"] = ConstructSoulstone,
+                ["ConstructMerchantsTrinket"] = ConstructMerchantsTrinket,
+                ["ConstructBOBCoverOne"] = ConstructBOBCoverOne,
+                ["ConstructBOBCoverTwo"] = ConstructBOBCoverTwo,
+                ["ConstructHitchingPost"] = ConstructHitchingPost
+            };
+
+        private static Func<Mobile, StoreEntry, Item> ResolveConstructor(string name, Type itemType)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                if (Constructors.TryGetValue(name.Trim(), out Func<Mobile, StoreEntry, Item> mapped))
+                {
+                    return mapped;
+                }
+
+                Utility.WriteConsoleColor(
+                    ConsoleColor.Yellow,
+                    $"[Ultima Store]: Unknown constructor '{name}' for " +
+                    $"'{itemType.Name}'; falling back to the type table.");
+            }
+
+            return GetConstructorMapping(itemType.Name);
+        }
+
+        private static int NameAt(StoreEntry entry, int index)
+        {
+            return entry != null &&
+                   entry.Name != null &&
+                   index >= 0 &&
+                   index < entry.Name.Length
+                ? entry.Name[index].Number
+                : 0;
+        }
+
+        public static Item ConstructHairDye(Mobile m, StoreEntry entry)
+        {
+            NaturalHairDye.HairDyeInfo info = null;
+
+            for (int index = 0; index < NaturalHairDye.Table.Length; index++)
+            {
+                NaturalHairDye.HairDyeInfo candidate = NaturalHairDye.Table[index];
+
+                if (candidate.Localization == NameAt(entry, 1))
+                {
+                    info = candidate;
+                    break;
+                }
+            }
+
+            return info != null ? new NaturalHairDye(info.Type) : null;
+        }
+
+        public static Item ConstructHaochisPigment(Mobile m, StoreEntry entry)
+        {
+            HaochisPigment.HoachisPigmentInfo info = null;
+
+            for (int index = 0; index < HaochisPigment.Table.Length; index++)
+            {
+                HaochisPigment.HoachisPigmentInfo candidate = HaochisPigment.Table[index];
+
+                if (candidate.Localization == NameAt(entry, 1))
+                {
+                    info = candidate;
+                    break;
+                }
+            }
+
+            return info != null ? new HaochisPigment(info.Type, 50) : null;
+        }
+
+        public static Item ConstructPigments(Mobile m, StoreEntry entry)
+        {
+            PigmentType type = PigmentType.None;
+
+            for (int index = 0; index < PigmentsOfTokuno.Table.Length; index++)
+            {
+                if (PigmentsOfTokuno.Table[index][1] == NameAt(entry, 1))
+                {
+                    type = (PigmentType)index;
+                    break;
+                }
+            }
+
+            return type != PigmentType.None ? new PigmentsOfTokuno(type, 50) : null;
+        }
+
+        public static Item ConstructEarrings(Mobile m, StoreEntry entry)
+        {
+            AosElementAttribute element = AosElementAttribute.Physical;
+
+            switch (NameAt(entry, 0))
+            {
+                case 1071092: element = AosElementAttribute.Fire; break;
+                case 1071093: element = AosElementAttribute.Cold; break;
+                case 1071094: element = AosElementAttribute.Poison; break;
+                case 1071095: element = AosElementAttribute.Energy; break;
+            }
+
+            return new EarringsOfProtection(element);
+        }
+
+        public static Item ConstructRobe(Mobile m, StoreEntry entry)
+        {
+            return new HoodedBritanniaRobe(entry.ItemID);
+        }
+
+        public static Item ConstructMiniHouseDeed(Mobile m, StoreEntry entry)
+        {
+            switch (NameAt(entry, 1))
+            {
+                case 1157015: return new MiniHouseDeed(MiniHouseType.TwoStoryWoodAndPlaster);
+                case 1157014: return new MiniHouseDeed(MiniHouseType.TwoStoryStoneAndPlaster);
+            }
+
+            for (int index = 0; index < MiniHouseInfo.Info.Length; index++)
+            {
+                if (MiniHouseInfo.Info[index].LabelNumber == NameAt(entry, 1))
+                {
+                    return new MiniHouseDeed((MiniHouseType)index);
+                }
+            }
+
+            return null;
+        }
+
+        public static Item ConstructRaisedGarden(Mobile m, StoreEntry entry)
+        {
+            Bag bag = new Bag();
+
+            bag.DropItem(new RaisedGardenDeed());
+            bag.DropItem(new RaisedGardenDeed());
+            bag.DropItem(new RaisedGardenDeed());
+
+            return bag;
+        }
+
+        public static Item ConstructLampPost(Mobile m, StoreEntry entry)
+        {
+            return new LampPost2
+            {
+                Movable = true,
+                LootType = LootType.Blessed
+            };
+        }
+
+        public static Item ConstructForgedMetal(Mobile m, StoreEntry entry)
+        {
+            switch (NameAt(entry, 1))
+            {
+                case 1156686: return new ForgedMetalOfArtifacts(10);
+                case 1156687: return new ForgedMetalOfArtifacts(5);
+            }
+
+            return null;
+        }
+
+        public static Item ConstructSoulstone(Mobile m, StoreEntry entry)
+        {
+            switch (NameAt(entry, 0))
+            {
+                case 1078835: return new SoulstoneToken(SoulstoneType.Blue);
+                case 1078834: return new SoulstoneToken(SoulstoneType.Green);
+                case 1158404: return new SoulstoneToken(SoulstoneType.Violet);
+                case 1158869: return new SoulstoneToken(SoulstoneType.Orange);
+                case 1158870: return new SoulstoneToken(SoulstoneType.Yellow);
+                case 1158868: return new SoulstoneToken(SoulstoneType.White);
+                case 1158867: return new SoulstoneToken(SoulstoneType.Black);
+                case 1159573: return new SoulstoneToken(SoulstoneType.Gold);
+            }
+
+            return null;
+        }
+
+        public static Item ConstructMerchantsTrinket(Mobile m, StoreEntry entry)
+        {
+            switch (NameAt(entry, 0))
+            {
+                case 1156827: return new MerchantsTrinket(false);
+                case 1156828: return new MerchantsTrinket(true);
+            }
+
+            return null;
+        }
+
+        public static Item ConstructBOBCoverOne(Mobile m, StoreEntry entry)
+        {
+            return new BagOfBulkOrderCovers(12, 25);
+        }
+
+        public static Item ConstructBOBCoverTwo(Mobile m, StoreEntry entry)
+        {
+            return new BagOfBulkOrderCovers(1, 11);
+        }
+
+        public static Item ConstructHitchingPost(Mobile m, StoreEntry entry)
+        {
+            return new HitchingPost(false);
+        }
+
         #endregion
 
         public static void AddPendingItem(Mobile m, Item item)

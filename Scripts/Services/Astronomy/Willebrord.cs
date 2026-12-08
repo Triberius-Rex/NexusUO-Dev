@@ -17,7 +17,7 @@ namespace Server.Engines.Astronomy
         {
         }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

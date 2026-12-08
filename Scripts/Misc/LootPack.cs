@@ -477,12 +477,20 @@ namespace Server
         #endregion
 
         #region Level definitions
+        //
+        // Gold dice and expected magic-item counts are both fitted to the Stratics
+        // creature record; see Documentation/loot-fidelity.md. Per-tier gold midpoints
+        // moved by 1.19x (Poor, Meager), 1.28x (Average), 1.50x (Rich), 1.82x
+        // (FilthyRich), 2.11x (UltraRich) and 1.92x (SuperBoss), and each item entry's
+        // chance was scaled by the same factor — saturating at 100% and carrying the
+        // remainder in a tail entry, because a pack entry always yields exactly one item.
+        //
         public static readonly LootPack LootPoor =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "2d10+20"),
-                    new LootPackEntry(false, false, MagicItemsPoor, 1.00, 1, true),
+                    new LootPackEntry(false, true, Gold, 100.00, "2d13+23"),
+                    new LootPackEntry(false, false, MagicItemsPoor, 1.19, 1, true),
                     new LootPackEntry(false, false, Instruments, 0.02, 1, true)
                 });
 
@@ -490,64 +498,76 @@ namespace Server
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "4d10+40"),
-                    new LootPackEntry(false, false, MagicItemsMeagerType1, 20.40, 1, true),
-                    new LootPackEntry(false, false, MagicItemsMeagerType2, 10.20, 1, true),
-                    new LootPackEntry(false, false, Instruments, 0.10, 1)
+                    new LootPackEntry(false, true, Gold, 100.00, "4d13+46"),
+                    new LootPackEntry(false, false, MagicItemsMeagerType1, 24.35, 1, true),
+                    new LootPackEntry(false, false, MagicItemsMeagerType2, 12.17, 1, true),
+                    new LootPackEntry(false, false, Instruments, 0.12, 1)
                 });
 
         public static readonly LootPack LootAverage =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "8d10+100"),
-                    new LootPackEntry(false, false, MagicItemsAverageType1, 32.80, 1, true),
-                    new LootPackEntry(false, false, MagicItemsAverageType1, 32.80, 1, true),
-                    new LootPackEntry(false, false, MagicItemsAverageType2, 19.50, 1, true),
-                    new LootPackEntry(false, false, Instruments, 0.40, 1)
+                    new LootPackEntry(false, true, Gold, 100.00, "8d16+117"),
+                    new LootPackEntry(false, false, MagicItemsAverageType1, 42.14, 1, true),
+                    new LootPackEntry(false, false, MagicItemsAverageType1, 42.14, 1, true),
+                    new LootPackEntry(false, false, MagicItemsAverageType2, 25.05, 1, true),
+                    new LootPackEntry(false, false, Instruments, 0.51, 1)
                 });
 
         public static readonly LootPack LootRich =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "15d10+225"),
-                    new LootPackEntry(false, false, MagicItemsRichType1, 76.30, 1, true),
-                    new LootPackEntry(false, false, MagicItemsRichType1, 76.30, 1, true),
-                    new LootPackEntry(false, false, MagicItemsRichType2, 61.70, 1, true),
-                    new LootPackEntry(false, false, Instruments, 1.00, 1)
+                    new LootPackEntry(false, true, Gold, 100.00, "15d26+260"),
+                    new LootPackEntry(false, false, MagicItemsRichType1, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsRichType1, 14.76, 1, true),
+                    new LootPackEntry(false, false, MagicItemsRichType1, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsRichType1, 14.76, 1, true),
+                    new LootPackEntry(false, false, MagicItemsRichType2, 92.80, 1, true),
+                    new LootPackEntry(false, false, Instruments, 1.50, 1)
                 });
 
         public static readonly LootPack LootFilthyRich =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "3d100+400"),
-                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 79.50, 1, true),
-                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 79.50, 1, true),
-                    new LootPackEntry(false, false, MagicItemsFilthyRichType2, 77.60, 1, true),
-                    new LootPackEntry(false, false, Instruments, 2.00, 1)
+                    new LootPackEntry(false, true, Gold, 100.00, "6d100+700"),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 44.59, 1, true),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType1, 44.59, 1, true),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType2, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsFilthyRichType2, 41.14, 1, true),
+                    new LootPackEntry(false, false, Instruments, 3.64, 1)
                 });
 
         public static readonly LootPack LootUltraRich =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "6d100+600"),
+                    new LootPackEntry(false, true, Gold, 100.00, "6d100+1600"),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
-                    new LootPackEntry(false, false, Instruments, 2.00, 1)
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 64.44, 1, true),
+                    new LootPackEntry(false, false, Instruments, 4.21, 1)
                 });
 
         public static readonly LootPack LootSuperBoss =
             new LootPack(
                 new[]
                 {
-                    new LootPackEntry(false, true, Gold, 100.00, "10d100+800"),
+                    new LootPackEntry(false, true, Gold, 100.00, "10d100+2000"),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
@@ -558,7 +578,16 @@ namespace Server
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
                     new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
-                    new LootPackEntry(false, false, Instruments, 2.00, 1)
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, MagicItemsUltraRich, 100.00, 1, true),
+                    new LootPackEntry(false, false, Instruments, 3.84, 1)
                 });
         #endregion
 

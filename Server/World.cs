@@ -732,7 +732,11 @@ namespace Server
                     }
 
                     Console.WriteLine("After pressing return an exception will be thrown and the server will terminate.");
-                    Console.ReadLine();
+
+                    if (!Console.IsInputRedirected)
+                    {
+                        Console.ReadLine();
+                    }
                 }
                 else
                 {

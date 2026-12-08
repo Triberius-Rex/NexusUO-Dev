@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Hello World - Documentation</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .doc-layout {
+            display: grid;
+            grid-template-columns: 220px minmax(0, 1fr);
+            gap: 2.5rem;
+
+            margin-top: 2rem;
+
+            align-items: start;
+        }
+
+        .doc-nav {
+            position: sticky;
+            top: 2rem;
+
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+
+            padding: .9rem;
+        }
+
+        .doc-nav-title {
+            color: var(--secondary-text);
+
+            text-transform: uppercase;
+            letter-spacing: .18em;
+            font-size: .72rem;
+
+            margin: .2rem .7rem .6rem;
+        }
+
+        .doc-nav a {
+            display: block;
+
+            padding: .6rem .7rem;
+            border-radius: 10px;
+
+            color: var(--secondary-text);
+            text-decoration: none;
+
+            line-height: 1.5;
+        }
+
+        .doc-nav a:hover {
+            color: var(--accent-color);
+            background: var(--card-background);
+        }
+
+        .doc-nav a.active {
+            color: var(--accent-color);
+            font-weight: 600;
+
+            border-left: 3px solid var(--accent-color);
+            border-radius: 0 10px 10px 0;
+
+            background: var(--card-background);
+        }
+
+        .doc-article[hidden] {
+            display: none;
+        }
+
+        .doc-article h2 {
+            color: var(--accent-color);
+            font-weight: 400;
+
+            margin: 2.25rem 0 .75rem;
+        }
+
+        .doc-article h2:first-child {
+            margin-top: 0;
+        }
+
+        .doc-article h3 {
+            font-weight: 500;
+
+            margin: 1.75rem 0 .6rem;
+        }
+
+        .doc-article p,
+        .doc-article li {
+            color: var(--secondary-text);
+            line-height: 1.8;
+
+            max-width: 900px;
+        }
+
+        .doc-article p {
+            margin-bottom: .9rem;
+        }
+
+        .doc-article ul,
+        .doc-article ol {
+            margin: 0 0 1.1rem 1.3rem;
+        }
+
+        .doc-article li {
+            margin-bottom: .55rem;
+        }
+
+        .doc-article code {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+
+            padding: .05rem .35rem;
+
+            font-size: .9em;
+            font-family:
+                SFMono-Regular,
+                Consolas,
+                Menlo,
+                monospace;
+        }
+
+        .doc-callout {
+            margin: 1.25rem 0;
+
+            padding: .9rem 1.1rem;
+
+            background: var(--card-background);
+            border-left: 2px solid var(--accent-color);
+            border-radius: 0 10px 10px 0;
+        }
+
+        .doc-callout p {
+            margin: 0;
+        }
+
+        .doc-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1rem;
+
+            margin-top: 1.25rem;
+        }
+
+        .doc-card {
+            display: block;
+
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+
+            padding: 1.1rem;
+
+            text-decoration: none;
+
+            transition: border-color .2s ease;
+        }
+
+        .doc-card:hover {
+            border-color: var(--accent-color);
+        }
+
+        .doc-card strong {
+            display: block;
+
+            color: var(--accent-color);
+
+            margin-bottom: .35rem;
+        }
+
+        .doc-card span {
+            color: var(--secondary-text);
+            line-height: 1.7;
+            font-size: .95rem;
+        }
+
+        @media (max-width: 900px) {
+
+            .doc-layout {
+                grid-template-columns: 1fr;
+                gap: 1.5rem;
+            }
+
+            .doc-nav {
+                position: static;
+
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            .doc-nav-title {
+                width: 100%;
+            }
+
+            .doc-nav a.active {
+                border-left: 0;
+                border-bottom: 3px solid var(--accent-color);
+                border-radius: 10px 10px 0 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<button id="navToggle" class="nav-toggle">
+    ☰
+</button>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation" class="active">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Hello World
+    </div>
+
+    <h1>
+        Creation <span>Guides</span>
+    </h1>
+
+    <p class="lead">
+        Short guides for the tools that let you build things. No code needed.
+        Pick a tool on the left, or start with the path below.
+    </p>
+
+    <div class="divider"></div>
+
+    <div class="doc-layout">
+
+        <nav class="doc-nav">
+
+            <span class="doc-nav-title">Guides</span>
+
+            <a href="/documentation" data-doc="start">Start here</a>
+            <a href="/documentation/prototyping-lab" data-doc="prototyping-lab">Prototyping Lab</a>
+            <a href="/documentation/spawn-manager" data-doc="spawn-manager">Spawn Manager</a>
+            <a href="/documentation/quest-engine" data-doc="quest-engine">Quest Engine</a>
+            <a href="/documentation/event-engine" data-doc="event-engine">Event Engine</a>
+            <a href="/documentation/tribe-tools" data-doc="tribe-tools">Tribe Tools</a>
+
+        </nav>
+
+        <div class="doc-articles">
+
+            <article class="doc-article" data-doc="start">
+
+                <h2>Start here</h2>
+
+                <p>
+                    Hello World is a set of tools for making things in your
+                    Ultima Online world. You do not need to write code to use
+                    them.
+                </p>
+
+                <p>
+                    Each tool makes one kind of thing. You can use a tool on its
+                    own. You can also use them together.
+                </p>
+
+                <h3>The path most people take</h3>
+
+                <ol>
+                    <li>Make a creature or an item in the <strong>Prototyping Lab</strong>.</li>
+                    <li>Put it in the world with the <strong>Spawn Manager</strong>.</li>
+                    <li>Ask players to fight it or find it with the <strong>Quest Engine</strong>.</li>
+                    <li>Make something happen at a set time with the <strong>Event Engine</strong>.</li>
+                    <li>Say who fights whom with <strong>Tribe Tools</strong>.</li>
+                </ol>
+
+                <h3>Guides</h3>
+
+                <div class="doc-cards">
+
+                    <a class="doc-card" href="/documentation/prototyping-lab">
+                        <strong>Prototyping Lab</strong>
+                        <span>Make a creature or an item and try it in the world.</span>
+                    </a>
+
+                    <a class="doc-card" href="/documentation/spawn-manager">
+                        <strong>Spawn Manager</strong>
+                        <span>Place spawn nodes on the map and say what they create.</span>
+                    </a>
+
+                    <a class="doc-card" href="/documentation/quest-engine">
+                        <strong>Quest Engine</strong>
+                        <span>Write a quest with goals, words, and a reward.</span>
+                    </a>
+
+                    <a class="doc-card" href="/documentation/event-engine">
+                        <strong>Event Engine</strong>
+                        <span>Plan steps that happen on a timer during a run.</span>
+                    </a>
+
+                    <a class="doc-card" href="/documentation/tribe-tools">
+                        <strong>Tribe Tools</strong>
+                        <span>Say which groups of creatures fight each other.</span>
+                    </a>
+
+                </div>
+
+                <h3>If a tool is missing</h3>
+
+                <p>
+                    You need an account to open these pages. Some tools also need
+                    a staff account. If a tool is not in the menu, your account
+                    may not have access to it yet. Ask a staff member to raise
+                    your access.
+                </p>
+
+            </article>
+
+            <article class="doc-article" data-doc="prototyping-lab">
+
+                <h2>Prototyping Lab</h2>
+
+                <p>
+                    The Lab is where you make a creature or an item. You pick a
+                    real game class, then add small parts called nodes. Nodes
+                    change how the thing looks, how it fights, and what it drops.
+                </p>
+
+                <p>
+                    Open it from <strong>Creation &rarr; Prototyping Lab</strong>.
+                </p>
+
+                <h3>Build something in eight steps</h3>
+
+                <ol>
+                    <li>Type a name in the <strong>Definition name</strong> box.</li>
+                    <li>Choose <strong>Creature</strong> or <strong>Item</strong>.</li>
+                    <li>
+                        Pick a base type. This is the game class the new thing
+                        starts from, such as <code>Orc</code> or
+                        <code>GoldRing</code>.
+                    </li>
+                    <li>
+                        Click <strong>Load inherited fields</strong> to see the
+                        settings it already has.
+                    </li>
+                    <li>Add nodes from the list on the left. Drag a node to move it.</li>
+                    <li>
+                        Join nodes. Drag from a small dot on one node to a dot on
+                        another node.
+                    </li>
+                    <li>Click a node to open the <strong>Inspector</strong>. Change its settings there.</li>
+                    <li>Click <strong>Save</strong>.</li>
+                </ol>
+
+                <h3>What the buttons do</h3>
+
+                <ul>
+                    <li><strong>New</strong> starts an empty definition.</li>
+                    <li><strong>Save</strong> writes the definition to a file in <code>Encyclopedia/</code>.</li>
+                    <li><strong>Spawn in world</strong> puts a copy next to your character so you can test it.</li>
+                    <li><strong>Export JSON</strong> copies the file text so you can keep it or share it.</li>
+                </ul>
+
+                <h3>Nodes you will use most</h3>
+
+                <ul>
+                    <li><code>creature.spawn</code> picks which class appears.</li>
+                    <li><code>creature.stats</code> sets hits, stamina, mana, and damage.</li>
+                    <li><code>creature.skills</code> sets what it is good at.</li>
+                    <li><code>creature.ai</code> sets how it fights.</li>
+                    <li><code>creature.resist</code> sets what it is strong or weak against.</li>
+                    <li><code>creature.identity</code> sets the name, body, and colour.</li>
+                    <li><code>creature.tribe</code> puts it in a group.</li>
+                    <li><code>loot.pack</code>, <code>loot.item</code>, and <code>loot.gold</code> set what it drops.</li>
+                    <li><code>ability.summonAdds</code> and <code>ability.powerWordKill</code> add special attacks.</li>
+                    <li><code>event.onDeath</code> and <code>event.onProximity</code> say when things should happen.</li>
+                    <li><code>vendor.catalogue</code> sets what a vendor buys and sells.</li>
+                </ul>
+
+                <h3>Good to know</h3>
+
+                <ul>
+                    <li>White pins carry the flow. Coloured pins carry data. A white pin only joins a white pin.</li>
+                    <li>Capabilities add a ready-made skill, such as <code>PoisonSpit</code>, without a node.</li>
+                    <li><strong>World presence</strong> controls special spawn rules, such as one copy per map.</li>
+                    <li>The bar at the bottom says if the save worked. If it turns red, read the message.</li>
+                </ul>
+
+                <div class="doc-callout">
+                    <p>
+                        Start small. Place one creature with one spawn node, save
+                        it, then click <strong>Spawn in world</strong> to see it.
+                        Add more only after that works.
+                    </p>
+                </div>
+
+            </article>
+
+            <article class="doc-article" data-doc="spawn-manager">
+
+                <h2>Spawn Manager</h2>
+
+                <p>
+                    A spawn node is a place on the map where the game creates
+                    creatures or items. The Spawn Manager shows every node as a
+                    pin on its map.
+                </p>
+
+                <p>
+                    Open it from <strong>Creation &rarr; Spawn Manager</strong>.
+                </p>
+
+                <h3>Find your way around</h3>
+
+                <ul>
+                    <li>Drag the map to move it. Use the wheel to zoom.</li>
+                    <li>Type in <strong>Filter by spawn</strong> to find a node by name.</li>
+                    <li><strong>Density</strong> shows where many nodes sit close together.</li>
+                    <li><strong>Goto</strong> moves the map to your character.</li>
+                    <li><strong>Reset View</strong> puts the map back where it started.</li>
+                    <li><strong>Refresh</strong> reads the node list again.</li>
+                </ul>
+
+                <h3>Edit a node</h3>
+
+                <ol>
+                    <li>Double-click a pin. On a phone, double-tap it.</li>
+                    <li>Change <strong>Map</strong>, <strong>X</strong>, <strong>Y</strong>, <strong>Z</strong>, and <strong>Radius</strong>.</li>
+                    <li>Set <strong>Min Delay</strong> and <strong>Max Delay</strong>. This is how long the game waits before it adds more.</li>
+                    <li>Tick <strong>Progressive</strong> if later tiers should wait for enough kills.</li>
+                    <li>Add a row in <strong>Spawn Entries</strong> for each thing the node can create.</li>
+                    <li>Click <strong>Save</strong>.</li>
+                </ol>
+
+                <p>
+                    Saving changes the node in the running shard at once; the file on
+                    disk is written a moment later, so a burst of edits becomes one
+                    write. If the message says the node changed but the file was not
+                    written, something else edited
+                    <code>Spawns/all_spawns.json</code> while the shard was running.
+                    Ask for <code>[JsonReload</code> to take that file, or
+                    <code>[JsonSave</code> to replace it with what the shard holds.
+                </p>
+
+                <h3>Spawn entries</h3>
+
+                <p>
+                    Each row is one thing the node can make.
+                </p>
+
+                <ul>
+                    <li><strong>Template</strong> is the creature or item to create. It can be a game class or a definition from the Lab.</li>
+                    <li><strong>Min</strong> and <strong>Max</strong> say how many to keep near the node.</li>
+                    <li><strong>Tier</strong> says which wave the row belongs to.</li>
+                    <li><strong>Stack</strong> says how many can stand in one spot.</li>
+                    <li><strong>Kills</strong> says how many kills move the node to the next tier. <code>0</code> keeps it where it is.</li>
+                </ul>
+
+                <h3>Add or remove a node</h3>
+
+                <ul>
+                    <li><strong>Add Pin</strong> makes a new node where you click.</li>
+                    <li><strong>Delete</strong> removes the selected node. This cannot be undone.</li>
+                </ul>
+
+                <div class="doc-callout">
+                    <p>
+                        A node only creates things when a player is nearby. When
+                        players leave, it stops adding new ones.
+                    </p>
+                </div>
+
+                <h3>Regions</h3>
+
+                <ul>
+                    <li>Click <strong>Regions</strong> to draw the shard's region boundaries over the map.</li>
+                    <li>Each outline is a region the shard already knows, so the name on the map is the name a visit objective, a collection region or a spawn place asks for.</li>
+                    <li>The label sits on the region's bottom-left corner and shows that corner's <code>x,y</code>. That is the number to type into a step or a region field, rather than estimating it from the map.</li>
+                    <li>Zoom in to read labels clearly. The outlines grow with the map, the text stays the same size.</li>
+                    <li><strong>Export Regions</strong> writes the current map's nodes into <code>Spawns/regions/&lt;map&gt;/</code>: one file per region, plus <code>_index.json</code> listing them. Nodes that are in no named region go into <code>_wilderness.json</code>.</li>
+                    <li>The status line reports how many regions were found and how many nodes are outside all of them. If it says the shard found none, its <code>Data/Regions.xml</code> did not load - the server console says so at startup.</li>
+                    <li>The split files are for reading and for handing to another creator. The shard still runs on <code>Spawns/all_spawns.json</code>, so edit nodes in this tool, never in the split files: the next export overwrites them.</li>
+                </ul>
+
+            </article>
+
+            <article class="doc-article" data-doc="quest-engine">
+
+                <h2>Quest Engine</h2>
+
+                <p>
+                    A quest is a short story with goals and a reward. The Quest
+                    Engine writes quests as files in <code>Encyclopedia/</code>.
+                    A quest giver hands the quest to a player.
+                </p>
+
+                <p>
+                    Open it from <strong>Creation &rarr; Quest Engine</strong>.
+                </p>
+
+                <h3>Make a quest</h3>
+
+                <ol>
+                    <li>Click <strong>New quest</strong>.</li>
+                    <li>
+                        Fill in <strong>Id</strong>, <strong>Name</strong>, and
+                        <strong>Title</strong>. The id is the short name, such as
+                        <code>hunt-orcish-necromancers</code>. Use dashes, not
+                        spaces.
+                    </li>
+                    <li>
+                        Write the words the player will see:
+                        <strong>Description</strong>, <strong>Offer</strong>,
+                        <strong>Refuse</strong>, <strong>In progress</strong>,
+                        and <strong>Complete</strong>.
+                    </li>
+                    <li>
+                        Set the <strong>Rules</strong>. A restart delay of
+                        <code>0</code> lets a player take the quest again right
+                        away. <code>-1</code> means only once. Tick
+                        <strong>One-time quest</strong> to remember when it is
+                        done.
+                    </li>
+                    <li>
+                        Fill in the <strong>Chain</strong> if the quest is part
+                        of a story. <strong>Requires</strong> holds the ids of
+                        quests that must be finished first.
+                        <strong>Next quest</strong> is offered as soon as this
+                        one is rewarded.
+                    </li>
+                    <li>Click <strong>Add objective</strong> for each thing the player must do.</li>
+                    <li>Click <strong>Add reward</strong> for each thing the player gets.</li>
+                    <li>Click <strong>Save</strong>.</li>
+                </ol>
+
+                <h3>Objective kinds</h3>
+
+                <ul>
+                    <li><strong>Slay</strong> &ndash; defeat a creature.</li>
+                    <li><strong>Obtain</strong> &ndash; bring back an item.</li>
+                    <li><strong>Deliver</strong> &ndash; take an item to a person.</li>
+                    <li><strong>Visit</strong> &ndash; go to a place.</li>
+                    <li><strong>Ambush</strong> &ndash; win a fight that starts when the player arrives.</li>
+                </ul>
+
+                <h3>Rewards</h3>
+
+                <ul>
+                    <li><strong>Gold</strong> gives a number of coins.</li>
+                    <li><strong>Item</strong> gives an item definition and an amount.</li>
+                </ul>
+
+                <h3>Good to know</h3>
+
+                <ul>
+                    <li><strong>Show JSON</strong> shows the file. <strong>Export JSON</strong> copies it.</li>
+                    <li>
+                        If the list shows an issue count, the quest still loads
+                        but names something that is missing. Open it and read the
+                        list at the bottom.
+                    </li>
+                    <li>
+                        A quest giver only offers the quests named in its
+                        <code>QuestIds</code>. You can set that in the Lab as an
+                        override.
+                    </li>
+                </ul>
+
+            </article>
+
+            <article class="doc-article" data-doc="event-engine">
+
+                <h2>Event Engine</h2>
+
+                <p>
+                    An event is a plan for things to happen. Each step says what
+                    happens and how many minutes after the start it happens.
+                </p>
+
+                <p>
+                    Open it from <strong>Creation &rarr; Event Engine</strong>.
+                </p>
+
+                <h3>Make an event</h3>
+
+                <ol>
+                    <li>Click <strong>New event</strong>.</li>
+                    <li>Fill in <strong>Id</strong> and <strong>Name</strong>.</li>
+                    <li>
+                        Set <strong>Starts</strong>. Leave it empty to start the
+                        event by hand. The time is in UTC.
+                    </li>
+                    <li>
+                        Set <strong>Duration</strong> in minutes and
+                        <strong>Repeat</strong> in minutes. <code>0</code> means
+                        the event runs once.
+                    </li>
+                    <li>Leave <strong>Enabled</strong> ticked so the event can run.</li>
+                    <li>Write a <strong>Description</strong> and a <strong>Completion line</strong>.</li>
+                    <li>Click <strong>Add objective</strong> if the event should end when players do something.</li>
+                    <li>Tick <strong>Collection</strong> if the event is a treasure season, and fill in the drops, the facet or regions the season applies to, the price and the rewards (see below).</li>
+                    <li>Click <strong>Add step</strong> for each thing that should happen. Set <strong>At</strong> in minutes.</li>
+                    <li>Click <strong>Save</strong>.</li>
+                </ol>
+
+                <h3>Step kinds</h3>
+
+                <ul>
+                    <li><strong>Announce</strong> says one line to every player online.</li>
+                    <li><strong>Activate spawn group</strong> makes a spawn node fill up right away.</li>
+                    <li><strong>Clear spawn group</strong> removes what a spawn node made.</li>
+                    <li><strong>Open a gate</strong> puts a definition at a place for the run. The run removes it at the end.</li>
+                    <li><strong>Reward online players</strong> gives every player an item.</li>
+                    <li><strong>Place a collector</strong> puts the treasure keeper at a place for the run, where players trade treasure tokens.</li>
+                </ul>
+
+                <h3>Objectives</h3>
+
+                <ul>
+                    <li><strong>Slay</strong> &ndash; players must defeat a number of a creature.</li>
+                    <li><strong>Visit</strong> &ndash; a player must reach a region or a point.</li>
+                    <li><strong>Finish a quest</strong> &ndash; a number of online players must have finished a quest you made in the Quest Builder.</li>
+                </ul>
+
+                <h3>Treasure seasons</h3>
+
+                <p>
+                    A treasure season works like the Treasures of Tokuno event.
+                    Players kill monsters. The monsters sometimes drop a special
+                    item. Players trade those items for a bigger prize.
+                </p>
+
+                <h3>Set up a season</h3>
+
+                <ol>
+                    <li>Make the drop items and the reward items in the Prototyping Lab first. A season only names them, and each name may be a definition id or an item class name.</li>
+                    <li>Open the event and tick <strong>Collection &rarr; Enabled</strong>.</li>
+                    <li>Click <strong>Add drop</strong> once for each item a kill can drop.</li>
+                    <li>Type the item's definition id in the row, and its own chance between <code>0.001</code> and <code>1</code>. <code>0.05</code> means about one kill in twenty, <code>1</code> means every kill.</li>
+                    <li>
+                        Leave <strong>counts</strong> ticked when the collector should
+                        take that item toward the reward. Untick it when players should
+                        keep the item for its own sake, such as a wearable treasure.
+                        One season can drop both kinds.
+                    </li>
+                    <li>Choose a <strong>Facet</strong> to make the whole facet count. Tokuno is the example: one facet, seven regions, and the whole of it is valid for its treasures.</li>
+                    <li>Or select one or more <strong>Regions</strong> to narrow the season to those places. With a facet chosen as well, only those regions on that facet count. With neither chosen, a kill anywhere counts.</li>
+                    <li><strong>Allow crafted items</strong> is ticked by default, so a drop or reward named as an item <em>class</em> can be met by a crafted one. Untick it when the season's own drops are the only thing that should count, such as supplying a town with gathered goods; the collector then refuses a player-made item. It makes no difference to definition ids, which can only come from a definition.</li>
+                    <li>Set <strong>Tokens per reward</strong>, then list the rewards in <strong>Rewards</strong>, separated by commas. Each entry is an item definition id or an item class name, so a season can offer an authored treasure next to a plain item. Players pick one of them for each payment.</li>
+                    <li>Add a <strong>Place a collector</strong> step with a location (see below), so there is someone to trade with. Without the step the event still drops, but nobody takes the counted items, and the editor notes it.</li>
+                    <li>Click <strong>Save</strong>.</li>
+                </ol>
+
+                <h3>Place the collector</h3>
+
+                <ol>
+                    <li>Tick <strong>Collection</strong> and fill in its drops first. The collector reads them from the event.</li>
+                    <li>In the <strong>Timeline</strong>, click <strong>Add step</strong>.</li>
+                    <li>Set <strong>At</strong> to the minute the collector should appear. <code>0</code> puts it there the moment the run starts.</li>
+                    <li>Choose <strong>Place a collector</strong> from the kind list.</li>
+                    <li>
+                        Type the spot in the last box as <code>x,y</code> or
+                        <code>x,y,map</code>, for example <code>1445,1690,Tokuno</code>.
+                        Stand where you want it in game and use <code>[where</code> to
+                        read the numbers. The height is not part of the entry: the
+                        collector stands on the ground at that spot.
+                    </li>
+                    <li>Click <strong>Save</strong>, then <strong>Start now</strong> to check it before the real date.</li>
+                </ol>
+
+                <ul>
+                    <li>The step takes only a place. The items it accepts, the price and the rewards all come from the event's <strong>Collection</strong> box, so one step serves the whole season.</li>
+                    <li>The NPC is called <em>the Treasure Collector</em>. It cannot be attacked or made to move, and players trade by double-clicking it from a few steps away.</li>
+                    <li>It exists only for the run. When the event stops or ends, the collector leaves with everything else the run placed, so it is not a permanent town NPC.</li>
+                    <li>An event with a collection but no collector step still saves, with a note that the counted items have nowhere to go.</li>
+                    <li>A collector step in an event with no collection is refused when you save, because there is nothing for the NPC to take.</li>
+                </ul>
+
+                <h3>What players see</h3>
+
+                <ul>
+                    <li>While the event runs, every creature a player kills (or a pet kills for them) rolls each drop on its own, so one kill can rarely give two different items.</li>
+                    <li>A drop goes into the killer's backpack. If the pack is full it goes to their bank, and if that fails it lands at their feet.</li>
+                    <li>Creatures that already belong to someone, such as pets and summoned creatures, never drop. Nor do kills of other players.</li>
+                    <li>Double-click the collector to hand tokens in. The window shows one tile for each token the player is carrying; clicking a tile gives up that token.</li>
+                    <li>Only the exact items with <strong>counts</strong> ticked are accepted. An item that looks the same but was not made from the definition is refused.</li>
+                    <li>An item that does not count is still a real item: players keep it, wear it or sell it, and the collector will not take it.</li>
+                    <li>The collector says how far along the player is, such as <em>You have turned in 3 of 10</em>.</li>
+                    <li>Once the price is paid, the collector offers a reward window. Clicking a reward gives that item and takes the tokens off the count; if the player can pay again straight away, the window reopens.</li>
+                    <li>When the event ends the collector says the collection has closed and takes nothing more. The collector leaves with the rest of the run.</li>
+                </ul>
+
+                <h3>Season notes</h3>
+
+                <ul>
+                    <li>Counts are per character and per event. They are written to <code>Saves/Events/collections.json</code>, so a restart in the middle of a season does not lose them.</li>
+                    <li>The count and any tokens left in a pack wait for the next time the same event runs. Tokens are not removed at the end. Deleting the event drops its counts.</li>
+                    <li>The chance is flat and set per drop: it ignores the creature's fame and the killer's luck, so the cost of a season is easy to predict. This is where it differs from the stock Treasures of Tokuno service.</li>
+                    <li>A season does not need objectives. With none, the duration alone ends the run; with some, the last one met can end it early.</li>
+                    <li>At most ten drops, ten rewards, and 100 counted items for one reward.</li>
+                </ul>
+
+                <h3>Good to know</h3>
+
+                <ul>
+                    <li>If the objectives are met early, the rest of the steps run at once.</li>
+                    <li>Use <strong>Start now</strong> to test an event. Use <strong>Stop</strong> to end it.</li>
+                    <li>If something the event needs has gone since you saved it &mdash; a deleted item, a renamed region, an item class a rebuild removed &mdash; <strong>Start now</strong> refuses and tells you what is wrong. It can be started anyway if you mean to, but the event log records that it was forced. A scheduled event with the same problem is skipped and says so in the log rather than running with nothing to drop.</li>
+                    <li><strong>Recent activity</strong> shows what the last runs did.</li>
+                    <li>A quest objective counts players who finished that quest at any time, not only during the event.</li>
+                </ul>
+
+            </article>
+
+            <article class="doc-article" data-doc="tribe-tools">
+
+                <h2>Tribe Tools</h2>
+
+                <p>
+                    Tribes are groups that fight each other. Tribe Tools edits
+                    <code>Data/Tribes.json</code>, the file the whole shard
+                    reads.
+                </p>
+
+                <p>
+                    Open it from <strong>Creation &rarr; Tribe Tools</strong>.
+                </p>
+
+                <h3>Make a group</h3>
+
+                <ol>
+                    <li>Click <strong>New group</strong>.</li>
+                    <li>Type a <strong>Group name</strong>. Names are short, such as <code>Orc</code> or <code>Undead</code>.</li>
+                    <li>Write a <strong>Note</strong> so other staff know what the group is.</li>
+                    <li>Type a group name under <strong>Fights</strong> and click <strong>Add</strong>.</li>
+                    <li>Click <strong>Save Data/Tribes.json</strong>.</li>
+                </ol>
+
+                <h3>Good to know</h3>
+
+                <ul>
+                    <li>Hate is shared both ways. If Orc fights Troll, Troll also fights Orc.</li>
+                    <li>A name with no group yet is made when you save.</li>
+                    <li>If you rename a group, every group that fights it is updated for you.</li>
+                    <li>
+                        A creature joins a group in three ways: the
+                        <code>TribeOverride</code> field in a definition, the
+                        <code>creature.tribe</code> node in the Lab, or the
+                        <code>[TribeSet</code> command in game.
+                    </li>
+                    <li><strong>Used by</strong> shows which definitions use the group.</li>
+                    <li><strong>Reload from disk</strong> throws away changes you have not saved.</li>
+                </ul>
+
+            </article>
+
+        </div>
+
+    </div>
+
+    <div class="footer">
+        Hello World &middot; Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+    (function () {
+        "use strict";
+
+        var articles = Array.prototype.slice.call(
+            document.querySelectorAll(".doc-article"));
+
+        var links = Array.prototype.slice.call(
+            document.querySelectorAll(".doc-nav a"));
+
+        function slug() {
+            var path = window.location.pathname
+                .replace(/\/+$/, "")
+                .toLowerCase();
+
+            var prefix = "/documentation/";
+            var index = path.indexOf(prefix);
+
+            if (index < 0) {
+                return "start";
+            }
+
+            return path.substring(index + prefix.length) || "start";
+        }
+
+        function show(id) {
+            var match = null;
+
+            articles.forEach(function (article) {
+                var found = article.getAttribute("data-doc") === id;
+
+                article.hidden = !found;
+
+                if (found) {
+                    match = article;
+                }
+            });
+
+            links.forEach(function (link) {
+                link.classList.toggle(
+                    "active",
+                    link.getAttribute("data-doc") === id);
+            });
+
+            document.title = "Hello World - " +
+                match.querySelector("h2").textContent.trim();
+
+            window.scrollTo(0, 0);
+        }
+
+        show(slug());
+
+        var sidebar = document.getElementById("sidebar");
+        var overlay = document.getElementById("sidebarOverlay");
+        var toggle = document.getElementById("navToggle");
+
+        if (toggle && sidebar) {
+            toggle.addEventListener("click", function () {
+                sidebar.classList.toggle("mobile-open");
+
+                if (overlay) {
+                    overlay.classList.toggle("active");
+                }
+            });
+        }
+
+        if (overlay && sidebar) {
+            overlay.addEventListener("click", function () {
+                sidebar.classList.remove("mobile-open");
+                overlay.classList.remove("active");
+            });
+        }
+
+    })();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

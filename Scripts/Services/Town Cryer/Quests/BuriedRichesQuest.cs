@@ -283,7 +283,7 @@ namespace Server.Engines.Quests
         public static LegendaryCartographer TramInstance { get; set; }
         public static LegendaryCartographer FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {
@@ -388,7 +388,7 @@ namespace Server.Engines.Quests
         public static MasterProvisioner TramInstance { get; set; }
         public static MasterProvisioner FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

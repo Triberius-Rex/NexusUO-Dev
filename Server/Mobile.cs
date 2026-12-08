@@ -3249,6 +3249,13 @@ namespace Server
                     if (o is Mobile mobile)
                     {
                         mobile.OnMovement(this, oldLocation);
+
+                        //
+                        // Observers outside Server.dll (the prototyping
+                        // graph) cannot override OnMovement, so the same
+                        // notification is also published as an event.
+                        //
+                        EventSink.InvokeMobileMovement(mobile, this, oldLocation);
                     }
                     else if (o is Item item)
                     {
@@ -3925,6 +3932,8 @@ namespace Server
 
 			Region.OnDeath(this);
 			OnDeath(c);
+
+			EventSink.InvokeMobileDeath(this, c);
 		}
 
 		private Container m_Corpse;
@@ -11449,6 +11458,8 @@ namespace Server
 		/// </summary>
 		public virtual void OnDoubleClick(Mobile from)
 		{
+			EventSink.InvokeMobileDoubleClick(this, from);
+
 			if (this == from && (!m_DisableDismountInWarmode || !m_Warmode))
 			{
 				IMount mount = Mount;

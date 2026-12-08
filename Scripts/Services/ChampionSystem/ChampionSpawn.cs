@@ -16,6 +16,7 @@ namespace Server.Engines.CannedEvil
 
         private bool m_Active;
         private bool m_RandomizeType;
+        private bool m_AllowHorrorOfKrynn;
         private ChampionSpawnType m_Type;
         private List<Mobile> m_Creatures;
         private List<Item> m_RedSkulls;
@@ -121,6 +122,19 @@ namespace Server.Engines.CannedEvil
 
         [CommandProperty(AccessLevel.GameMaster)]
         public bool RandomizeType { get => m_RandomizeType; set => m_RandomizeType = value; }
+
+        //
+        // Opt-in: the Horror of Krynn (Lord Soth) joins the random type roll
+        // only when this is set. The five classic T2A altars keep their
+        // rotation otherwise, and an altar can still be pinned to Horror of
+        // Krynn outright by setting Type directly.
+        //
+        [CommandProperty(AccessLevel.GameMaster)]
+        public bool AllowHorrorOfKrynn
+        {
+            get => m_AllowHorrorOfKrynn;
+            set => m_AllowHorrorOfKrynn = value;
+        }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public int Kills
@@ -366,7 +380,12 @@ namespace Server.Engines.CannedEvil
         {
             if (RandomizeType)
             {
-                switch (Utility.Random(5))
+                //
+                // Horror of Krynn is seasonal content, so it is only in the
+                // roll when the spawner opts in; otherwise this is the
+                // original five-type rotation.
+                //
+                switch (Utility.Random(AllowHorrorOfKrynn ? 6 : 5))
                 {
                     case 0:
                         Type = ChampionSpawnType.Abyss; break;
@@ -378,6 +397,8 @@ namespace Server.Engines.CannedEvil
                         Type = ChampionSpawnType.VerminHorde; break;
                     case 4:
                         Type = ChampionSpawnType.UnholyTerror; break;
+                    case 5:
+                        Type = ChampionSpawnType.HorrorofKrynn; break;
                 }
             }
 
@@ -1150,7 +1171,9 @@ namespace Server.Engines.CannedEvil
         public override void Serialize(GenericWriter writer)
         {
             base.Serialize(writer);
-            writer.Write(8); // version
+            writer.Write(9); // version
+
+            writer.Write(m_AllowHorrorOfKrynn);
 
             writer.Write(StartLevel);
 
@@ -1209,6 +1232,9 @@ namespace Server.Engines.CannedEvil
 
             switch (version)
             {
+                case 9:
+                    m_AllowHorrorOfKrynn = reader.ReadBool();
+                    goto case 8;
                 case 8:
                     StartLevel = reader.ReadInt();
                     goto case 7;

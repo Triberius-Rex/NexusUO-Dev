@@ -15,6 +15,17 @@ namespace Server.Bounds
         [Description("GenBounds")]
         public static void GenBounds_OnCommand(CommandEventArgs e)
         {
+            //
+            // Bounds come from item art, which is decoded with GDI+.
+            //
+            if (!OperatingSystem.IsWindows())
+            {
+                e.Mobile?.SendMessage(
+                    "GenBounds needs GDI+ item art, which is only available on Windows.");
+
+                return;
+            }
+
             try
             {
                 Utility.PushColor(ConsoleColor.Yellow);

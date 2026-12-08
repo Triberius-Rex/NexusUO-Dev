@@ -1,0 +1,431 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Xml;
+
+namespace Server.Engines.JsonSpawner
+{
+    public static class XmlToNativeJsonConverter
+    {
+        //
+        // Templates that currently cannot be represented
+        // correctly by the JSON spawn system.
+        //
+        // These usually require custom constructors,
+        // constructor arguments, or special runtime setup.
+        //
+        // Once Prototype Serialization is implemented
+        // these can be revisited and migrated properly.
+        //
+        private static readonly HashSet<string> ExcludedTemplates =
+            new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+
+
+            };
+
+        public static bool RunPrioritizedLayeredMigration(
+            string stockFolder,
+            string destinationJson)
+        {
+            try
+            {
+                if (!Directory.Exists(stockFolder))
+                {
+                    throw new DirectoryNotFoundException(
+                        $"Spawn folder not found: {stockFolder}");
+                }
+
+                List<SpawnDefinition> definitions =
+                    new List<SpawnDefinition>();
+
+                string[] xmlFiles =
+                    Directory.GetFiles(
+                        stockFolder,
+                        "*.xml",
+                        SearchOption.AllDirectories);
+
+                Console.WriteLine(
+                    $"[JsonSpawner] Found {xmlFiles.Length} XML files.");
+
+                foreach (string file in xmlFiles)
+                {
+                    ProcessXmlFile(
+                        file,
+                        definitions);
+                }
+
+                JsonSerializerOptions options =
+                    new JsonSerializerOptions
+                    {
+                        WriteIndented = true
+                    };
+
+                string json =
+                    JsonSerializer.Serialize(
+                        definitions,
+                        options);
+
+                File.WriteAllText(
+                    destinationJson,
+                    json);
+
+                Console.WriteLine(
+                    $"[JsonSpawner] Wrote {definitions.Count} definitions.");
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[JsonSpawner] Migration failed: {ex}");
+
+                return false;
+            }
+        }
+
+        private static void ProcessXmlFile(
+            string fileName,
+            List<SpawnDefinition> definitions)
+        {
+            try
+            {
+                Console.WriteLine(
+                    $"[JsonSpawner] Processing {Path.GetFileName(fileName)}");
+
+                XmlDocument doc =
+                    new XmlDocument();
+
+                doc.Load(fileName);
+
+                XmlNodeList nodes =
+                    doc.SelectNodes("//Points");
+
+                if (nodes == null)
+                {
+                    return;
+                }
+
+                foreach (XmlNode node in nodes)
+                {
+                    try
+                    {
+                        SpawnDefinition def =
+                            ParsePointsNode(node);
+
+                        if (def != null)
+                        {
+                            definitions.Add(def);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine(
+                            $"[JsonSpawner] Node parse error: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[JsonSpawner] File error '{fileName}': {ex.Message}");
+            }
+        }
+
+        private static SpawnDefinition ParsePointsNode(
+            XmlNode node)
+        {
+            string uniqueId = node["UniqueId"]?.InnerText;
+
+            if (String.IsNullOrWhiteSpace(uniqueId))
+            {
+                uniqueId =
+                    Guid.NewGuid().ToString();
+            }
+
+            string mapName =
+                NormalizeMapName(
+                    node["Map"]?.InnerText);
+
+            int x =
+                ParseInt(
+                    node["CentreX"]?.InnerText);
+
+            int y =
+                ParseInt(
+                    node["CentreY"]?.InnerText);
+
+            int z =
+                ParseInt(
+                    node["CentreZ"]?.InnerText);
+
+            int radius =
+                ParseInt(
+                    node["Range"]?.InnerText,
+                    5);
+            bool homeRangeRelative = ParseBool(node["IsHomeRangeRelative"]?.InnerText);
+
+            double minDelay =
+    ParseDouble(
+        node["MinDelay"]?.InnerText,
+        5.0);
+
+            double maxDelay =
+                ParseDouble(
+                    node["MaxDelay"]?.InnerText,
+                    10.0);
+
+            bool delayInSec =
+                ParseBool(
+                    node["DelayInSec"]?.InnerText);
+
+            TimeSpan minDelayTime =
+                delayInSec
+                    ? TimeSpan.FromSeconds(minDelay)
+                    : TimeSpan.FromMinutes(minDelay);
+
+            TimeSpan maxDelayTime =
+                delayInSec
+                    ? TimeSpan.FromSeconds(maxDelay)
+                    : TimeSpan.FromMinutes(maxDelay);
+
+            List<SpawnEntry> entries =
+                ParseObjects2(
+                    node["Objects2"]?.InnerText);
+
+            if (entries.Count == 0)
+            {
+                return null;
+            }
+
+            return new SpawnDefinition
+            {
+                Id = uniqueId,
+                MapName = mapName,
+
+                Location =
+                    new Point3D(
+                        x,
+                        y,
+                        z),
+
+                Radius = radius,
+
+                HomeRange = radius,
+
+                HomeRangeIsRelative = homeRangeRelative,
+
+                MinDelay = minDelayTime,
+                MaxDelay = maxDelayTime,
+
+                IsProgressive = false,
+
+                SpawnEntries = entries,
+
+                TierAdvancementKills =
+                    new Dictionary<int, int>()
+            };
+        }
+
+        private static List<SpawnEntry> ParseObjects2(string objects2)
+        {
+            List<SpawnEntry> entries =
+                new List<SpawnEntry>();
+
+            if (string.IsNullOrWhiteSpace(objects2))
+            {
+                return entries;
+            }
+
+            try
+            {
+                //
+                // XMLSpawner often stores multiple entries as:
+                //
+                // tinker:MX=1...
+                // :OBJ=carpenter:MX=1...
+                // :OBJ=architect:MX=1...
+                //
+                // Split every embedded OBJ marker into individual chunks.
+                //
+                string[] chunks =
+                    objects2.Split(
+                        new[] { ":OBJ=" },
+                        StringSplitOptions.None);
+
+                foreach (string chunk in chunks)
+                {
+                    if (string.IsNullOrWhiteSpace(chunk))
+                    {
+                        continue;
+                    }
+
+                    string template = chunk.Trim();
+                    string argument = null;
+
+                    // First remove XMLSpawner metadata
+
+                    int colon = template.IndexOf(':');
+
+                    if (colon >= 0)
+                    {
+                        template = template.Substring(0, colon);
+                    }
+
+                    // Now examine template arguments
+
+                    int comma = template.IndexOf(',');
+
+                    if (comma >= 0)
+                    {
+                        argument =
+                            template.Substring(comma + 1).Trim();
+
+                        template =
+                            template.Substring(0, comma).Trim();
+                    }
+
+                    template = template.Trim();
+
+                    if (string.IsNullOrWhiteSpace(template))
+                    {
+                        continue;
+                    }
+
+                    //
+                    // Known bad stock entry.
+                    //
+                    if (template.Equals(
+                        "Navrey",
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (IsExcludedTemplate(template))
+                    {
+                        Console.WriteLine(
+                            $"[JsonSpawner] Skipping excluded template '{template}'");
+
+                        continue;
+                    }
+
+                    Type t =
+                        ScriptCompiler.FindTypeByName(template);
+
+                    if (t == null)
+                    {
+                        Console.WriteLine(
+                            $"[JsonSpawner] Skipping unknown template '{template}'");
+
+                        continue;
+                    }
+
+                    if (!typeof(Mobile).IsAssignableFrom(t) &&
+                        !typeof(Item).IsAssignableFrom(t))
+                    {
+                        Console.WriteLine(
+                            $"[JsonSpawner] Skipping non-spawnable template '{template}'");
+
+                        continue;
+                    }
+
+                    var entry = new SpawnEntry(template, 1, 1, 0);
+
+                    if (!string.IsNullOrWhiteSpace(argument))
+                    {
+                        entry.SpawnArguments.Add(argument);
+                    }
+
+                    entries.Add(entry);
+
+
+                    Console.WriteLine(
+                        $"[JsonSpawner] Added template '{template}'");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[JsonSpawner] ParseObjects2 failed: {ex.Message}");
+            }
+
+            return entries;
+        }
+
+        private static bool IsExcludedTemplate(
+            string template)
+        {
+            return ExcludedTemplates.Contains(
+                template?.Trim() ?? string.Empty);
+        }
+
+        private static string NormalizeMapName(
+            string mapName)
+        {
+            if (string.IsNullOrWhiteSpace(mapName))
+            {
+                return "Trammel";
+            }
+
+            switch (mapName.Trim().ToLowerInvariant())
+            {
+                case "trammel":
+                    return "Trammel";
+
+                case "felucca":
+                    return "Felucca";
+
+                case "ilshenar":
+                    return "Ilshenar";
+
+                case "malas":
+                    return "Malas";
+
+                case "tokuno":
+                case "tokuno islands":
+                    return "Tokuno";
+
+                case "termur":
+                case "ter mur":
+                    return "TerMur";
+
+                default:
+                    return "Trammel";
+            }
+        }
+        private static bool ParseBool(
+    string value,
+    bool fallback = false)
+        {
+            return bool.TryParse(
+                value,
+                out bool result)
+                ? result
+                : fallback;
+        }
+        private static int ParseInt(
+            string value,
+            int fallback = 0)
+        {
+            return int.TryParse(
+                value,
+                out int result)
+                ? result
+                : fallback;
+        }
+
+        private static double ParseDouble(
+            string value,
+            double fallback)
+        {
+            return double.TryParse(
+                value,
+                out double result)
+                ? result
+                : fallback;
+        }
+    }
+}

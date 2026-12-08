@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World - Tribe Tools</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools" class="active">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <style>
+        .tt-head {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            align-items: flex-end;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .tt-head h1 {
+            font-size: 2rem;
+            font-weight: 300;
+            margin: .1rem 0 .4rem;
+        }
+
+        .tt-head h1 span {
+            color: var(--accent-color);
+        }
+
+        .tt-head p {
+            color: var(--secondary-text);
+            margin: 0;
+            max-width: 42rem;
+            line-height: 1.65;
+            font-size: .88rem;
+        }
+
+        .tt-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+        }
+
+        .tt-btn {
+            background: var(--accent-color);
+            color: #1b1210;
+            border: 0;
+            border-radius: 8px;
+            padding: .42rem .8rem;
+            font: inherit;
+            font-size: .78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .tt-btn.secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .tt-btn.danger {
+            background: transparent;
+            color: #ff8f80;
+            border: 1px solid rgba(255, 123, 107, .5);
+        }
+
+        .tt-btn:disabled {
+            opacity: .4;
+            cursor: default;
+        }
+
+        .tt-status {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .6rem .75rem;
+            font-size: .8rem;
+            color: var(--secondary-text);
+            line-height: 1.6;
+            margin-bottom: .75rem;
+        }
+
+        .tt-status strong {
+            color: var(--text-color);
+            font-weight: 600;
+        }
+
+        .tt-status .good {
+            color: #8fd694;
+        }
+
+        .tt-status .bad {
+            color: #ff8f80;
+        }
+
+        .tt-warn {
+            margin: .35rem 0 0;
+            padding-left: 1rem;
+        }
+
+        .tt-body {
+            display: grid;
+            grid-template-columns: 17rem minmax(0, 1fr);
+            gap: .75rem;
+            align-items: start;
+        }
+
+        @media (max-width: 950px) {
+            .tt-body {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        .tt-panel {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .75rem;
+            min-width: 0;
+        }
+
+        .tt-panel h2 {
+            font-size: .7rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: 0 0 .5rem;
+            font-weight: 600;
+        }
+
+        .tt-count {
+            color: var(--accent-color);
+        }
+
+        .tt-input {
+            width: 100%;
+            background: rgba(0, 0, 0, .25);
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .4rem .5rem;
+            font: inherit;
+            font-size: .84rem;
+        }
+
+        .tt-list {
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+            margin-top: .5rem;
+            max-height: calc(100vh - 18rem);
+            overflow: auto;
+        }
+
+        .tt-item {
+            display: flex;
+            justify-content: space-between;
+            gap: .5rem;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: .45rem .55rem;
+            font: inherit;
+            font-size: .84rem;
+            cursor: pointer;
+        }
+
+        .tt-item:hover {
+            border-color: var(--card-border);
+        }
+
+        .tt-item.active {
+            border-color: var(--accent-color);
+            background: rgba(226, 109, 92, .1);
+        }
+
+        .tt-item small {
+            color: var(--secondary-text);
+            display: block;
+            font-size: .7rem;
+            margin-top: .1rem;
+        }
+
+        .tt-badge {
+            color: var(--secondary-text);
+            font-size: .7rem;
+            white-space: nowrap;
+            align-self: center;
+        }
+
+        .tt-suggest {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+            margin-top: .6rem;
+        }
+
+        .tt-field {
+            margin-bottom: .9rem;
+        }
+
+        .tt-field label {
+            display: block;
+            font-size: .7rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin-bottom: .35rem;
+            font-weight: 600;
+        }
+
+        .tt-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+        }
+
+        .tt-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .35rem;
+            background: rgba(0, 0, 0, .3);
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            padding: .18rem .55rem;
+            font-size: .78rem;
+        }
+
+        .tt-chip button {
+            background: none;
+            border: 0;
+            color: var(--secondary-text);
+            cursor: pointer;
+            font: inherit;
+            line-height: 1;
+            padding: 0;
+        }
+
+        .tt-chip button:hover {
+            color: #ff8f80;
+        }
+
+        .tt-add {
+            display: flex;
+            gap: .35rem;
+            margin-top: .4rem;
+        }
+
+        .tt-hint {
+            color: var(--secondary-text);
+            font-size: .74rem;
+            line-height: 1.55;
+            margin: .4rem 0 0;
+        }
+
+        .tt-users {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+        }
+
+        .tt-users code,
+        .tt-user {
+            background: rgba(0, 0, 0, .3);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .1rem .4rem;
+            font-size: .74rem;
+        }
+
+        .tt-json {
+            background: rgba(0, 0, 0, .35);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .6rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: .72rem;
+            line-height: 1.5;
+            color: var(--secondary-text);
+            max-height: 18rem;
+            overflow: auto;
+            white-space: pre;
+            margin: 0;
+        }
+
+        .tt-empty {
+            color: var(--secondary-text);
+            font-size: .84rem;
+            line-height: 1.6;
+            padding: .5rem 0;
+        }
+    </style>
+
+    <div class="tt-head">
+
+        <div>
+            <div class="eyebrow">Creation</div>
+            <h1><span>Tribe</span> Tools</h1>
+            <p>
+                Author the opposition groupings in Data/Tribes.json: add a group
+                that is not defined yet, say who it fights, and save. Hostility is
+                written both ways and the shard reloads the file immediately.
+            </p>
+
+            <a class="help-link" href="/documentation/tribe-tools">
+                How to use this tool
+            </a>
+        </div>
+
+        <div class="tt-actions">
+            <button type="button" class="tt-btn secondary" id="ttReload">
+                Reload from disk
+            </button>
+            <button type="button" class="tt-btn secondary" id="ttNew">
+                New group
+            </button>
+            <button type="button" class="tt-btn" id="ttSave">
+                Save Data/Tribes.json
+            </button>
+        </div>
+
+    </div>
+
+    <div class="tt-status" id="ttStatus">
+        Loading tribes...
+    </div>
+
+    <div class="tt-body">
+
+        <section class="tt-panel">
+
+            <h2>Groups <span class="tt-count" id="ttCount"></span></h2>
+
+            <input type="text" id="ttFilter" class="tt-input"
+                   placeholder="Filter groups" autocomplete="off">
+
+            <div class="tt-list" id="ttList"></div>
+
+            <div class="tt-suggest" id="ttSuggest"></div>
+
+        </section>
+
+        <section class="tt-panel">
+
+            <div class="tt-empty" id="ttEmpty">
+                Select a group on the left, or create one.
+            </div>
+
+            <div id="ttForm" hidden>
+
+                <div class="tt-field">
+                    <label for="ttName">Group name</label>
+                    <input type="text" id="ttName" class="tt-input"
+                           maxlength="32" autocomplete="off">
+                    <p class="tt-hint">
+                        Renaming rewrites every group that fights this one.
+                    </p>
+                </div>
+
+                <div class="tt-field">
+                    <label for="ttNotes">Notes</label>
+                    <textarea id="ttNotes" class="tt-input" rows="2" maxlength="400"
+                              placeholder="What this group is"></textarea>
+                </div>
+
+                <div class="tt-field">
+                    <label>Fights</label>
+                    <div class="tt-chips" id="ttEnemies"></div>
+                    <div class="tt-add">
+                        <input type="text" id="ttEnemy" class="tt-input"
+                               list="ttEnemyList" placeholder="Group name"
+                               autocomplete="off">
+                        <datalist id="ttEnemyList"></datalist>
+                        <button type="button" class="tt-btn secondary" id="ttAddEnemy">
+                            Add
+                        </button>
+                    </div>
+                    <p class="tt-hint">
+                        Hostility is mutual: naming Orc here also makes Orc fight
+                        this group. A name that has no group yet is created on save.
+                    </p>
+                </div>
+
+                <div class="tt-field">
+                    <label>Used by</label>
+                    <div class="tt-users" id="ttUsers"></div>
+                    <p class="tt-hint">
+                        A group reaches a creature through TribeOverride in an
+                        encyclopedia definition, the creature.tribe node, or
+                        [TribeSet in game. The compiled tribes cover the classes
+                        that already declare one.
+                    </p>
+                </div>
+
+                <div class="tt-field">
+                    <label>Remove</label>
+                    <button type="button" class="tt-btn danger" id="ttDelete">
+                        Delete this group
+                    </button>
+                </div>
+
+            </div>
+
+            <div class="tt-field">
+                <label>File preview</label>
+                <pre class="tt-json" id="ttJson"></pre>
+                <p class="tt-hint">
+                    What Save will write, minus the reverse entries the server
+                    fills in for every pairing.
+                </p>
+            </div>
+
+        </section>
+
+    </div>
+
+</main>
+
+<script>
+    (function () {
+        "use strict";
+
+        const byId = id => document.getElementById(id);
+
+        let state = null;
+        let draft = [];
+        let selected = null;
+        let dirty = false;
+
+        function api(path, options) {
+            const settings = Object.assign(
+                {
+                    headers: { "Content-Type": "application/json" },
+                    cache: "no-store"
+                },
+                options || {});
+
+            return fetch("/api/tribes/" + path, settings)
+                .then(response => response.json()
+                    .catch(() => ({ ok: false, error: "Bad response (" + response.status + ")." })))
+                .catch(error => ({ ok: false, error: String(error) }));
+        }
+
+        function same(one, other) {
+            return (one || "").toLowerCase() === (other || "").toLowerCase();
+        }
+
+        function find(name) {
+            return draft.filter(group => same(group.name, name))[0] || null;
+        }
+
+        function clone(groups) {
+            return (groups || []).map(group => ({
+                name: group.name,
+                notes: group.notes || "",
+                enemies: (group.enemies || []).slice(),
+                definitions: (group.definitions || []).slice()
+            }));
+        }
+
+        function adopt(next) {
+            state = next;
+            draft = clone(next.groups);
+
+            if (!find(selected)) {
+                selected = draft.length ? draft[0].name : null;
+            }
+
+            dirty = false;
+            render();
+        }
+
+        function pairs() {
+            let links = 0;
+            draft.forEach(group => { links += group.enemies.length; });
+            return Math.round(links / 2);
+        }
+
+        function setStatus(html) {
+            byId("ttStatus").innerHTML = html;
+        }
+
+        function statusLine(extra) {
+            const warnings = (state.warnings || []).length
+                ? "<ul class='tt-warn'>" +
+                  state.warnings.map(text => "<li>" + esc(text) + "</li>").join("") +
+                  "</ul>"
+                : "";
+
+            setStatus(
+                "<strong>" + (state.exists ? "Data/Tribes.json" : "No file yet") + "</strong> " +
+                "&middot; " + draft.length + " group(s) &middot; " + pairs() +
+                " hostile pair(s)" +
+                (dirty ? " &middot; <span class='bad'>unsaved changes</span>" : "") +
+                (extra ? " &middot; " + extra : "") +
+                "<br><span>" + esc(state.file) + "</span>" +
+                warnings);
+        }
+
+        function esc(text) {
+            return String(text == null ? "" : text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function render() {
+            if (!state) {
+                return;
+            }
+
+            statusLine("");
+            renderList();
+            renderSuggest();
+            renderForm();
+            renderPreview();
+        }
+
+        function renderList() {
+            const filter = byId("ttFilter").value.trim().toLowerCase();
+            const list = byId("ttList");
+
+            byId("ttCount").textContent = String(draft.length);
+            list.innerHTML = "";
+
+            draft
+                .slice()
+                .sort((one, other) => one.name.localeCompare(other.name))
+                .filter(group => filter === "" || group.name.toLowerCase().indexOf(filter) >= 0)
+                .forEach(group => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "tt-item" + (same(group.name, selected) ? " active" : "");
+
+                    const fights = group.enemies.length
+                        ? "fights " + group.enemies.join(", ")
+                        : "fights nobody";
+
+                    button.innerHTML =
+                        "<span>" + esc(group.name) +
+                        "<small>" + esc(fights) + "</small></span>" +
+                        "<span class='tt-badge'>" + group.enemies.length + "</span>";
+
+                    button.addEventListener("click", () => {
+                        selected = group.name;
+                        render();
+                    });
+
+                    list.appendChild(button);
+                });
+
+            if (!list.children.length) {
+                list.innerHTML = "<div class='tt-empty'>No group matches.</div>";
+            }
+        }
+
+        function renderSuggest() {
+            const box = byId("ttSuggest");
+            box.innerHTML = "";
+
+            const missing = (state.compiled || [])
+                .filter(name => !find(name));
+
+            if (!missing.length) {
+                return;
+            }
+
+            const label = document.createElement("div");
+            label.className = "tt-hint";
+            label.textContent = "Compiled tribes with no group:";
+            box.appendChild(label);
+
+            missing.forEach(name => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "tt-btn secondary";
+                button.textContent = "+ " + name;
+                button.addEventListener("click", () => {
+                    draft.push({ name: name, notes: "", enemies: [], definitions: [] });
+                    selected = name;
+                    dirty = true;
+                    render();
+                });
+                box.appendChild(button);
+            });
+        }
+
+        function renderForm() {
+            const group = find(selected);
+
+            byId("ttEmpty").hidden = !!group;
+            byId("ttForm").hidden = !group;
+
+            if (!group) {
+                return;
+            }
+
+            const name = byId("ttName");
+
+            if (document.activeElement !== name) {
+                name.value = group.name;
+            }
+
+            const notes = byId("ttNotes");
+
+            if (document.activeElement !== notes) {
+                notes.value = group.notes;
+            }
+
+            renderEnemies(group);
+            renderUsers(group);
+        }
+
+        function renderEnemies(group) {
+            const box = byId("ttEnemies");
+            box.innerHTML = "";
+
+            if (!group.enemies.length) {
+                box.innerHTML = "<span class='tt-hint'>Nobody yet.</span>";
+            }
+
+            group.enemies
+                .slice()
+                .sort((one, other) => one.localeCompare(other))
+                .forEach(enemy => {
+                    const chip = document.createElement("span");
+                    chip.className = "tt-chip";
+                    chip.innerHTML = esc(enemy) +
+                        "<button type='button' title='Remove' aria-label='Remove " +
+                        esc(enemy) + "'>&times;</button>";
+
+                    chip.querySelector("button").addEventListener("click", () => {
+                        group.enemies = group.enemies.filter(entry => !same(entry, enemy));
+                        dirty = true;
+                        render();
+                    });
+
+                    box.appendChild(chip);
+                });
+
+            const options = byId("ttEnemyList");
+            options.innerHTML = "";
+
+            draft
+                .map(entry => entry.name)
+                .filter(entry => !same(entry, group.name) &&
+                                 !group.enemies.some(enemy => same(enemy, entry)))
+                .sort((one, other) => one.localeCompare(other))
+                .forEach(entry => {
+                    const option = document.createElement("option");
+                    option.value = entry;
+                    options.appendChild(option);
+                });
+        }
+
+        function renderUsers(group) {
+            const box = byId("ttUsers");
+            const users = group.definitions || [];
+
+            box.innerHTML = users.length
+                ? users.map(id => "<code>" + esc(id) + "</code>").join("")
+                : "<span class='tt-hint'>No definition names it yet.</span>";
+        }
+
+        function renderPreview() {
+            const groups = draft
+                .slice()
+                .sort((one, other) => one.name.localeCompare(other.name))
+                .map(group => {
+                    const entry = { name: group.name };
+
+                    if ((group.notes || "").trim()) {
+                        entry.notes = group.notes.trim();
+                    }
+
+                    entry.enemies = group.enemies
+                        .slice()
+                        .sort((one, other) => one.localeCompare(other));
+
+                    return entry;
+                });
+
+            byId("ttJson").textContent = JSON.stringify({ version: 1, groups: groups }, null, 2);
+        }
+
+        function addEnemy() {
+            const group = find(selected);
+            const input = byId("ttEnemy");
+
+            if (!group) {
+                return;
+            }
+
+            const name = input.value.trim();
+
+            if (!name) {
+                return;
+            }
+
+            if (same(name, group.name)) {
+                setStatus("<span class='bad'>A group cannot fight itself.</span>");
+                return;
+            }
+
+            if (group.enemies.some(enemy => same(enemy, name))) {
+                input.value = "";
+                return;
+            }
+
+            group.enemies.push(name);
+            input.value = "";
+            dirty = true;
+            render();
+        }
+
+        function renameGroup(group, name) {
+            const next = name.trim();
+
+            if (next === "") {
+                byId("ttName").value = group.name;
+                return;
+            }
+
+            if (!same(next, group.name) && find(next)) {
+                byId("ttName").value = group.name;
+                setStatus("<span class='bad'>'" + esc(next) + "' already exists.</span>");
+                return;
+            }
+
+            if (same(next, group.name)) {
+                group.name = next;
+                return;
+            }
+
+            const previous = group.name;
+
+            group.name = next;
+
+            draft.forEach(entry => {
+                entry.enemies = entry.enemies.map(enemy => same(enemy, previous) ? next : enemy);
+            });
+
+            if (same(selected, previous)) {
+                selected = next;
+            }
+
+            dirty = true;
+            render();
+        }
+
+        function save() {
+            const payload = {
+                version: 1,
+                groups: draft.map(group => ({
+                    name: group.name,
+                    notes: group.notes,
+                    enemies: group.enemies.slice()
+                }))
+            };
+
+            byId("ttSave").disabled = true;
+            setStatus("Saving...");
+
+            api("save", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Content-Revision": (state && state.revision) || ""
+                },
+                body: JSON.stringify(payload)
+            })
+                .then(result => {
+                    byId("ttSave").disabled = false;
+
+                    if (!result.ok) {
+                        const issues = (result.issues || []).length
+                            ? "<ul class='tt-warn'>" +
+                              result.issues.map(text => "<li>" + esc(text) + "</li>").join("") +
+                              "</ul>"
+                            : "";
+
+                        setStatus(
+                            "<span class='bad'>" + esc(result.error || "Save failed.") + "</span>" +
+                            issues);
+                        dirty = true;
+                        return;
+                    }
+
+                    adopt(result.state);
+                    setStatus("<span class='good'>Saved.</span> " +
+                              draft.length + " group(s), " + pairs() + " hostile pair(s).");
+                })
+                .catch(error => {
+                    byId("ttSave").disabled = false;
+                    setStatus("<span class='bad'>" + esc(String(error)) + "</span>");
+                });
+        }
+
+        function reload() {
+            if (dirty && !window.confirm("Discard unsaved changes and reload the file?")) {
+                return;
+            }
+
+            api("reload", { method: "POST" })
+                .then(result => {
+                    if (!result.ok) {
+                        setStatus("<span class='bad'>" + esc(result.error || "Reload failed.") + "</span>");
+                        return;
+                    }
+
+                    adopt(result.state);
+                    statusLine("<span class='good'>Reloaded.</span>");
+                })
+                .catch(error => setStatus("<span class='bad'>" + esc(String(error)) + "</span>"));
+        }
+
+        function createGroup() {
+            let name = "NewGroup";
+            let index = 2;
+
+            while (find(name)) {
+                name = "NewGroup" + index;
+                index++;
+            }
+
+            draft.push({ name: name, notes: "", enemies: [], definitions: [] });
+            selected = name;
+            dirty = true;
+            render();
+            byId("ttName").focus();
+            byId("ttName").select();
+        }
+
+        function deleteGroup() {
+            const group = find(selected);
+
+            if (!group) {
+                return;
+            }
+
+            if (!window.confirm("Delete '" + group.name + "' and its pairings?")) {
+                return;
+            }
+
+            draft = draft.filter(entry => !same(entry.name, group.name));
+
+            draft.forEach(entry => {
+                entry.enemies = entry.enemies.filter(enemy => !same(enemy, group.name));
+            });
+
+            selected = draft.length ? draft[0].name : null;
+            dirty = true;
+            render();
+        }
+
+        byId("ttSave").addEventListener("click", save);
+        byId("ttReload").addEventListener("click", reload);
+        byId("ttNew").addEventListener("click", createGroup);
+        byId("ttDelete").addEventListener("click", deleteGroup);
+        byId("ttAddEnemy").addEventListener("click", addEnemy);
+        byId("ttFilter").addEventListener("input", renderList);
+
+        byId("ttEnemy").addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                addEnemy();
+            }
+        });
+
+        byId("ttName").addEventListener("change", () => {
+            const group = find(selected);
+
+            if (group) {
+                renameGroup(group, byId("ttName").value);
+            }
+        });
+
+        byId("ttNotes").addEventListener("input", () => {
+            const group = find(selected);
+
+            if (group) {
+                group.notes = byId("ttNotes").value;
+                dirty = true;
+                renderPreview();
+            }
+        });
+
+        api("state")
+            .then(result => {
+                if (!result.ok) {
+                    setStatus("<span class='bad'>" + esc(result.error || "Could not read the tribes.") + "</span>");
+                    return;
+                }
+
+                adopt(result.state);
+            })
+            .catch(error => setStatus("<span class='bad'>" + esc(String(error)) + "</span>"));
+    })();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

@@ -51,7 +51,7 @@ namespace Server.Engines.Quests
 
     public class Kodar : BaseEscort
     {
-        public static void Initialize()
+        public static new void Initialize()
         {
             Spawn();
         }

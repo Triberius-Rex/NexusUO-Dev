@@ -43,6 +43,27 @@ namespace Server
 	public delegate void OnEnterRegionEventHandler(OnEnterRegionEventArgs e);
 
 	public delegate void ItemDeletedEventHandler(ItemDeletedEventArgs e);
+	public delegate void ItemParentChangedEventHandler(ItemParentChangedEventArgs e);
+
+	//
+	// Raised from the core for systems that need to observe a mobile
+	// without owning its class (the prototyping framework binds graph
+	// events this way). Keep handlers cheap: these fire for every
+	// mobile in the world.
+	//
+	public delegate void MobileDeathEventHandler(Mobile m, Container corpse);
+
+	public delegate void MobileDoubleClickEventHandler(Mobile m, Mobile from);
+
+	//
+	// Proximity: raised beside Mobile.OnMovement, once for each observer
+	// that sees the step. observer is the mobile being notified, moved is
+	// the mobile that walked, oldLocation is where it came from.
+	//
+	public delegate void MobileMovementEventHandler(
+		Mobile observer,
+		Mobile moved,
+		Point3D oldLocation);
 
 	public delegate void ContainerDroppedToEventHandler(ContainerDroppedToEventArgs e);
 
@@ -361,6 +382,18 @@ namespace Server
 		}
 	}
 
+	public sealed class ItemParentChangedEventArgs : EventArgs
+	{
+		public Item Item { get; set; }
+		public object OldParent { get; set; }
+
+		public ItemParentChangedEventArgs(Item item, object oldParent)
+		{
+			Item = item;
+			OldParent = oldParent;
+		}
+	}
+
 	public sealed class ContainerDroppedToEventArgs : EventArgs
 	{
 		public Mobile Mobile { get; set; }
@@ -407,6 +440,10 @@ namespace Server
 		public static event CreateGuildHandler CreateGuild;
 		public static event OnEnterRegionEventHandler OnEnterRegion;
 		public static event ItemDeletedEventHandler ItemDeleted;
+		public static event ItemParentChangedEventHandler ItemParentChanged;
+		public static event MobileDeathEventHandler MobileDeath;
+		public static event MobileDoubleClickEventHandler MobileDoubleClick;
+		public static event MobileMovementEventHandler MobileMovement;
 		public static event ContainerDroppedToEventHandler ContainerDroppedTo;
 		public static event MultiDesignQueryHandler MultiDesign;
 
@@ -495,10 +532,33 @@ namespace Server
             OnEnterRegion?.Invoke(e);
         }
 
-		public static void InvokeItemDeleted(ItemDeletedEventArgs e)
-        {
-            ItemDeleted?.Invoke(e);
-        }
+				public static void InvokeItemDeleted(ItemDeletedEventArgs e)
+		{
+			ItemDeleted?.Invoke(e);
+		}
+
+		public static void InvokeItemParentChanged(ItemParentChangedEventArgs e)
+		{
+			ItemParentChanged?.Invoke(e);
+		}
+
+		public static void InvokeMobileDeath(Mobile m, Container corpse)
+		{
+			MobileDeath?.Invoke(m, corpse);
+		}
+
+		public static void InvokeMobileDoubleClick(Mobile m, Mobile from)
+		{
+			MobileDoubleClick?.Invoke(m, from);
+		}
+
+		public static void InvokeMobileMovement(
+			Mobile observer,
+			Mobile moved,
+			Point3D oldLocation)
+		{
+			MobileMovement?.Invoke(observer, moved, oldLocation);
+		}
 
 		public static void InvokeContainerDroppedTo(ContainerDroppedToEventArgs e)
         {

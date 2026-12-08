@@ -299,7 +299,29 @@ namespace Server
         public const int SectorSize = 16;
 		public const int SectorShift = 4;
 
-        private const int SectorActiveRange = 2;
+        //
+        // How many sectors out from a player's sector stay awake. AI timers,
+        // region ticks and item/mobile OnSectorActivate only run in an active
+        // sector, so this is the range at which a player wakes the world up.
+        // The box is (2r+1)^2 sectors of 16 tiles: r=2 is 80x80 tiles and 25
+        // sectors, r=3 is 112x112 and 49, r=4 is 144x144 and 81. The cost
+        // grows with the square, so it is read from Config/Server.cfg
+        // ("SectorActiveRange") instead of being fixed at compile time.
+        //
+        private static int m_SectorActiveRange = -1;
+
+        private static int SectorActiveRange
+        {
+            get
+            {
+                if (m_SectorActiveRange < 0)
+                {
+                    m_SectorActiveRange = Math.Max(0, Config.Get("SectorActiveRange", 2));
+                }
+
+                return m_SectorActiveRange;
+            }
+        }
 
         private static readonly Map[] m_Maps = new Map[0x100];
 
@@ -1479,6 +1501,8 @@ namespace Server
 		public int MapID => m_MapID;
 
 		public int MapIndex => m_MapIndex;
+
+		public int FileIndex => m_FileIndex;
 
 		public int Width => m_Width;
 

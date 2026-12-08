@@ -1,5 +1,6 @@
 #region References
 using Server.ContextMenus;
+using Server.Crucible.Frameworks.Tribes;
 using Server.Engines.PartySystem;
 using Server.Engines.Quests.Doom;
 using Server.Engines.VvV;
@@ -1256,31 +1257,51 @@ namespace Server.Mobiles
 
         public const int MaxOwners = 5;
 
-        // Tribe Opposition (Replaces Opposition Group
+        // Tribe Opposition (Replaces Opposition Group)
         public virtual TribeType Tribe => TribeType.None; // What opposition list am I in?
+
+        //
+        // Where the creature actually stands. A compiled class answers
+        // through Tribe; a definition, a creature.tribe node or
+        // [TribeSet answers through the override, which may name any
+        // group in Data/Tribes.json - including one no class knows
+        // about. The override is serialised, so it survives a restart.
+        //
+        private string m_TribeOverride;
+
+        [CommandProperty(AccessLevel.GameMaster)]
+        public string TribeOverride
+        {
+            get => m_TribeOverride;
+            set
+            {
+                string name = value?.Trim();
+
+                m_TribeOverride = string.IsNullOrEmpty(name) ? null : name;
+                InvalidateProperties();
+            }
+        }
+
+        public virtual string TribeName =>
+            m_TribeOverride ?? (Tribe == TribeType.None ? null : Tribe.ToString());
 
         public virtual bool IsTribeEnemy(Mobile m)
         {
             // Target must be BaseCreature
-            if (!(m is BaseCreature))
+            if (m is not BaseCreature c)
             {
                 return false;
             }
 
-            BaseCreature c = (BaseCreature)m;
+            string mine = TribeName;
+            string theirs = c.TribeName;
 
-            switch (Tribe)
+            if (mine == null || theirs == null)
             {
-                case TribeType.Terathan: return c.Tribe == TribeType.Ophidian;
-                case TribeType.Ophidian: return c.Tribe == TribeType.Terathan;
-                case TribeType.Savage: return c.Tribe == TribeType.Orc;
-                case TribeType.Orc: return c.Tribe == TribeType.Savage;
-                case TribeType.Fey: return c.Tribe == TribeType.Undead;
-                case TribeType.Undead: return c.Tribe == TribeType.Fey;
-                case TribeType.GrayGoblin: return c.Tribe == TribeType.GreenGoblin;
-                case TribeType.GreenGoblin: return c.Tribe == TribeType.GrayGoblin;
-                default: return false;
+                return false;
             }
+
+            return TribeRegistry.AreEnemies(mine, theirs);
         }
 
         #region Friends
@@ -1313,7 +1334,7 @@ namespace Server.Mobiles
 
         public virtual bool IsFriend(Mobile m)
         {
-            if (Tribe != TribeType.None && IsTribeEnemy(m))
+            if (TribeName != null && IsTribeEnemy(m))
             {
                 return false;
             }
@@ -1354,7 +1375,7 @@ namespace Server.Mobiles
                 }
             }
 
-            if (Tribe != TribeType.None && IsTribeEnemy(m))
+            if (TribeName != null && IsTribeEnemy(m))
             {
                 return true;
             }
@@ -1710,6 +1731,20 @@ namespace Server.Mobiles
             get => _CurrentNavPoint;
             set => _CurrentNavPoint = value;
         }
+
+        //
+        // Opt-in for the nav-point pathfinding fallback in BaseAI: a blocked
+        // step is routed through MoveTo (and therefore a PathFollower)
+        // instead of only skipping ahead, and a nav point the creature has
+        // not moved towards for a while is abandoned.
+        //
+        // Off by default, so the lane walkers that were written against the
+        // direct-step behaviour (the Myrmidex battle spawner) keep it. It is
+        // not serialized: NavPoints are not either, and InvasionRoute
+        // reapplies both when it gives a creature its route.
+        //
+        [CommandProperty(AccessLevel.GameMaster)]
+        public bool NavPathfinding { get; set; }
 
         public Dictionary<Map, List<Point2D>> NavPoints
         {
@@ -2309,7 +2344,7 @@ namespace Server.Mobiles
         {
             base.Serialize(writer);
 
-            writer.Write(32); // version
+            writer.Write(33); // version
 
             writer.Write(StealPackGenerated);
             writer.Write(HasBeenStolen);
@@ -2483,6 +2518,9 @@ namespace Server.Mobiles
 
             // Version 25 Current Tame Skill
             writer.Write(m_CurrentTameSkill);
+
+            // Version 33 Tribe override
+            writer.Write(m_TribeOverride);
         }
 
         public override void Deserialize(GenericReader reader)
@@ -2493,6 +2531,7 @@ namespace Server.Mobiles
 
             switch (version)
             {
+                case 33:
                 case 32:
                 case 31:
                     StealPackGenerated = reader.ReadBool();
@@ -2793,6 +2832,11 @@ namespace Server.Mobiles
             else
             {
                 AdjustTameRequirements();
+            }
+
+            if (version >= 33)
+            {
+                m_TribeOverride = reader.ReadString();
             }
 
             if (version <= 14 && m_Paragon && Hue == 0x31)
@@ -5051,6 +5095,16 @@ namespace Server.Mobiles
 
         public virtual void GenerateLoot(LootStage stage)
         {
+            //
+            // A deleted creature must not build loot. OnCreate is deferred by
+            // the Mobile constructor, so a creature that is deleted in the
+            // same tick it was built (the spawn engine's tile probes do
+            // exactly that) would otherwise fill a dead pack with items
+            // nothing owns.
+            //
+            if (Deleted)
+                return;
+
             if (m_NoLootOnDeath || m_Allured)
                 return;
 
@@ -5711,6 +5765,13 @@ namespace Server.Mobiles
         public override void OnDeath(Container c)
         {
             MeerMage.StopEffect(this, false);
+
+            //
+            // Json spawner nodes learn about kills (and progressive
+            // tier advancement) here. Creatures the node does not own
+            // are ignored by the engine.
+            //
+            Engines.JsonSpawner.JsonSpawnerEngine.HandleMobileDeath(this);
 
             if (IsBonded)
             {

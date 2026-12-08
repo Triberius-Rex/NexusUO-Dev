@@ -203,12 +203,6 @@ namespace Server
                         VersionFlag |= SpawnerVersion.LootNerf2;
                     }
 
-                    if ((VersionFlag & SpawnerVersion.LifeStealers) == 0)
-                    {
-                        SpawnLifeStealers();
-                        VersionFlag |= SpawnerVersion.LifeStealers;
-                    }
-
                     if ((VersionFlag & SpawnerVersion.FixAddonDeco) == 0)
                     {
                         FixAddonDeco();
@@ -227,11 +221,6 @@ namespace Server
                         VersionFlag |= SpawnerVersion.HonestyItems;
                     }
 
-                    if ((VersionFlag & SpawnerVersion.TrinsicPaladins) == 0)
-                    {
-                        SpawnTrinsicPaladins();
-                        VersionFlag |= SpawnerVersion.TrinsicPaladins;
-                    }
 
                     if ((VersionFlag & SpawnerVersion.PaladinAndKrakin) == 0)
                     {
@@ -256,10 +245,6 @@ namespace Server
                         VersionFlag |= SpawnerVersion.Initial;
                     break;
                 case 9:
-                    LoadFromXmlSpawner("Spawns/twistedweald.xml", Map.Ilshenar, "TwistedWealdTrigger1");
-                    LoadFromXmlSpawner("Spawns/twistedweald.xml", Map.Ilshenar, "TwistedWealdTrigger2");
-                    LoadFromXmlSpawner("Spawns/twistedweald.xml", Map.Ilshenar, "TwistedWealdTrigger3");
-                    LoadFromXmlSpawner("Spawns/twistedweald.xml", Map.Ilshenar, "TwistedWealdTrigger4");
                     ReplaceUnderworldVersion9();
                     break;
                 case 8:
@@ -394,13 +379,6 @@ namespace Server
         }
         #endregion
 
-        #region Spawn Lifestealers
-        public static void SpawnLifeStealers()
-        {
-            LoadFromXmlSpawner("Spawns/termur.xml", Map.TerMur, "LifeStealer");
-        }
-        #endregion
-
         #region Addon Decoraction Fix
         public static void FixAddonDeco()
         {
@@ -504,14 +482,6 @@ namespace Server
             }
 
             ToConsole(string.Format("Converted {0} honesty items and attached Honesty Item Socket!", convert));
-        }
-        #endregion
-
-        #region Trinny Paladins
-        public static void SpawnTrinsicPaladins()
-        {
-            LoadFromXmlSpawner("Spawns/trammel.xml", Map.Trammel, "TrinsicPaladinSpawner");
-            LoadFromXmlSpawner("Spawns/felucca.xml", Map.Felucca, "TrinsicPaladinSpawner");
         }
         #endregion
 

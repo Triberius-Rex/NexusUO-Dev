@@ -10,7 +10,7 @@ namespace Server.Engines.Quests.RitualQuest
     {
         public static Prugyilonus Instance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (Instance == null)
             {
@@ -66,7 +66,7 @@ namespace Server.Engines.Quests.RitualQuest
     {
         public static Linzrom Instance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (Instance == null)
             {
@@ -138,7 +138,7 @@ namespace Server.Engines.Quests.RitualQuest
 
         public static Bexil Instance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (Instance == null)
             {
@@ -299,7 +299,7 @@ namespace Server.Engines.Quests.RitualQuest
 
         public static Grubbix Instance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (Instance == null)
             {
@@ -345,7 +345,7 @@ namespace Server.Engines.Quests.RitualQuest
     {
         public static QueenOakwhisper Instance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             var map = Map.TerMur;
 

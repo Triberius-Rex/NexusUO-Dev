@@ -3,11 +3,423 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NexusUO - Quest Engine</title>
+    <title>Hello World - Quest Builder</title>
 
-    <link rel="stylesheet" href="css/site.css">
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        /*
+           The builder is a workspace, not an article: use the whole
+           window instead of the site's reading-width container.
+        */
+        body.quest-page main.container {
+            max-width: none;
+            width: auto;
+            margin-left: var(--sidebar-width);
+            margin-right: 0;
+            padding: 1rem 1.5rem 1.5rem;
+            box-sizing: border-box;
+        }
+
+        .quest-head {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem 1rem;
+            align-items: flex-end;
+            justify-content: space-between;
+            margin-bottom: .75rem;
+        }
+
+        .quest-head .eyebrow {
+            margin-bottom: .15rem;
+        }
+
+        .quest-head h1 {
+            font-size: 1.55rem;
+            font-weight: 300;
+            margin: 0;
+        }
+
+        .quest-head h1 span {
+            color: var(--accent-color);
+        }
+
+        .quest-head p {
+            margin: .25rem 0 0;
+            font-size: .8rem;
+            color: var(--secondary-text);
+            max-width: 46rem;
+        }
+
+        .quest-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            align-items: center;
+        }
+
+        .quest-filter {
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .38rem .55rem;
+            font: inherit;
+            font-size: .8rem;
+            min-width: 13rem;
+        }
+
+        .quest-btn {
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 6px;
+            padding: .42rem .85rem;
+            font: inherit;
+            font-size: .8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .quest-btn.secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .quest-btn.danger {
+            background: transparent;
+            color: #ff7b6b;
+            border: 1px solid rgba(255, 123, 107, .4);
+        }
+
+        .quest-btn.small {
+            padding: .22rem .55rem;
+            font-size: .72rem;
+            font-weight: 500;
+        }
+
+        .quest-btn:disabled {
+            opacity: .45;
+            cursor: default;
+        }
+
+        .quest-body {
+            display: grid;
+            grid-template-columns: 17rem minmax(0, 1fr);
+            gap: .75rem;
+            align-items: start;
+        }
+
+        .quest-panel {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .7rem;
+        }
+
+        .quest-panel h2 {
+            font-size: .72rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: .1rem 0 .5rem;
+            font-weight: 600;
+        }
+
+        .quest-list {
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+            max-height: calc(100vh - 13rem);
+            overflow: auto;
+        }
+
+        .q-list-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: .45rem .55rem;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .q-list-item:hover {
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .q-list-item.active {
+            border-color: var(--accent-color);
+            background: rgba(226, 109, 92, .08);
+        }
+
+        .q-list-name {
+            display: block;
+            font-size: .84rem;
+            line-height: 1.3;
+        }
+
+        .q-list-meta {
+            display: block;
+            color: var(--secondary-text);
+            font-size: .68rem;
+            margin-top: .15rem;
+            line-height: 1.4;
+        }
+
+        .q-badge {
+            display: inline-block;
+            margin-top: .25rem;
+            padding: .05rem .35rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 123, 107, .4);
+            color: #ff9b8e;
+            font-size: .62rem;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+
+        .q-empty,
+        .q-hint {
+            color: var(--secondary-text);
+            font-size: .75rem;
+            line-height: 1.5;
+            margin: .4rem 0;
+        }
+
+        .quest-editor {
+            min-height: 24rem;
+        }
+
+        .quest-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 20rem;
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .q-section {
+            border-top: 1px solid var(--card-border);
+            margin-top: .8rem;
+            padding-top: .8rem;
+        }
+
+        .q-section:first-of-type {
+            border-top: 0;
+            margin-top: 0;
+            padding-top: 0;
+        }
+
+        .q-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+            margin-bottom: .5rem;
+        }
+
+        .q-section-head h2 {
+            margin: 0;
+        }
+
+        .q-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+            gap: .5rem .7rem;
+        }
+
+        .q-field {
+            display: flex;
+            flex-direction: column;
+            gap: .22rem;
+            font-size: .68rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            min-width: 0;
+        }
+
+        .q-field.full {
+            grid-column: 1 / -1;
+        }
+
+        .q-field[hidden] {
+            display: none;
+        }
+
+        .q-field input,
+        .q-field select,
+        .q-field textarea {
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .38rem .5rem;
+            font: inherit;
+            font-size: .8rem;
+            letter-spacing: normal;
+            text-transform: none;
+            width: 100%;
+        }
+
+        .q-field textarea {
+            min-height: 4.6rem;
+            resize: vertical;
+        }
+
+        .q-field input:disabled {
+            opacity: .6;
+        }
+
+        .q-inline {
+            display: flex;
+            align-items: center;
+            gap: .45rem;
+            font-size: .78rem;
+            color: var(--secondary-text);
+            text-transform: none;
+            letter-spacing: normal;
+            padding-top: 1.15rem;
+        }
+
+        .q-row {
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .5rem .6rem .65rem;
+            margin-bottom: .5rem;
+            background: rgba(255, 255, 255, .015);
+        }
+
+        .q-row-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+            margin-bottom: .45rem;
+            color: var(--secondary-text);
+            font-size: .72rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+
+        .q-footer {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            align-items: center;
+            border-top: 1px solid var(--card-border);
+            margin-top: .9rem;
+            padding-top: .8rem;
+        }
+
+        .q-issues {
+            margin: .7rem 0 0;
+            padding: .6rem .8rem .6rem 1.4rem;
+            border: 1px solid rgba(255, 123, 107, .35);
+            border-radius: 8px;
+            color: #ffb4aa;
+            font-size: .76rem;
+            line-height: 1.55;
+            background: rgba(255, 123, 107, .05);
+        }
+
+        .q-issues:empty {
+            display: none;
+        }
+
+        .q-preview {
+            margin: .7rem 0 0;
+            max-height: 22rem;
+            overflow: auto;
+            padding: .7rem .8rem;
+            background: #111;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: #c9c9c9;
+            font-size: .72rem;
+            line-height: 1.5;
+            white-space: pre;
+        }
+
+        .q-suggest {
+            position: fixed;
+            z-index: 500;
+            max-height: 15rem;
+            overflow: auto;
+            background: #1c1c1c;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .55);
+            padding: .25rem;
+        }
+
+        .q-suggest[hidden] {
+            display: none;
+        }
+
+        .q-suggest-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            color: var(--text-color);
+            border: 0;
+            border-radius: 5px;
+            padding: .32rem .45rem;
+            font: inherit;
+            font-size: .76rem;
+            cursor: pointer;
+        }
+
+        .q-suggest-item:hover {
+            background: rgba(226, 109, 92, .16);
+            color: var(--accent-color);
+        }
+
+        .q-suggest-empty {
+            padding: .4rem .45rem;
+            color: var(--secondary-text);
+            font-size: .74rem;
+        }
+
+        .quest-status {
+            font-size: .78rem;
+            color: var(--secondary-text);
+            margin-top: .7rem;
+            min-height: 1.2rem;
+        }
+
+        .quest-status.ok {
+            color: #9bd6a4;
+        }
+
+        .quest-status.error {
+            color: #ff8b7c;
+        }
+
+        @media (max-width: 900px) {
+            body.quest-page main.container {
+                margin-left: auto;
+                padding: 1rem;
+            }
+
+            .quest-body {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .quest-list {
+                max-height: 16rem;
+            }
+        }
+    </style>
 </head>
-<body>
+<body class="quest-page">
 
 <button id="navToggle" class="nav-toggle">
     ☰
@@ -16,12 +428,20 @@
 <aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
-        <span class="brand">NexusUO</span>
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
 
         <span class="tagline">
-            Shared Foundations.<br>
-            Infinite Worlds.
+            Build Capabilities.<br>
+            Create Worlds.
         </span>
+
     </div>
 
     <div class="nav-group">
@@ -30,8 +450,13 @@
             Hello World
         </div>
 
-        <a href="/">Home</a>
-        <a href="/status">Status</a>
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
 
     </div>
 
@@ -41,10 +466,25 @@
             Creation
         </div>
 
-        <a href="/prototyping-lab">Prototyping Lab</a>
-        <a href="/spawn-manager">Spawn Manager</a>
-        <a href="/quest-engine" class="active">Quest Engine</a>
-        <a href="/event-engine">Event Engine</a>
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine" class="active">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
 
     </div>
 
@@ -54,19 +494,45 @@
             Operations
         </div>
 
-        <a href="/journal">Journal</a>
+        <a href="/journal">
+            Journal
+        </a>
 
     </div>
 
     <div class="nav-group">
 
         <div class="nav-group-title">
-            Nexus
+            Community
         </div>
 
-        <a href="/documentation">Documentation</a>
-        <a href="/roadmap">Roadmap</a>
-        <a href="/community">Community</a>
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
 
     </div>
 
@@ -74,348 +540,1647 @@
 
 <div id="sidebarOverlay" class="sidebar-overlay"></div>
 
-<div class="canvas">
-    <div class="shape shape-1"></div>
-    <div class="shape shape-2"></div>
-</div>
-
 <main class="container">
 
-    <div class="eyebrow">
-        NexusUO Capability
+    <div class="quest-head">
+
+        <div>
+            <div class="eyebrow">Hello World</div>
+            <h1><span>Quest</span> Builder</h1>
+            <p>
+                Quests are documents in <code>Encyclopedia/</code>. A quest
+                giver created from <code>PrototypeQuester</code> offers the
+                documents named in its <code>QuestIds</code>.
+            </p>
+
+            <a class="help-link" href="/documentation/quest-engine">
+                How to use this tool
+            </a>
+        </div>
+
+        <div class="quest-actions">
+            <input type="search" id="questFilter" class="quest-filter"
+                   placeholder="Filter quests" autocomplete="off" />
+            <button type="button" id="questNew" class="quest-btn secondary">New quest</button>
+            <button type="button" id="questReload" class="quest-btn secondary">Refresh</button>
+        </div>
+
     </div>
 
-    <h1>
-        <span>Quest</span> Engine
-    </h1>
+    <div class="quest-body">
 
-    <p class="lead">
-        The Quest Engine provides a visual framework for creating objectives,
-        stories, progression paths, and player-driven experiences. Rather than
-        building quests through one-off scripts, creators assemble objectives
-        using reusable nodes, conditions, rewards, and workflows.
-    </p>
+        <aside class="quest-panel">
 
-    <div class="divider"></div>
+            <h2>Quest documents</h2>
 
-    <section class="section">
-
-        <h2>What Problem Does It Solve?</h2>
-
-        <p>
-            Traditional quest systems often become collections of disconnected
-            scripts that are difficult to maintain, extend, and reuse.
-        </p>
-
-        <p style="margin-top:1rem;">
-            The Quest Engine converts quest creation into a design activity
-            rather than an engineering activity.
-        </p>
-
-        <div class="quote">
-            Focus on storytelling and objectives.<br><br>
-            Not infrastructure and scripting.
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Visual Quest Construction</h2>
-
-        <p>
-            Quests are assembled using reusable quest nodes connected
-            through a visual workflow.
-        </p>
-
-        <div class="card" style="margin-top:2rem;">
-
-<pre>
-Quest Accepted
-        ↓
-Speak To NPC
-        ↓
-Kill 10 Creatures
-        ↓
-Collect Reward Item
-        ↓
-Return To Quest Giver
-        ↓
-Complete Quest
-</pre>
-
-        </div>
-
-        <p style="margin-top:1.5rem;">
-            The workflow becomes both the implementation and the documentation.
-        </p>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Reusable Quest Nodes</h2>
-
-        <div class="grid">
-
-            <div class="card">
-
-                <h3>Objective Nodes</h3>
-
-                <pre>
-Kill Target
-
-Collect Item
-
-Visit Location
-
-Escort NPC
-
-Discover Region
-                </pre>
-
+            <div id="questList" class="quest-list">
+                <p class="q-empty">Loading...</p>
             </div>
 
-            <div class="card">
+            <p class="q-hint">
+                An issue count means the document still parses but names a
+                missing type or definition.
+            </p>
 
-                <h3>Logic Nodes</h3>
+        </aside>
 
-                <pre>
-Branch
+        <section class="quest-panel quest-editor">
 
-Choice
-
-Condition
-
-Counter
-
-Timer
-                </pre>
-
+            <div id="questEmpty" class="quest-empty">
+                Select a quest, or create a new one.
             </div>
 
-            <div class="card">
+            <form id="questForm" hidden autocomplete="off">
 
-                <h3>Reward Nodes</h3>
+                <div class="q-section">
 
-                <pre>
-Items
+                    <div class="q-grid">
 
-Currency
+                        <label class="q-field">
+                            Id
+                            <input type="text" id="questId" maxlength="64"
+                                   placeholder="hunt-orcish-necromancers" />
+                        </label>
 
-Reputation
+                        <label class="q-field">
+                            Name
+                            <input type="text" id="questName" maxlength="120"
+                                   placeholder="The Circle of Rot" />
+                        </label>
 
-Unlock Content
+                        <label class="q-field">
+                            Title
+                            <input type="text" id="questTitle" maxlength="200"
+                                   placeholder="Shown in the quest log" />
+                        </label>
 
-Progression
-                </pre>
+                    </div>
 
-            </div>
+                </div>
 
-        </div>
+                <div class="q-section">
 
-    </section>
+                    <div class="q-section-head">
+                        <h2>Text</h2>
+                    </div>
 
-    <section class="section">
+                    <div class="q-grid">
 
-        <h2>Quest Types</h2>
+                        <label class="q-field full">
+                            Description
+                            <textarea id="questDescription" maxlength="4000"
+                                      placeholder="What the player is asked to do."></textarea>
+                        </label>
 
-        <div class="grid">
+                        <label class="q-field full">
+                            Offer
+                            <textarea id="questOffer" maxlength="4000"
+                                      placeholder="Spoken when the quest is offered."></textarea>
+                        </label>
 
-            <div class="card">
+                        <label class="q-field">
+                            Refuse
+                            <textarea id="questRefuse" maxlength="4000"
+                                      placeholder="Spoken when the player declines."></textarea>
+                        </label>
 
-                <h3>Story Quests</h3>
+                        <label class="q-field">
+                            In progress
+                            <textarea id="questInProgress" maxlength="4000"
+                                      placeholder="Spoken while the quest is running."></textarea>
+                        </label>
 
-                <p>
-                    Narrative-driven content designed to advance a storyline.
-                </p>
+                        <label class="q-field full">
+                            Complete
+                            <textarea id="questComplete" maxlength="4000"
+                                      placeholder="Spoken when the quest is finished."></textarea>
+                        </label>
 
-            </div>
+                    </div>
 
-            <div class="card">
+                </div>
 
-                <h3>Task Quests</h3>
+                <div class="q-section">
 
-                <p>
-                    Repeatable objectives focused on progression and rewards.
-                </p>
+                    <div class="q-section-head">
+                        <h2>Rules</h2>
+                    </div>
 
-            </div>
+                    <div class="q-grid">
 
-            <div class="card">
+                        <label class="q-field">
+                            Restart delay (seconds)
+                            <input type="number" id="questRestart" min="-1" step="1" />
+                        </label>
 
-                <h3>Exploration Quests</h3>
+                        <label class="q-inline">
+                            <input type="checkbox" id="questDoneOnce" />
+                            One-time quest
+                        </label>
 
-                <p>
-                    Encourage players to discover and interact with the world.
-                </p>
+                    </div>
 
-            </div>
+                    <p class="q-hint">
+                        -1 means the quest cannot be taken again after quitting;
+                        0 means no delay. A one-time quest is remembered as done.
+                    </p>
 
-            <div class="card">
+                </div>
 
-                <h3>Dynamic Quests</h3>
+                <div class="q-section">
 
-                <p>
-                    Content generated through events and changing world states.
-                </p>
+                    <div class="q-section-head">
+                        <h2>Chain</h2>
+                    </div>
 
-            </div>
+                    <div class="q-grid">
 
-        </div>
+                        <label class="q-field">
+                            Chain
+                            <input type="text" id="questChain" maxlength="64"
+                                   placeholder="circle-of-rot" />
+                        </label>
 
-    </section>
+                        <label class="q-field">
+                            Next quest
+                            <input type="text" id="questNext" maxlength="64"
+                                   placeholder="Offered when this one is rewarded" />
+                        </label>
 
-    <section class="section">
+                        <label class="q-field full">
+                            Requires
+                            <input type="text" id="questRequires"
+                                   placeholder="Comma-separated quest ids already completed" />
+                        </label>
 
-        <h2>Framework Integration</h2>
+                    </div>
 
-        <div class="grid">
+                    <p class="q-hint">
+                        Requires gates the offer; Next is offered immediately
+                        when this quest is rewarded. Completion is recorded by
+                        quest id, so both survive a restart.
+                    </p>
 
-            <div class="card">
+                </div>
 
-                <h3>Prototyping Lab</h3>
+                <div class="q-section">
 
-                <p>
-                    Prototype creatures, items, and NPCs can immediately
-                    become quest objectives and rewards.
-                </p>
+                    <div class="q-section-head">
+                        <h2>Objectives</h2>
+                        <button type="button" id="questAddObjective"
+                                class="quest-btn secondary small">
+                            Add objective
+                        </button>
+                    </div>
 
-            </div>
+                    <div id="questObjectives"></div>
 
-            <div class="card">
+                </div>
 
-                <h3>Spawn Manager</h3>
+                <div class="q-section">
 
-                <p>
-                    Quest objectives can reference existing spawn nodes and
-                    encounter locations.
-                </p>
+                    <div class="q-section-head">
+                        <h2>Rewards</h2>
+                        <button type="button" id="questAddReward"
+                                class="quest-btn secondary small">
+                            Add reward
+                        </button>
+                    </div>
 
-            </div>
+                    <div id="questRewards"></div>
 
-            <div class="card">
+                </div>
 
-                <h3>Event Engine</h3>
+                <div class="q-footer">
 
-                <p>
-                    Events can activate quests, modify objectives, and change
-                    available progression paths.
-                </p>
+                    <button type="submit" id="questSave" class="quest-btn">Save</button>
+                    <button type="button" id="questDelete" class="quest-btn danger">Delete</button>
+                    <button type="button" id="questExport" class="quest-btn secondary">Export JSON</button>
+                    <button type="button" id="questPreview" class="quest-btn secondary">Show JSON</button>
 
-            </div>
+                </div>
 
-            <div class="card">
+                <ul id="questIssues" class="q-issues"></ul>
 
-                <h3>Journal</h3>
+                <pre id="questJson" class="q-preview" hidden></pre>
 
-                <p>
-                    Quest activity, progression, completion, and outcomes can
-                    be recorded and reviewed.
-                </p>
+            </form>
 
-            </div>
+        </section>
 
-        </div>
+    </div>
 
-    </section>
-
-    <section class="section">
-
-        <h2>Living Quests</h2>
-
-        <p>
-            Quests no longer need to be static content.
-        </p>
-
-        <p style="margin-top:1rem;">
-            World events, settlement changes, creature activity, and player
-            actions can dynamically influence quest availability and outcomes.
-        </p>
-
-        <div class="card" style="margin-top:2rem;">
-
-<pre>
-Bandit Activity Increases
-            ↓
-New Quests Become Available
-            ↓
-Players Respond
-            ↓
-Bandit Presence Reduced
-            ↓
-Quest Chain Concludes
-</pre>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Long-Term Vision</h2>
-
-        <p>
-            The Quest Engine exists to make storytelling scalable.
-        </p>
-
-        <p style="margin-top:1rem;">
-            Creators should be able to build rich experiences without
-            repeatedly solving the same engineering problems.
-        </p>
-
-        <div class="quote">
-            Build objectives once.<br><br>
-            Reuse them everywhere.<br><br>
-            Tell better stories.
-        </div>
-
-    </section>
+    <div id="questStatus" class="quest-status">Ready.</div>
 
 </main>
 
 <script>
-
 (function () {
+    "use strict";
 
-    const sidebar =
-        document.getElementById("sidebar");
+    var API = "/api/quests/";
 
-    const overlay =
-        document.getElementById("sidebarOverlay");
+    var KNOWN_KEYS = {
+        version: true,
+        id: true,
+        name: true,
+        kind: true,
+        title: true,
+        description: true,
+        offer: true,
+        refuse: true,
+        inProgress: true,
+        complete: true,
+        restartDelaySeconds: true,
+        doneOnce: true,
+        chain: true,
+        next: true,
+        requires: true,
+        objectives: true,
+        rewards: true
+    };
 
-    const toggle =
-        document.getElementById("navToggle");
+    var dom = {
+        list: document.getElementById("questList"),
+        filter: document.getElementById("questFilter"),
+        reload: document.getElementById("questReload"),
+        create: document.getElementById("questNew"),
+        empty: document.getElementById("questEmpty"),
+        form: document.getElementById("questForm"),
+        id: document.getElementById("questId"),
+        name: document.getElementById("questName"),
+        title: document.getElementById("questTitle"),
+        description: document.getElementById("questDescription"),
+        offer: document.getElementById("questOffer"),
+        refuse: document.getElementById("questRefuse"),
+        inProgress: document.getElementById("questInProgress"),
+        complete: document.getElementById("questComplete"),
+        restart: document.getElementById("questRestart"),
+        doneOnce: document.getElementById("questDoneOnce"),
+        chain: document.getElementById("questChain"),
+        next: document.getElementById("questNext"),
+        requires: document.getElementById("questRequires"),
+        objectives: document.getElementById("questObjectives"),
+        rewards: document.getElementById("questRewards"),
+        addObjective: document.getElementById("questAddObjective"),
+        addReward: document.getElementById("questAddReward"),
+        save: document.getElementById("questSave"),
+        remove: document.getElementById("questDelete"),
+        export: document.getElementById("questExport"),
+        preview: document.getElementById("questPreview"),
+        previewBody: document.getElementById("questJson"),
+        issues: document.getElementById("questIssues"),
+        status: document.getElementById("questStatus")
+    };
 
-    function isMobile() {
-        return window.innerWidth <= 900;
+    var state = {
+        entries: [],
+        catalog: { definitions: [], limits: { name: 120, text: 4000, rows: 20 } },
+        selectedId: null,
+        isNew: true,
+        doc: blankDocument(),
+        extra: {},
+        dirty: false,
+        revision: ""
+    };
+
+    var suggestBoxes = [];
+
+    /* ============================================================
+       helpers
+       ============================================================ */
+
+    function api(url, options) {
+        return fetch(API + url, options || {})
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        data.httpStatus = response.status;
+
+                        try {
+                            Object.defineProperty(data, "__revision", {
+                                value: response.headers.get("X-Content-Revision") || "",
+                                enumerable: false
+                            });
+                        } catch (ignore) {
+                            // A frozen response is still a usable response.
+                        }
+
+                        return data;
+                    });
+            })
+            .catch(function () {
+                return {
+                    ok: false,
+                    error: "The shard did not answer.",
+                    httpStatus: 0
+                };
+            });
     }
 
-    toggle.addEventListener("click", function () {
+    function esc(value) {
+        return String(value === undefined || value === null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
 
-        if (isMobile()) {
+    function setStatus(text, cls) {
+        dom.status.textContent = text;
+        dom.status.className = "quest-status" + (cls ? " " + cls : "");
+    }
 
-            sidebar.classList.toggle("mobile-open");
-            overlay.classList.toggle("active");
+    function showIssues(title, errors) {
+        var list = (errors || []).filter(function (error) { return !!error; });
 
-        } else {
+        if (!list.length) {
+            clearIssues();
+            return;
+        }
 
-            sidebar.classList.toggle("collapsed");
+        dom.issues.innerHTML = list.map(function (error) {
+            return "<li>" + esc(error) + "</li>";
+        }).join("");
 
-            document.body.classList.toggle(
-                "nav-collapsed"
+        setStatus(title, "error");
+    }
+
+    function clearIssues() {
+        dom.issues.innerHTML = "";
+    }
+
+    function toInt(value, fallback) {
+        var parsed = parseInt(value, 10);
+        return isNaN(parsed) ? fallback : parsed;
+    }
+
+    function numOr(value, fallback) {
+        return typeof value === "number" && isFinite(value)
+            ? value
+            : fallback;
+    }
+
+    function blankDocument() {
+        return {
+            version: 1,
+            id: "",
+            name: "",
+            kind: "quest",
+            title: "",
+            description: "",
+            offer: "",
+            refuse: "",
+            inProgress: "",
+            complete: "",
+            restartDelaySeconds: 0,
+            doneOnce: false,
+            chain: "",
+            next: "",
+            requires: [],
+            objectives: [blankObjective()],
+            rewards: []
+        };
+    }
+
+    function blankObjective() {
+        return {
+            kind: "slay",
+            mode: "definition",
+            definition: "",
+            type: "",
+            amount: 1,
+            name: "",
+            region: "",
+            location: "",
+            radius: 4,
+            destination: "",
+            destinationDefinition: "",
+            destinationName: "",
+            message: "",
+            seconds: 0,
+            label: 0
+        };
+    }
+
+    function blankReward() {
+        return { kind: "gold", type: "", amount: 100, name: "" };
+    }
+
+    function normalize(document) {
+        var source = document || {};
+
+        return {
+            version: source.version || 1,
+            id: source.id || "",
+            name: source.name || "",
+            kind: "quest",
+            title: source.title || "",
+            description: source.description || "",
+            offer: source.offer || "",
+            refuse: source.refuse || "",
+            inProgress: source.inProgress || "",
+            complete: source.complete || "",
+            restartDelaySeconds: numOr(source.restartDelaySeconds, 0),
+            doneOnce: !!source.doneOnce,
+            chain: source.chain || "",
+            next: source.next || "",
+            requires: Array.isArray(source.requires)
+                ? source.requires.map(function (id) { return String(id); })
+                : [],
+            objectives: (Array.isArray(source.objectives) &&
+                source.objectives.length
+                ? source.objectives
+                : [{}]).map(normalizeObjective),
+            rewards: (Array.isArray(source.rewards)
+                ? source.rewards
+                : []).map(normalizeReward)
+        };
+    }
+
+    function normalizeObjective(objective) {
+        var source = objective || {};
+        var definition = source.definition || source.definitionId || "";
+
+        return {
+            kind: source.kind || "slay",
+            mode: definition ? "definition" : "type",
+            definition: definition,
+            type: source.type || "",
+            amount: numOr(source.amount, 1),
+            name: source.name || "",
+            region: source.region || "",
+            location: source.location || "",
+            radius: numOr(source.radius, 4),
+            destination: source.destination || "",
+            destinationDefinition: source.destinationDefinition || "",
+            destinationName: source.destinationName || "",
+            message: source.message || "",
+            seconds: numOr(source.seconds, 0),
+            label: numOr(source.label, 0)
+        };
+    }
+
+    function normalizeReward(reward) {
+        var source = reward || {};
+
+        return {
+            kind: (source.kind || "item").toLowerCase(),
+            type: source.type || "",
+            amount: numOr(source.amount, 1),
+            name: source.name || ""
+        };
+    }
+
+    /* ============================================================
+       list
+       ============================================================ */
+
+    function loadAll() {
+        setStatus("Loading...");
+
+        Promise.all([api("list"), api("catalog")]).then(function (results) {
+            var list = results[0] || {};
+            var catalog = results[1] || {};
+
+            if (!list.ok) {
+                setStatus(list.error || "Could not load quest documents.", "error");
+                return;
+            }
+
+            if (!catalog.ok) {
+                setStatus(catalog.error || "Could not load the quest catalogue.", "error");
+                return;
+            }
+
+            state.entries = list.entries || [];
+            state.catalog = catalog;
+
+            renderList();
+
+            setStatus(
+                state.entries.length +
+                " quest document(s). Select one, or create a new one."
             );
+
+            var hash = decodeURIComponent(
+                (window.location.hash || "").replace(/^#/, "")
+            );
+
+            if (hash && hasEntry(hash)) {
+                selectQuest(hash);
+            } else if (state.entries.length) {
+                selectQuest(state.entries[0].id);
+            } else {
+                newQuest();
+            }
+        }).catch(function () {
+            setStatus("Could not reach the shard.", "error");
+        });
+    }
+
+    function refreshList() {
+        return api("list").then(function (data) {
+            if (!data || !data.ok) {
+                return;
+            }
+
+            state.entries = data.entries || [];
+            renderList();
+        });
+    }
+
+    function refreshCurrent() {
+        setStatus("Refreshing...");
+
+        refreshList().then(function () {
+            if (state.selectedId) {
+                selectQuest(state.selectedId);
+            } else {
+                setStatus("Refreshed.");
+            }
+        });
+    }
+
+    function confirmDiscard() {
+        return !state.dirty ||
+            window.confirm("Discard unsaved changes?");
+    }
+
+    function hasEntry(id) {
+        for (var i = 0; i < state.entries.length; i++) {
+            if (state.entries[i].id === id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    function renderList() {
+        var filter = (dom.filter.value || "").trim().toLowerCase();
+        var html = [];
+
+        for (var i = 0; i < state.entries.length; i++) {
+            var entry = state.entries[i];
+            var haystack = (
+                entry.id + " " + entry.name + " " + (entry.title || "")
+            ).toLowerCase();
+
+            if (filter && haystack.indexOf(filter) < 0) {
+                continue;
+            }
+
+            html.push(
+                '<button type="button" class="q-list-item' +
+                (entry.id === state.selectedId ? " active" : "") +
+                '" data-id="' + esc(entry.id) + '">' +
+                '<span class="q-list-name">' +
+                esc(entry.name || entry.id) +
+                "</span>" +
+                '<span class="q-list-meta">' +
+                esc(entry.id) +
+                " &middot; " + entry.objectives + " objective(s)" +
+                " &middot; " + entry.rewards + " reward(s)" +
+                (entry.doneOnce ? " &middot; one-time" : "") +
+                (entry.issues
+                    ? " &middot; " + entry.issues + " issue(s)"
+                    : "") +
+                "</span>" +
+                (entry.broken
+                    ? '<span class="q-badge">unparsed</span>'
+                    : "") +
+                "</button>"
+            );
+        }
+
+        dom.list.innerHTML = html.length
+            ? html.join("")
+            : '<p class="q-empty">No quest documents match.</p>';
+    }
+
+    /* ============================================================
+       editor
+       ============================================================ */
+
+    function selectQuest(id) {
+        if ((id !== state.selectedId || state.dirty) && !confirmDiscard()) {
+            return;
+        }
+
+        api("entry?id=" + encodeURIComponent(id)).then(function (document) {
+            if (!document || document.ok === false) {
+                setStatus(
+                    (document && document.error) ||
+                    "Could not load '" + id + "'.",
+                    "error"
+                );
+                return;
+            }
+
+            state.selectedId = id;
+            state.isNew = false;
+            state.revision = document.__revision || "";
+            state.extra = extraKeys(document);
+            state.doc = normalize(document);
+            state.dirty = false;
+
+            if (window.location.hash !== "#" + id) {
+                window.location.hash = id;
+            }
+
+            fillForm();
+            renderList();
+            clearIssues();
+            setStatus("Editing " + id + ".");
+        });
+    }
+
+    function extraKeys(document) {
+        var extra = {};
+
+        Object.keys(document || {}).forEach(function (key) {
+            if (!KNOWN_KEYS[key]) {
+                extra[key] = document[key];
+            }
+        });
+
+        return extra;
+    }
+
+    function newQuest(force) {
+        if (!force && !confirmDiscard()) {
+            return;
+        }
+
+        state.selectedId = null;
+        state.isNew = true;
+        state.revision = "";
+        state.extra = {};
+        state.doc = blankDocument();
+        state.dirty = false;
+
+        if (window.location.hash) {
+            window.history.replaceState(
+                null,
+                "",
+                window.location.pathname
+            );
+        }
+
+        fillForm();
+        renderList();
+        clearIssues();
+        setStatus("New quest. Set an id and name, then save.");
+        dom.id.focus();
+    }
+
+    function fillForm() {
+        var document = state.doc;
+
+        dom.empty.hidden = true;
+        dom.form.hidden = false;
+
+        dom.id.value = document.id;
+        dom.id.disabled = !state.isNew;
+        dom.name.value = document.name;
+        dom.title.value = document.title;
+        dom.description.value = document.description;
+        dom.offer.value = document.offer;
+        dom.refuse.value = document.refuse;
+        dom.inProgress.value = document.inProgress;
+        dom.complete.value = document.complete;
+        dom.restart.value = document.restartDelaySeconds;
+        dom.doneOnce.checked = document.doneOnce;
+        dom.chain.value = document.chain;
+        dom.next.value = document.next;
+        dom.requires.value = (document.requires || []).join(", ");
+        dom.remove.disabled = state.isNew;
+
+        renderObjectives();
+        renderRewards();
+        renderPreview();
+    }
+
+    function collectDocument() {
+        var document = Object.assign({}, state.extra);
+
+        document.version = 1;
+        document.id = (dom.id.value || "").trim().toLowerCase();
+        document.name = (dom.name.value || "").trim();
+        document.kind = "quest";
+        document.title = dom.title.value || "";
+        document.description = dom.description.value || "";
+        document.offer = dom.offer.value || "";
+        document.refuse = dom.refuse.value || "";
+        document.inProgress = dom.inProgress.value || "";
+        document.complete = dom.complete.value || "";
+        document.restartDelaySeconds = toInt(dom.restart.value, 0);
+        document.doneOnce = !!dom.doneOnce.checked;
+
+        var chain = (dom.chain.value || "").trim().toLowerCase();
+        var next = (dom.next.value || "").trim().toLowerCase();
+        var requires = (dom.requires.value || "").split(",")
+            .map(function (id) { return id.trim().toLowerCase(); })
+            .filter(function (id, index, all) {
+                return id.length > 0 && all.indexOf(id) === index;
+            });
+
+        if (chain) {
+            document.chain = chain;
+        }
+
+        if (next) {
+            document.next = next;
+        }
+
+        if (requires.length) {
+            document.requires = requires;
+        }
+
+        document.objectives = state.doc.objectives.map(function (objective) {
+            var kind = objectiveKinds().indexOf(objective.kind) >= 0
+                ? objective.kind
+                : "slay";
+
+            var copy = { kind: kind };
+
+            if (kind !== "visit") {
+                copy.amount = Math.max(1, toInt(objective.amount, 1));
+            }
+
+            if (kind === "slay" || kind === "ambush") {
+                if (objective.mode === "definition") {
+                    if (objective.definition) {
+                        copy.definition = objective.definition;
+                    }
+                } else if (objective.type) {
+                    copy.type = objective.type;
+                }
+            } else if (kind === "obtain" || kind === "deliver") {
+                copy.type = objective.type || "";
+            }
+
+            if (kind === "deliver") {
+                if (objective.destination) {
+                    copy.destination = objective.destination;
+                }
+
+                if (objective.destinationDefinition) {
+                    copy.destinationDefinition = objective.destinationDefinition;
+                }
+
+                if (objective.destinationName) {
+                    copy.destinationName = objective.destinationName;
+                }
+            }
+
+            if (kind === "visit" || kind === "ambush") {
+                if (objective.region) {
+                    copy.region = objective.region;
+                }
+
+                if (objective.location) {
+                    copy.location = objective.location;
+                }
+
+                copy.radius = Math.max(1, Math.min(64, toInt(objective.radius, 4)));
+            }
+
+            if (kind === "ambush" && objective.message) {
+                copy.message = objective.message;
+            }
+
+            if (objective.name) {
+                copy.name = objective.name;
+            }
+
+            if (kind === "slay" && objective.region) {
+                copy.region = objective.region;
+            }
+
+            if (toInt(objective.seconds, 0) > 0) {
+                copy.seconds = toInt(objective.seconds, 0);
+            }
+
+            if (kind === "slay" && toInt(objective.label, 0) > 0) {
+                copy.label = toInt(objective.label, 0);
+            }
+
+            return copy;
+        });
+
+        document.rewards = state.doc.rewards.map(function (reward) {
+            var copy = {
+                kind: reward.kind === "gold" ? "gold" : "item",
+                amount: Math.max(1, toInt(reward.amount, 1))
+            };
+
+            if (copy.kind === "item") {
+                copy.type = reward.type || "";
+            }
+
+            if (reward.name) {
+                copy.name = reward.name;
+            }
+
+            return copy;
+        });
+
+        return document;
+    }
+
+    function renderPreview() {
+        if (dom.previewBody.hidden) {
+            return;
+        }
+
+        dom.previewBody.textContent = JSON.stringify(
+            collectDocument(),
+            null,
+            2
+        );
+    }
+
+    /* ============================================================
+       objective and reward rows
+       ============================================================ */
+
+    function definitionOptions(selected) {
+        var html = ['<option value="">Select a definition...</option>'];
+        var found = false;
+
+        for (var i = 0; i < state.catalog.definitions.length; i++) {
+            var definition = state.catalog.definitions[i];
+
+            if (definition.id === selected) {
+                found = true;
+            }
+
+            html.push(
+                '<option value="' + esc(definition.id) + '"' +
+                (definition.id === selected ? " selected" : "") +
+                ">" +
+                esc(definition.name + " [" + definition.id + "]") +
+                "</option>"
+            );
+        }
+
+        if (selected && !found) {
+            html.push(
+                '<option value="' + esc(selected) + '" selected>' +
+                esc(selected + " (missing)") +
+                "</option>"
+            );
+        }
+
+        return html.join("");
+    }
+
+    function objectiveKinds() {
+        return ["slay", "obtain", "deliver", "visit", "ambush"];
+    }
+
+    function typeKindFor(kind) {
+        return kind === "obtain" || kind === "deliver" ? "item" : "creature";
+    }
+
+    function objectiveKindOptions(selected) {
+        var labels = {
+            slay: "Slay",
+            obtain: "Obtain",
+            deliver: "Deliver",
+            visit: "Visit",
+            ambush: "Ambush"
+        };
+
+        return objectiveKinds().map(function (id) {
+            return '<option value="' + id + '"' +
+                (id === selected ? " selected" : "") +
+                ">" + labels[id] + "</option>";
+        }).join("");
+    }
+
+    function renderObjectives() {
+        destroySuggestions("objectives");
+
+        var html = [];
+
+        for (var i = 0; i < state.doc.objectives.length; i++) {
+            var objective = state.doc.objectives[i];
+
+            html.push(
+                '<div class="q-row" data-list="objectives" data-index="' + i + '">' +
+                '<div class="q-row-head"><span>Objective ' + (i + 1) + "</span>" +
+                '<button type="button" class="quest-btn danger small" ' +
+                'data-act="remove-objective">Remove</button></div>' +
+                '<div class="q-grid">' +
+                '<label class="q-field">Kind' +
+                '<select data-field="kind">' +
+                objectiveKindOptions(objective.kind) +
+                "</select></label>" +
+                '<label class="q-field" data-show="slay ambush">Mode' +
+                '<select data-field="mode">' +
+                '<option value="definition"' +
+                (objective.mode === "definition" ? " selected" : "") +
+                ">Definition</option>" +
+                '<option value="type"' +
+                (objective.mode === "type" ? " selected" : "") +
+                ">Class</option>" +
+                "</select></label>" +
+                '<label class="q-field" data-show="slay ambush">Definition' +
+                '<select data-field="definition">' +
+                definitionOptions(objective.definition) +
+                "</select></label>" +
+                '<label class="q-field" data-show="slay ambush obtain deliver">Class' +
+                '<input type="text" data-field="type" autocomplete="off" ' +
+                'spellcheck="false" placeholder="AncientLich or Log" value="' +
+                esc(objective.type) + '" /></label>' +
+                '<label class="q-field" data-show="slay ambush obtain deliver">Amount' +
+                '<input type="number" data-field="amount" min="1" step="1" value="' +
+                esc(objective.amount) + '" /></label>' +
+                '<label class="q-field">Name' +
+                '<input type="text" data-field="name" maxlength="120" ' +
+                'placeholder="Shown in the quest log" value="' +
+                esc(objective.name) + '" /></label>' +
+                '<label class="q-field" data-show="slay ambush visit">Region' +
+                '<input type="text" data-field="region" maxlength="64" ' +
+                'placeholder="Optional loaded region" value="' +
+                esc(objective.region) + '" /></label>' +
+                '<label class="q-field" data-show="visit ambush">Location' +
+                '<input type="text" data-field="location" maxlength="64" ' +
+                'placeholder="x,y or x,y,map" value="' +
+                esc(objective.location) + '" /></label>' +
+                '<label class="q-field" data-show="visit ambush">Radius' +
+                '<input type="number" data-field="radius" min="1" max="64" ' +
+                'step="1" value="' + esc(objective.radius) + '" /></label>' +
+                '<label class="q-field" data-show="ambush">Trigger message' +
+                '<input type="text" data-field="message" maxlength="4000" ' +
+                'placeholder="Said when the ambush springs" value="' +
+                esc(objective.message) + '" /></label>' +
+                '<label class="q-field" data-show="deliver">Deliver to (class)' +
+                '<input type="text" data-field="destination" autocomplete="off" ' +
+                'spellcheck="false" placeholder="BaseVendor" value="' +
+                esc(objective.destination) + '" /></label>' +
+                '<label class="q-field" data-show="deliver">Deliver to (definition)' +
+                '<select data-field="destinationDefinition">' +
+                definitionOptions(objective.destinationDefinition) +
+                "</select></label>" +
+                '<label class="q-field" data-show="deliver">Recipient name' +
+                '<input type="text" data-field="destinationName" maxlength="120" ' +
+                'placeholder="Shown in the quest log" value="' +
+                esc(objective.destinationName) + '" /></label>' +
+                '<label class="q-field">Seconds' +
+                '<input type="number" data-field="seconds" min="0" step="1" value="' +
+                esc(objective.seconds) + '" /></label>' +
+                "</div></div>"
+            );
+        }
+
+        dom.objectives.innerHTML = html.join("");
+
+        var rows = dom.objectives.querySelectorAll(".q-row");
+
+        for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+            syncRowVisibility(rows[rowIndex]);
+
+            var index = toInt(rows[rowIndex].getAttribute("data-index"), -1);
+            var kind = index >= 0 && state.doc.objectives[index]
+                ? state.doc.objectives[index].kind
+                : "slay";
+
+            var typeInput = rows[rowIndex].querySelector(
+                '[data-field="type"]'
+            );
+
+            if (typeInput && !typeInput.closest(".q-field").hidden) {
+                attachTypeSuggestions(
+                    typeInput,
+                    typeKindFor(kind),
+                    "objectives"
+                );
+            }
+
+            var destinationInput = rows[rowIndex].querySelector(
+                '[data-field="destination"]'
+            );
+
+            if (destinationInput &&
+                !destinationInput.closest(".q-field").hidden) {
+                attachTypeSuggestions(
+                    destinationInput,
+                    "creature",
+                    "objectives"
+                );
+            }
+        }
+    }
+
+    function renderRewards() {
+        destroySuggestions("rewards");
+
+        var html = [];
+
+        for (var i = 0; i < state.doc.rewards.length; i++) {
+            var reward = state.doc.rewards[i];
+
+            html.push(
+                '<div class="q-row" data-list="rewards" data-index="' + i + '">' +
+                '<div class="q-row-head"><span>Reward ' + (i + 1) + "</span>" +
+                '<button type="button" class="quest-btn danger small" ' +
+                'data-act="remove-reward">Remove</button></div>' +
+                '<div class="q-grid">' +
+                '<label class="q-field">Kind' +
+                '<select data-field="kind">' +
+                '<option value="gold"' +
+                (reward.kind === "gold" ? " selected" : "") +
+                ">Gold</option>" +
+                '<option value="item"' +
+                (reward.kind === "item" ? " selected" : "") +
+                ">Item</option>" +
+                "</select></label>" +
+                '<label class="q-field">Item type' +
+                '<input type="text" data-field="type" autocomplete="off" ' +
+                'spellcheck="false" placeholder="GoldRing" value="' +
+                esc(reward.type) + '" /></label>' +
+                '<label class="q-field">Amount' +
+                '<input type="number" data-field="amount" min="1" step="1" value="' +
+                esc(reward.amount) + '" /></label>' +
+                '<label class="q-field">Display name' +
+                '<input type="text" data-field="name" maxlength="120" ' +
+                'placeholder="Shown in the reward gump" value="' +
+                esc(reward.name) + '" /></label>' +
+                "</div></div>"
+            );
+        }
+
+        dom.rewards.innerHTML = html.length
+            ? html.join("")
+            : '<p class="q-empty">No rewards. The quest will still complete.</p>';
+
+        var rows = dom.rewards.querySelectorAll(".q-row");
+
+        for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+            syncRowVisibility(rows[rowIndex]);
+
+            var typeInput = rows[rowIndex].querySelector(
+                '[data-field="type"]'
+            );
+
+            if (typeInput && !typeInput.closest(".q-field").hidden) {
+                attachTypeSuggestions(typeInput, "item", "rewards");
+            }
+        }
+    }
+
+    function syncRowVisibility(row) {
+        var list = row.getAttribute("data-list");
+
+        if (list === "objectives") {
+            var kind = row.querySelector('[data-field="kind"]').value;
+            var mode = row.querySelector('[data-field="mode"]').value;
+            var fields = row.querySelectorAll("[data-show]");
+
+            for (var i = 0; i < fields.length; i++) {
+                var shown = fields[i].getAttribute("data-show").split(" ");
+                fields[i].hidden = shown.indexOf(kind) < 0;
+            }
+
+            if ((kind === "slay" || kind === "ambush") && mode === "definition") {
+                row.querySelector('[data-field="type"]')
+                    .closest(".q-field").hidden = true;
+            }
+
+            return;
+        }
+
+        var kind = row.querySelector('[data-field="kind"]').value;
+
+        row.querySelector('[data-field="type"]')
+            .closest(".q-field").hidden = kind !== "item";
+    }
+
+    function onFieldInput(event) {
+        var element = event.target;
+        var field = element.getAttribute("data-field");
+
+        if (!field) {
+            state.dirty = true;
+            renderPreview();
+            return;
+        }
+
+        var row = element.closest(".q-row");
+
+        if (row) {
+            var list = row.getAttribute("data-list");
+            var index = toInt(row.getAttribute("data-index"), -1);
+            var record = state.doc[list] && state.doc[list][index];
+
+            if (record) {
+                var value = element.type === "checkbox"
+                    ? element.checked
+                    : element.value;
+
+                if (field === "amount") {
+                    value = Math.max(1, toInt(value, 1));
+                } else if (field === "seconds" || field === "label") {
+                    value = Math.max(0, toInt(value, 0));
+                } else if (field === "radius") {
+                    value = Math.max(1, Math.min(64, toInt(value, 4)));
+                }
+
+                record[field] = value;
+
+                if (field === "mode" || field === "kind") {
+                    syncRowVisibility(row);
+
+                    if (list === "objectives") {
+                        var typeInput = row.querySelector(
+                            '[data-field="type"]'
+                        );
+
+                        destroySuggestions("objectives");
+
+                        if (typeInput &&
+                            !typeInput.closest(".q-field").hidden) {
+                            attachTypeSuggestions(
+                                typeInput,
+                                typeKindFor(record.kind),
+                                "objectives"
+                            );
+                        }
+
+                        var destinationInput = row.querySelector(
+                            '[data-field="destination"]'
+                        );
+
+                        if (destinationInput &&
+                            !destinationInput.closest(".q-field").hidden) {
+                            attachTypeSuggestions(
+                                destinationInput,
+                                "creature",
+                                "objectives"
+                            );
+                        }
+                    } else {
+                        destroySuggestions("rewards");
+
+                        var rewardType = row.querySelector(
+                            '[data-field="type"]'
+                        );
+
+                        if (rewardType &&
+                            record.kind === "item" &&
+                            !rewardType.closest(".q-field").hidden) {
+                            attachTypeSuggestions(
+                                rewardType,
+                                "item",
+                                "rewards"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        state.dirty = true;
+        renderPreview();
+    }
+
+    /* ============================================================
+       type suggestions
+       ============================================================ */
+
+    function destroySuggestions(list) {
+        var keep = [];
+
+        for (var i = 0; i < suggestBoxes.length; i++) {
+            if (list && suggestBoxes[i].list !== list) {
+                keep.push(suggestBoxes[i]);
+            } else {
+                suggestBoxes[i].box.remove();
+            }
+        }
+
+        suggestBoxes = keep;
+    }
+
+    function hideSuggestions() {
+        for (var i = 0; i < suggestBoxes.length; i++) {
+            suggestBoxes[i].box.hidden = true;
+        }
+    }
+
+    function attachTypeSuggestions(input, kind, list) {
+        var box = document.createElement("div");
+        box.className = "q-suggest";
+        box.hidden = true;
+        document.body.appendChild(box);
+
+        var record = { box: box, input: input, list: list };
+        suggestBoxes.push(record);
+
+        var timer = null;
+
+        function place() {
+            var rect = input.getBoundingClientRect();
+
+            box.style.left = rect.left + "px";
+            box.style.top = (rect.bottom + 4) + "px";
+            box.style.width = rect.width + "px";
+        }
+
+        function show() {
+            place();
+            box.hidden = false;
+        }
+
+        function search() {
+            var query = (input.value || "").trim();
+
+            place();
+
+            api(
+                "types?kind=" + encodeURIComponent(kind) +
+                "&q=" + encodeURIComponent(query) +
+                "&limit=25"
+            ).then(function (data) {
+                if (!data || !data.ok) {
+                    box.hidden = true;
+                    return;
+                }
+
+                if (!data.matches || !data.matches.length) {
+                    box.innerHTML =
+                        '<div class="q-suggest-empty">No matches.</div>';
+                    show();
+                    return;
+                }
+
+                box.innerHTML = data.matches.map(function (name) {
+                    return (
+                        '<button type="button" class="q-suggest-item" ' +
+                        'data-name="' + esc(name) + '">' +
+                        esc(name) +
+                        "</button>"
+                    );
+                }).join("");
+
+                show();
+            });
+        }
+
+        input.addEventListener("input", function () {
+            if (timer) {
+                clearTimeout(timer);
+            }
+
+            timer = setTimeout(search, 180);
+        });
+
+        input.addEventListener("focus", search);
+
+        input.addEventListener("blur", function () {
+            setTimeout(function () { box.hidden = true; }, 120);
+        });
+
+        box.addEventListener("mousedown", function (event) {
+            event.preventDefault();
+        });
+
+        box.addEventListener("click", function (event) {
+            var item = event.target.closest(".q-suggest-item");
+
+            if (!item) {
+                return;
+            }
+
+            input.value = item.getAttribute("data-name");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            box.hidden = true;
+        });
+    }
+
+    /* ============================================================
+       actions
+       ============================================================ */
+
+    function save() {
+        var document = collectDocument();
+
+        if (!document.id) {
+            showIssues("Save failed", ["A quest id is required."]);
+            dom.id.focus();
+            return;
+        }
+
+        if (!document.name) {
+            showIssues("Save failed", ["A quest name is required."]);
+            dom.name.focus();
+            return;
+        }
+
+        if (state.selectedId &&
+            document.id !== state.selectedId &&
+            !window.confirm(
+                "Save as '" + document.id + "'? The existing document '" +
+                state.selectedId + "' will remain on disk."
+            )) {
+            return;
+        }
+
+        setStatus("Saving...");
+        dom.save.disabled = true;
+
+        var savingAs = state.selectedId && document.id !== state.selectedId;
+
+        api("entry", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Content-Revision": savingAs ? "" : state.revision
+            },
+            body: JSON.stringify(document)
+        }).then(function (data) {
+            dom.save.disabled = false;
+
+            if (data && data.httpStatus === 409) {
+                showIssues(
+                    "Save conflict",
+                    [data.error ||
+                        "This quest changed since it was loaded. Reload it before saving."]
+                );
+                return;
+            }
+
+            if (!data || !data.ok) {
+                showIssues(
+                    "Save failed",
+                    (data && data.errors) ||
+                    [(data && data.error) || "Save failed."]
+                );
+                return;
+            }
+
+            state.selectedId = data.id;
+            state.isNew = false;
+            state.revision = data.revision || "";
+            state.doc = normalize(document);
+            state.doc.id = data.id;
+            state.dirty = false;
+
+            dom.id.value = data.id;
+            dom.id.disabled = true;
+            dom.remove.disabled = false;
+
+            clearIssues();
+            setStatus("Saved " + data.id + ".", "ok");
+            renderPreview();
+            refreshList();
+            window.location.hash = data.id;
+        }).catch(function () {
+            dom.save.disabled = false;
+            setStatus("Save failed: the shard did not answer.", "error");
+        });
+    }
+
+    function removeQuest() {
+        if (!state.selectedId) {
+            return;
+        }
+
+        var id = state.selectedId;
+
+        if (!window.confirm(
+            "Delete quest document '" + id + "'? This cannot be undone."
+        )) {
+            return;
+        }
+
+        api("delete?id=" + encodeURIComponent(id), {
+            method: "POST",
+            headers: { "X-Content-Revision": state.revision }
+        })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    showIssues(
+                        "Delete failed",
+                        (data && data.errors) ||
+                        [(data && data.error) || "Delete failed."]
+                    );
+                    return;
+                }
+
+                state.dirty = false;
+                newQuest(true);
+                refreshList();
+                setStatus("Deleted " + id + ".", "ok");
+            });
+    }
+
+    function exportJson() {
+        var quest = collectDocument();
+        var blob = new Blob(
+            [JSON.stringify(quest, null, 2) + "\n"],
+            { type: "application/json" }
+        );
+
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+
+        link.href = url;
+        link.download = (quest.id || "quest") + ".json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+
+    function togglePreview() {
+        var hidden = !dom.previewBody.hidden;
+
+        dom.previewBody.hidden = hidden;
+        dom.preview.textContent = hidden ? "Show JSON" : "Hide JSON";
+
+        if (!hidden) {
+            renderPreview();
+        }
+    }
+
+    /* ============================================================
+       wiring
+       ============================================================ */
+
+    dom.list.addEventListener("click", function (event) {
+        var button = event.target.closest(".q-list-item");
+
+        if (button) {
+            selectQuest(button.getAttribute("data-id"));
         }
     });
 
-    overlay.addEventListener("click", function () {
+    dom.filter.addEventListener("input", renderList);
+    dom.reload.addEventListener("click", refreshCurrent);
+    dom.create.addEventListener("click", function () {
+        newQuest();
+    });
+    dom.form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        save();
+    });
+    dom.form.addEventListener("input", onFieldInput);
+    dom.form.addEventListener("change", onFieldInput);
+    dom.remove.addEventListener("click", removeQuest);
+    dom.export.addEventListener("click", exportJson);
+    dom.preview.addEventListener("click", togglePreview);
 
-        sidebar.classList.remove("mobile-open");
-        overlay.classList.remove("active");
-
+    dom.addObjective.addEventListener("click", function () {
+        state.doc.objectives.push(blankObjective());
+        renderObjectives();
+        renderPreview();
     });
 
+    dom.addReward.addEventListener("click", function () {
+        state.doc.rewards.push(blankReward());
+        renderRewards();
+        renderPreview();
+    });
+
+    dom.objectives.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-act='remove-objective']");
+
+        if (!button) {
+            return;
+        }
+
+        var row = button.closest(".q-row");
+        var index = toInt(row.getAttribute("data-index"), -1);
+
+        if (index >= 0) {
+            state.doc.objectives.splice(index, 1);
+
+            if (!state.doc.objectives.length) {
+                state.doc.objectives.push(blankObjective());
+            }
+
+            renderObjectives();
+            renderPreview();
+        }
+    });
+
+    dom.rewards.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-act='remove-reward']");
+
+        if (!button) {
+            return;
+        }
+
+        var row = button.closest(".q-row");
+        var index = toInt(row.getAttribute("data-index"), -1);
+
+        if (index >= 0) {
+            state.doc.rewards.splice(index, 1);
+            renderRewards();
+            renderPreview();
+        }
+    });
+
+    window.addEventListener("scroll", hideSuggestions, true);
+    window.addEventListener("resize", hideSuggestions);
+    window.addEventListener("beforeunload", function (event) {
+        if (state.dirty) {
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if ((event.ctrlKey || event.metaKey) &&
+            (event.key === "s" || event.key === "S")) {
+            event.preventDefault();
+
+            if (!dom.form.hidden) {
+                save();
+            }
+        }
+    });
+
+    window.addEventListener("hashchange", function () {
+        var id = decodeURIComponent(
+            (window.location.hash || "").replace(/^#/, "")
+        );
+
+        if (id && id !== state.selectedId && hasEntry(id)) {
+            selectQuest(id);
+        }
+    });
+
+    (function nav() {
+        var sidebar = document.getElementById("sidebar");
+        var overlay = document.getElementById("sidebarOverlay");
+        var toggle = document.getElementById("navToggle");
+
+        if (!sidebar || !overlay || !toggle) {
+            return;
+        }
+
+        function isMobile() {
+            return window.innerWidth <= 900;
+        }
+
+        toggle.addEventListener("click", function () {
+            if (isMobile()) {
+                sidebar.classList.toggle("mobile-open");
+                overlay.classList.toggle("active");
+            } else {
+                sidebar.classList.toggle("collapsed");
+                document.body.classList.toggle("nav-collapsed");
+            }
+        });
+
+        overlay.addEventListener("click", function () {
+            sidebar.classList.remove("mobile-open");
+            overlay.classList.remove("active");
+        });
+    })();
+
+    loadAll();
 })();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
 </script>
 
 </body>

@@ -8,6 +8,11 @@
     --card-border: rgba(255,255,255,.08);
 
     --sidebar-width: 260px;
+
+    /* The page follows the OS light/dark preference, so tell the browser that;
+       otherwise it paints native popups (select option lists, scrollbars, date
+       pickers) light while the page's pale text is inherited into them. */
+    color-scheme: light dark;
 }
 
 /* --------------------------------------------------
@@ -465,6 +470,37 @@ h1 span {
 }
 
 /* --------------------------------------------------
+   HELP LINK
+-------------------------------------------------- */
+
+.help-link {
+    display: inline-block;
+
+    margin-top: .9rem;
+
+    padding: .3rem .7rem;
+
+    border: 1px solid var(--card-border);
+    border-radius: 999px;
+
+    background: var(--card-background);
+
+    color: var(--secondary-text);
+    text-decoration: none;
+
+    font-size: .8rem;
+
+    transition:
+        color .2s ease,
+        border-color .2s ease;
+}
+
+.help-link:hover {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+/* --------------------------------------------------
    MOBILE
 -------------------------------------------------- */
 
@@ -508,7 +544,9 @@ h1 span {
     .brand {
         font-size: 1.6rem;
     }
-    :root {
+}
+
+:root {
     --bg-color: #fcfbfa;
     --text-color: #1a1a1a;
     --accent-color: #d44d26;
@@ -783,4 +821,128 @@ main {
         font-size: 1.75rem;
     }
 }
+
+/* ----------------------------
+   Journal
+----------------------------- */
+
+.journal-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.journal-actions {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.journal-status {
+    color: var(--secondary-text);
+    font-size: .85rem;
+}
+
+.journal-refresh {
+    padding: .45rem .9rem;
+
+    background: transparent;
+    color: var(--text-color);
+
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+
+    cursor: pointer;
+}
+
+.journal-refresh:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+.journal-refresh:disabled {
+    opacity: .5;
+    cursor: wait;
+}
+
+.journal-entries {
+    display: grid;
+    gap: .55rem;
+
+    margin-top: 1.25rem;
+}
+
+.journal-entry {
+    display: grid;
+    grid-template-columns: 11rem 1fr 9rem;
+    gap: .35rem 1rem;
+
+    padding: .75rem 1rem;
+
+    background: var(--card-background);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+}
+
+.journal-when {
+    color: var(--secondary-text);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.journal-what strong {
+    color: var(--accent-color);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    font-size: .75rem;
+}
+
+.journal-kind {
+    color: var(--secondary-text);
+    font-size: .8rem;
+}
+
+.journal-id {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: .85rem;
+}
+
+.journal-actor {
+    color: var(--secondary-text);
+    font-size: .8rem;
+    margin-top: .15rem;
+}
+
+.journal-revision {
+    color: var(--secondary-text);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: .8rem;
+    text-align: right;
+}
+
+.journal-detail,
+.journal-empty {
+    grid-column: 1 / -1;
+
+    color: var(--secondary-text);
+    font-size: .85rem;
+}
+
+.journal-empty {
+    padding: 1rem;
+
+    border: 1px dashed var(--card-border);
+    border-radius: 10px;
+}
+
+@media (max-width: 720px) {
+    .journal-entry {
+        grid-template-columns: 1fr;
+    }
+
+    .journal-revision {
+        text-align: left;
+    }
 }

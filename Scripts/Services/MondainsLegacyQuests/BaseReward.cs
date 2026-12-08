@@ -297,6 +297,26 @@ namespace Server.Engines.Quests
             return null;
         }
 
+        //
+        // Whether this reward produces an item at all. QuestHelper.AnyRewards
+        // asks this before offering the reward screen, and BaseQuest skips a
+        // reward whose CreateItem returns null.
+        //
+        public virtual bool HasItem
+        {
+            get { return Type != null; }
+        }
+
+        //
+        // A reward is normally a class the quest names, created here. A
+        // Crucible definition reward overrides this to build the authored
+        // item instead, so the reward list itself stays one type.
+        //
+        public virtual Item CreateItem()
+        {
+            return Type == null ? null : Activator.CreateInstance(Type) as Item;
+        }
+
         public virtual void GiveReward()
         { }
     }

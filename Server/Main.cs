@@ -223,7 +223,11 @@ namespace Server
                     }
 
                     Console.WriteLine("This exception is fatal, press return to exit");
-                    Console.ReadLine();
+
+                    if (!Console.IsInputRedirected)
+                    {
+                        Console.ReadLine();
+                    }
                 }
 
                 Kill();
@@ -259,6 +263,115 @@ namespace Server
             Kill(); //Kill -> HandleClosed will handle waiting for the completion of flushing to disk
 
             return true;
+        }
+
+        //
+        // *nix has no console control handler: the terminal delivers
+        // POSIX signals instead, so the same shutdown path is bound to
+        // SIGINT, SIGTERM, SIGQUIT and SIGHUP. PosixSignalRegistration
+        // is part of the runtime, so no libc call is needed.
+        //
+        private static readonly List<PosixSignalRegistration> _posixSignals =
+            new List<PosixSignalRegistration>();
+
+        private static void RegisterPosixSignals()
+        {
+            foreach (PosixSignal signal in new[]
+                     {
+                         PosixSignal.SIGINT,
+                         PosixSignal.SIGTERM,
+                         PosixSignal.SIGQUIT,
+                         PosixSignal.SIGHUP
+                     })
+            {
+                try
+                {
+                    _posixSignals.Add(
+                        PosixSignalRegistration.Create(
+                            signal,
+                            context =>
+                            {
+                                context.Cancel = true;
+
+                                Kill();
+                            }));
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    // Signal not available on this platform.
+                }
+                catch (ArgumentException)
+                {
+                    // Signal already registered by the host.
+                }
+            }
+        }
+
+        //
+        // The server asks for "libc" and "libz", which only resolve
+        // by those names on Windows. Map them onto the shared objects
+        // the host actually ships so the same binaries run on *nix.
+        //
+        private static bool _nativeLibraryResolverRegistered;
+
+        private static void RegisterNativeLibraryResolver()
+        {
+            if (_nativeLibraryResolverRegistered)
+            {
+                return;
+            }
+
+            _nativeLibraryResolverRegistered = true;
+
+            try
+            {
+                NativeLibrary.SetDllImportResolver(
+                    typeof(Core).Assembly,
+                    ResolveNativeLibrary);
+            }
+            catch (InvalidOperationException)
+            {
+                // A resolver is already installed for this assembly.
+            }
+        }
+
+        private static IntPtr ResolveNativeLibrary(
+            string libraryName,
+            Assembly assembly,
+            DllImportSearchPath? searchPath)
+        {
+            switch (libraryName)
+            {
+                case "libc":
+                    return LoadNativeLibrary(
+                        "libc.so.6",
+                        "libc.so",
+                        "libc.musl-x86_64.so.1",
+                        "libc.dylib",
+                        "libc");
+
+                case "libz":
+                    return LoadNativeLibrary(
+                        "libz.so.1",
+                        "libz.so",
+                        "libz.dylib",
+                        "libz");
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private static IntPtr LoadNativeLibrary(params string[] candidates)
+        {
+            foreach (string candidate in candidates)
+            {
+                if (NativeLibrary.TryLoad(candidate, out IntPtr handle))
+                {
+                    return handle;
+                }
+            }
+
+            return IntPtr.Zero;
         }
 
         private static void CurrentDomain_ProcessExit(object sender, EventArgs e)
@@ -484,10 +597,16 @@ namespace Server
                 Utility.PopColor();
             }
 
+            RegisterNativeLibraryResolver();
+
             if (IsWindows)
             {
                 m_ConsoleEventHandler = OnConsoleEvent;
                 UnsafeNativeMethods.SetConsoleCtrlHandler(m_ConsoleEventHandler, true);
+            }
+            else
+            {
+                RegisterPosixSignals();
             }
 
             Utility.PushColor(ConsoleColor.Green);

@@ -38,6 +38,7 @@
 
 # Custom Files
 /TotalAccountGold.txt
+/NexusUO
 
 # Wildcard Files
 *.pdb
@@ -57,3 +58,35 @@
 
 # Include Data Files
 !/Data/*
+
+# Build output anywhere (covers projects added later)
+bin/
+obj/
+runtimes/
+TestResults/
+*.nuget.props
+*.nuget.targets
+
+# Agent and editor scaffolding
+/.freebuff
+/.cloud-attachments
+/.idea
+/.vscode
+
+# Local secrets - never ship these
+.env
+.env.*
+!.env.example
+*.pfx
+*.snk
+
+# Scratch, patch and OS leftovers
+*.tmp
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -121,7 +121,7 @@ namespace Server.Engines.Quests
         public static Morz TramInstance { get; set; }
         public static Morz FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

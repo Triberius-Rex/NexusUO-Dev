@@ -73,7 +73,7 @@ namespace Server.Engines.Quests
         public static Salis InstanceTram { get; set; }
         public static Salis InstanceFel { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (InstanceTram == null)
             {

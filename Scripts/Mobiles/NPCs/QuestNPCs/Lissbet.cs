@@ -6,7 +6,7 @@ namespace Server.Engines.Quests
 {
     public class Lissbet : BaseEscort
     {
-        public static void Initialize()
+        public static new void Initialize()
         {
             Spawn();
         }

@@ -12,6 +12,14 @@ namespace Server.Crucible
 
         public static IReadOnlyList<IFramework> Frameworks => _frameworks;
 
+        //
+        // Runs from ScriptCompiler.Invoke("Initialize").
+        //
+        // Priority 1000 is the slot the spawn engine used to
+        // claim for itself, so framework registration keeps
+        // the same ordering relative to other scripts.
+        //
+        [CallPriority(1000)]
         public static void Initialize()
         {
             if (Initialized)
@@ -54,8 +62,14 @@ namespace Server.Crucible
 
         private static void DiscoverFrameworks()
         {
-            var assembly = typeof(Crucible).Assembly;
+            foreach (Assembly assembly in GetFrameworkAssemblies())
+            {
+                DiscoverFrameworks(assembly);
+            }
+        }
 
+        private static void DiscoverFrameworks(Assembly assembly)
+        {
             foreach (Type type in assembly.GetTypes())
             {
                 if (!typeof(IFramework).IsAssignableFrom(type))
@@ -74,8 +88,36 @@ namespace Server.Crucible
                 Register(framework);
 
                 framework.Register();
+            }
+        }
 
-                
+        //
+        // Frameworks can live in the script assembly as well,
+        // which is where content-layer frameworks such as the
+        // spawn engine are compiled.
+        //
+        private static IEnumerable<Assembly> GetFrameworkAssemblies()
+        {
+            Assembly[] assemblies = ScriptCompiler.Assemblies;
+
+            if (assemblies == null || assemblies.Length == 0)
+            {
+                yield return typeof(Crucible).Assembly;
+                yield break;
+            }
+
+            var seen = new HashSet<Assembly>();
+
+            for (var index = 0; index < assemblies.Length; index++)
+            {
+                Assembly assembly = assemblies[index];
+
+                if (assembly == null || !seen.Add(assembly))
+                {
+                    continue;
+                }
+
+                yield return assembly;
             }
         }
     }

@@ -489,7 +489,7 @@ namespace Server.Engines.Quests
             {
                 BaseReward reward = quest.Rewards[i];
 
-                if (reward.Type != null)
+                if (reward.HasItem)
                     return true;
             }
 

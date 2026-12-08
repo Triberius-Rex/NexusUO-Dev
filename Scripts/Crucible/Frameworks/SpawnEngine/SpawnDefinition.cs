@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Server;
+
+namespace Server.Engines.JsonSpawner
+{
+    public class SpawnDefinition
+    {
+        //
+        // Unique ID
+        //
+        public string Id { get; set; }
+
+        //
+        // Persisted map name
+        //
+        public string MapName { get; set; } = "Trammel";
+
+        //
+        // Runtime map reference
+        //
+        [JsonIgnore]
+        public Map Map
+        {
+            get => ResolveMap(MapName);
+            set => MapName = value?.Name ?? "Trammel";
+        }
+
+        //
+        // Spawn center
+        //
+        public Point3D Location { get; set; }
+
+        //
+        // Spawn radius
+        //
+        public int Radius { get; set; }
+
+        public int HomeRange { get; set; }
+
+        public bool HomeRangeIsRelative { get; set; }
+
+        //
+        // Respawn timers
+        //
+        public TimeSpan MinDelay { get; set; }
+
+        public TimeSpan MaxDelay { get; set; }
+
+        //
+        // Progressive mode
+        //
+        public bool IsProgressive { get; set; }
+
+        //
+        // "standard" or "invasion".
+        //
+        // An invasion node is the same spawner (entries, delays, tiers,
+        // ownership, cleanup) with a route: the creatures it spawns march
+        // the waypoints instead of wandering around the node. See
+        // InvasionRoute and Documentation/invasion-spawners.md.
+        //
+        public string Kind { get; set; } = "standard";
+
+        //
+        // Waypoints, in order, on this node's own map. An empty route is
+        // a normal spawner, whatever Kind says.
+        //
+        public List<Point3D> Route { get; set; } = new List<Point3D>();
+
+        //
+        // Walk the route again after the last waypoint instead of
+        // holding the destination.
+        //
+        public bool RoutePatrol { get; set; }
+
+        //
+        // Proximity gate.
+        //
+        // -1 (the default) fills like any other node. A value of 0 or more
+        // on a "kind": "proximity" node means the node stays inert until a
+        // player is within this many tiles of Location. XmlSpawner's
+        // ProximityRange maps onto this field; see
+        // Documentation/spawn-engine.md.
+        //
+        public int TriggerRange { get; set; } = -1;
+
+        //
+        // Shape version of this node. 0 is "written before the field
+        // existed", which is every node predating it; the loader stamps
+        // the current version after migrating.
+        //
+        public int SchemaVersion { get; set; }
+
+        //
+        // Spawn entries
+        //
+        public List<SpawnEntry> SpawnEntries { get; set; }
+            = new List<SpawnEntry>();
+
+        //
+        // Tier advancement requirements
+        //
+        public Dictionary<int, int> TierAdvancementKills { get; set; }
+            = new Dictionary<int, int>();
+
+        public SpawnDefinition()
+        {
+        }
+
+        private static Map ResolveMap(string mapName)
+        {
+            switch ((mapName ?? string.Empty)
+                .Trim()
+                .ToLowerInvariant())
+            {
+                case "trammel":
+                    return Map.Trammel;
+
+                case "felucca":
+                    return Map.Felucca;
+
+                case "ilshenar":
+                    return Map.Ilshenar;
+
+                case "malas":
+                    return Map.Malas;
+
+                case "tokuno":
+                case "tokuno islands":
+                    return Map.Tokuno;
+
+                case "termur":
+                case "ter mur":
+                    return Map.TerMur;
+
+                default:
+                    return Map.Trammel;
+            }
+        }
+
+        //
+        // Legacy binary serialization
+        // Keep for compatibility
+        //
+        public void Serialize(GenericWriter writer)
+        {
+            writer.Write(3);
+
+            writer.Write(Id);
+
+            writer.Write(MapName);
+
+            writer.Write(Location);
+
+            writer.Write(Radius);
+
+            writer.Write(HomeRange);
+
+            writer.Write(HomeRangeIsRelative);
+
+            writer.Write(MinDelay);
+
+            writer.Write(MaxDelay);
+
+            writer.Write(IsProgressive);
+
+            writer.Write(SpawnEntries.Count);
+
+            foreach (var entry in SpawnEntries)
+            {
+                entry.Serialize(writer);
+            }
+
+            writer.Write(TierAdvancementKills.Count);
+
+            foreach (var kv in TierAdvancementKills)
+            {
+                writer.Write(kv.Key);
+                writer.Write(kv.Value);
+            }
+        }
+
+        public void Deserialize(GenericReader reader)
+        {
+            int version = reader.ReadInt();
+
+            Id = reader.ReadString();
+
+            if (version >= 2)
+            {
+                MapName = reader.ReadString();
+            }
+            else
+            {
+                Map map = reader.ReadMap();
+                MapName = map?.Name ?? "Trammel";
+            }                    
+
+            Location = reader.ReadPoint3D();
+
+            Radius = reader.ReadInt();
+
+            if (version >= 3)
+            {
+                HomeRange = reader.ReadInt();
+                HomeRangeIsRelative = reader.ReadBool();
+            }
+            else
+            {
+                HomeRange = Radius;
+                HomeRangeIsRelative = false;
+            }
+
+            MinDelay = reader.ReadTimeSpan();
+
+            MaxDelay = reader.ReadTimeSpan();
+
+            IsProgressive = reader.ReadBool();
+
+            int count = reader.ReadInt();
+
+            SpawnEntries = new List<SpawnEntry>(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                var entry = new SpawnEntry();
+
+                entry.Deserialize(reader);
+
+                if (entry.SpawnArguments == null)
+                {
+                    entry.SpawnArguments =
+                        new List<string>();
+                }
+
+                if (entry.MinCount <= 0)
+                {
+                    entry.MinCount = 1;
+                }
+
+                if (entry.MaxCount < entry.MinCount)
+                {
+                    entry.MaxCount = entry.MinCount;
+                }
+
+                SpawnEntries.Add(entry);
+            }
+
+            int tierCount = reader.ReadInt();
+
+            TierAdvancementKills = new Dictionary<int, int>();
+
+            for (int i = 0; i < tierCount; i++)
+            {
+                int tier = reader.ReadInt();
+                int req = reader.ReadInt();
+
+                TierAdvancementKills[tier] = req;
+            }
+        }
+    }
+}

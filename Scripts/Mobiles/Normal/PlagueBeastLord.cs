@@ -306,7 +306,7 @@ namespace Server.Mobiles
                 m_Deadline = deadline;
             }
 
-            public int Count => m_Count;
+            public new int Count => m_Count;
             public int Deadline => m_Deadline;
             public void StartDissolving()
             {

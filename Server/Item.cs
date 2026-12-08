@@ -993,6 +993,15 @@ namespace Server
 
 		public static Bitmap GetBitmap(int itemID)
 		{
+            //
+            // Art decoding is GDI+ only; *nix gets no bitmap rather
+            // than a platform exception.
+            //
+            if (!OperatingSystem.IsWindows())
+            {
+                return null;
+            }
+
 			try
 			{
 				return ArtData.GetStatic(itemID);
@@ -1007,6 +1016,14 @@ namespace Server
 
 		public static void Measure(Bitmap bmp, out int xMin, out int yMin, out int xMax, out int yMax)
 		{
+            if (!OperatingSystem.IsWindows() || bmp == null)
+            {
+                xMin = yMin = 0;
+                xMax = yMax = -1;
+
+                return;
+            }
+
 			ArtData.Measure(bmp, out xMin, out yMin, out xMax, out yMax);
 		}
 
@@ -4296,6 +4313,8 @@ namespace Server
 
 			if (!World.Loading)
 			{
+				EventSink.InvokeItemParentChanged(new ItemParentChangedEventArgs(this, oldParent));
+
 				if (oldParent is Item item)
 				{
 					oldParent = item.RootParent;

@@ -1,0 +1,51 @@
+using System;
+
+namespace Server.Items
+{
+    [Flipable(0x2647, 0x2648)]
+    public class BlackRoseLegs : BaseArmor
+    {
+        public override int BasePhysicalResistance => 3;
+        public override int BaseFireResistance => 3;
+        public override int BaseColdResistance => 3;
+        public override int BasePoisonResistance => 3;
+        public override int BaseEnergyResistance => 3;
+
+        public override int InitMinHits => 55;
+        public override int InitMaxHits => 75;
+
+        public override int StrReq => 75;
+
+        public override int AosDexBonus => -6;
+
+        public override ArmorMaterialType MaterialType => ArmorMaterialType.Plate;
+
+        [Constructable]
+        public BlackRoseLegs()
+            : base(0x2647)
+        {
+            Name = "legs of the Black Rose";
+            Hue = 1109;
+            Weight = 6.0;
+        }
+
+        public BlackRoseLegs(Serial serial)
+            : base(serial)
+        {
+        }
+
+        public override void Serialize(GenericWriter writer)
+        {
+            base.Serialize(writer);
+
+            writer.Write(0); // version
+        }
+
+        public override void Deserialize(GenericReader reader)
+        {
+            base.Deserialize(reader);
+
+            reader.ReadInt();
+        }
+    }
+}

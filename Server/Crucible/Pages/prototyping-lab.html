@@ -3,11 +3,572 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NexusUO - Prototyping Lab</title>
+    <title>Hello World - Prototyping Lab</title>
 
-    <link rel="stylesheet" href="css/site.css">
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        /* The lab is a workspace, not an article. */
+        body.proto-page main.container {
+            max-width: none;
+            width: auto;
+            margin-left: var(--sidebar-width);
+            margin-right: 0;
+            padding: 1rem 1.5rem 1.25rem;
+            box-sizing: border-box;
+        }
+
+        .proto-head {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem 1rem;
+            align-items: flex-end;
+            justify-content: space-between;
+            margin-bottom: .75rem;
+        }
+
+        .proto-head .eyebrow {
+            margin-bottom: .15rem;
+        }
+
+        .proto-head h1 {
+            font-size: 1.55rem;
+            font-weight: 300;
+            margin: 0;
+        }
+
+        .proto-head h1 span {
+            color: var(--accent-color);
+        }
+
+        .proto-head p {
+            margin: .25rem 0 0;
+            font-size: .8rem;
+            color: var(--secondary-text);
+        }
+
+        .proto-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            align-items: center;
+        }
+
+        .proto-actions input,
+        .proto-actions select,
+        .proto-field input,
+        .proto-field select,
+        .proto-field textarea,
+        .proto-rows input,
+        .proto-rows select {
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .38rem .5rem;
+            font: inherit;
+            font-size: .8rem;
+        }
+
+        .proto-actions input[type="text"] {
+            min-width: 15rem;
+        }
+
+        .proto-btn {
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 6px;
+            padding: .42rem .85rem;
+            font: inherit;
+            font-size: .8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .proto-btn.secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .proto-btn.danger {
+            background: transparent;
+            color: #ff7b6b;
+            border: 1px solid rgba(255, 123, 107, .4);
+        }
+
+        .proto-btn:disabled {
+            opacity: .5;
+            cursor: default;
+        }
+
+        .proto-body {
+            display: grid;
+            grid-template-columns: 14rem minmax(0, 1fr) 17rem;
+            gap: .75rem;
+            height: calc(100vh - 12.5rem);
+            min-height: 24rem;
+        }
+
+        .proto-panel {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .6rem;
+            overflow: auto;
+        }
+
+        .proto-panel h2 {
+            font-size: .72rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: .2rem 0 .5rem;
+            font-weight: 600;
+        }
+
+        .proto-panel input[type="search"] {
+            width: 100%;
+            box-sizing: border-box;
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .38rem .5rem;
+            font: inherit;
+            font-size: .8rem;
+            margin-bottom: .5rem;
+        }
+
+        .proto-palette-group {
+            margin-bottom: .7rem;
+        }
+
+        .proto-palette-group-title {
+            font-size: .68rem;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: .35rem 0 .3rem;
+        }
+
+        .proto-palette-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: rgba(255, 255, 255, .03);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            color: var(--text-color);
+            font: inherit;
+            font-size: .78rem;
+            padding: .34rem .5rem;
+            margin-bottom: .3rem;
+            cursor: pointer;
+        }
+
+        .proto-palette-item:hover {
+            border-color: var(--accent-color);
+        }
+
+        .proto-canvas {
+            position: relative;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0) 0 0 / 22px 22px,
+                #0f0f0f;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .proto-canvas.panning {
+            cursor: grabbing;
+        }
+
+        #protoEdges {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .proto-world {
+            position: absolute;
+            left: 0;
+            top: 0;
+            transform-origin: 0 0;
+        }
+
+        .proto-node {
+            position: absolute;
+            width: 14.5rem;
+            background: #1b1b1b;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+            font-size: .76rem;
+            user-select: none;
+        }
+
+        .proto-node.selected {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 0 1px var(--accent-color), 0 6px 18px rgba(0, 0, 0, .5);
+        }
+
+        .proto-node-head {
+            display: flex;
+            justify-content: space-between;
+            gap: .4rem;
+            align-items: center;
+            padding: .38rem .55rem;
+            border-bottom: 1px solid var(--card-border);
+            border-radius: 8px 8px 0 0;
+            background: rgba(255, 255, 255, .04);
+            cursor: move;
+            font-weight: 600;
+        }
+
+        .proto-node-head small {
+            font-weight: 400;
+            font-size: .64rem;
+            color: var(--secondary-text);
+            white-space: nowrap;
+        }
+
+        .proto-node-rows {
+            padding: .3rem 0 .35rem;
+        }
+
+        .proto-node-row {
+            position: relative;
+            height: 1.4rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .35rem;
+            padding: 0 .6rem;
+            color: var(--secondary-text);
+        }
+
+        .proto-node-row .label {
+            font-size: .7rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .proto-pin {
+            position: absolute;
+            top: 50%;
+            width: 9px;
+            height: 9px;
+            transform: translateY(-50%);
+            border-radius: 50%;
+            background: #7f8c8d;
+            border: 1px solid #0a0a0a;
+            cursor: crosshair;
+        }
+
+        .proto-pin.in {
+            left: -5px;
+        }
+
+        .proto-pin.out {
+            right: -5px;
+        }
+
+        .proto-pin.exec {
+            border-radius: 2px;
+            background: #e8e8e8;
+        }
+
+        .proto-pin.ref {
+            background: #5fd3c4;
+        }
+
+        .proto-pin.number {
+            background: #8fd36a;
+        }
+
+        .proto-pin.bool {
+            background: #e0b45a;
+        }
+
+        .proto-pin.string {
+            background: #b48ae0;
+        }
+
+        .proto-pin:hover {
+            box-shadow: 0 0 0 3px rgba(240, 180, 90, .35);
+        }
+
+        .proto-hint {
+            position: absolute;
+            right: .6rem;
+            bottom: .45rem;
+            font-size: .68rem;
+            color: var(--secondary-text);
+            background: rgba(0, 0, 0, .45);
+            border-radius: 5px;
+            padding: .2rem .45rem;
+            pointer-events: none;
+        }
+
+        .proto-index {
+            margin-top: .3rem;
+        }
+
+        .proto-index-row {
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+            padding: .3rem 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .proto-index-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .proto-index-meta {
+            color: var(--secondary-text);
+            font-size: .7rem;
+        }
+
+        .proto-index-detail {
+            border-top: 1px solid var(--card-border);
+            padding-top: .4rem;
+            font-size: .72rem;
+            line-height: 1.6;
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+        }
+
+        .proto-empty {
+            color: var(--secondary-text);
+            font-size: .78rem;
+        }
+
+        .proto-field {
+            margin-bottom: .55rem;
+        }
+
+        .proto-field label {
+            display: block;
+            font-size: .68rem;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin-bottom: .2rem;
+        }
+
+        .proto-field input,
+        .proto-field select,
+        .proto-field textarea {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .proto-field textarea {
+            min-height: 4rem;
+            resize: vertical;
+        }
+
+        .proto-rows {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: .35rem;
+        }
+
+        .proto-rows td {
+            padding: .1rem;
+        }
+
+        .proto-rows th {
+            padding: .1rem .1rem .2rem;
+            text-align: left;
+            font-size: .7rem;
+            font-weight: 500;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            opacity: .6;
+        }
+
+        .proto-rows input,
+        .proto-rows select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .proto-rows button {
+            background: transparent;
+            border: 0;
+            color: #ff7b6b;
+            cursor: pointer;
+            font: inherit;
+            font-size: .8rem;
+            padding: 0 .25rem;
+        }
+
+        .proto-status {
+            font-size: .75rem;
+            color: var(--secondary-text);
+            margin-top: .5rem;
+            min-height: 1.1rem;
+        }
+
+        .proto-status.error {
+            color: #ff7b6b;
+        }
+
+        .proto-status.ok {
+            color: #7fd36a;
+        }
+
+        .proto-sub {
+            font-size: .78rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+            margin: 1rem 0 .35rem;
+            font-weight: 600;
+        }
+
+        .proto-note {
+            font-size: .72rem;
+            color: var(--secondary-text);
+            margin: .35rem 0 .6rem;
+            line-height: 1.55;
+        }
+
+        .proto-row {
+            display: flex;
+            gap: .4rem;
+            align-items: center;
+            margin-bottom: .5rem;
+        }
+
+        .proto-row select {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .proto-group {
+            border-top: 1px solid var(--card-border);
+            padding-top: .45rem;
+            margin-top: .55rem;
+        }
+
+        .proto-group-title {
+            font-size: .72rem;
+            color: var(--accent-color);
+            margin-bottom: .3rem;
+        }
+
+        .proto-prop {
+            display: grid;
+            grid-template-columns: 7rem minmax(0, 1fr) auto;
+            gap: .35rem;
+            align-items: center;
+            margin-bottom: .25rem;
+        }
+
+        .proto-prop label {
+            font-size: .68rem;
+            color: var(--secondary-text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .proto-prop input {
+            width: 100%;
+            box-sizing: border-box;
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 5px;
+            padding: .2rem .35rem;
+            font: inherit;
+            font-size: .72rem;
+        }
+
+        .proto-prop input::placeholder {
+            color: #6f6f6f;
+        }
+
+        .proto-clear {
+            background: transparent;
+            border: 0;
+            color: var(--secondary-text);
+            cursor: pointer;
+            font: inherit;
+        }
+
+        .proto-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+            margin-bottom: .45rem;
+        }
+
+        .proto-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .3rem;
+            background: rgba(255, 255, 255, .05);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: .15rem .5rem;
+            font: inherit;
+            font-size: .7rem;
+            color: var(--text-color);
+            cursor: default;
+        }
+
+        button.proto-chip {
+            cursor: pointer;
+        }
+
+        .proto-chip.on {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .proto-chip button {
+            background: transparent;
+            border: 0;
+            color: var(--secondary-text);
+            cursor: pointer;
+            font: inherit;
+            padding: 0;
+        }
+
+        @media (max-width: 1100px) {
+            .proto-body {
+                grid-template-columns: 12rem minmax(0, 1fr);
+                height: auto;
+            }
+
+            .proto-body .proto-inspector {
+                grid-column: 1 / -1;
+                max-height: 18rem;
+            }
+
+            .proto-canvas {
+                height: 30rem;
+            }
+        }
+    </style>
 </head>
-<body>
+<body class="proto-page">
 
 <button id="navToggle" class="nav-toggle">
     ☰
@@ -16,7 +577,20 @@
 <aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
-        <span class="brand">NexusUO</span>
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
     </div>
 
     <div class="nav-group">
@@ -25,8 +599,13 @@
             Hello World
         </div>
 
-        <a href="/">Home</a>
-        <a href="/status">Status</a>
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
 
     </div>
 
@@ -36,10 +615,25 @@
             Creation
         </div>
 
-        <a href="/prototyping-lab">Prototyping Lab</a>
-        <a href="/spawn-manager">Spawn Manager</a>
-        <a href="/quest-engine">Quest Engine</a>
-        <a href="/event-engine">Event Engine</a>
+        <a href="/prototyping-lab" class="active">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
 
     </div>
 
@@ -49,19 +643,45 @@
             Operations
         </div>
 
-        <a href="/journal">Journal</a>
+        <a href="/journal">
+            Journal
+        </a>
 
     </div>
 
     <div class="nav-group">
 
         <div class="nav-group-title">
-            Nexus
+            Community
         </div>
 
-        <a href="/documentation">Documentation</a>
-        <a href="/roadmap">Roadmap</a>
-        <a href="/community">Community</a>
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
 
     </div>
 
@@ -69,265 +689,2404 @@
 
 <div id="sidebarOverlay" class="sidebar-overlay"></div>
 
-<div class="canvas">
-    <div class="shape shape-1"></div>
-    <div class="shape shape-2"></div>
-</div>
-
 <main class="container">
 
-    <div class="eyebrow">
-        NexusUO Capability
+    <div class="proto-head">
+
+        <div>
+            <div class="eyebrow">Hello World</div>
+            <h1><span>Prototyping</span> Lab</h1>
+            <p>
+                Build creatures and items as graph definitions, then save them
+                into the encyclopedia.
+            </p>
+
+            <a class="help-link" href="/documentation/prototyping-lab">
+                How to use this tool
+            </a>
+        </div>
+
+        <div class="proto-actions">
+
+            <select id="protoKind" title="Definition kind">
+                <option value="creature">Creature</option>
+                <option value="item">Item</option>
+                <option value="encounter">Encounter</option>
+                <option value="event">Event</option>
+            </select>
+
+            <input type="text" id="protoName" placeholder="Definition name" />
+
+            <button class="proto-btn secondary" id="protoNew">New</button>
+            <button class="proto-btn" id="protoSave">Save</button>
+            <button class="proto-btn secondary" id="protoSpawn" title="Spawn this definition next to your character">Spawn in world</button>
+            <button class="proto-btn secondary" id="protoExport">Export JSON</button>
+
+            <select id="protoEntries" title="Load a saved definition">
+                <option value="">Load definition...</option>
+            </select>
+
+        </div>
+
     </div>
 
-    <h1>
-        <span>Prototyping</span> Lab
-    </h1>
+    <div class="proto-body">
 
-    <p class="lead">
-        Design, validate, and deploy new content without engineering overhead.
-        The Prototyping Lab exists to transform ideas into reusable world assets
-        before they become permanent content.
-    </p>
+        <aside class="proto-panel proto-palette">
+            <h2>Nodes</h2>
+            <input type="search" id="protoSearch" placeholder="Filter nodes" />
+            <div id="protoPalette"></div>
+        </aside>
 
-    <div class="divider"></div>
-
-    <section class="section">
-
-        <h2>What Problem Does It Solve?</h2>
-
-        <p>
-            Traditional development often requires writing scripts,
-            compiling code, and rebuilding systems before an idea can
-            even be tested.
-        </p>
-
-        <p style="margin-top:1rem;">
-            The Prototyping Lab creates a safe environment for experimentation,
-            iteration, and validation.
-        </p>
-
-        <div class="quote">
-            Good ideas should be inexpensive to test.
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Rapid Creature Design</h2>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Creature Definitions</h3>
-
-                <pre>
-Ancient Lich
-
-Statistics
-Skills
-Loot
-Abilities
-Behavior
-
-Save Prototype
-                </pre>
+        <section class="proto-canvas" id="protoCanvas">
+            <svg id="protoEdges"></svg>
+            <div class="proto-world" id="protoWorld"></div>
+            <div class="proto-hint">
+                drag background to pan · wheel to zoom · drag a pin to wire
             </div>
+        </section>
 
-            <div class="card">
-                <h3>Immediate Usage</h3>
+        <aside class="proto-panel proto-inspector" id="protoInspector">
+            <h2>Inspector</h2>
+            <p class="proto-empty">Select a node to edit it.</p>
+        </aside>
 
-                <pre>
-Spawn Manager
+    </div>
 
-Quest Engine
-
-Event Engine
-
-Testing Sandbox
-                </pre>
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Item Prototyping</h2>
-
-        <p>
-            Design and test new items before introducing them into the wider world.
-        </p>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Content Types</h3>
-
-                <pre>
-Weapons
-Armor
-Resources
-Artifacts
-Quest Rewards
-Crafting Materials
-                </pre>
-            </div>
-
-            <div class="card">
-                <h3>Validation</h3>
-
-                <pre>
-Balance Testing
-
-Drop Rate Testing
-
-Quest Integration
-
-Event Integration
-                </pre>
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Encounter Design</h2>
-
-        <p>
-            Create reusable encounter definitions that can be utilized
-            throughout the NexusUO ecosystem.
-        </p>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Examples</h3>
-
-                <pre>
-Boss Encounters
-Bandit Camps
-Ambush Sites
-World Events
-Dungeon Rooms
-Champion Concepts
-                </pre>
-            </div>
-
-            <div class="card">
-                <h3>Goal</h3>
-
-                <pre>
-Create
-Test
-Adjust
-Reuse
-Iterate
-                </pre>
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Nexus Workflow</h2>
-
-        <div class="card">
-
-<pre>
-Idea
-    ↓
-Prototype
-    ↓
-Validation
-    ↓
-Spawn Manager
-    ↓
-Quest Engine
-    ↓
-Event Engine
-</pre>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Framework Integration</h2>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Spawn Manager</h3>
-
-                <p>
-                    Newly created creatures, items, and encounters become
-                    immediately available for placement in the world.
-                </p>
-
-            </div>
-
-            <div class="card">
-                <h3>Quest Engine</h3>
-
-                <p>
-                    Prototypes can serve as objectives, rewards, and story assets.
-                </p>
-
-            </div>
-
-            <div class="card">
-                <h3>Event Engine</h3>
-
-                <p>
-                    Events can directly consume newly created prototypes.
-                </p>
-
-            </div>
-
-            <div class="card">
-                <h3>Journal</h3>
-
-                <p>
-                    Prototype deployment and lifecycle activity can be tracked
-                    through the Journal.
-                </p>
-
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Long-Term Vision</h2>
-
-        <p>
-            Ideas should be cheap.
-        </p>
-
-        <p style="margin-top:1rem;">
-            The Prototyping Lab enables creators to experiment freely,
-            test concepts rapidly, and evolve successful prototypes
-            into permanent content.
-        </p>
-
-        <div class="quote">
-            Good ideas become content.<br><br>
-            Great ideas become frameworks.
-        </div>
-
-    </section>
+    <div class="proto-status" id="protoStatus">Ready.</div>
 
 </main>
+
+<datalist id="protoCreatureTypes"></datalist>
+<datalist id="protoItemTypes"></datalist>
+
+<script>
+(function () {
+    "use strict";
+
+    var API = "/api/proto/";
+
+    var PIN_COLORS = {
+        exec: "exec",
+        ref: "ref",
+        number: "number",
+        bool: "bool",
+        string: "string"
+    };
+
+    var SKILLS = [
+        "Alchemy", "Anatomy", "AnimalLore", "ItemID", "ArmsLore", "Parrying",
+        "Begging", "Blacksmith", "Fletching", "Peacemaking", "Camping",
+        "Carpentry", "Cartography", "Cooking", "DetectHidden", "Discordance",
+        "EvalInt", "Healing", "Fishing", "ForensicEval", "Herding",
+        "Hiding", "Provocation", "Inscribe", "Lockpicking", "Magery",
+        "ResistSpells", "Tactics", "Snooping", "Musicianship", "Poisoning",
+        "Archery", "SpiritSpeak", "Stealing", "Tailoring", "Taming",
+        "TasteID", "Tinkering", "Tracking", "Veterinary", "Swords",
+        "Macing", "Fencing", "Wrestling", "Lumberjacking", "Mining",
+        "Meditation", "Stealth", "RemoveTrap", "Necromancy", "Focus",
+        "Chivalry", "Bushido", "Ninjitsu", "Spellweaving", "Mysticism",
+        "Imbuing", "Throwing"
+    ];
+
+    var RESISTANCES = ["Physical", "Fire", "Cold", "Poison", "Energy"];
+
+    var SLAYERS = [
+        "None", "Silver", "OrcSlaying", "TrollSlaughter", "OgreTrashing",
+        "Repond", "DragonSlaying", "Terathan", "SnakesBane", "LizardmanSlaughter",
+        "GargoylesFoe", "ArachnidDoom", "ScorpionsBane", "ElementalHealth",
+        "DemonDismissal", "Exorcism", "Fey", "Undead"
+    ];
+
+    var AI_TYPES = [
+        "AI_Melee", "AI_Archer", "AI_Mage", "AI_Animal", "AI_Vendor",
+        "AI_Healer", "AI_Thief"
+    ];
+
+    var FIGHT_MODES = ["Aggressive", "Defensive", "Passive", "All"];
+
+    var LOOT_PACKS = ["Meager", "Average", "Rich", "FilthyRich", "UltraRich"];
+
+    var NODE_SPECS = {
+
+        /* ---------------- events ---------------- */
+
+        "event.onDeath": {
+            cat: "Events", title: "On Death",
+            inputs: [],
+            outputs: [
+                { type: "exec" },
+                { label: "Corpse", type: "ref", of: "corpse" },
+                { label: "Killer", type: "ref", of: "mobile" },
+                { label: "Creature", type: "ref", of: "creature" }
+            ],
+            fields: []
+        },
+        "event.onDoubleClick": {
+            cat: "Events", title: "On Double Click",
+            inputs: [],
+            outputs: [{ type: "exec" }, { label: "User", type: "ref" }],
+            fields: []
+        },
+        "event.onThink": {
+            cat: "Events", title: "On Think",
+            inputs: [],
+            outputs: [{ type: "exec" }, { label: "Self", type: "ref" }],
+            fields: [{ key: "interval", label: "Interval (seconds)", type: "number", def: 1 }]
+        },
+        "event.onProximity": {
+            cat: "Events", title: "On Proximity",
+            inputs: [],
+            outputs: [
+                { type: "exec" },
+                { label: "Mover", type: "ref", of: "mobile" }
+            ],
+            fields: [
+                { key: "lines", label: "Lines (one per line)", type: "textarea", def: "" },
+                { key: "radius", label: "Radius (tiles)", type: "number", def: 3 },
+                { key: "cooldown", label: "Cooldown (seconds, per player)", type: "number", def: 10 },
+                { key: "hue", label: "Hue (0x.. or number)", type: "text", def: "0x35" }
+            ]
+        },
+
+        /* ---------------- creation ---------------- */
+
+        "creature.spawn": {
+            cat: "Creatures", title: "Spawn Creature",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
+            fields: [
+                { key: "type", label: "Creature type", type: "creature" },
+                { key: "count", label: "Count", type: "number", def: 1 },
+                { key: "name", label: "Name override", type: "text" },
+                { key: "hue", label: "Hue", type: "number", def: 0 }
+            ]
+        },
+        "creature.group": {
+            cat: "Creatures", title: "Spawn Group",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Creatures", type: "ref" }],
+            fields: [
+                { key: "type", label: "Creature type", type: "creature" },
+                { key: "count", label: "Count", type: "number", def: 3 },
+                { key: "radius", label: "Radius", type: "number", def: 6 }
+            ]
+        },
+        "creature.identity": {
+            cat: "Creatures", title: "Set Identity",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "name", label: "Name", type: "text" },
+                { key: "title", label: "Title", type: "text" },
+                { key: "body", label: "Body id", type: "number", def: 0 },
+                { key: "hue", label: "Hue", type: "number", def: 0 }
+            ]
+        },
+        "creature.taming": {
+            cat: "Creatures", title: "Set Taming",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "tamable", label: "Tamable", type: "bool", def: true },
+                { key: "slots", label: "Control slots", type: "number", def: 1 }
+            ]
+        },
+        "creature.tribe": {
+            cat: "Creatures", title: "Set Tribe",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "group", label: "Tribe group", type: "text" }
+            ]
+        },
+        "item.create": {
+            cat: "Items", title: "Create Item",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
+            fields: [
+                { key: "type", label: "Item type", type: "item" },
+                { key: "amount", label: "Amount", type: "number", def: 1 },
+                { key: "hue", label: "Hue", type: "number", def: 0 },
+                { key: "name", label: "Name override", type: "text" }
+            ]
+        },
+        "item.resource": {
+            cat: "Items", title: "Add Resource",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
+            fields: [
+                { key: "type", label: "Resource type", type: "item" },
+                { key: "amount", label: "Amount", type: "number", def: 10 }
+            ]
+        },
+        "item.container": {
+            cat: "Items", title: "Create Container",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Container", type: "ref" }],
+            fields: [
+                { key: "type", label: "Container type", type: "item" },
+                { key: "name", label: "Name", type: "text" }
+            ]
+        },
+        "item.fill": {
+            cat: "Items", title: "Fill Container",
+            inputs: [{ type: "exec" }, { label: "Container", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "type", label: "Item type", type: "item" },
+                { key: "chance", label: "Chance %", type: "number", def: 100 },
+                { key: "min", label: "Min", type: "number", def: 1 },
+                { key: "max", label: "Max", type: "number", def: 1 }
+            ]
+        },
+        "item.give": {
+            cat: "Items", title: "Give To Mobile",
+            inputs: [{ type: "exec" }, { label: "Mobile", type: "ref" }, { label: "Item", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "to", label: "Destination", type: "select", options: ["pack", "bank"], def: "pack" }
+            ]
+        },
+        "item.equip": {
+            cat: "Items", title: "Equip Item",
+            inputs: [{ type: "exec" }, { label: "Mobile", type: "ref" }, { label: "Item", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: []
+        },
+        "item.artifact": {
+            cat: "Items", title: "Make Artifact",
+            inputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "rarity", label: "Rarity (1-11)", type: "number", def: 8 }
+            ]
+        },
+
+        /* ---------------- abilities ---------------- */
+
+        "ability.powerWordKill": {
+            cat: "Abilities", title: "Power Word Kill",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "radius", label: "Radius (tiles)", type: "number", def: 1 },
+                { key: "damageMin", label: "Damage min", type: "number", def: 50000 },
+                { key: "damageMax", label: "Damage max", type: "number", def: 60000 },
+                { key: "cooldown", label: "Cooldown (seconds)", type: "number", def: 900 },
+                { key: "hitsPercent", label: "Only below % of hits (0 = always)", type: "number", def: 0 },
+                { key: "targets", label: "Targets", type: "select", options: ["players", "all"], def: "players" },
+                { key: "hue", label: "Effect hue (0x.. or number)", type: "text", def: "0x43" },
+                { key: "message", label: "Message", type: "text", def: "The Death Knight has a remarkable power over death... too bad you were listening!" }
+            ]
+        },
+        "ability.summonAdds": {
+            cat: "Abilities", title: "Summon Adds",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Creatures", type: "ref" }],
+            fields: [
+                { key: "types", label: "Types (class name or definition id, comma list)", type: "text", def: "Skeleton,Wraith" },
+                { key: "min", label: "Min", type: "number", def: 1 },
+                { key: "max", label: "Max", type: "number", def: 3 },
+                { key: "radius", label: "Spawn radius", type: "number", def: 2 },
+                { key: "cap", label: "Stop at N nearby (0 = no cap)", type: "number", def: 1 },
+                { key: "cooldown", label: "Cooldown (seconds)", type: "number", def: 30 },
+                { key: "hitsPercent", label: "Only below % of hits (0 = always)", type: "number", def: 0 },
+                { key: "sound", label: "Sound id (0x.. or number)", type: "text", def: "0x567" }
+            ]
+        },
+
+        /* ---------------- stats ---------------- */
+
+        "creature.stats": {
+            cat: "Stats", title: "Set Stats",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "damageMin", label: "Damage min", type: "number", def: 1 },
+                { key: "damageMax", label: "Damage max", type: "number", def: 5 },
+                { key: "hitsMin", label: "Hits min", type: "number", def: 10 },
+                { key: "hitsMax", label: "Hits max", type: "number", def: 20 },
+                { key: "stamMin", label: "Stam min", type: "number", def: 10 },
+                { key: "stamMax", label: "Stam max", type: "number", def: 20 },
+                { key: "manaMin", label: "Mana min", type: "number", def: 0 },
+                { key: "manaMax", label: "Mana max", type: "number", def: 0 }
+            ]
+        },
+        "creature.skills": {
+            cat: "Stats", title: "Set Skills",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                {
+                    key: "skills", label: "Skills", type: "rows",
+                    columns: [
+                        { key: "skill", type: "select", options: SKILLS },
+                        { key: "min", type: "number", def: 60 },
+                        { key: "max", type: "number", def: 80 }
+                    ]
+                }
+            ]
+        },
+        "creature.resist": {
+            cat: "Stats", title: "Set Resistances",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                {
+                    key: "resistances", label: "Resistances", type: "rows",
+                    columns: [
+                        { key: "type", type: "select", options: RESISTANCES },
+                        { key: "value", type: "number", def: 25 }
+                    ]
+                }
+            ]
+        },
+        "creature.ai": {
+            cat: "Stats", title: "Set AI",
+            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "aiType", label: "AI type", type: "select", options: AI_TYPES, def: "AI_Melee" },
+                { key: "fightMode", label: "Fight mode", type: "select", options: FIGHT_MODES, def: "Aggressive" },
+                { key: "perception", label: "Perception range", type: "number", def: 10 }
+            ]
+        },
+
+        /* ---------------- equipment ---------------- */
+
+        "weapon.config": {
+            cat: "Equipment", title: "Configure Weapon",
+            inputs: [{ type: "exec" }, { label: "Weapon", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "minDamage", label: "Min damage", type: "number", def: 5 },
+                { key: "maxDamage", label: "Max damage", type: "number", def: 15 },
+                { key: "skill", label: "Skill", type: "select", options: SKILLS, def: "Swords" },
+                { key: "slayer", label: "Slayer", type: "select", options: SLAYERS, def: "None" }
+            ]
+        },
+        "armor.config": {
+            cat: "Equipment", title: "Configure Armor",
+            inputs: [{ type: "exec" }, { label: "Armor", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "rating", label: "Armor rating", type: "number", def: 10 },
+                { key: "hitsMin", label: "Durability min", type: "number", def: 20 },
+                { key: "hitsMax", label: "Durability max", type: "number", def: 40 }
+            ]
+        },
+
+        /* ---------------- loot ---------------- */
+
+        "loot.pack": {
+            cat: "Loot", title: "Add Loot Pack",
+            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "pack", label: "Pack", type: "select", options: LOOT_PACKS, def: "Average" },
+                { key: "amount", label: "Amount", type: "number", def: 1 },
+                { key: "chance", label: "Chance %", type: "number", def: 100 }
+            ]
+        },
+        "loot.item": {
+            cat: "Loot", title: "Add Loot Item",
+            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "type", label: "Item type", type: "item" },
+                { key: "chance", label: "Chance %", type: "number", def: 100 },
+                { key: "min", label: "Min", type: "number", def: 1 },
+                { key: "max", label: "Max", type: "number", def: 1 }
+            ]
+        },
+        "loot.gold": {
+            cat: "Loot", title: "Pack Gold",
+            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "min", label: "Min", type: "number", def: 50 },
+                { key: "max", label: "Max", type: "number", def: 150 }
+            ]
+        },
+
+        /* ---------------- world ---------------- */
+
+        "world.door": {
+            cat: "World", title: "Place Door",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Door", type: "ref" }],
+            fields: [
+                { key: "type", label: "Door type", type: "item" },
+                { key: "locked", label: "Locked", type: "bool", def: false },
+                { key: "keyValue", label: "Key value", type: "number", def: 0 }
+            ]
+        },
+        "world.trap": {
+            cat: "World", title: "Place Trap",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Trap", type: "ref" }],
+            fields: [
+                { key: "type", label: "Trap type", type: "item" },
+                { key: "damage", label: "Damage", type: "number", def: 20 },
+                { key: "passive", label: "Passive trigger", type: "bool", def: false },
+                { key: "reset", label: "Reset (seconds)", type: "number", def: 0 }
+            ]
+        },
+        "world.sign": {
+            cat: "World", title: "Place Sign",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }, { label: "Sign", type: "ref" }],
+            fields: [
+                { key: "text", label: "Text", type: "textarea" }
+            ]
+        },
+
+        /* ---------------- flow ---------------- */
+
+        "flow.branch": {
+            cat: "Flow", title: "Branch",
+            inputs: [{ type: "exec" }, { label: "Condition", type: "bool" }],
+            outputs: [{ label: "True", type: "exec" }, { label: "False", type: "exec" }],
+            fields: [
+                { key: "condition", label: "Default", type: "bool", def: true }
+            ]
+        },
+        "flow.delay": {
+            cat: "Flow", title: "Delay",
+            inputs: [{ type: "exec" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                { key: "seconds", label: "Seconds", type: "number", def: 1 }
+            ]
+        },
+        "flow.chance": {
+            cat: "Flow", title: "Chance Gate",
+            inputs: [{ type: "exec" }],
+            outputs: [{ label: "Hit", type: "exec" }, { label: "Miss", type: "exec" }],
+            fields: [
+                { key: "percent", label: "Chance %", type: "number", def: 50 }
+            ]
+        },
+        "flow.foreach": {
+            cat: "Flow", title: "For Each",
+            inputs: [{ type: "exec" }, { label: "List", type: "ref" }],
+            outputs: [{ label: "Body", type: "exec" }, { label: "Done", type: "exec" }],
+            fields: []
+        },
+
+        /* ---------------- values ---------------- */
+
+        "value.random": {
+            cat: "Values", title: "Random Int",
+            inputs: [],
+            outputs: [{ label: "Value", type: "number" }],
+            fields: [
+                { key: "min", label: "Min", type: "number", def: 0 },
+                { key: "max", label: "Max", type: "number", def: 10 }
+            ]
+        },
+        "vendor.catalogue": {
+            cat: "Vendors", title: "Vendor Catalogue",
+            inputs: [{ type: "exec" }, { label: "Vendor", type: "ref" }],
+            outputs: [{ type: "exec" }],
+            fields: [
+                {
+                    key: "buy", label: "Sells", type: "rows",
+                    columns: [
+                        { key: "type", label: "Item type", type: "item" },
+                        { key: "price", label: "Price", type: "number", def: 10 },
+                        { key: "amount", label: "Restock", type: "number", def: 10 },
+                        { key: "stack", label: "Stack", type: "text" }
+                    ]
+                },
+                {
+                    key: "sell", label: "Buys", type: "rows",
+                    columns: [
+                        { key: "type", label: "Item type (or *)", type: "item" },
+                        { key: "price", label: "Price paid", type: "number", def: 3 }
+                    ]
+                }
+            ]
+        },
+        "value.constant": {
+            cat: "Values", title: "Constant",
+            inputs: [],
+            outputs: [{ label: "Value", type: "number" }],
+            fields: [
+                { key: "value", label: "Value", type: "number", def: 0 }
+            ]
+        }
+    };
+
+    var state = {
+        id: "",
+        name: "",
+        kind: "creature",
+        baseType: "",
+        overrides: {},
+        capabilities: [],
+        suppress: [],
+        unique: false,
+        uniqueMaps: "",
+        uniqueDelay: 0,
+        fields: null,
+        fieldsType: "",
+        inheritedAbilities: [],
+        scriptQuery: "",
+        scriptResults: null,
+        scriptDetail: null,
+        nodes: [],
+        connections: [],
+        selected: null,
+        revision: ""
+    };
+
+    var capabilityList = [];
+
+    var view = { tx: 40, ty: 40, s: 1 };
+
+    var drag = null;
+    var pendingLink = null;
+    var nodeSeq = 0;
+
+    var dom = {
+        canvas: document.getElementById("protoCanvas"),
+        world: document.getElementById("protoWorld"),
+        edges: document.getElementById("protoEdges"),
+        palette: document.getElementById("protoPalette"),
+        search: document.getElementById("protoSearch"),
+        inspector: document.getElementById("protoInspector"),
+        status: document.getElementById("protoStatus"),
+        name: document.getElementById("protoName"),
+        kind: document.getElementById("protoKind"),
+        entries: document.getElementById("protoEntries"),
+        creatureTypes: document.getElementById("protoCreatureTypes"),
+        itemTypes: document.getElementById("protoItemTypes")
+    };
+
+    /* ============================================================
+       helpers
+       ============================================================ */
+
+    function specOf(type) {
+        return NODE_SPECS[type] || null;
+    }
+
+    function nodeById(id) {
+        for (var i = 0; i < state.nodes.length; i++) {
+            if (state.nodes[i].id === id) {
+                return state.nodes[i];
+            }
+        }
+        return null;
+    }
+
+    function esc(value) {
+        return String(value === undefined || value === null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function slugify(value) {
+        return String(value || "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 48);
+    }
+
+    function setStatus(text, cls) {
+        dom.status.textContent = text;
+        dom.status.className = "proto-status" + (cls ? " " + cls : "");
+    }
+
+    function api(url, options) {
+        return fetch(API + url, options || {})
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        data.httpStatus = response.status;
+
+                        try {
+                            Object.defineProperty(data, "__revision", {
+                                value: response.headers.get("X-Content-Revision") || "",
+                                enumerable: false
+                            });
+                        } catch (ignore) {
+                            // A frozen response is still a usable response.
+                        }
+
+                        return data;
+                    });
+            });
+    }
+
+    /* ============================================================
+       rendering
+       ============================================================ */
+
+    function defaultsFor(fields) {
+        var props = {};
+        for (var i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            if (field.type === "rows") {
+                props[field.key] = [];
+            } else if (field.def !== undefined) {
+                props[field.key] = field.def;
+            } else if (field.type === "number") {
+                props[field.key] = 0;
+            } else if (field.type === "bool") {
+                props[field.key] = false;
+            } else {
+                props[field.key] = "";
+            }
+        }
+        return props;
+    }
+
+    function addNode(type, x, y) {
+        var spec = specOf(type);
+        if (!spec) {
+            return null;
+        }
+
+        var node = {
+            id: "n" + (++nodeSeq),
+            type: type,
+            x: x,
+            y: y,
+            props: defaultsFor(spec.fields)
+        };
+
+        state.nodes.push(node);
+        state.selected = node.id;
+        render();
+        return node;
+    }
+
+    function nodeRowCount(node) {
+        var spec = specOf(node.type);
+        if (!spec) {
+            return 0;
+        }
+        return Math.max(spec.inputs.length, spec.outputs.length);
+    }
+
+    function nodeHtml(node) {
+        var spec = specOf(node.type);
+        if (!spec) {
+            return "";
+        }
+
+        var rows = nodeRowCount(node);
+        var html = [];
+
+        html.push(
+            '<div class="proto-node' + (state.selected === node.id ? " selected" : "") +
+            '" data-id="' + node.id + '" style="left:' + node.x + "px;top:" + node.y + 'px">'
+        );
+
+        html.push(
+            '<div class="proto-node-head" data-drag="1">' +
+            "<span>" + esc(spec.title) + "</span>" +
+            "<small>" + esc(spec.cat) + "</small>" +
+            "</div>"
+        );
+
+        html.push('<div class="proto-node-rows">');
+
+        for (var i = 0; i < rows; i++) {
+            var input = spec.inputs[i];
+            var output = spec.outputs[i];
+
+            html.push('<div class="proto-node-row">');
+
+            if (input) {
+                html.push(
+                    '<span class="proto-pin in ' + (PIN_COLORS[input.type] || "ref") +
+                    '" data-node="' + node.id + '" data-dir="in" data-idx="' + i +
+                    '" title="' + esc(input.label || input.type) + '"></span>'
+                );
+                html.push('<span class="label">' + esc(input.label || "exec") + "</span>");
+            } else {
+                html.push("<span></span>");
+            }
+
+            if (output) {
+                html.push('<span class="label">' + esc(output.label || "exec") + "</span>");
+                html.push(
+                    '<span class="proto-pin out ' + (PIN_COLORS[output.type] || "ref") +
+                    '" data-node="' + node.id + '" data-dir="out" data-idx="' + i +
+                    '" title="' + esc(output.label || output.type) + '"></span>'
+                );
+            } else {
+                html.push("<span></span>");
+            }
+
+            html.push("</div>");
+        }
+
+        html.push("</div></div>");
+
+        return html.join("");
+    }
+
+    function render() {
+        dom.world.innerHTML = state.nodes.map(nodeHtml).join("");
+        applyView();
+        renderInspector();
+        drawEdges();
+    }
+
+    function applyView() {
+        dom.world.style.transform =
+            "translate(" + view.tx + "px," + view.ty + "px) scale(" + view.s + ")";
+    }
+
+    function pinPoint(nodeId, dir, idx) {
+        var element = dom.world.querySelector(
+            '.proto-node[data-id="' + nodeId + '"] .proto-pin.' + dir +
+            '[data-idx="' + idx + '"]'
+        );
+
+        if (!element) {
+            return null;
+        }
+
+        var canvasRect = dom.canvas.getBoundingClientRect();
+        var rect = element.getBoundingClientRect();
+
+        return {
+            x: rect.left + rect.width / 2 - canvasRect.left,
+            y: rect.top + rect.height / 2 - canvasRect.top
+        };
+    }
+
+    function drawEdges() {
+        while (dom.edges.firstChild) {
+            dom.edges.removeChild(dom.edges.firstChild);
+        }
+
+        for (var i = 0; i < state.connections.length; i++) {
+            var link = state.connections[i];
+            var from = pinPoint(link.from.node, "out", link.from.pin);
+            var to = pinPoint(link.to.node, "in", link.to.pin);
+
+            if (!from || !to) {
+                continue;
+            }
+
+            dom.edges.appendChild(pathElement(from, to));
+        }
+
+        if (pendingLink && pendingLink.point) {
+            var start = pinPoint(
+                pendingLink.node,
+                pendingLink.dir,
+                pendingLink.pin
+            );
+
+            if (start) {
+                var temp = pathElement(start, pendingLink.point);
+                temp.setAttribute("stroke-dasharray", "4 4");
+                dom.edges.appendChild(temp);
+            }
+        }
+    }
+
+    function pathElement(from, to) {
+        var path = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "path"
+        );
+
+        var offset = Math.max(40, Math.abs(to.x - from.x) * 0.5);
+
+        path.setAttribute(
+            "d",
+            "M " + from.x + " " + from.y +
+            " C " + (from.x + offset) + " " + from.y + ", " +
+            (to.x - offset) + " " + to.y + ", " +
+            to.x + " " + to.y
+        );
+
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#8a8a8a");
+        path.setAttribute("stroke-width", "2");
+
+        return path;
+    }
+
+    /* ============================================================
+       palette
+       ============================================================ */
+
+    function renderPalette() {
+        var filter = dom.search.value.trim().toLowerCase();
+        var groups = {};
+        var order = [];
+
+        Object.keys(NODE_SPECS).forEach(function (type) {
+            var spec = NODE_SPECS[type];
+
+            if (filter &&
+                spec.title.toLowerCase().indexOf(filter) < 0 &&
+                spec.cat.toLowerCase().indexOf(filter) < 0 &&
+                type.toLowerCase().indexOf(filter) < 0) {
+                return;
+            }
+
+            if (!groups[spec.cat]) {
+                groups[spec.cat] = [];
+                order.push(spec.cat);
+            }
+
+            groups[spec.cat].push({ type: type, title: spec.title });
+        });
+
+        var html = [];
+
+        order.forEach(function (category) {
+            html.push('<div class="proto-palette-group">');
+            html.push('<div class="proto-palette-group-title">' + esc(category) + "</div>");
+
+            groups[category].forEach(function (item) {
+                html.push(
+                    '<button class="proto-palette-item" data-type="' + item.type + '">' +
+                    esc(item.title) + "</button>"
+                );
+            });
+
+            html.push("</div>");
+        });
+
+        if (!html.length) {
+            html.push('<p class="proto-empty">No matching nodes.</p>');
+        }
+
+        dom.palette.innerHTML = html.join("");
+    }
+
+    /* ============================================================
+       inspector
+       ============================================================ */
+
+    function renderInspector() {
+        var node = nodeById(state.selected);
+
+        if (!node) {
+            renderDefinition();
+            return;
+        }
+
+        var spec = specOf(node.type);
+        var html = ['<h2>Inspector</h2>'];
+
+        html.push(
+            '<div class="proto-field">' +
+            "<label>Node</label>" +
+            '<input type="text" value="' + esc(spec.title) + '" disabled />' +
+            "</div>"
+        );
+
+        spec.fields.forEach(function (field) {
+            var value = node.props[field.key];
+
+            html.push('<div class="proto-field">');
+            html.push("<label>" + esc(field.label) + "</label>");
+
+            if (field.type === "textarea") {
+                html.push(
+                    '<textarea data-field="' + field.key + '">' +
+                    esc(value) + "</textarea>"
+                );
+            } else if (field.type === "bool") {
+                html.push(
+                    '<select data-field="' + field.key + '">' +
+                    '<option value="true"' + (value === true ? " selected" : "") + ">Yes</option>" +
+                    '<option value="false"' + (value === false ? " selected" : "") + ">No</option>" +
+                    "</select>"
+                );
+            } else if (field.type === "select") {
+                var options = field.options.map(function (option) {
+                    return '<option value="' + esc(option) + '"' +
+                        (String(value) === String(option) ? " selected" : "") +
+                        ">" + esc(option) + "</option>";
+                }).join("");
+
+                html.push(
+                    '<select data-field="' + field.key + '">' + options + "</select>"
+                );
+            } else if (field.type === "creature" || field.type === "item") {
+                html.push(
+                    '<input type="text" data-field="' + field.key + '" value="' +
+                    esc(value) + '" list="' +
+                    (field.type === "creature" ? "protoCreatureTypes" : "protoItemTypes") +
+                    '" placeholder="type a class name" />'
+                );
+            } else if (field.type === "number") {
+                html.push(
+                    '<input type="number" data-field="' + field.key + '" value="' +
+                    esc(value === undefined ? 0 : value) + '" />'
+                );
+            } else {
+                html.push(
+                    '<input type="text" data-field="' + field.key + '" value="' +
+                    esc(value) + '" />'
+                );
+            }
+
+            html.push("</div>");
+        });
+
+        spec.fields.forEach(function (field) {
+            if (field.type !== "rows") {
+                return;
+            }
+
+            var rows = Array.isArray(node.props[field.key])
+                ? node.props[field.key]
+                : [];
+
+            html.push('<div class="proto-field">');
+            html.push("<label>" + esc(field.label) + "</label>");
+            html.push('<table class="proto-rows"><thead><tr>');
+
+            field.columns.forEach(function (column) {
+                html.push("<th>" + esc(column.label || column.key) + "</th>");
+            });
+
+            html.push("<th></th></tr></thead><tbody>");
+
+            rows.forEach(function (row, index) {
+                html.push("<tr>");
+
+                field.columns.forEach(function (column) {
+                    var cellValue = row[column.key];
+
+                    html.push('<td><input type="' +
+                        (column.type === "number" ? "number" : "text") +
+                        '" data-row="' + field.key + '" data-index="' + index +
+                        '" data-column="' + column.key + '" value="' +
+                        esc(cellValue === undefined ? (column.def || "") : cellValue) +
+                        '"' +
+                        (column.type === "item"
+                            ? ' list="protoItemTypes"'
+                            : column.type === "creature"
+                                ? ' list="protoCreatureTypes"'
+                                : "") +
+                        " /></td>");
+                });
+
+                html.push(
+                    '<td><button data-remove-row="' + field.key +
+                    '" data-index="' + index + '" title="Remove row">&times;</button></td>'
+                );
+
+                html.push("</tr>");
+            });
+
+            html.push("</tbody></table>");
+
+            html.push(
+                '<button class="proto-btn secondary" data-add-row="' + field.key +
+                '">Add row</button>'
+            );
+
+            html.push("</div>");
+        });
+
+        html.push(
+            '<button class="proto-btn danger" id="protoDeleteNode">Delete node</button>'
+        );
+
+        dom.inspector.innerHTML = html.join("");
+    }
+
+    /* ============================================================
+       definition panel
+       ============================================================ */
+
+    function renderDefinition() {
+        var html = ["<h2>Definition</h2>"];
+
+        var listName = state.kind === "item"
+            ? "protoItemTypes"
+            : "protoCreatureTypes";
+
+        html.push('<div class="proto-field">');
+        html.push("<label>Base type (inherited)</label>");
+        html.push(
+            '<input type="text" id="protoBaseType" value="' + esc(state.baseType) +
+            '" list="' + listName + '" placeholder="e.g. Orc" />'
+        );
+        html.push("</div>");
+
+        html.push('<div class="proto-row">');
+        html.push(
+            '<button class="proto-btn secondary" id="protoLoadFields">' +
+            (state.fields ? "Reload inherited fields" : "Load inherited fields") +
+            "</button>"
+        );
+        html.push("</div>");
+
+        html.push(
+            '<p class="proto-note">' +
+            (state.baseType
+                ? "Values are inherited from " + esc(state.baseType) +
+                  ". Set a field to override it; clear it to inherit again."
+                : "Pick a base type to see what it inherits. The compiled class " +
+                  "stays the behaviour substrate; overrides are applied on top.") +
+            "</p>"
+        );
+
+        html.push('<h3 class="proto-sub">Script index</h3>');
+
+        html.push(
+            '<div class="proto-field">' +
+            "<label>Find a compiled script</label>" +
+            '<input type="text" id="protoScriptQuery" value="' +
+            esc(state.scriptQuery) +
+            '" placeholder="part of a class name, e.g. Soth" />' +
+            "</div>"
+        );
+
+        html.push('<div class="proto-row">');
+        html.push(
+            '<button class="proto-btn secondary" id="protoScriptSearch">Search</button>' +
+            '<button class="proto-btn secondary" id="protoScriptClear">Clear</button>'
+        );
+        html.push("</div>");
+
+        html.push(
+            '<div id="protoScriptResults" class="proto-index">' +
+            scriptResultsHtml() +
+            "</div>"
+        );
+
+        if (state.fields && state.fieldsType &&
+            state.fieldsType !== state.baseType) {
+            html.push(
+                '<p class="proto-note" style="color:#ff7b6b">' +
+                "Showing fields from " + esc(state.fieldsType) +
+                ". Reload to read " + esc(state.baseType) + ".</p>"
+            );
+        }
+
+        if (state.kind !== "item") {
+            html.push('<h3 class="proto-sub">World presence</h3>');
+
+            html.push('<div class="proto-prop">');
+            html.push("<label>Unique</label>");
+            html.push(
+                '<label style="display:flex;align-items:center;gap:6px">' +
+                '<input type="checkbox" id="protoUnique"' +
+                (state.unique ? " checked" : "") +
+                " /> Only one in the world</label>"
+            );
+            html.push("<span></span>");
+            html.push("</div>");
+
+            html.push('<div class="proto-prop">');
+            html.push("<label>Facets</label>");
+            html.push(
+                '<input type="text" id="protoUniqueMaps" ' +
+                'placeholder="Felucca,Trammel" value="' +
+                esc(state.uniqueMaps) + '" />'
+            );
+            html.push("<span></span>");
+            html.push("</div>");
+
+            html.push('<div class="proto-prop">');
+            html.push("<label>Respawn delay</label>");
+            html.push(
+                '<input type="number" min="0" id="protoUniqueDelay" ' +
+                'placeholder="0" value="' + (state.uniqueDelay || 0) + '" />'
+            );
+            html.push("<span></span>");
+            html.push("</div>");
+
+            html.push(
+                '<p class="proto-note">A unique creature exists once. It is ' +
+                "spawned at world load at a random valid point on one of the " +
+                "listed facets, and killing it starts the delay, after which " +
+                "another one appears. Empty facets means Felucca, Trammel, " +
+                "Ilshenar, Malas, Tokuno and TerMur. A manual spawn from the " +
+                "Lab is an extra copy.</p>"
+            );
+        }
+
+        if (state.fields) {
+            html.push(
+                '<input type="search" id="protoFieldFilter" placeholder="Filter fields" />'
+            );
+
+            var shown = 0;
+
+            state.fields.forEach(function (group) {
+                if (!group.properties || !group.properties.length) {
+                    return;
+                }
+
+                html.push('<div class="proto-group">');
+                html.push(
+                    '<div class="proto-group-title">' + esc(group.name) + "</div>"
+                );
+
+                group.properties.forEach(function (property) {
+                    if (!property.writable) {
+                        return;
+                    }
+
+                    shown++;
+
+                    var overridden =
+                        Object.prototype.hasOwnProperty.call(
+                            state.overrides, property.name);
+
+                    html.push(
+                        '<div class="proto-prop" data-prop-row="' +
+                        esc(property.name) + '">'
+                    );
+                    html.push("<label>" + esc(property.name) + "</label>");
+                    html.push(
+                        '<input type="text" data-prop="' + esc(property.name) +
+                        '" placeholder="' + esc(property.value) + '" value="' +
+                        esc(overridden ? state.overrides[property.name] : "") +
+                        '" />'
+                    );
+
+                    if (overridden) {
+                        html.push(
+                            '<button class="proto-clear" data-clear-prop="' +
+                            esc(property.name) +
+                            '" title="Remove override">&times;</button>'
+                        );
+                    } else {
+                        html.push("<span></span>");
+                    }
+
+                    html.push("</div>");
+                });
+
+                html.push("</div>");
+            });
+
+            if (shown === 0) {
+                html.push('<p class="proto-empty">No writable fields on this type.</p>');
+            }
+        }
+
+        html.push('<h3 class="proto-sub">Capabilities</h3>');
+        html.push('<div class="proto-chips">');
+
+        if (!state.capabilities.length) {
+            html.push('<span class="proto-empty">None assigned.</span>');
+        }
+
+        state.capabilities.forEach(function (id) {
+            html.push(
+                '<span class="proto-chip">' + esc(id) +
+                ' <button data-remove-cap="' + esc(id) +
+                '" title="Remove">&times;</button></span>'
+            );
+        });
+
+        html.push("</div>");
+
+        html.push('<div class="proto-row">');
+        html.push('<select id="protoCapabilityPick">');
+
+        var offered = 0;
+
+        capabilityList.forEach(function (capability) {
+            if (state.capabilities.indexOf(capability.id) >= 0) {
+                return;
+            }
+
+            offered++;
+            html.push(
+                '<option value="' + esc(capability.id) + '">' + esc(capability.id) +
+                " (" + esc(capability.family) + ")</option>"
+            );
+        });
+
+        if (offered === 0) {
+            html.push('<option value="">No capabilities available</option>');
+        }
+
+        html.push("</select>");
+        html.push(
+            '<button class="proto-btn secondary" id="protoAddCapability">Add</button>'
+        );
+        html.push("</div>");
+
+        html.push('<h3 class="proto-sub">Inherited abilities</h3>');
+        html.push('<div class="proto-chips">');
+
+        if (!state.inheritedAbilities.length) {
+            html.push(
+                '<span class="proto-empty">' +
+                (state.fields
+                    ? "This type grants no abilities in its constructor."
+                    : "Load inherited fields to list them.") +
+                "</span>"
+            );
+        }
+
+        state.inheritedAbilities.forEach(function (id) {
+            var suppressed = state.suppress.indexOf(id) >= 0;
+
+            html.push(
+                '<button class="proto-chip' + (suppressed ? " on" : "") +
+                '" data-toggle-suppress="' + esc(id) + '">' +
+                esc(id) + (suppressed ? " \u2014 suppressed" : "") + "</button>"
+            );
+        });
+
+        html.push("</div>");
+
+        html.push(
+            '<p class="proto-note">Behaviour graph: ' + state.nodes.length +
+            " node(s). The graph is optional; select a node to edit it." +
+            "</p>"
+        );
+
+        dom.inspector.innerHTML = html.join("");
+    }
+
+    function handleDefinitionInput(event) {
+        if (event.target.id === "protoScriptQuery") {
+            state.scriptQuery = event.target.value;
+            scheduleScriptSearch();
+            return true;
+        }
+
+        if (event.target.id === "protoBaseType") {
+            state.baseType = event.target.value.trim();
+            return true;
+        }
+
+        if (event.target.id === "protoUnique") {
+            state.unique = !!event.target.checked;
+            return true;
+        }
+
+        if (event.target.id === "protoUniqueMaps") {
+            state.uniqueMaps = event.target.value.trim();
+            return true;
+        }
+
+        if (event.target.id === "protoUniqueDelay") {
+            state.uniqueDelay = Math.max(0, Number(event.target.value) || 0);
+            return true;
+        }
+
+        if (event.target.id === "protoFieldFilter") {
+            filterFields(event.target.value);
+            return true;
+        }
+
+        var property = event.target.getAttribute("data-prop");
+
+        if (property !== null) {
+            var value = event.target.value;
+
+            if (value === "") {
+                delete state.overrides[property];
+            } else {
+                state.overrides[property] = value;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    function handleDefinitionClick(event) {
+        if (event.target.id === "protoScriptSearch") {
+            searchScripts();
+            return true;
+        }
+
+        if (event.target.id === "protoScriptClear") {
+            state.scriptQuery = "";
+            state.scriptResults = null;
+            state.scriptDetail = null;
+            render();
+            return true;
+        }
+
+        var useScript = event.target.getAttribute("data-script-use");
+
+        if (useScript) {
+            adoptScript(useScript);
+            return true;
+        }
+
+        var detailScript = event.target.getAttribute("data-script-detail");
+
+        if (detailScript) {
+            showScriptDetail(detailScript);
+            return true;
+        }
+
+        if (event.target.id === "protoLoadFields") {
+            loadFields();
+            return true;
+        }
+
+        if (event.target.id === "protoAddCapability") {
+            var pick = document.getElementById("protoCapabilityPick");
+
+            if (pick && pick.value && state.capabilities.indexOf(pick.value) < 0) {
+                state.capabilities.push(pick.value);
+                render();
+            }
+
+            return true;
+        }
+
+        var removeCap = event.target.getAttribute("data-remove-cap");
+
+        if (removeCap) {
+            state.capabilities = state.capabilities.filter(function (entry) {
+                return entry !== removeCap;
+            });
+
+            render();
+            return true;
+        }
+
+        var clearProp = event.target.getAttribute("data-clear-prop");
+
+        if (clearProp) {
+            delete state.overrides[clearProp];
+            render();
+            return true;
+        }
+
+        var toggle = event.target.getAttribute("data-toggle-suppress");
+
+        if (toggle) {
+            var index = state.suppress.indexOf(toggle);
+
+            if (index >= 0) {
+                state.suppress.splice(index, 1);
+            } else {
+                state.suppress.push(toggle);
+            }
+
+            render();
+            return true;
+        }
+
+        return false;
+    }
+
+    function filterFields(text) {
+        var needle = String(text || "").toLowerCase();
+        var rows = dom.inspector.querySelectorAll("[data-prop-row]");
+
+        for (var i = 0; i < rows.length; i++) {
+            var name = rows[i].getAttribute("data-prop-row").toLowerCase();
+            rows[i].style.display =
+                (!needle || name.indexOf(needle) >= 0) ? "" : "none";
+        }
+    }
+
+    function loadCapabilities() {
+        return api("capabilities").then(function (data) {
+            if (data && data.ok) {
+                capabilityList = data.capabilities || [];
+            }
+
+            render();
+        }).catch(function () {
+            render();
+        });
+    }
+
+    /* ============================================================
+       script index
+       ============================================================ */
+
+    function scriptApi(route) {
+        return fetch("/api/scripts/" + route, {
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        }).then(function (response) {
+            return response.json()
+                .catch(function () { return {}; })
+                .then(function (data) {
+                    if (!response.ok && !(data && data.error)) {
+                        data = data || {};
+                        data.error = "HTTP " + response.status;
+                    }
+
+                    return data;
+                });
+        });
+    }
+
+    function scriptResultsHtml() {
+        if (!state.scriptResults) {
+            return "";
+        }
+
+        if (!state.scriptResults.length) {
+            return '<p class="proto-empty">No compiled type matches that.</p>';
+        }
+
+        var rows = [];
+
+        rows.push(
+            '<p class="proto-empty">' + state.scriptResults.length +
+            " match(es)</p>"
+        );
+
+        state.scriptResults.forEach(function (item) {
+            rows.push('<div class="proto-index-row">');
+
+            rows.push('<div class="proto-index-main">');
+            rows.push("<strong>" + esc(item.name) + "</strong>");
+            rows.push(
+                '<span class="proto-index-meta">' + esc(item.kind) +
+                (item.baseType ? " &middot; from " + esc(item.baseType) : "") +
+                (item["abstract"] ? " &middot; abstract" : "") +
+                " &middot; " + item.properties + " field(s)" +
+                (item.commands ? " &middot; " + item.commands + " command(s)" : "") +
+                "</span>"
+            );
+            rows.push("</div>");
+
+            if (item.kind !== "tool") {
+                rows.push(
+                    '<button class="proto-btn secondary" data-script-use="' +
+                    esc(item.name) + '">Use as base</button>'
+                );
+            }
+
+            rows.push(
+                '<button class="proto-btn secondary" data-script-detail="' +
+                esc(item.name) + '">Details</button>'
+            );
+
+            rows.push("</div>");
+        });
+
+        if (state.scriptDetail) {
+            rows.push('<div class="proto-index-detail">');
+
+            rows.push(
+                "<strong>" + esc(state.scriptDetail.name) + "</strong>" +
+                '<span class="proto-index-meta">' +
+                esc(state.scriptDetail.kind) +
+                (state.scriptDetail.baseType
+                    ? " &middot; from " + esc(state.scriptDetail.baseType)
+                    : "") +
+                "</span>"
+            );
+
+            if (state.scriptDetail.commands &&
+                state.scriptDetail.commands.length) {
+                rows.push(
+                    "<div><strong>Commands</strong> " +
+                    state.scriptDetail.commands.map(function (command) {
+                        return "[" + esc(command.name) + "] (" +
+                            esc(command.access) + ")";
+                    }).join(" ") +
+                    "</div>"
+                );
+            }
+
+            if (state.scriptDetail.properties &&
+                state.scriptDetail.properties.length) {
+                rows.push(
+                    "<div><strong>Writable fields</strong> " +
+                    state.scriptDetail.properties.slice(0, 60).map(function (property) {
+                        return esc(property.name) + " : " + esc(property.type);
+                    }).join(", ") +
+                    (state.scriptDetail.properties.length > 60
+                        ? " ... " + (state.scriptDetail.properties.length - 60) + " more"
+                        : "") +
+                    "</div>"
+                );
+            }
+
+            rows.push("</div>");
+        }
+
+        return rows.join("");
+    }
+
+    function paintScriptIndex() {
+        var box = document.getElementById("protoScriptResults");
+
+        if (box) {
+            box.innerHTML = scriptResultsHtml();
+        }
+    }
+
+    var scriptSearchTimer = 0;
+
+    function searchScripts() {
+        var query = String(state.scriptQuery || "").trim();
+
+        state.scriptDetail = null;
+
+        if (query.length < 2) {
+            state.scriptResults = null;
+            paintScriptIndex();
+            return;
+        }
+
+        scriptApi(
+            "list?q=" + encodeURIComponent(query) + "&limit=40"
+        ).then(function (data) {
+            if (!data || !data.ok) {
+                setStatus((data && data.error) || "Script index unavailable.", "error");
+                return;
+            }
+
+            state.scriptResults = data.scripts || [];
+            paintScriptIndex();
+        }).catch(function (error) {
+            setStatus("Script index unavailable: " + error.message, "error");
+        });
+    }
+
+    function scheduleScriptSearch() {
+        window.clearTimeout(scriptSearchTimer);
+        scriptSearchTimer = window.setTimeout(searchScripts, 250);
+    }
+
+    function showScriptDetail(name) {
+        scriptApi("type?name=" + encodeURIComponent(name))
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    setStatus((data && data.error) || "Could not read that script.", "error");
+                    return;
+                }
+
+                state.scriptDetail = data.script;
+                paintScriptIndex();
+            })
+            .catch(function (error) {
+                setStatus("Could not read that script: " + error.message, "error");
+            });
+    }
+
+    function adoptScript(name) {
+        state.baseType = name;
+        state.fields = null;
+        state.fieldsType = "";
+
+        var input = document.getElementById("protoBaseType");
+
+        if (input) {
+            input.value = name;
+        }
+
+        loadFields();
+    }
+    function loadFields() {
+        if (!state.baseType) {
+            setStatus("Pick a base type first.", "error");
+            return;
+        }
+
+        setStatus("Reading " + state.baseType + "...");
+
+        api("properties?type=" + encodeURIComponent(state.baseType))
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    setStatus(
+                        "Could not read that type: " +
+                        ((data && data.error) || "unknown error"),
+                        "error"
+                    );
+                    return;
+                }
+
+                state.fields = data.groups || [];
+                state.fieldsType = state.baseType;
+                state.inheritedAbilities = data.inheritedAbilities || [];
+
+                render();
+                setStatus(
+                    "Loaded " + state.fields.length +
+                    " property groups from " + state.baseType + "."
+                );
+            })
+            .catch(function (error) {
+                setStatus("Could not read that type: " + error.message, "error");
+            });
+    }
+
+    /* ============================================================
+       interaction
+       ============================================================ */
+
+    function toGraph(event) {
+        var rect = dom.canvas.getBoundingClientRect();
+
+        return {
+            x: (event.clientX - rect.left - view.tx) / view.s,
+            y: (event.clientY - rect.top - view.ty) / view.s
+        };
+    }
+
+    dom.canvas.addEventListener("mousedown", function (event) {
+        var pin = event.target.closest(".proto-pin");
+
+        if (pin) {
+            event.preventDefault();
+
+            if (pin.classList.contains("out")) {
+                pendingLink = {
+                    node: pin.getAttribute("data-node"),
+                    dir: "out",
+                    pin: Number(pin.getAttribute("data-idx")),
+                    point: null
+                };
+            }
+
+            return;
+        }
+
+        var head = event.target.closest("[data-drag]");
+        var nodeElement = event.target.closest(".proto-node");
+
+        if (head && nodeElement) {
+            event.preventDefault();
+
+            var node = nodeById(nodeElement.getAttribute("data-id"));
+
+            if (!node) {
+                return;
+            }
+
+            state.selected = node.id;
+
+            var point = toGraph(event);
+
+            drag = {
+                kind: "node",
+                id: node.id,
+                offsetX: point.x - node.x,
+                offsetY: point.y - node.y
+            };
+
+            render();
+            return;
+        }
+
+        if (nodeElement) {
+            var picked = nodeById(nodeElement.getAttribute("data-id"));
+
+            if (picked) {
+                state.selected = picked.id;
+                render();
+            }
+
+            return;
+        }
+
+        // background: pan
+        drag = {
+            kind: "pan",
+            startX: event.clientX,
+            startY: event.clientY,
+            tx: view.tx,
+            ty: view.ty
+        };
+
+        dom.canvas.classList.add("panning");
+    });
+
+    window.addEventListener("mousemove", function (event) {
+        if (drag && drag.kind === "node") {
+            var node = nodeById(drag.id);
+
+            if (!node) {
+                return;
+            }
+
+            var point = toGraph(event);
+            node.x = Math.round(point.x - drag.offsetX);
+            node.y = Math.round(point.y - drag.offsetY);
+
+            var element = dom.world.querySelector(
+                '.proto-node[data-id="' + node.id + '"]'
+            );
+
+            if (element) {
+                element.style.left = node.x + "px";
+                element.style.top = node.y + "px";
+            }
+
+            drawEdges();
+            return;
+        }
+
+        if (drag && drag.kind === "pan") {
+            view.tx = drag.tx + (event.clientX - drag.startX);
+            view.ty = drag.ty + (event.clientY - drag.startY);
+
+            applyView();
+            drawEdges();
+            return;
+        }
+
+        if (pendingLink) {
+            pendingLink.point = toGraphPointer(event);
+            drawEdges();
+        }
+    });
+
+    window.addEventListener("mouseup", function (event) {
+        dom.canvas.classList.remove("panning");
+
+        if (pendingLink) {
+            var target = document.elementFromPoint(event.clientX, event.clientY);
+            var pin = target && target.closest ? target.closest(".proto-pin") : null;
+
+            if (pin && pin.classList.contains("in")) {
+                connect(
+                    pendingLink,
+                    pin.getAttribute("data-node"),
+                    Number(pin.getAttribute("data-idx"))
+                );
+            }
+
+            pendingLink = null;
+            drag = null;
+            render();
+            return;
+        }
+
+        drag = null;
+    });
+
+    function toGraphPointer(event) {
+        var rect = dom.canvas.getBoundingClientRect();
+
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top
+        };
+    }
+
+    function connect(source, targetNodeId, targetPin) {
+        var fromNode = nodeById(source.node);
+        var toNode = nodeById(targetNodeId);
+
+        if (!fromNode || !toNode || fromNode.id === toNode.id) {
+            return;
+        }
+
+        var fromSpec = specOf(fromNode.type);
+        var toSpec = specOf(toNode.type);
+        var output = fromSpec.outputs[source.pin];
+        var input = toSpec.inputs[targetPin];
+
+        if (!output || !input) {
+            return;
+        }
+
+        var bothExec = output.type === "exec" && input.type === "exec";
+        var bothData = output.type !== "exec" && input.type !== "exec";
+
+        if (!bothExec && !bothData) {
+            setStatus("Exec pins only connect to exec pins.", "error");
+            return;
+        }
+
+        //
+        // Data pins carry different things: a corpse is not a creature.
+        // Pins without a kind stay wildcards.
+        //
+        if (bothData && output.of && input.of && output.of !== input.of) {
+            setStatus(
+                (output.label || "That output") + " carries a " + output.of +
+                ", but " + (input.label || "that input") +
+                " expects a " + input.of + ".",
+                "error");
+            return;
+        }
+
+        // one link per input pin
+        state.connections = state.connections.filter(function (link) {
+            return !(link.to.node === targetNodeId && link.to.pin === targetPin);
+        });
+
+        state.connections.push({
+            from: { node: fromNode.id, pin: source.pin },
+            to: { node: toNode.id, pin: targetPin }
+        });
+
+        setStatus("Connected " + fromSpec.title + " -> " + toSpec.title + ".", "ok");
+    }
+
+    dom.canvas.addEventListener("wheel", function (event) {
+        event.preventDefault();
+
+        var before = toGraph(event);
+        var factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        var next = Math.min(1.8, Math.max(0.35, view.s * factor));
+
+        view.s = next;
+
+        var rect = dom.canvas.getBoundingClientRect();
+
+        view.tx = event.clientX - rect.left - before.x * view.s;
+        view.ty = event.clientY - rect.top - before.y * view.s;
+
+        applyView();
+        drawEdges();
+    }, { passive: false });
+
+    dom.palette.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-type]");
+
+        if (!button) {
+            return;
+        }
+
+        var rect = dom.canvas.getBoundingClientRect();
+        var center = {
+            x: (rect.width / 2 - view.tx) / view.s - 116,
+            y: (rect.height / 2 - view.ty) / view.s - 40
+        };
+
+        addNode(
+            button.getAttribute("data-type"),
+            Math.round(center.x),
+            Math.round(center.y)
+        );
+    });
+
+    dom.search.addEventListener("input", renderPalette);
+
+    dom.inspector.addEventListener("input", function (event) {
+        if (handleDefinitionInput(event)) {
+            return;
+        }
+
+        var node = nodeById(state.selected);
+
+        if (!node) {
+            return;
+        }
+
+        var field = event.target.getAttribute("data-field");
+
+        if (field) {
+            var value = event.target.value;
+
+            if (event.target.type === "number") {
+                value = Number(value);
+            } else if (event.target.tagName === "SELECT" &&
+                       (value === "true" || value === "false")) {
+                value = value === "true";
+            }
+
+            node.props[field] = value;
+            return;
+        }
+
+        var rowKey = event.target.getAttribute("data-row");
+
+        if (rowKey) {
+            var rows = node.props[rowKey] || [];
+            var index = Number(event.target.getAttribute("data-index"));
+            var column = event.target.getAttribute("data-column");
+
+            if (rows[index]) {
+                rows[index][column] = event.target.type === "number"
+                    ? Number(event.target.value)
+                    : event.target.value;
+            }
+        }
+    });
+
+    dom.inspector.addEventListener("click", function (event) {
+        if (handleDefinitionClick(event)) {
+            return;
+        }
+
+        var node = nodeById(state.selected);
+
+        if (!node) {
+            return;
+        }
+
+        if (event.target.id === "protoDeleteNode") {
+            state.nodes = state.nodes.filter(function (item) {
+                return item.id !== node.id;
+            });
+
+            state.connections = state.connections.filter(function (link) {
+                return link.from.node !== node.id && link.to.node !== node.id;
+            });
+
+            state.selected = null;
+            render();
+            return;
+        }
+
+        var addRow = event.target.getAttribute("data-add-row");
+
+        if (addRow) {
+            var spec = null;
+
+            specOf(node.type).fields.forEach(function (field) {
+                if (field.key === addRow) {
+                    spec = field;
+                }
+            });
+
+            if (spec) {
+                var row = {};
+
+                spec.columns.forEach(function (column) {
+                    row[column.key] = column.type === "number"
+                        ? (column.def || 0)
+                        : (column.options ? column.options[0] : "");
+                });
+
+                if (!Array.isArray(node.props[addRow])) {
+                    node.props[addRow] = [];
+                }
+
+                node.props[addRow].push(row);
+                renderInspector();
+            }
+
+            return;
+        }
+
+        var removeRow = event.target.getAttribute("data-remove-row");
+
+        if (removeRow) {
+            var list = node.props[removeRow] || [];
+            list.splice(Number(event.target.getAttribute("data-index")), 1);
+            renderInspector();
+        }
+    });
+
+    window.addEventListener("keydown", function (event) {
+        if (event.key === "Delete" && state.selected &&
+            document.activeElement === document.body) {
+            state.nodes = state.nodes.filter(function (node) {
+                return node.id !== state.selected;
+            });
+
+            state.connections = state.connections.filter(function (link) {
+                return link.from.node !== state.selected &&
+                       link.to.node !== state.selected;
+            });
+
+            state.selected = null;
+            render();
+        }
+
+        if (event.key === "Escape") {
+            pendingLink = null;
+            state.selected = null;
+            render();
+        }
+    });
+
+    /* ============================================================
+       definition document
+       ============================================================ */
+
+    function currentDocument() {
+        return {
+            version: 2,
+            id: state.id || slugify(state.name),
+            name: state.name,
+            kind: state.kind,
+            baseType: state.baseType,
+            overrides: state.overrides,
+            capabilities: state.capabilities,
+            suppress: state.suppress,
+            unique: state.unique === true,
+            uniqueMaps: state.unique ? state.uniqueMaps : "",
+            uniqueDelay: state.unique ? state.uniqueDelay : 0,
+            editor: "hello-world/prototyping-lab",
+            nodes: state.nodes.map(function (node) {
+                return {
+                    id: node.id,
+                    type: node.type,
+                    title: specOf(node.type).title,
+                    x: node.x,
+                    y: node.y,
+                    props: node.props
+                };
+            }),
+            connections: state.connections.map(function (link) {
+                return {
+                    from: { node: link.from.node, pin: link.from.pin },
+                    to: { node: link.to.node, pin: link.to.pin }
+                };
+            }),
+            meta: { updated: new Date().toISOString() }
+        };
+    }
+
+    function starterDefinition() {
+        state.id = "";
+        state.revision = "";
+        state.name = "";
+        state.kind = "creature";
+        state.baseType = "";
+        state.overrides = {};
+        state.capabilities = [];
+        state.suppress = [];
+        state.unique = false;
+        state.uniqueMaps = "";
+        state.uniqueDelay = 0;
+        state.fields = null;
+        state.fieldsType = "";
+        state.inheritedAbilities = [];
+        state.nodes = [];
+        state.connections = [];
+        state.selected = null;
+        nodeSeq = 0;
+
+        dom.name.value = "";
+        dom.kind.value = state.kind;
+
+        render();
+        setStatus("New definition. Choose a base type to inherit from.");
+    }
+
+    /* ============================================================
+       server round trips
+       ============================================================ */
+
+    function loadCatalog() {
+        return api("catalog").then(function (data) {
+            if (!data || !data.ok) {
+                setStatus("Catalog unavailable: " +
+                    ((data && data.error) || "unknown error"), "error");
+                return;
+            }
+
+            dom.creatureTypes.innerHTML = (data.creatures || [])
+                .map(function (entry) {
+                    return '<option value="' + esc(entry.name) + '"></option>';
+                })
+                .join("");
+
+            dom.itemTypes.innerHTML = (data.items || [])
+                .map(function (entry) {
+                    return '<option value="' + esc(entry.name) + '"></option>';
+                })
+                .join("");
+        });
+    }
+
+    function loadEntries() {
+        return api("entries").then(function (data) {
+            if (!data || !data.ok) {
+                return;
+            }
+
+            var options = ['<option value="">Load definition...</option>'];
+
+            (data.entries || []).forEach(function (entry) {
+                options.push(
+                    '<option value="' + esc(entry.id) + '">' +
+                    esc(entry.name || entry.id) +
+                    " (" + esc(entry.kind) + ", " + entry.nodes + " nodes)" +
+                    "</option>"
+                );
+            });
+
+            dom.entries.innerHTML = options.join("");
+        });
+    }
+
+    function spawnDefinition() {
+        if (!state.id) {
+            setStatus("Save the definition first, then spawn it.", "error");
+            return;
+        }
+
+        setStatus("Spawning \"" + state.name + "\"...");
+
+        api("spawn?id=" + encodeURIComponent(state.id), { method: "POST" })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    var detail = "unknown error";
+
+                    if (data) {
+                        detail = data.error ||
+                            (data.errors && data.errors.join(" ")) ||
+                            detail;
+                    }
+
+                    setStatus("Spawn failed: " + detail, "error");
+                    return;
+                }
+
+                var message = "Spawned " + data.name + " at " + data.x +
+                    "," + data.y + " (" + data.map + ")";
+
+                if (data.hits > 0) {
+                    message += ", " + data.hits + " hit points, " +
+                        (data.lootItems || 0) + " loot items";
+                }
+
+                message += ".";
+
+                if (data.warnings && data.warnings.length) {
+                    message += " " + data.warnings.join(" ");
+                }
+
+                setStatus(message + " It will come for you.", "ok");
+            })
+            .catch(function (error) {
+                setStatus("Spawn failed: " + error.message, "error");
+            });
+    }
+
+    function saveDefinition() {
+        state.name = dom.name.value.trim();
+        state.kind = dom.kind.value;
+
+        if (!state.name) {
+            setStatus("Give the definition a name first.", "error");
+            dom.name.focus();
+            return;
+        }
+
+        var documentBody = currentDocument();
+
+        if (!documentBody.id) {
+            documentBody.id = slugify(state.name);
+        }
+
+        if (!documentBody.id) {
+            setStatus("The name must contain letters or numbers.", "error");
+            return;
+        }
+
+        setStatus("Saving...");
+
+        api("entry", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Content-Revision": state.revision
+            },
+            body: JSON.stringify(documentBody)
+        }).then(function (data) {
+            if (data.httpStatus === 409) {
+                setStatus(
+                    data.error ||
+                    "This definition changed since it was loaded. Reload it before saving.",
+                    "error"
+                );
+                return;
+            }
+
+            if (!data.ok) {
+                setStatus(
+                    "Save failed: " +
+                    ((data.errors && data.errors.join(" ")) ||
+                        data.error || "unknown error"),
+                    "error"
+                );
+                return;
+            }
+
+            state.id = data.id;
+            state.revision = data.revision || "";
+            setStatus(
+                "Saved \"" + state.name + "\" to the encyclopedia (" +
+                data.nodes + " nodes, " + data.connections + " connections).",
+                "ok"
+            );
+
+            loadEntries();
+        }).catch(function (error) {
+            setStatus("Save failed: " + error.message, "error");
+        });
+    }
+
+    function loadDefinition(id) {
+        setStatus("Loading...");
+
+        api("entry?id=" + encodeURIComponent(id)).then(function (data) {
+            if (!data || data.nodes === undefined) {
+                setStatus("Could not load that definition.", "error");
+                return;
+            }
+
+            state.id = data.id || id;
+            state.revision = data.__revision || "";
+            state.name = data.name || "";
+            state.kind = data.kind || "creature";
+            state.baseType = data.baseType || "";
+            state.overrides = data.overrides || {};
+            state.capabilities = (data.capabilities || []).map(function (entry) {
+                return typeof entry === "string"
+                    ? entry
+                    : (entry && entry.id) || "";
+            }).filter(function (entry) {
+                return entry.length > 0;
+            });
+            state.suppress = data.suppress || [];
+            state.unique = data.unique === true;
+            state.uniqueMaps = data.uniqueMaps || "";
+            state.uniqueDelay = data.uniqueDelay || 0;
+            state.fields = null;
+            state.fieldsType = "";
+            state.inheritedAbilities = [];
+            state.nodes = (data.nodes || []).map(function (node) {
+                return {
+                    id: node.id,
+                    type: node.type,
+                    x: node.x || 0,
+                    y: node.y || 0,
+                    props: node.props || defaultsFor(
+                        specOf(node.type) ? specOf(node.type).fields : []
+                    )
+                };
+            });
+            state.connections = data.connections || [];
+            state.selected = null;
+
+            nodeSeq = 0;
+            state.nodes.forEach(function (node) {
+                var numeric = Number(String(node.id).replace(/\D+/g, ""));
+                if (numeric > nodeSeq) {
+                    nodeSeq = numeric;
+                }
+            });
+
+            dom.name.value = state.name;
+            dom.kind.value = state.kind;
+
+            render();
+
+            if (state.baseType) {
+                loadFields();
+            }
+
+            setStatus("Loaded \"" + state.name + "\".");
+        }).catch(function (error) {
+            setStatus("Load failed: " + error.message, "error");
+        });
+    }
+
+    function exportDefinition() {
+        state.name = dom.name.value.trim() || state.name;
+
+        var documentBody = currentDocument();
+
+        if (!state.name) {
+            setStatus("Give the definition a name first.", "error");
+            return;
+        }
+
+        if (!documentBody.id) {
+            documentBody.id = slugify(state.name);
+        }
+
+        var blob = new Blob(
+            [JSON.stringify(documentBody, null, 2)],
+            { type: "application/json" }
+        );
+
+        var link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = (state.id || documentBody.id) + ".json";
+        document.body.appendChild(link);
+        link.click();
+
+        setTimeout(function () {
+            URL.revokeObjectURL(link.href);
+            link.remove();
+        }, 0);
+
+        setStatus("Exported " + link.download + ".", "ok");
+    }
+
+    /* ============================================================
+       wiring
+       ============================================================ */
+
+    dom.name.addEventListener("input", function () {
+        state.name = dom.name.value.trim();
+    });
+
+    dom.kind.addEventListener("change", function () {
+        state.kind = dom.kind.value;
+    });
+
+    document.getElementById("protoNew").addEventListener("click", starterDefinition);
+    document.getElementById("protoSave").addEventListener("click", saveDefinition);
+    document.getElementById("protoSpawn").addEventListener("click", spawnDefinition);
+    document.getElementById("protoExport").addEventListener("click", exportDefinition);
+
+    dom.entries.addEventListener("change", function () {
+        if (dom.entries.value) {
+            loadDefinition(dom.entries.value);
+        }
+    });
+
+    renderPalette();
+    loadCatalog();
+    loadCapabilities();
+    loadEntries();
+    starterDefinition();
+
+    window.addEventListener("resize", drawEdges);
+})();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
 
 </body>
 </html>

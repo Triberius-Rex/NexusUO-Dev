@@ -4,6 +4,13 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 
+//
+// Item art is decoded through GDI+, which only exists on Windows. The
+// public entry points check the platform first and return "no art"
+// elsewhere, so the shard still runs on *nix without this feature.
+//
+#pragma warning disable CA1416
+
 namespace Server
 {
 	public static class ArtData
@@ -82,6 +89,13 @@ namespace Server
 
         public static Bitmap GetStatic(int index, out bool patched, bool checkmaxid)
 		{
+            if (!OperatingSystem.IsWindows())
+            {
+                patched = false;
+
+                return null;
+            }
+
 			try
 			{
 				index = GetLegalItemID(index, checkmaxid);
@@ -137,6 +151,11 @@ namespace Server
 		{
 			xMin = yMin = 0;
 			xMax = yMax = -1;
+
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
 
 			try
 			{

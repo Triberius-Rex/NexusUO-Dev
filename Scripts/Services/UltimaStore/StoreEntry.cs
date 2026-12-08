@@ -38,13 +38,19 @@ namespace Server.Engines.UOStore
         {
             Item item;
 
-            if (Constructor != null)
+            try
             {
-                item = Constructor(m, this);
+                item = Constructor != null
+                    ? Constructor(m, this)
+                    : Activator.CreateInstance(ItemType) as Item;
             }
-            else
+            catch (Exception ex)
             {
-                item = Activator.CreateInstance(ItemType) as Item;
+                Utility.WriteConsoleColor(
+                    ConsoleColor.Red,
+                    $"[Ultima Store Error]: {ItemType.Name} threw while constructing: {ex.Message}");
+
+                return false;
             }
 
             if (item != null)

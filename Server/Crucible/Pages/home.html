@@ -5,7 +5,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>NexusUO</title>
+    <title>Hello World</title>
 
     <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -21,7 +21,6 @@
             <span class="brand">
                 NexusUO
             </span>
-      
 
         </div>
 
@@ -70,6 +69,10 @@
             Event Engine
         </a>
 
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -94,12 +97,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -116,7 +135,7 @@
 <main class="container">
 
     <div class="eyebrow">
-        Welcome to NexusUO's
+        Welcome to
     </div>
 
     <h1>
@@ -137,7 +156,7 @@
         </h2>
 
         <p>
-            NexusUO exists to make world-building scalable.
+            Hello World exists to make world-building scalable.
         </p>
 
         <p style="margin-top:1rem;">
@@ -155,7 +174,7 @@
         </h2>
 
         <p>
-            This page, and many others throughout NexusUO, are served through
+            This page, and many others in the shard, are served through
             the WebUX Framework known as <strong>Hello World</strong>.
         </p>
 
@@ -190,7 +209,7 @@ Journal
         </h2>
 
         <p>
-            Every system in NexusUO is built from three fundamental concepts.
+            Every system in Hello World is built from three fundamental concepts.
         </p>
 
         <div class="workflow">
@@ -395,6 +414,26 @@ Journal
     function isMobile() {
         return window.innerWidth <= 900;
     }
+
+    const signOut =
+        document.getElementById("signOut");
+
+    signOut.addEventListener("click", function (event) {
+
+        event.preventDefault();
+
+        signOut.removeAttribute("href");
+
+        fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "same-origin"
+        }).then(function () {
+            window.location.href = "/login";
+        }).catch(function () {
+            window.location.href = "/login";
+        });
+
+    });
 
   
 })();

@@ -335,18 +335,17 @@ namespace Server.Engines.Quests
             // give rewards
             for (int i = 0; i < m_Rewards.Count; i++)
             {
-                Type type = m_Rewards[i].Type;
-
                 m_Rewards[i].GiveReward();
-
-                if (type == null)
-                    continue;
 
                 Item reward;
 
                 try
                 {
-                    reward = Activator.CreateInstance(type) as Item;
+                    //
+                    // A class reward is instantiated here; a definition
+                    // reward builds the item its document describes.
+                    //
+                    reward = m_Rewards[i].CreateItem();
                 }
                 catch (Exception e)
                 {

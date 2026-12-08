@@ -8,6 +8,9 @@ namespace Server.Engines.CannedEvil
         Venom,
         Pain,
         Greed,
-        Death
+        Death,
+
+        // Custom champion skull (Lord Soth, Horror of Krynn).
+        Lust
     }
 }

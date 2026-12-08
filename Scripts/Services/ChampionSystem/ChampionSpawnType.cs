@@ -17,7 +17,10 @@ namespace Server.Engines.CannedEvil
         Terror,
         Infuse,
         DragonTurtle,
-        Khaldun
+        Khaldun,
+
+        // Custom champion from the DeathKnight content pack.
+        HorrorofKrynn
     }
 
     public class ChampionSpawnInfo
@@ -126,13 +129,21 @@ namespace Server.Engines.CannedEvil
 				new[]{ typeof( Dimetrosaur ), typeof( Allosaurus ) }											   
 			} ),
 
-            new ChampionSpawnInfo( "Khaldun", typeof( KhalAnkur ), new[]{ "Banisher", "Enforcer", "Eradicator" } , new[] // Khal Ankur
-            {																					                        
-				new[]{ typeof( SkelementalKnight ), typeof( KhaldunBlood ) },							
+                        new ChampionSpawnInfo( "Khaldun", typeof( KhalAnkur ), new[]{ "Banisher", "Enforcer", "Eradicator" } , new[] // Khal Ankur
+            {																																			                        
+				new[]{ typeof( SkelementalKnight ), typeof( KhaldunBlood ) },							 
 				new[]{ typeof( SkelementalMage ), typeof( Viscera ) },											   
 				new[]{ typeof( CultistAmbusher  ), typeof( ShadowFiend ) },										
 				new[]{ typeof( KhalAnkurWarriors ) }											                    
-			} )
+			} ),
+
+            new ChampionSpawnInfo( "Horror of Krynn", typeof( LordSoth ), new[]{ "Bane", "Challenger", "Slayer" }, new[] // Horror of Krynn
+            {
+                new[]{ typeof( Skeleton ), typeof( Wraith ) },
+                new[]{ typeof( Spectre ), typeof( BoneMagi ) },
+                new[]{ typeof( UndeadKnight ), typeof( Lich ) },
+                new[]{ typeof( LichLord ), typeof( SkeletalDragon ) }
+            } )
         };
 
         public static ChampionSpawnInfo GetInfo(ChampionSpawnType type)

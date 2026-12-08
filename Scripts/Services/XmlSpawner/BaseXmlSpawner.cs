@@ -95,10 +95,6 @@ namespace Server.Mobiles
         }
 
         #region Static variable declarations
-        // name of mobile used to issue commands via the COMMAND keyword.  The accesslevel of the mobile will determine
-        // the accesslevel of commands that can be issued.
-        // if this is null, then COMMANDS can only be issued when triggered by players of the appropriate accesslevel
-        private static readonly string CommandMobileName = null;
 
         private static readonly Dictionary<string, typeKeyword> typeKeywordHash = new Dictionary<string, typeKeyword>();
 

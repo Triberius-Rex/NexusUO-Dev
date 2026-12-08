@@ -428,6 +428,30 @@ namespace Server.Items
         }
         #endregion
 
+        //
+        // A definition can replace a base type's name without replacing its
+        // compiled class. The class attribute still describes the base
+        // creature, so definitions use this to give their authored name a
+        // matching corpse label through CorpseNameOverride.
+        //
+        public static string ComposeCorpseName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            string trimmed = name.Trim();
+            char first = char.ToLowerInvariant(trimmed[0]);
+
+            string article = first == 'a' || first == 'e' || first == 'i' ||
+                             first == 'o' || first == 'u'
+                ? "an"
+                : "a";
+
+            return $"{article} {trimmed}'s corpse";
+        }
+
         public static string GetCorpseName(Mobile m)
         {
             if (m is BaseCreature bc && bc.CorpseNameOverride != null)

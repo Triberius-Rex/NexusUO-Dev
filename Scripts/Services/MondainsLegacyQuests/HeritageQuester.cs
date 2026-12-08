@@ -291,7 +291,7 @@ namespace Server.Engines.Quests
 
         #endregion
 
-        public virtual void Initialize()
+        public new virtual void Initialize()
         {
         }
 

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "name": "Fey",
+      "notes": "Fey creatures; at war with the undead.",
+      "enemies": [ "Undead" ]
+    },
+    {
+      "name": "GrayGoblin",
+      "notes": "Gray goblins; at war with the green goblins.",
+      "enemies": [ "GreenGoblin" ]
+    },
+    {
+      "name": "GreenGoblin",
+      "notes": "Green goblins; at war with the gray goblins.",
+      "enemies": [ "GrayGoblin" ]
+    },
+    {
+      "name": "Ophidian",
+      "notes": "Serpent people; at war with the Terathans.",
+      "enemies": [ "Terathan" ]
+    },
+    {
+      "name": "Orc",
+      "notes": "The orc clans; at war with the savages.",
+      "enemies": [ "Savage" ]
+    },
+    {
+      "name": "Predator",
+      "notes": "Predators hunt and fight Prey",
+      "enemies": [ "Prey" ]
+    },
+    {
+      "name": "Prey",
+      "notes": "Prey Fights Predators",
+      "enemies": [ "Predator" ]
+    },
+    {
+      "name": "Savage",
+      "notes": "The savage camp tribes; at war with the orcs.",
+      "enemies": [ "Orc" ]
+    },
+    {
+      "name": "Terathan",
+      "notes": "Spider people of the Terathan Keep; at war with the Ophidians.",
+      "enemies": [ "Ophidian" ]
+    },
+    {
+      "name": "Undead",
+      "notes": "Undead; at war with the fey.",
+      "enemies": [ "Fey" ]
+    }
+  ]
+}

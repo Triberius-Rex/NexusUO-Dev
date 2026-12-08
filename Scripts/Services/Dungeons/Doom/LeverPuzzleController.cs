@@ -547,7 +547,7 @@ namespace Server.Engines.Doom
         {
             private readonly Mobile m_Player;
             private readonly LeverPuzzleController m_Controller;
-            private int Count;
+            private new int Count;
             public RockTimer(Mobile player, LeverPuzzleController Controller)
                 : base(TimeSpan.Zero, TimeSpan.FromSeconds(.25))
             {

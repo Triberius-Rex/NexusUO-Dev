@@ -990,11 +990,52 @@ namespace Server.Mobiles
                     {
                         m_Mobile.DebugSay($"I will move towards my navpoint: {point}");
 
-                        MoveResult res = DoMoveImpl(m_Mobile.GetDirectionTo(point));
-
-                        if (res == MoveResult.Blocked)
+                        if (m_Mobile.NavPathfinding && AbandonNavPoint())
                         {
-                            CheckNavPoint();
+                            //
+                            // This point cannot be reached; the creature
+                            // walks the next one on the following tick.
+                            //
+                        }
+                        else
+                        {
+                            MoveResult res = DoMoveImpl(m_Mobile.GetDirectionTo(point));
+
+                            if (res == MoveResult.Blocked)
+                            {
+                                if (m_Mobile.NavPathfinding)
+                                {
+                                    //
+                                    // A blocked step would otherwise only
+                                    // skip ahead. MoveTo falls back to a
+                                    // PathFollower, so a route can go around
+                                    // a wall instead of needing a waypoint
+                                    // on every corner; if that fails too the
+                                    // next nav point is still taken.
+                                    //
+                                    // One reference per waypoint: MoveTo
+                                    // only reuses its PathFollower when the
+                                    // goal is the same object, and a fresh
+                                    // Point3D each tick would run A* from
+                                    // scratch every time.
+                                    //
+                                    if (m_NavGoal == null ||
+                                        m_NavGoalIndex != m_Mobile.CurrentNavPoint)
+                                    {
+                                        m_NavGoalIndex = m_Mobile.CurrentNavPoint;
+                                        m_NavGoal = new Point3D(point.X, point.Y, m_Mobile.Z);
+                                    }
+
+                                    if (!MoveTo(m_NavGoal, false, 1))
+                                    {
+                                        CheckNavPoint();
+                                    }
+                                }
+                                else
+                                {
+                                    CheckNavPoint();
+                                }
+                            }
                         }
                     }
                     else if (OnAtWayPoint())
@@ -2636,6 +2677,90 @@ namespace Server.Mobiles
 
         protected PathFollower m_Path;
 
+        //
+        // The nav point the pathfinder is currently working towards, held
+        // as one boxed reference so PathFollower's goal comparison can
+        // match across ticks.
+        //
+        private IPoint3D m_NavGoal;
+        private int m_NavGoalIndex = -1;
+
+        //
+        // Stuck detection for a routed creature: the tile it last moved
+        // from and when it got there.
+        //
+        private const int NavStuckMs = 15000;
+
+        private int m_NavStuckX = int.MinValue;
+        private int m_NavStuckY = int.MinValue;
+        private long m_NavStuckAt;
+
+        //
+        // A waypoint that can never be reached must not stop the column.
+        // The creature's own tile is the progress signal: no change for
+        // NavStuckMs while wandering means the current nav point is
+        // abandoned and the next one is taken. Pathfinding and this rule
+        // are opt-in with BaseCreature.NavPathfinding, so the direct-step
+        // lane walkers are untouched.
+        //
+        private bool AbandonNavPoint()
+        {
+            Map map = m_Mobile.Map;
+
+            if (map == null)
+            {
+                return false;
+            }
+
+            long now = Core.TickCount;
+
+            if (m_Mobile.X != m_NavStuckX || m_Mobile.Y != m_NavStuckY)
+            {
+                m_NavStuckX = m_Mobile.X;
+                m_NavStuckY = m_Mobile.Y;
+                m_NavStuckAt = now;
+                return false;
+            }
+
+            //
+            // A gap much longer than the check means the AI was not
+            // wandering - a fight, a hold - which is not being stuck.
+            //
+            if (m_NavStuckAt == 0 || now - m_NavStuckAt > NavStuckMs * 4)
+            {
+                m_NavStuckAt = now;
+                return false;
+            }
+
+            if (now - m_NavStuckAt < NavStuckMs)
+            {
+                return false;
+            }
+
+            m_NavStuckAt = now;
+            m_NavGoal = null;
+            m_NavGoalIndex = -1;
+
+            if (!m_Mobile.NavPoints.TryGetValue(map, out List<Point2D> points) ||
+                points == null)
+            {
+                return false;
+            }
+
+            int index = m_Mobile.CurrentNavPoint;
+
+            if (index < 0 || index >= points.Count)
+            {
+                return false;
+            }
+
+            m_Mobile.CurrentNavPoint = index + 1 >= points.Count ? -1 : index + 1;
+
+            m_Mobile.DebugSay($"Nav point {index} looks unreachable; taking the next one.");
+
+            return true;
+        }
+
         public virtual void OnTeleported()
         {
             if (m_Path != null)
@@ -2846,7 +2971,7 @@ namespace Server.Mobiles
 
             if (acqType == FightMode.Aggressor && m_Mobile.Aggressors.Count == 0 && m_Mobile.Aggressed.Count == 0)
             {
-                if (m_Mobile.Tribe == TribeType.None)
+                if (m_Mobile.TribeName == null)
                 {
                     m_Mobile.FocusMob = null;
                     return false;

@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Hello World - Commands</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .cmd-layout {
+            display: grid;
+            grid-template-columns: 230px minmax(0, 1fr);
+            gap: 2.5rem;
+
+            margin-top: 2rem;
+
+            align-items: start;
+        }
+
+        .cmd-nav {
+            position: sticky;
+            top: 2rem;
+
+            display: flex;
+            flex-direction: column;
+            gap: .15rem;
+
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+
+            padding: .9rem;
+        }
+
+        .cmd-nav-title {
+            color: var(--secondary-text);
+
+            text-transform: uppercase;
+            letter-spacing: .18em;
+            font-size: .72rem;
+
+            margin: .2rem .7rem .6rem;
+        }
+
+        .cmd-nav a {
+            display: block;
+
+            padding: .5rem .7rem;
+            border-radius: 10px;
+
+            color: var(--secondary-text);
+            text-decoration: none;
+
+            font-size: .92rem;
+            line-height: 1.4;
+        }
+
+        .cmd-nav a:hover {
+            color: var(--accent-color);
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .cmd-section {
+            margin-bottom: 2.5rem;
+        }
+
+        .cmd-section h2 {
+            color: var(--accent-color);
+            font-weight: 400;
+
+            margin: 0 0 .85rem;
+
+            scroll-margin-top: 1.5rem;
+        }
+
+        .cmd-section h3 {
+            font-weight: 500;
+
+            margin: 1.6rem 0 .5rem;
+        }
+
+        .cmd-section p {
+            line-height: 1.7;
+        }
+
+        .cmd-section ul {
+            line-height: 1.7;
+
+            padding-left: 1.2rem;
+        }
+
+        .cmd-table-wrap {
+            overflow-x: auto;
+
+            margin: .4rem 0 1.4rem;
+
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+        }
+
+        .cmd-table {
+            width: 100%;
+
+            border-collapse: collapse;
+
+            font-size: .92rem;
+            line-height: 1.55;
+        }
+
+        .cmd-table th {
+            text-align: left;
+
+            color: var(--secondary-text);
+
+            text-transform: uppercase;
+            letter-spacing: .12em;
+            font-size: .7rem;
+
+            padding: .8rem 1rem;
+
+            border-bottom: 1px solid var(--card-border);
+
+            white-space: nowrap;
+        }
+
+        .cmd-table td {
+            padding: .75rem 1rem;
+
+            border-bottom: 1px solid var(--card-border);
+
+            vertical-align: top;
+        }
+
+        .cmd-table tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .cmd-table td:first-child {
+            white-space: nowrap;
+        }
+
+        .cmd-table code {
+            font-size: .88em;
+
+            padding: .1rem .35rem;
+
+            border-radius: 6px;
+
+            background: rgba(255, 255, 255, .06);
+        }
+
+        @media (max-width: 900px) {
+            .cmd-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .cmd-nav {
+                position: static;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands" class="active">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Reference
+    </div>
+
+    <h1>
+        Every <span>command</span>
+    </h1>
+
+    <p class="lead">
+        Every command NexusUO adds, with its arguments, the access level it needs
+        and what it is for. Type them in the game client; stock RunUO commands are
+        still there and <code>[help</code> lists what your account may use.
+    </p>
+
+    <div class="cmd-layout">
+
+        <nav class="cmd-nav">
+            <span class="cmd-nav-title">Sections</span>
+                <a href="#spawn-engine">Spawn engine</a>
+                <a href="#spawn-node-tools">Spawn node tools</a>
+                <a href="#invasions">Invasions</a>
+                <a href="#events">Events</a>
+                <a href="#quests">Quests</a>
+                <a href="#prototypes-encyclopedia-definitions">Prototypes (encyclopedia definitions)</a>
+                <a href="#tribes-opposition-groupings">Tribes (opposition groupings)</a>
+                <a href="#doors-banners-and-attachments">Doors, banners and attachments</a>
+                <a href="#content-generators">Content generators</a>
+                <a href="#diagnostics">Diagnostics</a>
+                <a href="#stock-commands-you-will-need">Stock commands you will need</a>
+                <a href="#cautions">Cautions</a>
+        </nav>
+
+        <div class="cmd-body">
+<article class="cmd-section"><p>Every command is typed in the game client and starts with a bracket: <code>[JsonReload</code>. Arguments are separated by spaces.</p>
+<ul><li><code>&lt;angle brackets&gt;</code> mean required, <code>[square brackets]</code> mean optional.</li><li><code>a|b|c</code> means pick one.</li><li>Some commands ask you to <strong>target</strong> something after you press Enter; those say "then target" in the description.</li><li>Access level is the minimum a character needs. A command refuses silently or with "you do not have access" below that level.</li><li>The stock RunUO/ServUO commands (<code>[add</code>, <code>[props</code>, <code>[help</code> and the rest of the original shard) are still there; <code>[help</code> lists everything your access level allows. This page covers the commands NexusUO adds.</li></ul>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Level</th><th>Typical account</th></tr></thead>
+<tbody>
+<tr><td>Player</td><td>a normal player</td></tr>
+<tr><td>Counselor</td><td>junior staff</td></tr>
+<tr><td>GameMaster</td><td>staff who build and run content</td></tr>
+<tr><td>Seer</td><td>event staff</td></tr>
+<tr><td>Administrator</td><td>shard operators</td></tr>
+<tr><td>Developer / Owner</td><td>code owners</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="spawn-engine"><h2>Spawn engine</h2><p>The spawn database is <code>Spawns/all_spawns.json</code>, holding every spawn node. See <code>Documentation/spawn-engine.md</code> for how it works.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[JsonReload</code></td><td>Administrator</td><td>Re-reads <code>Spawns/all_spawns.json</code> into the running shard and reconciles the world. <strong>Never</strong> rewrites the file and never runs the XML migration. This is the safe command after editing the JSON or pasting in a new database.</td></tr>
+<tr><td><code>[JsonSave</code></td><td>Administrator</td><td>Writes the shard's in-memory spawn set over <code>Spawns/all_spawns.json</code>, discarding any edit made to the file since it was loaded. Use it deliberately, for example to clear the "file changed on disk" block when you mean to keep the shard's copy.</td></tr>
+<tr><td><code>[JsonResetNode &lt;nodeId&gt;</code></td><td>Administrator</td><td>Clears one node's "abandoned" flag and failed-fill count so it starts trying again without a restart. Runtime only; the database is not changed.</td></tr>
+<tr><td><code>[SpawnAudit [nodeId]</code></td><td>Administrator</td><td>Read-only audit. Per node: authored ceiling, counted population and actually alive. With a node id (or part of one) it prints that node entry by entry. It also lists creatures whose node is no longer in the database.</td></tr>
+<tr><td><code>[SpawnRespawnAll [confirm]</code></td><td>Administrator</td><td>Rebuilds every node where it stands: despawns what it owns, resets tier progression and refills. Dry run unless you add <code>confirm</code>. The work is spread over timer pulses, so the shard keeps running.</td></tr>
+<tr><td><code>[SpawnPurge [confirm]</code></td><td>Administrator</td><td>Finds the stray probe creatures left at internal map <code>0,0,0</code> by the old tile validator, lists them and writes the list to <code>Logs/SpawnAudit/</code>. Dry run unless you add <code>confirm</code>, which deletes them.</td></tr>
+<tr><td><code>[AddJsonSpawn</code> / <code>[AddJSpawn</code></td><td>Administrator</td><td>Target a location to create an empty spawn node there. It gets an id like <code>manual_spawn_1a2b3c4d</code>; configure it by double-clicking the invisible proxy or from the spawn manager page.</td></tr>
+<tr><td><code>[MigrateSpawns</code></td><td>Administrator</td><td><strong>Destructive.</strong> Rebuilds <code>Spawns/all_spawns.json</code> from the XML files in <code>Spawns/</code>. It undoes hand edits, including per-entry counts and added nodes.</td></tr>
+<tr><td><code>[BuildWorld</code></td><td>Administrator</td><td>The full setup pipeline: XML migration, JSON reload, then <code>[CreateWorld</code>. Destructive for the same reason as <code>[MigrateSpawns</code>.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="spawn-node-tools"><h2>Spawn node tools</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[JAddMob &lt;template&gt;</code></td><td>GameMaster</td><td>Spawns a creature at your feet by class name or encyclopedia definition id.</td></tr>
+<tr><td><code>[JAddItem &lt;itemID&gt;</code></td><td>GameMaster</td><td>Spawns a raw item by graphic id, for example <code>[JAddItem 3822</code>.</td></tr>
+<tr><td><code>[JAddTier &lt;spawnerId&gt; &lt;tier&gt;</code></td><td>GameMaster</td><td>Adds an empty tier to a progressive node, starting at 0 kills, and saves the database.</td></tr>
+<tr><td><code>[JDebug</code></td><td>GameMaster</td><td>One-screen summary: definitions, active states, ownership entries, queued respawns.</td></tr>
+<tr><td><code>[JDebugNode &lt;spawnerId&gt;</code></td><td>GameMaster</td><td>Prints one node's definition: map, location, radius, delays, progressive flag and every entry with its Min/Max/Tier.</td></tr>
+<tr><td><code>[JDebugState &lt;spawnerId&gt;</code></td><td>GameMaster</td><td>Prints one node's live state: current tier, kills in tier, last activity and every entity it currently owns.</td></tr>
+<tr><td><code>[JDebugQueue</code></td><td>GameMaster</td><td>Lists pending respawns with their node, entry and due time.</td></tr>
+<tr><td><code>[JDebugOwnership</code></td><td>GameMaster</td><td>Lists every creature and item the engine currently counts as spawned, with its node.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="invasions"><h2>Invasions</h2><p>An invasion is a spawn node whose creatures march a route. The panel is <code>[Invasion gump &lt;id&gt;</code>; the commands do the same things. Node ids are 2-64 characters of <code>a-z</code>, <code>0-9</code>, <code>-</code> and <code>_</code>.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[Invasion list</code></td><td>GameMaster</td><td>Every invasion node with map, position, live count and route length.</td></tr>
+<tr><td><code>[Invasion show &lt;id&gt;</code></td><td>GameMaster</td><td>One node's kind, map, position, radius, entry count, live count, patrol state and route points.</td></tr>
+<tr><td><code>[Invasion create &lt;id&gt;</code></td><td>GameMaster</td><td>Creates an invasion node where you stand.</td></tr>
+<tr><td><code>[Invasion add &lt;id&gt; &lt;template&gt; [count]</code></td><td>GameMaster</td><td>Adds a creature to the node's spawn list (default count 1).</td></tr>
+<tr><td><code>[Invasion point &lt;id&gt;</code></td><td>GameMaster</td><td>Then target a location: appends it to the route.</td></tr>
+<tr><td><code>[Invasion undo &lt;id&gt;</code></td><td>GameMaster</td><td>Removes the last route point.</td></tr>
+<tr><td><code>[Invasion march &lt;id&gt;</code></td><td>GameMaster</td><td>Then target a creature: sends that creature down the route now.</td></tr>
+<tr><td><code>[Invasion patrol &lt;id&gt;</code></td><td>GameMaster</td><td>Toggles whether the force walks the route again after the last point.</td></tr>
+<tr><td><code>[Invasion start &lt;id&gt;</code></td><td>GameMaster</td><td>Spawns the force and starts it marching.</td></tr>
+<tr><td><code>[Invasion stop &lt;id&gt;</code></td><td>GameMaster</td><td>Despawns what the node owns.</td></tr>
+<tr><td><code>[Invasion gump &lt;id&gt;</code></td><td>GameMaster</td><td>Opens the invasion panel.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="events"><h2>Events</h2><p>Event documents live in <code>Encyclopedia/events/</code>. The browser editor is the authoring surface; these are the in-game controls.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[Events list</code></td><td>Seer</td><td>Lists every event document with its phase, duration and step count.</td></tr>
+<tr><td><code>[Events status &lt;id&gt;</code></td><td>Seer</td><td>Shows one run: phase, next step, timers.</td></tr>
+<tr><td><code>[Events start &lt;id&gt; [force]</code></td><td>Seer</td><td>Starts the event now, ignoring its schedule. Refuses while the document has validation errors; <code>force</code> starts anyway.</td></tr>
+<tr><td><code>[Events stop &lt;id&gt;</code></td><td>Seer</td><td>Stops a running event.</td></tr>
+<tr><td><code>[Events reload</code></td><td>Seer</td><td>Re-reads the event documents from disk.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="quests"><h2>Quests</h2><p>Quest documents live in <code>Encyclopedia/quests/</code>.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[PrototypeQuest list</code></td><td>GameMaster</td><td>Lists the quest documents and chains.</td></tr>
+<tr><td><code>[PrototypeQuest info &lt;id&gt;</code></td><td>GameMaster</td><td>Prints one document: objectives, rewards, chain links.</td></tr>
+<tr><td><code>[PrototypeQuest chain &lt;chainId&gt; [player]</code></td><td>GameMaster</td><td>Walks a chain and reports each step; defaults to you.</td></tr>
+<tr><td><code>[PrototypeQuest validate</code></td><td>GameMaster</td><td>Checks every document for missing definitions, regions or classes.</td></tr>
+<tr><td><code>[PrototypeQuest reload</code></td><td>GameMaster</td><td>Clears the definition cache so edited files are read again.</td></tr>
+<tr><td><code>[PrototypeQuest give &lt;id&gt; [player]</code></td><td>GameMaster</td><td>Offers the quest to a player; defaults to you.</td></tr>
+<tr><td><code>[PrototypeQuest state [player]</code></td><td>GameMaster</td><td>Prints a player's running quests and completed history.</td></tr>
+<tr><td><code>[PrototypeQuest clear &lt;id&gt; [player]</code></td><td>GameMaster</td><td>Removes a quest from the player's restart history so it can be given again.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="prototypes-encyclopedia-definitions"><h2>Prototypes (encyclopedia definitions)</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[PrototypeSpawn &lt;definition id&gt; [x y [z]] [facet]</code></td><td>GameMaster</td><td>Spawns a creature or item from <code>Encyclopedia/&lt;id&gt;.json</code>. With no coordinates it targets like <code>[add</code>; with coordinates it spawns there directly.</td></tr>
+<tr><td><code>[PrototypeInfo &lt;template&gt;</code></td><td>GameMaster</td><td>Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is.</td></tr>
+<tr><td><code>[VendorStock add &lt;itemType&gt; &lt;price&gt; [amount] [stack]</code></td><td>GameMaster</td><td>Adds a buy line to a prototype vendor, then target the vendor.</td></tr>
+<tr><td><code>[VendorStock sell &lt;itemType|*&gt; &lt;price&gt;</code></td><td>GameMaster</td><td>Adds a sell line (<code>*</code> means anything), then target the vendor.</td></tr>
+<tr><td><code>[VendorStock remove &lt;n&gt;</code></td><td>GameMaster</td><td>Removes line <code>n</code> (its index in <code>[VendorStock list</code>) from the vendor you target.</td></tr>
+<tr><td><code>[VendorStock clear</code></td><td>GameMaster</td><td>Empties the vendor's catalogue.</td></tr>
+<tr><td><code>[VendorStock reload [definitionId]</code></td><td>GameMaster</td><td>Re-reads the catalogue from the definition file.</td></tr>
+<tr><td><code>[VendorStock list</code></td><td>GameMaster</td><td>Prints the vendor's current buy and sell lines.</td></tr>
+<tr><td><code>[VendorStock why</code></td><td>GameMaster</td><td>Then target the vendor: lists everything you carry with its type and whether one of the vendor's sell lines accepts it.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="tribes-opposition-groupings"><h2>Tribes (opposition groupings)</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[TribeList</code></td><td>GameMaster</td><td>Re-reads <code>Data/Tribes.json</code> and prints every group with who it fights.</td></tr>
+<tr><td><code>[TribeSet &lt;group|clear&gt;</code></td><td>GameMaster</td><td>Then target a creature: puts it in that group, or <code>clear</code> returns it to its compiled tribe. For testing a pairing before authoring it.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="doors-banners-and-attachments"><h2>Doors, banners and attachments</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[PlaceDoor</code></td><td>GameMaster</td><td>Opens the door placement tool; see <code>Documentation/door-placer.md</code>.</td></tr>
+<tr><td><code>[ToggleRBanner</code></td><td>Player</td><td>Turns the region banner on or off for your client.</td></tr>
+<tr><td><code>[GetAtt</code></td><td>GameMaster</td><td>Lists the XML attachments on the item or creature you target.</td></tr>
+<tr><td><code>[AddAtt</code></td><td>GameMaster</td><td>Then target an object: adds an XML attachment by type name.</td></tr>
+<tr><td><code>[AvailAtt</code></td><td>GameMaster</td><td>Lists the attachment types you can add.</td></tr>
+<tr><td><code>[XmlGetAtt</code></td><td>GameMaster</td><td>Attachment browser gump for the object you target.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="content-generators"><h2>Content generators</h2><p>These build or remove fixed world content. Several are one-way in practice: run the delete command first if you want to regenerate.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[GenWrongRevamp</code></td><td>Administrator</td><td>Builds the revamped Wrong dungeon.</td></tr>
+<tr><td><code>[GenBlackthorn</code></td><td>Administrator</td><td>Builds Blackthorn's dungeon spawns.</td></tr>
+<tr><td><code>[GenerateNewShame</code> / <code>[DeleteShame</code></td><td>Administrator</td><td>Builds / removes the revamped Shame.</td></tr>
+<tr><td><code>[SetupNewCovetous</code> / <code>[DeleteCovetous</code></td><td>Administrator</td><td>Builds / removes the void Covetous spawns.</td></tr>
+<tr><td><code>[SetupDespise</code> / <code>[DeleteDespise</code></td><td>GameMaster</td><td>Builds / removes the revamped Despise.</td></tr>
+<tr><td><code>[CheckSpawnersVersion3</code></td><td>Administrator</td><td>Re-checks Despise's spawner versions.</td></tr>
+<tr><td><code>[GenKhaldun</code> / <code>[DeleteKhaldun</code></td><td>Administrator</td><td>Builds / removes the Khaldun generation.</td></tr>
+<tr><td><code>[GenGauntlet</code> / <code>[DeleteGauntlet</code></td><td>Administrator</td><td>Builds / removes the Doom gauntlet spawner.</td></tr>
+<tr><td><code>[GenLeverPuzzle</code> / <code>[LampPuzzleDelete</code></td><td>Administrator</td><td>Builds / removes the Doom lever puzzle.</td></tr>
+<tr><td><code>[GenNavrey</code></td><td>Developer</td><td>Builds Navrey's lair.</td></tr>
+<tr><td><code>[FixNavreyPillars</code> / <code>[NavreyStatus</code></td><td>GameMaster</td><td>Repairs / reports Navrey's pillars.</td></tr>
+<tr><td><code>[GenToK</code></td><td>Developer</td><td>Builds the Tomb of Kings generation.</td></tr>
+<tr><td><code>[ArisenGenerate</code> / <code>[ArisenDelete</code></td><td>Owner</td><td>Builds / removes the Arisen invasion.</td></tr>
+<tr><td><code>[GenExodusQuest</code> / <code>[GenExodusNexus</code></td><td>Administrator</td><td>Builds the Exodus encounter quest and nexus.</td></tr>
+<tr><td><code>[TomeAltarGump</code></td><td>Administrator</td><td>Opens the Exodus tome altar setup.</td></tr>
+<tr><td><code>[ExodusArchZealotGump</code></td><td>GameMaster</td><td>Opens the Arch Zealot control gump.</td></tr>
+<tr><td><code>[GenBlackGate</code> / <code>[DelBlackGate</code></td><td>Administrator</td><td>Builds / removes The Black Gate quest content.</td></tr>
+<tr><td><code>[GenSutek</code></td><td>Developer</td><td>Builds the Mad Scientist quest content.</td></tr>
+<tr><td><code>[AddController</code> / <code>[CompleteAllRooms</code></td><td>Administrator / GameMaster</td><td>Adds the Shadowguard controller / marks every room complete.</td></tr>
+<tr><td><code>[NewTargetOfTheDay</code></td><td>GameMaster</td><td>Rerolls the Eodon target of the day.</td></tr>
+<tr><td><code>[FishMongerStatus</code></td><td>Player</td><td>Shows your fishing quest progress.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[CrucibleVerbose [on|off]</code></td><td>GameMaster</td><td>Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="stock-commands-you-will-need"><h2>Stock commands you will need</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[add &lt;type&gt;</code></td><td>GameMaster</td><td>Adds an item or creature by class name.</td></tr>
+<tr><td><code>[props</code></td><td>Counselor</td><td>Opens the property list on the object you target.</td></tr>
+<tr><td><code>[go [x y [z]]</code> / <code>[go &lt;serial&gt;</code></td><td>Counselor</td><td>With no argument it opens a destination gump; with three arguments it teleports you to those coordinates on your current map; with one argument it treats it as an entity serial and goes there.</td></tr>
+<tr><td><code>[move</code></td><td>GameMaster</td><td>Then target a location: moves you there.</td></tr>
+<tr><td><code>[where</code></td><td>Counselor</td><td>Prints your position and map.</td></tr>
+<tr><td><code>[help</code></td><td>Player</td><td>Lists the commands your access level allows.</td></tr>
+<tr><td><code>[save</code></td><td>Administrator</td><td>Saves the world.</td></tr>
+<tr><td><code>[shutdown [nosave]</code></td><td>Administrator</td><td>Stops the shard. <code>nosave</code> skips the final world save; both forms must be run before rebuilding the binaries.</td></tr>
+<tr><td><code>[createworld [nogump]</code></td><td>Administrator</td><td>Generates the standard world content. <code>nogump</code> skips the confirmation gump, which is how <code>[BuildWorld</code> calls it.</td></tr>
+<tr><td><code>[decorate</code></td><td>Administrator</td><td>Applies the decoration data.</td></tr>
+<tr><td><code>[xmlload &lt;file&gt;</code></td><td>Administrator</td><td>Loads an XmlSpawner file, for example <code>[XmlLoad Spawns/Destard.xml</code>. The command's own name is <code>XmlLoad</code>; the file path is the argument.</td></tr>
+<tr><td><code>[xmlunload &lt;file&gt;</code></td><td>Administrator</td><td>Unloads the spawners a file created.</td></tr>
+<tr><td><code>[xmlsave &lt;file&gt;</code></td><td>Administrator</td><td>Saves the spawners in the world to an XmlSpawner file.</td></tr>
+<tr><td><code>[xmlfind</code></td><td>GameMaster</td><td>Searches spawners, items and creatures by type, name and properties.</td></tr>
+<tr><td><code>[xmlset &lt;property&gt; &lt;value&gt;</code></td><td>Administrator</td><td>Then target: sets a property on XmlSpawners you target.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="cautions"><h2>Cautions</h2><ul><li><code>[MigrateSpawns</code>, <code>[BuildWorld</code> and <code>[JsonSave</code> all overwrite <code>Spawns/all_spawns.json</code>. The first two replace it with the XML migration's output; the third replaces it with what the shard holds in memory.</li><li><code>[JsonReload</code> is the only command that picks up a hand-edited database without overwriting it.</li><li><code>[SpawnRespawnAll confirm</code> resets tier progression on every node, so a progressive dungeon under way starts again from tier 1.</li><li><code>[SpawnPurge confirm</code> deletes world entities. Read the dry-run list first.</li><li>Generator commands add content; run their delete counterpart before generating again or the world ends up with two copies.</li></ul></article>
+        </div>
+
+    </div>
+
+</main>
+
+<script>
+
+(function () {
+
+    const signOut =
+        document.getElementById("signOut");
+
+    signOut.addEventListener("click", function (event) {
+
+        event.preventDefault();
+
+        signOut.removeAttribute("href");
+
+        fetch("/api/auth/logout", {
+            method: "POST",
+            credentials: "same-origin"
+        }).then(function () {
+            window.location.href = "/login";
+        }).catch(function () {
+            window.location.href = "/login";
+        });
+
+    });
+
+    //
+    // Section links scroll inside the page; keep the address bar in
+    // step so a copied link opens the right section.
+    //
+    document.querySelectorAll(".cmd-nav a").forEach(function (a) {
+        a.addEventListener("click", function () {
+            const target = document.querySelector(a.getAttribute("href"));
+
+            if (!target) {
+                return;
+            }
+
+            history.replaceState(null, "", a.getAttribute("href"));
+        });
+    });
+
+})();
+</script>
+
+</body>
+</html>

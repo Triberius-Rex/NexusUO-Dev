@@ -148,7 +148,7 @@ namespace Server.Engines.Quests
         public static Kane TramInstance { get; set; }
         public static Kane FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

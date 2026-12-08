@@ -7,7 +7,6 @@ using Server;
 using Server.Gumps;
 using Server.Network;
 using System.Collections;
-using System.Collections.Generic;
 
 //using Services.Toolbar.Core;
 using Server.Engines.XmlSpawner2;
@@ -50,8 +49,6 @@ namespace Services.Toolbar.Gumps
 			//AddNavigation();
 			AddResponses();
 			//AddEntries();
-
-			const int buffer = 2;
 
 			int entryX = _ExpandedInt * 149; 
 			int entryY = _ExpandedInt * 20;

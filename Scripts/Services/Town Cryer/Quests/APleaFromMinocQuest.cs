@@ -261,7 +261,7 @@ namespace Server.Engines.Quests
         public static SheriffOfMinoc TramInstance { get; set; }
         public static SheriffOfMinoc FelInstance { get; set; }
 
-        public static void Initialize()
+        public static new void Initialize()
         {
             if (TramInstance == null)
             {

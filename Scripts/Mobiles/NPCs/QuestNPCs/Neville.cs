@@ -6,7 +6,7 @@ namespace Server.Engines.Quests
 {
     public class Neville : BaseEscort
     {
-        public static void Initialize()
+        public static new void Initialize()
         {
             Spawn();
         }

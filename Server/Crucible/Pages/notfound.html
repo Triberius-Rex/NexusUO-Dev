@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Not Found</title>
+<title>Hello World - Not Found</title>
 
  <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -18,7 +18,6 @@
             <span class="brand">
                 NexusUO
             </span>
-      
 
         </div>
 
@@ -35,7 +34,7 @@
             Hello World
         </div>
 
-        <a href="/" class="active">
+        <a href="/">
             Home
         </a>
 
@@ -67,6 +66,10 @@
             Event Engine
         </a>
 
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -91,12 +94,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -112,6 +131,38 @@
 <p>
     <a href="/">Return Home</a>
 </p>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
 
 </body>
 </html>

@@ -1180,10 +1180,19 @@ namespace Server
 
 		internal static void Load()
 		{
-			if (!File.Exists("Data/Regions.xml"))
+			//
+			// The check has to look where the load looks. This used to test a
+			// path relative to the process working directory and then load
+			// from Core.BaseDirectory, so a shard started from any other
+			// folder returned here and registered no regions at all: no
+			// guards, no dungeons, and no boundaries for the spawn map.
+			//
+			string path = Path.Combine(Core.BaseDirectory, "Data/Regions.xml");
+
+			if (!File.Exists(path))
 			{
 				Utility.PushColor(ConsoleColor.Red);
-				Console.WriteLine("Error: Data/Regions.xml does not exist");
+				Console.WriteLine($"Error: {path} does not exist");
 				Utility.PopColor();
 				return;
 			}
@@ -1192,8 +1201,10 @@ namespace Server
 			Console.Write("Regions: Loading...");
 			Utility.PopColor();
 
+			int registeredBefore = m_Regions.Count;
+
 			XmlDocument doc = new XmlDocument();
-			doc.Load(Path.Combine(Core.BaseDirectory, "Data/Regions.xml"));
+			doc.Load(path);
 
 			XmlElement root = doc["ServerRegions"];
 
@@ -1230,7 +1241,12 @@ namespace Server
             }
 
 			Utility.PushColor(ConsoleColor.Green);
-			Console.WriteLine("done");
+			Console.WriteLine(
+				"done ({0} registered{1})",
+				m_Regions.Count - registeredBefore,
+				m_Regions.Count == registeredBefore
+					? ", none - region lookups will fall back to the map default"
+					: string.Empty);
 			Utility.PopColor();
 		}
 

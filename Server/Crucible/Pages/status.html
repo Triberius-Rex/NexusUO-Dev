@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ShardName}} Status</title>
+    <title>Hello World Status</title>
 
     <link rel="stylesheet" href="/css/site.css">
 </head>
 
 <body>
 
-<aside class="sidebar">
+<aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
 
@@ -67,6 +67,10 @@
             Event Engine
         </a>
 
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -91,12 +95,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -115,14 +135,14 @@
     </div>
 
     <h1>
-        {{ShardName}} <span>Online</span>
+        Hello World <span>Online</span>
     </h1>
 
     <div class="divider"></div>
 
     <p class="lead">
-        Real-time operational status for the NexusUO Hello World
-        demonstration shard.
+        Real-time operational status for the Hello World demonstration
+        shard.
     </p>
 
     <section class="section">
@@ -196,7 +216,7 @@
 
                 <p>
                     A live demonstration environment showcasing the
-                    NexusUO ecosystem and creator tooling.
+                    Hello World ecosystem and creator tooling.
                 </p>
 
             </div>
@@ -303,6 +323,38 @@
     }, 1000);
 
 })();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
 </script>
 
 </body>

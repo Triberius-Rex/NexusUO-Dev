@@ -1,0 +1,140 @@
+# Opposition Groupings (Tribes)
+
+Some creatures hate each other on sight even though both are aggressive monsters:
+orcs and savages, terathans and ophidians, fey and undead, gray and green
+goblins. The shard calls this a *tribe* (`TribeType`) and the old implementation
+was a switch in `BaseCreature.IsTribeEnemy` - one line per pair, recompiled for
+every change. This system replaces the switch with data so new groupings can be
+authored without touching C#.
+
+## Files
+
+| Path | Role |
+| --- | --- |
+| `Data/Tribes.json` | The groupings: name, notes, enemies. Loaded and hot-reloaded |
+| `Scripts/Crucible/Frameworks/Tribes/TribeRegistry.cs` | Parse, symmetry, lookup, legacy fallback |
+| `Scripts/Crucible/Frameworks/Tribes/TribeCommands.cs` | `[TribeList`, `[TribeSet` |
+| `Scripts/Crucible/Frameworks/Tribes/TribesFramework.cs` | Framework registration (`Id = "tribes"`) |
+| `Scripts/Crucible/Frameworks/Tribes/TribeToolsModule.cs` | Loads the registry at startup |
+| `Scripts/Crucible/Frameworks/Tribes/TribeEditor.cs` | Document model, validation, the only writer of the file |
+| `Scripts/Crucible/Frameworks/Tribes/TribeToolsApi.cs` | `/api/tribes/` routes |
+| `Server/Crucible/Pages/tribe-tools.html` | WebUX editor — see `tribe-tools.md` |
+| `Scripts/Mobiles/Normal/BaseCreature.cs` | `Tribe`, `TribeOverride`, `TribeName`, `IsTribeEnemy`, `IsEnemy`, `IsFriend` |
+| `Scripts/Mobiles/AI/BaseAI.cs` | Aggressor acquisition asks `TribeName` instead of the enum |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | `creature.tribe` node |
+
+## Data format
+
+```json
+{
+  "version": 1,
+  "groups": [
+    { "name": "Savage", "notes": "The savage camp tribes.", "enemies": [ "Orc" ] },
+    { "name": "Orc",    "enemies": [ "Savage" ] }
+  ]
+}
+```
+
+- `name` is the group id and is matched case-insensitively.
+- `enemies` is a list of group names. **Hostility is mutual**: declaring
+  `Savage -> Orc` also makes `Orc -> Savage`, so a one-sided list is enough.
+- An enemy name with no entry of its own is created as an empty group, so a new
+  faction needs only one line to exist.
+- A group cannot hate itself; entries are de-duplicated.
+- `notes` is free text, printed by `[TribeList` only.
+- The file is read with a 5 second stat throttle, and `[TribeList` forces a
+  re-read, so an edit takes effect on the next check without a restart.
+
+## How a creature gets a group
+
+1. **Compiled class** - `Orc.cs` says `public override TribeType Tribe =>
+   TribeType.Orc;`. Sixty-odd creature classes already do this and none were
+   changed; the enum name (`"Orc"`) is the group id.
+2. **Definition override** - `BaseCreature.TribeOverride` is a writable string
+   property, so `"overrides": { "TribeOverride": "Barrab" }` in
+   `Encyclopedia/<id>.json` places the instance in any group.
+3. **Graph node** - the `creature.tribe` node (`group` prop) does the same
+   during the build pass or on a wired target in an event chain.
+4. **In game** - `[TribeSet <group>` targets a creature, `[TribeSet clear`
+   returns it to its compiled tribe.
+5. **Serialisation** - `TribeOverride` is written at BaseCreature version 33 and
+   read back when version >= 33, so a spawned creature keeps its allegiance
+   across a restart. `BaseCreature` is now serialised as version 33; older saves
+   read normally.
+
+`BaseCreature.TribeName` is the resolved string: the override when present,
+otherwise `Tribe.ToString()`, otherwise `null` for `TribeType.None`. That is
+what `IsTribeEnemy`, `IsEnemy` and `IsFriend` consult - so a creature with only
+an override (no enum) is a full member of the system.
+
+A class that declares no tribe cannot be given one from the data file. To put it
+in a group without a per-instance override, it needs a `TribeType` of its own:
+add a value to the enum in `BaseCreature.cs` and override `Tribe` on the class,
+then name the group here. (`Rabbit`, `Chicken` and the wolf classes are examples
+of classes with no tribe at all.)
+
+## Lookup and fallback
+
+`TribeRegistry.AreEnemies(a, b)` returns true when either group lists the other.
+If either name is not in the loaded table it falls back to the four pairs the
+shard shipped with, so a definition naming an undeclared group behaves exactly
+like the compiled class it was based on instead of silently losing hostility. If
+`Data/Tribes.json` is missing or unreadable, the four built-in pairs are used
+wholesale and a console line says so (`[Tribes] 8 groups, 4 hostile pairs from
+the built-in pairs.`).
+
+## Decisions
+
+- **Strings, not a new enum.** The enum stays as the compiled-class vocabulary;
+  the registry is open-ended, which is the point - a new faction needs a JSON
+  entry, not a recompile and a save migration.
+- **Mutual hostility.** Two-sided declarations would be easy to get wrong and
+  impossible to debug in game; symmetry is normalised at load.
+- **The file is authoritative when present.** The legacy pairs are only a
+  fallback, so an author can retire a pairing by editing the file.
+- **Enum fallback, not silence.** A typo in a group name degrades to the class's
+  own tribe rather than to "everyone is a friend".
+- **Instance override per creature, not per class.** Opposition is often per
+  camp ("Kurak" vs "Barrab") and definitions already build one instance each.
+- **Predator/prey is a rejected alternative, not a feature.** A one-way `preys`
+  list plus a class-name-to-group `types` map was prototyped and then removed:
+  it was asked about as a future possibility, not requested, and it changes live
+  behaviour (wolves would gain rabbits and chickens as targets) the moment the
+  data file loads. Recorded here so the answer is on file: the current model
+  cannot express "hunts but is not hated" - `enemies` is mutual by design - and
+  adding it took roughly a loader change (`preys`, `types`, `GroupOf`), one
+  clause in `IsTribeEnemy`, and a `Data/Tribes.json` edit, with no changes to
+  creature classes. Prey would never initiate but would still defend itself,
+  because `BaseAI.IsHostile` treats `from.Combatant == m_Mobile` as hostile.
+
+## Verification
+
+- `dotnet build Scripts/Scripts.csproj` - Build succeeded, 0 errors, with the
+  registry, commands, node and BaseCreature changes.
+- `Data/Tribes.json` parsed with bun (`JSON.parse`) after being converted to
+  CRLF: 8 groups, 8 hostile pairs.
+- Not yet observed in a running shard: the console summary line, an orc and a
+  savage fighting, a definition-built creature honouring `TribeOverride`, and
+  the version 33 round-trip. `shutdown nosave`, `dotnet build NexusUO.sln` and a
+  restart are needed before those can be checked.
+
+## Gaps
+
+- The WebUX editor (`tribe-tools.md`) authors the file but still cannot show
+  which creature classes report a group: `Tribe` is an instance property, so
+  membership needs an instance per class. "Used by" counts encyclopedia
+  definitions only.
+- `TribeType` still exists and its 60-plus overrides are untouched; a group can
+  shadow an enum name (same string) but nothing validates that.
+- `PrototypeInfo` does not report the resolved tribe yet.
+- `[TribeList` does not list which creatures belong to a group; membership is
+  computed per class/per instance, not stored.
+- A class with `TribeType.None` needs a code change to join a group (see above);
+  the per-instance override only helps definitions and `[TribeSet`.
+
+## Next step
+
+Give `TribeOverride` a mention in the Lab's property list (it is already
+reachable through `overrides`) and report the resolved tribe in `PrototypeInfo`,
+so a group authored in Tribe Tools can be attached and inspected in the same
+pass.

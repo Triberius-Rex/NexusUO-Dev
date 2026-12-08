@@ -3,13 +3,501 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NexusUO - Spawn Manager</title>
+    <title>Hello World - Spawn Manager</title>
 
-    
- <link rel="stylesheet" href="/css/site.css">
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .sp-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem;
+            align-items: center;
+            margin: 1.5rem 0 1rem;
+            padding: .75rem 1rem;
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+        }
+
+        .sp-toolbar label {
+            display: flex;
+            gap: .5rem;
+            align-items: center;
+            font-size: .85rem;
+            color: var(--secondary-text);
+        }
+
+        .sp-toolbar select,
+        .sp-form input,
+        .sp-form select,
+        .sp-table input {
+            background: #1b1b1b;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .35rem .5rem;
+            font: inherit;
+            font-size: .85rem;
+        }
+
+        .sp-btn {
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 6px;
+            padding: .4rem .85rem;
+            font: inherit;
+            font-size: .85rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .sp-btn-secondary {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid var(--card-border);
+        }
+
+        .sp-btn-danger {
+            background: transparent;
+            color: #ff7b6b;
+            border: 1px solid rgba(255, 123, 107, .4);
+        }
+
+        .sp-btn:disabled {
+            opacity: .5;
+            cursor: default;
+        }
+
+        .sp-btn.active {
+            background: var(--accent-color);
+            color: #16100f;
+            border-color: var(--accent-color);
+        }
+
+        .sp-filter {
+            background: rgba(255, 255, 255, .04);
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .35rem .6rem;
+            font: inherit;
+            font-size: .85rem;
+            color: var(--text-color);
+            min-width: 12rem;
+        }
+
+        .sp-filter::placeholder {
+            color: var(--secondary-text);
+        }
+
+        .sp-heat,
+        .sp-regions {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .sp-status {
+            font-size: .8rem;
+            color: var(--secondary-text);
+            margin-left: auto;
+        }
+
+        .sp-status.error {
+            color: #ff7b6b;
+        }
+
+        /*
+           This page is a workspace, not an article: use the whole
+           window instead of the site's reading-width container.
+        */
+        .spawn-page main.container {
+            max-width: none;
+            width: auto;
+            margin-left: var(--sidebar-width);
+            margin-right: 0;
+            padding: 1rem 1.5rem 1.5rem;
+            box-sizing: border-box;
+        }
+
+        .spawn-page h1 {
+            font-size: clamp(1.6rem, 2.4vw, 2.4rem);
+            margin-bottom: .25rem;
+        }
+
+        .sp-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 480px);
+            gap: 1rem;
+            align-items: start;
+        }
+
+        /*
+           Matches site.css: the sidebar only collapses at 900px,
+           so keep its offset until then.
+        */
+        @media (max-width: 900px) {
+            .spawn-page main.container {
+                margin-left: auto;
+                padding: 1rem;
+            }
+
+            .sp-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            /*
+               A tablet has no keyboard to page down with, so leave
+               room below the map to swipe the editor into view.
+            */
+            .sp-viewport {
+                height: min(70vh, 640px);
+                min-height: 320px;
+            }
+        }
+
+        .sp-map-panel {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .sp-viewport {
+            position: relative;
+            height: clamp(520px, calc(100vh - 160px), 1400px);
+            overflow: hidden;
+            cursor: grab;
+            background: #071018;
+            /*
+               The map handles its own gestures. Without this, the
+               browser eats a touch drag for page scrolling and a pinch
+               for page zoom, and the canvas never sees them.
+            */
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .sp-viewport.dragging {
+            cursor: grabbing;
+        }
+
+        .sp-viewport.placing,
+        .sp-viewport.placing.dragging {
+            cursor: crosshair;
+        }
+
+        .sp-stage {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: max-content;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        .sp-stage img {
+            display: block;
+            width: auto;
+            max-width: none;
+            height: auto;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        .sp-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .sp-ring {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            border: 1px solid rgba(226, 109, 92, .55);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .sp-pin {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 6.3px;
+            height: 6.3px;
+            padding: 0;
+            border: 1px solid #14100f;
+            border-radius: 50%;
+            background: var(--accent-color);
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        .sp-pin:hover {
+            background: #ffb199;
+        }
+
+        .sp-pin.selected {
+            box-shadow: 0 0 0 2px rgba(255, 177, 153, .55);
+        }
+
+        .sp-pin.progressive {
+            background: #7fb2ff;
+        }
+
+        .sp-pin.dragging {
+            background: #ffb199;
+            cursor: grabbing;
+            box-shadow: 0 0 0 3px rgba(255, 177, 153, .8);
+        }
+
+        .sp-self {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 13px;
+            height: 13px;
+            border: 2px solid #14100f;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, .35);
+        }
+
+        .sp-player {
+            position: absolute;
+            transform: translate(-50%, -50%) rotate(45deg);
+            width: 9px;
+            height: 9px;
+            border: 1px solid #14100f;
+            border-radius: 2px;
+            background: #2ee6a8;
+            box-shadow: 0 0 0 2px rgba(46, 230, 168, .22);
+        }
+
+        .sp-player::after {
+            content: "";
+            position: absolute;
+            inset: -4px;
+            border: 1.4px solid rgba(46, 230, 168, .75);
+            border-radius: 50%;
+            animation: sp-ping 2.2s ease-out infinite;
+            pointer-events: none;
+        }
+
+        @keyframes sp-ping {
+            0% {
+                transform: scale(.7);
+                opacity: .85;
+            }
+            70% {
+                transform: scale(1.9);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1.9);
+                opacity: 0;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .sp-player::after {
+                animation: none;
+                opacity: .4;
+                transform: scale(1.15);
+            }
+        }
+
+        .sp-legend {
+            position: absolute;
+            top: .65rem;
+            left: .65rem;
+            display: flex;
+            flex-direction: column;
+            gap: .32rem;
+            padding: .55rem .7rem;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            background: rgba(7, 16, 24, .84);
+            backdrop-filter: blur(3px);
+            font-size: .72rem;
+            line-height: 1.1;
+            color: var(--secondary-text);
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .sp-legend-row {
+            display: flex;
+            align-items: center;
+            gap: .45rem;
+            white-space: nowrap;
+        }
+
+        .sp-legend-dot {
+            flex: 0 0 auto;
+            width: 7.245px;
+            height: 7.245px;
+            border: 1px solid #14100f;
+            border-radius: 50%;
+        }
+
+        .sp-legend-dot.node {
+            background: var(--accent-color);
+        }
+
+        .sp-legend-dot.progressive {
+            background: #7fb2ff;
+        }
+
+        .sp-legend-dot.ring {
+            width: 9px;
+            height: 9px;
+            background: transparent;
+            border: 1px solid rgba(226, 109, 92, .55);
+        }
+
+        .sp-legend-dot.self {
+            width: 11px;
+            height: 11px;
+            border: 2px solid #14100f;
+            background: #ffffff;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, .35);
+        }
+
+        .sp-legend-dot.player {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            background: #2ee6a8;
+            box-shadow: 0 0 0 2px rgba(46, 230, 168, .22);
+            transform: rotate(45deg);
+        }
+
+        .sp-viewport.goto,
+        .sp-viewport.goto.dragging {
+            cursor: crosshair;
+        }
+
+        .sp-char {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: .35rem .6rem;
+            font: inherit;
+            font-size: .8rem;
+            color: var(--secondary-text);
+            cursor: pointer;
+        }
+
+        .sp-char.online {
+            color: #ffd166;
+            border-color: rgba(255, 209, 102, .45);
+        }
+
+        .sp-hint {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: .5rem .85rem;
+            font-size: .75rem;
+            color: var(--secondary-text);
+            border-top: 1px solid var(--card-border);
+        }
+
+        .sp-editor {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 1rem;
+        }
+
+        .sp-editor h2 {
+            font-size: 1rem;
+            margin-bottom: .75rem;
+        }
+
+        .sp-editor p {
+            font-size: .85rem;
+            color: var(--secondary-text);
+        }
+
+        .sp-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: .6rem;
+        }
+
+        .sp-field {
+            display: flex;
+            flex-direction: column;
+            gap: .25rem;
+            font-size: .75rem;
+            color: var(--secondary-text);
+        }
+
+        .sp-check {
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+            font-size: .8rem;
+            color: var(--secondary-text);
+        }
+
+        .sp-section {
+            margin-top: 1rem;
+            padding-top: .75rem;
+            border-top: 1px solid var(--card-border);
+            font-size: .8rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--secondary-text);
+        }
+
+        .sp-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: .75rem;
+            margin-top: .5rem;
+        }
+
+        .sp-table th {
+            text-align: left;
+            font-weight: 500;
+            color: var(--secondary-text);
+            padding: .2rem .25rem;
+        }
+
+        .sp-table td {
+            padding: .15rem .25rem;
+        }
+
+        .sp-table input[type=text],
+        .sp-table input[type=number] {
+            width: 100%;
+            min-width: 0;
+        }
+
+        .sp-actions {
+            display: flex;
+            gap: .5rem;
+            margin-top: 1rem;
+        }
+
+        .sp-actions .sp-btn {
+            flex: 1;
+        }
+
+        .sp-id {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: .7rem;
+            color: var(--secondary-text);
+            word-break: break-all;
+        }
+    </style>
 </head>
 
-<body>
+<body class="spawn-page">
 
 <aside id="sidebar" class="sidebar">
 
@@ -20,7 +508,6 @@
             <span class="brand">
                 NexusUO
             </span>
-      
 
         </div>
 
@@ -37,7 +524,7 @@
             Hello World
         </div>
 
-        <a href="/" class="active">
+        <a href="/">
             Home
         </a>
 
@@ -57,7 +544,7 @@
             Prototyping Lab
         </a>
 
-        <a href="/spawn-manager">
+        <a href="/spawn-manager" class="active">
             Spawn Manager
         </a>
 
@@ -67,6 +554,10 @@
 
         <a href="/event-engine">
             Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
         </a>
 
     </div>
@@ -93,12 +584,28 @@
             Documentation
         </a>
 
-        <a href="/roadmap">
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
             Roadmap
         </a>
 
-        <a href="/community">
+        <a href="/community" data-config-link="Links.Community">
             Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
         </a>
 
     </div>
@@ -114,313 +621,1896 @@
 
 <main class="container">
 
-    <div class="eyebrow">NexusUO Capability</div>
+    <div class="eyebrow">Hello World Capability</div>
 
     <h1><span>Spawn</span> Manager</h1>
 
     <p class="lead">
-        The Spawn Manager provides a world-scale view of population,
-        encounter, and spawn activity through interactive maps, node
-        visualization, heat maps, density analysis, and direct world editing.
-        It transforms spawn management from a collection of files and commands
-        into a visual world-building tool.
+        Every spawn node is rendered directly on its world map.
+        Double-click a pin to open the node, edit it, and write the
+        change back to all_spawns.json.
     </p>
 
-    <div class="divider"></div>
+    <a class="help-link" href="/documentation/spawn-manager">
+        How to use this tool
+    </a>
 
-    <section class="section">
-        <h2>What Problem Does It Solve?</h2>
+    <div class="sp-toolbar">
+        <label>
+            Map
+            <select id="mapSelect"></select>
+        </label>
 
-        <p>
-            As worlds grow, spawn systems become increasingly difficult to
-            understand and maintain. Administrators often lose visibility into
-            where encounters exist, how populations are distributed, and
-            whether regions remain balanced.
-        </p>
+        <button type="button" class="sp-btn sp-btn-secondary" id="refreshBtn">
+            Refresh
+        </button>
 
-        <p style="margin-top:1rem;">
-            The Spawn Manager centralizes that information into a single,
-            visual interface designed for both creators and administrators.
-        </p>
+        <button type="button" class="sp-btn sp-btn-secondary" id="resetViewBtn">
+            Reset View
+        </button>
 
-        <div class="quote">
-            Where is content located?<br><br>
-            How dense is this region?<br><br>
-            What happens if I add another node?<br><br>
-            Is this area overpopulated or underutilized?
-        </div>
-    </section>
+        <button type="button" class="sp-btn sp-btn-secondary" id="addPinBtn">
+            Add Pin
+        </button>
 
-    <section class="section">
-        <h2>Interactive Spawn Maps</h2>
+        <button type="button" class="sp-btn sp-btn-secondary" id="densityBtn">
+            Density
+        </button>
 
-        <p>
-            Every managed node can be visualized directly on the world map.
-            Administrators can move seamlessly from regional analysis to
-            individual node management.
-        </p>
+        <button type="button" class="sp-btn sp-btn-secondary" id="regionsBtn">
+            Regions
+        </button>
 
-        <div class="grid">
+        <button type="button" class="sp-btn sp-btn-secondary" id="regionsExportBtn">
+            Export Regions
+        </button>
 
-            <div class="card">
-                <h3>Node Visualization</h3>
-                <pre>
-View Existing Nodes
+        <button type="button" class="sp-btn sp-btn-secondary" id="gotoBtn">
+            Goto
+        </button>
 
-Filter By Type
+        <button type="button" class="sp-char" id="charStatus">
+            Finding character…
+        </button>
 
-Inspect Definitions
+        <input type="search" class="sp-filter" id="filterInput" placeholder="Filter by spawn…" />
 
-Locate Regions
+        <span id="nodeCount"></span>
 
-Review Coverage
-                </pre>
+        <span class="sp-status" id="status"></span>
+    </div>
+
+    <div class="sp-layout">
+
+        <section class="sp-map-panel">
+
+            <div class="sp-viewport" id="viewport">
+
+                <div class="sp-stage" id="stage">
+                    <img id="mapImage" alt="World map" />
+                </div>
+
+                <canvas id="heat" class="sp-heat" hidden></canvas>
+                <canvas id="regions" class="sp-regions" hidden></canvas>
+
+                <div class="sp-overlay" id="rings"></div>
+                <div class="sp-overlay" id="pins"></div>
+                <div class="sp-overlay" id="players"></div>
+                <div class="sp-overlay" id="self"></div>
+
+                <div class="sp-legend" aria-label="Map legend">
+                    <div class="sp-legend-row"><span class="sp-legend-dot node"></span>Spawn node</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot progressive"></span>Progressive node</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot ring"></span>Spawn radius</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot self"></span>Your character</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot player"></span>Other players (live)</div>
+                </div>
+
             </div>
 
-            <div class="card">
-                <h3>Regional Analysis</h3>
-                <pre>
-Dungeons
-
-Wilderness
-
-Champion Areas
-
-Quest Zones
-
-Event Regions
-                </pre>
+            <div class="sp-hint">
+                <span>Drag to pan, wheel or pinch to zoom, drag a pin to move it, double-click or double-tap a pin to edit</span>
+                <span id="cursorCoords"></span>
             </div>
 
-        </div>
-    </section>
+        </section>
 
-    <section class="section">
+        <aside class="sp-editor" id="editor">
 
-        <h2>Heat Maps & Density Overlays</h2>
-
-        <p>
-            Large worlds become difficult to evaluate through raw data
-            alone. The Spawn Manager visualizes population information
-            through map overlays and density analysis.
-        </p>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Population Density</h3>
+            <div id="editorEmpty">
+                <h2>No node selected</h2>
                 <p>
-                    Identify heavily populated and underutilized regions across
-                    the world.
+                    Double-click a pin on the map to load that spawn node
+                    into the editor.
                 </p>
             </div>
 
-            <div class="card">
-                <h3>Spawn Distribution</h3>
-                <p>
-                    Visualize overall encounter coverage and clustering.
-                </p>
-            </div>
+            <form id="nodeForm" class="sp-form" hidden>
 
-            <div class="card">
-                <h3>Resource Analysis</h3>
-                <p>
-                    Understand where gathering and harvesting opportunities
-                    are concentrated.
-                </p>
-            </div>
+                <h2>Spawn Node</h2>
 
-            <div class="card">
-                <h3>Activity Mapping</h3>
-                <p>
-                    Review encounter, champion, and event-related activity.
-                </p>
-            </div>
+                <div class="sp-id" id="nodeId"></div>
 
-        </div>
+                <div class="sp-grid" style="margin-top:.75rem">
 
-    </section>
+                    <label class="sp-field">
+                        Map
+                        <select id="fMap"></select>
+                    </label>
 
-    <section class="section">
+                    <label class="sp-field">
+                        Radius
+                        <input type="number" id="fRadius" min="0" step="1" />
+                    </label>
 
-        <h2>Visual Node Creation</h2>
+                    <label class="sp-field">
+                        X
+                        <input type="number" id="fX" step="1" />
+                    </label>
 
-        <p>
-            New spawn nodes can be created directly from the world map.
-        </p>
+                    <label class="sp-field">
+                        Y
+                        <input type="number" id="fY" step="1" />
+                    </label>
 
-        <div class="workflow">
-            <pre>
-Open Map
-    ↓
-Select Location
-    ↓
-Create Node
-    ↓
-Configure Properties
-    ↓
-Save
-            </pre>
-        </div>
+                    <label class="sp-field">
+                        Z
+                        <input type="number" id="fZ" step="1" />
+                    </label>
 
-        <p style="margin-top:1.5rem;">
-            The world itself becomes the editor.
-        </p>
+                    <label class="sp-field">
+                        Home Range
+                        <input type="number" id="fHomeRange" min="0" step="1" />
+                    </label>
 
-    </section>
+                    <label class="sp-field">
+                        Min Delay (sec)
+                        <input type="number" id="fMinDelay" min="0" step="1" />
+                    </label>
 
-    <section class="section">
+                    <label class="sp-field">
+                        Max Delay (sec)
+                        <input type="number" id="fMaxDelay" min="0" step="1" />
+                    </label>
 
-        <h2>Existing World Management</h2>
+                    <label class="sp-check">
+                        <input type="checkbox" id="fHomeRangeRelative" />
+                        Home range relative
+                    </label>
 
-        <p>
-            The Spawn Manager is designed to assist with both new and
-            established worlds.
-        </p>
+                    <label class="sp-check">
+                        <input type="checkbox" id="fProgressive" />
+                        Progressive
+                    </label>
 
-        <div class="grid">
+                </div>
 
-            <div class="card">
-                <h3>Inspection</h3>
-                <p>
-                    View definitions, populations, and configuration settings.
-                </p>
-            </div>
+                <div class="sp-section">Spawn Entries</div>
 
-            <div class="card">
-                <h3>Relocation</h3>
-                <p>
-                    Move nodes directly through map interaction.
-                </p>
-            </div>
+                <table class="sp-table">
+                    <thead>
+                        <tr>
+                            <th>Template</th>
+                            <th>Min</th>
+                            <th>Max</th>
+                            <th>Tier</th>
+                            <th>Stack</th>
+                            <th title="Kills needed to advance from this entry's tier. 0 keeps the node there.">Kills</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="entryRows"></tbody>
+                </table>
 
-            <div class="card">
-                <h3>Cloning</h3>
-                <p>
-                    Duplicate existing node configurations into new locations.
-                </p>
-            </div>
+                <button type="button" class="sp-btn sp-btn-secondary"
+                        id="addEntryBtn" style="margin-top:.6rem">
+                    Add Entry
+                </button>
 
-            <div class="card">
-                <h3>Balancing</h3>
-                <p>
-                    Adjust regional populations using visual analysis tools.
-                </p>
-            </div>
+                <div class="sp-actions">
+                    <button type="submit" class="sp-btn" id="saveBtn">
+                        Save
+                    </button>
 
-        </div>
+                    <button type="button" class="sp-btn sp-btn-danger" id="deleteBtn">
+                        Delete
+                    </button>
+                </div>
 
-    </section>
+            </form>
 
-    <section class="section">
+        </aside>
 
-        <h2>Map-First Design</h2>
-
-        <p>
-            Traditional spawn administration often relies on commands,
-            configuration files, and disconnected tools.
-        </p>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Traditional</h3>
-                <pre>
-Search Definitions
-
-Review Coordinates
-
-Modify Settings
-
-Reload Systems
-
-Verify Results
-                </pre>
-            </div>
-
-            <div class="card">
-                <h3>Spawn Manager</h3>
-                <pre>
-Open World Map
-
-Inspect Region
-
-Edit Node
-
-Visualize Impact
-
-Save Changes
-                </pre>
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Framework Integration</h2>
-
-        <div class="grid">
-
-            <div class="card">
-                <h3>Prototyping Lab</h3>
-                <p>
-                    Newly created prototypes become immediately available for
-                    placement and distribution.
-                </p>
-            </div>
-
-            <div class="card">
-                <h3>Quest Engine</h3>
-                <p>
-                    Quest objectives can reference existing populations and
-                    encounter locations.
-                </p>
-            </div>
-
-            <div class="card">
-                <h3>Event Engine</h3>
-                <p>
-                    Event workflows can activate, disable, and modify nodes.
-                </p>
-            </div>
-
-            <div class="card">
-                <h3>Journal</h3>
-                <p>
-                    Administrative changes and node activity can be recorded
-                    for review and investigation.
-                </p>
-            </div>
-
-        </div>
-
-    </section>
-
-    <section class="section">
-
-        <h2>Long-Term Vision</h2>
-
-        <p>
-            The Spawn Manager serves as the operational control center for
-            world population management.
-        </p>
-
-        <p style="margin-top:1rem;">
-            Administrators should be able to understand an entire world at a
-            glance and make informed decisions directly from the map.
-        </p>
-
-        <div class="quote">
-            View the world.<br><br>
-            Understand the world.<br><br>
-            Shape the world.
-        </div>
-
-    </section>
+    </div>
 
 </main>
+
+<datalist id="templateList"></datalist>
+
+<script>
+(function () {
+    "use strict";
+
+    var state = {
+        maps: [],
+        map: null,
+        nodes: [],
+        view: { x: 0, y: 0, scale: 1 },
+        drag: null,
+        selectedId: null,
+        editingId: null,
+        placing: false,
+        density: false,
+        showRegions: false,
+        regions: [],
+        filter: "",
+        heatCache: null,
+        character: null,
+        players: [],
+        gotoMode: false
+    };
+
+    var pinDrag = null;
+    var panMoved = false;
+    var panMovedTimer = null;
+    var lastPinTap = { id: null, time: 0 };
+    var mapPointers = new Map();
+    var pinch = null;
+    var pinchUsed = false;
+
+    var mapSelect = document.getElementById("mapSelect");
+    var fMap = document.getElementById("fMap");
+    var mapImage = document.getElementById("mapImage");
+    var stage = document.getElementById("stage");
+    var viewport = document.getElementById("viewport");
+    var rings = document.getElementById("rings");
+    var pins = document.getElementById("pins");
+    var statusEl = document.getElementById("status");
+    var nodeCountEl = document.getElementById("nodeCount");
+    var cursorCoords = document.getElementById("cursorCoords");
+    var editorEmpty = document.getElementById("editorEmpty");
+    var nodeForm = document.getElementById("nodeForm");
+    var nodeIdEl = document.getElementById("nodeId");
+    var entryRows = document.getElementById("entryRows");
+    var templateList = document.getElementById("templateList");
+    var addPinBtn = document.getElementById("addPinBtn");
+    var densityBtn = document.getElementById("densityBtn");
+    var filterInput = document.getElementById("filterInput");
+    var fProgressive = document.getElementById("fProgressive");
+
+    //
+    // Kills per tier only mean something on a progressive node; a plain
+    // node keeps every entry in the world and never advances.
+    //
+    fProgressive.addEventListener("change", function () {
+        Array.prototype.forEach.call(
+            entryRows.querySelectorAll('[data-f="kills"]'),
+            function (el) { el.disabled = !fProgressive.checked; });
+    });
+    var heat = document.getElementById("heat");
+    var heatContext = heat.getContext("2d");
+
+    var regionsBtn = document.getElementById("regionsBtn");
+    var regionsExportBtn = document.getElementById("regionsExportBtn");
+    var regionsCanvas = document.getElementById("regions");
+    var regionsContext = regionsCanvas.getContext("2d");
+    var selfLayer = document.getElementById("self");
+    var playerLayer = document.getElementById("players");
+    var gotoBtn = document.getElementById("gotoBtn");
+    var charStatus = document.getElementById("charStatus");
+
+    function setStatus(text, isError) {
+        statusEl.textContent = text || "";
+        statusEl.className = "sp-status" + (isError ? " error" : "");
+    }
+
+    function request(url, options) {
+        return fetch(url, options).then(function (response) {
+            return response.json().catch(function () {
+                return {};
+            }).then(function (body) {
+                if (!response.ok) {
+                    throw new Error(body.error || ("HTTP " + response.status));
+                }
+                return body;
+            });
+        });
+    }
+
+    function loadMaps() {
+        return request("/api/spawn/maps").then(function (data) {
+            state.maps = data.maps || [];
+
+            mapSelect.innerHTML = "";
+            fMap.innerHTML = "";
+
+            state.maps.forEach(function (map) {
+                var option = document.createElement("option");
+                option.value = map.name;
+                option.textContent = map.name + " (" + map.nodes + " nodes)";
+
+                mapSelect.appendChild(option);
+                fMap.appendChild(option.cloneNode(true));
+            });
+
+            if (state.maps.length === 0) {
+                setStatus("No maps available.", true);
+                return;
+            }
+
+            return selectMap(state.maps[0].name);
+        });
+    }
+
+    function selectMap(name) {
+        var known = null;
+
+        state.maps.forEach(function (map) {
+            if (map.name === name) {
+                known = map;
+            }
+        });
+
+        state.map = known || { name: name, width: 1, height: 1 };
+        state.map.width = state.map.width || 1;
+        state.map.height = state.map.height || 1;
+
+        mapSelect.value = name;
+        state.selectedId = null;
+        closeEditor();
+
+        setStatus("Loading " + name + "...");
+
+        //
+        // The width query busts the browser cache when the render
+        // changes size (the shard map is wider than the client art).
+        //
+        mapImage.src = "/api/spawn/map.png?map=" + encodeURIComponent(name) +
+            (state.map.width ? "&w=" + state.map.width : "");
+
+        return loadNodes(name)
+            .then(function () {
+                return loadRegions(name);
+            })
+            .then(function () {
+                resetView();
+                updateCharacter();
+                renderPlayers();
+                setStatus(name + " loaded.");
+            });
+    }
+
+    function loadNodes(mapName) {
+        return request("/api/spawn/nodes?map=" + encodeURIComponent(mapName))
+            .then(function (data) {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.map = data.map;
+                state.nodes = data.nodes || [];
+
+                nodeCountEl.textContent = state.nodes.length + " nodes";
+
+                renderPins();
+                applyView();
+            });
+    }
+
+    //
+    // Pins live in a non-scaled overlay, so they keep a constant
+    // size while their positions follow the zoomed map.
+    //
+    //
+    // The map image is rendered at one pixel per world tile, so the
+    // stage is exactly as large as the map in tiles.
+    //
+    //
+    // Prefer the rendered image's own size: the server's map width
+    // includes the client's unused padding columns (7168 vs 6144),
+    // and pins must line up with the pixels, not with that padding.
+    //
+    function mapStageSize() {
+        if (stage.offsetWidth > 0 && stage.offsetHeight > 0) {
+            return {
+                width: stage.offsetWidth,
+                height: stage.offsetHeight
+            };
+        }
+
+        if (!state.map) {
+            return { width: 1, height: 1 };
+        }
+
+        return {
+            width: state.map.width || 1,
+            height: state.map.height || 1
+        };
+    }
+
+    function fitScale() {
+        var size = mapStageSize();
+
+        if (size.width <= 0 || size.height <= 0) {
+            return 1;
+        }
+
+        return Math.min(
+            1,
+            viewport.clientWidth / size.width,
+            viewport.clientHeight / size.height);
+    }
+
+    var HEAT_CELL = 64;
+
+    function heatRgb(ratio) {
+        var stops = [
+            [47, 109, 246],
+            [58, 214, 176],
+            [255, 209, 102],
+            [255, 77, 77]
+        ];
+
+        var t = Math.max(0, Math.min(1, ratio)) * (stops.length - 1);
+        var index = Math.min(stops.length - 2, Math.floor(t));
+        var blend = t - index;
+
+        return [
+            Math.round(stops[index][0] + (stops[index + 1][0] - stops[index][0]) * blend),
+            Math.round(stops[index][1] + (stops[index + 1][1] - stops[index][1]) * blend),
+            Math.round(stops[index][2] + (stops[index + 1][2] - stops[index][2]) * blend)
+        ];
+    }
+
+    //
+    // Pins that do not spawn something matching the filter are
+    // hidden until the search is cleared.
+    //
+    function visibleNodes() {
+        var needle = (state.filter || "").toLowerCase();
+
+        if (!needle) {
+            return state.nodes;
+        }
+
+        return state.nodes.filter(function (node) {
+            var templates = node.templates || [];
+
+            for (var i = 0; i < templates.length; i++) {
+                if (templates[i] &&
+                    templates[i].toLowerCase().indexOf(needle) !== -1) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    //
+    // Bucket the visible nodes into world-space cells, weighted by
+    // their spawn entry count, so the heat shows where the most
+    // spawns sit rather than only where the most pins sit.
+    //
+    function buildHeat() {
+        var cells = {};
+        var max = 0;
+
+        visibleNodes().forEach(function (node) {
+            var gx = Math.floor(node.x / HEAT_CELL);
+            var gy = Math.floor(node.y / HEAT_CELL);
+            var key = gx + ":" + gy;
+
+            if (!cells[key]) {
+                cells[key] = {
+                    x: (gx + 0.5) * HEAT_CELL,
+                    y: (gy + 0.5) * HEAT_CELL,
+                    weight: 0
+                };
+            }
+
+            cells[key].weight += Math.max(1, node.entries);
+        });
+
+        Object.keys(cells).forEach(function (key) {
+            max = Math.max(max, cells[key].weight);
+        });
+
+        return { cells: cells, max: max || 1 };
+    }
+
+    function drawHeat() {
+        if (!state.density) {
+            heat.hidden = true;
+            return;
+        }
+
+        heat.hidden = false;
+
+        var width = viewport.clientWidth;
+        var height = viewport.clientHeight;
+
+        if (heat.width !== width || heat.height !== height) {
+            heat.width = width;
+            heat.height = height;
+        }
+
+        heatContext.clearRect(0, 0, width, height);
+
+        if (!state.map) {
+            return;
+        }
+
+        if (!state.heatCache) {
+            state.heatCache = buildHeat();
+        }
+
+        var data = state.heatCache;
+        var scale = state.view.scale;
+        var radius = Math.max(16, HEAT_CELL * scale * 1.3);
+
+        heatContext.globalCompositeOperation = "lighter";
+
+        Object.keys(data.cells).forEach(function (key) {
+            var cell = data.cells[key];
+            var x = state.view.x + cell.x * scale;
+            var y = state.view.y + cell.y * scale;
+
+            if (x < -radius || y < -radius ||
+                x > width + radius || y > height + radius) {
+                return;
+            }
+
+            var color = heatRgb(cell.weight / data.max);
+            var gradient = heatContext.createRadialGradient(x, y, 0, x, y, radius);
+
+            gradient.addColorStop(0, "rgba(" + color[0] + "," + color[1] + "," + color[2] + ",0.5)");
+            gradient.addColorStop(1, "rgba(" + color[0] + "," + color[1] + "," + color[2] + ",0)");
+
+            heatContext.fillStyle = gradient;
+            heatContext.beginPath();
+            heatContext.arc(x, y, radius, 0, Math.PI * 2);
+            heatContext.fill();
+        });
+
+        heatContext.globalCompositeOperation = "source-over";
+    }
+
+    function screenToWorld(clientX, clientY) {
+        if (!state.map || !state.map.width) {
+            return null;
+        }
+
+        var rect = stage.getBoundingClientRect();
+
+        if (rect.width === 0 || rect.height === 0) {
+            return null;
+        }
+
+        return {
+            x: Math.round((clientX - rect.left) / rect.width * state.map.width),
+            y: Math.round((clientY - rect.top) / rect.height * state.map.height)
+        };
+    }
+
+    function layoutPins() {
+        if (!state.map) {
+            return;
+        }
+
+        var size = mapStageSize();
+        var scale = state.view.scale;
+        var offsetX = state.view.x;
+        var offsetY = state.view.y;
+        Array.prototype.forEach.call(rings.children, function (ring) {
+            var radius = Number(ring.dataset.radius) || 0;
+
+            ring.style.left = (offsetX + Number(ring.dataset.x) * scale) + "px";
+            ring.style.top = (offsetY + Number(ring.dataset.y) * scale) + "px";
+            ring.style.width = Math.max(6, radius * 2 * scale) + "px";
+            ring.style.height = Math.max(6, radius * 2 * scale) + "px";
+        });
+
+        Array.prototype.forEach.call(pins.children, function (pin) {
+            pin.style.left = (offsetX + Number(pin.dataset.x) * scale) + "px";
+            pin.style.top = (offsetY + Number(pin.dataset.y) * scale) + "px";
+        });
+
+        Array.prototype.forEach.call(playerLayer.children, function (pin) {
+            pin.style.left = (offsetX + Number(pin.dataset.x) * scale) + "px";
+            pin.style.top = (offsetY + Number(pin.dataset.y) * scale) + "px";
+        });
+
+        Array.prototype.forEach.call(selfLayer.children, function (marker) {
+            marker.style.left = (offsetX + Number(marker.dataset.x) * scale) + "px";
+            marker.style.top = (offsetY + Number(marker.dataset.y) * scale) + "px";
+        });
+    }
+
+    function renderPins() {
+        rings.innerHTML = "";
+        pins.innerHTML = "";
+
+        if (!state.map) {
+            return;
+        }
+
+        var nodes = visibleNodes();
+
+        state.heatCache = null;
+
+        nodeCountEl.textContent = nodes.length === state.nodes.length
+            ? state.nodes.length + " nodes"
+            : nodes.length + " of " + state.nodes.length + " nodes";
+
+        nodes.forEach(function (node) {
+            var ring = document.createElement("div");
+            ring.className = "sp-ring";
+            ring.dataset.x = node.x;
+            ring.dataset.y = node.y;
+            ring.dataset.radius = node.radius;
+            rings.appendChild(ring);
+
+            var pin = document.createElement("button");
+            pin.type = "button";
+            pin.className = "sp-pin" + (node.progressive ? " progressive" : "") +
+                (node.id === state.selectedId ? " selected" : "");
+            pin.dataset.x = node.x;
+            pin.dataset.y = node.y;
+            pin.title = node.id + " (" + node.x + ", " + node.y + ", " + node.z + ") - " +
+                node.entries + " entries";
+
+            //
+            // A pointer press on a pin starts a possible drag; the
+            // press/release pair is resolved in finishPinDrag, so a tap
+            // selects and a second tap opens the editor on touch too.
+            //
+            pin.addEventListener("pointerdown", function (event) {
+                if (event.pointerType === "mouse" && event.button !== 0) {
+                    return;
+                }
+
+                event.stopPropagation();
+                event.preventDefault();
+
+                pinDrag = {
+                    id: node.id,
+                    node: node,
+                    pin: pin,
+                    ring: ring,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    x: node.x,
+                    y: node.y,
+                    moved: false
+                };
+            });
+
+            //
+            // Keyboard activation still arrives as a click with no
+            // pointer detail; the pointer path above already handled
+            // mouse and touch.
+            //
+            pin.addEventListener("click", function (event) {
+                if (event.detail !== 0) {
+                    return;
+                }
+
+                event.stopPropagation();
+                state.selectedId = node.id;
+                renderPins();
+            });
+
+            pins.appendChild(pin);
+        });
+
+        layoutPins();
+    }
+
+    function openNode(id) {
+        setStatus("Loading " + id + "...");
+
+        request("/api/spawn/node?id=" + encodeURIComponent(id))
+            .then(function (node) {
+                state.editingId = node.id;
+                state.selectedId = node.id;
+
+                nodeIdEl.textContent = node.id;
+
+                fMap.value = node.map;
+                fX.value = node.x;
+                fY.value = node.y;
+                fZ.value = node.z;
+                fRadius.value = node.radius;
+                fHomeRange.value = node.homeRange;
+                fHomeRangeRelative.checked = !!node.homeRangeIsRelative;
+                fMinDelay.value = node.minDelaySeconds;
+                fMaxDelay.value = node.maxDelaySeconds;
+                fProgressive.checked = !!node.progressive;
+
+                entryRows.innerHTML = "";
+                (node.entries || []).forEach(addEntryRow);
+
+                editorEmpty.hidden = true;
+                nodeForm.hidden = false;
+
+                renderPins();
+                setStatus("Editing " + node.id + ".");
+            })
+            .catch(function (error) {
+                setStatus(error.message, true);
+            });
+    }
+
+    function closeEditor() {
+        state.editingId = null;
+        nodeForm.hidden = true;
+        editorEmpty.hidden = false;
+    }
+
+    function addEntryRow(entry) {
+        var data = entry || { template: "", min: 1, max: 1, tier: 0, kills: 0, stack: false };
+
+        var row = document.createElement("tr");
+        row.dataset.entryId = data.entryId || "";
+        row.dataset.props = JSON.stringify(data.properties || {});
+
+        row.appendChild(cell(input("template", "text", data.template, "Type to search")));
+        row.appendChild(cell(input("min", "number", data.min, 1)));
+        row.appendChild(cell(input("max", "number", data.max, 1)));
+        row.appendChild(cell(input("tier", "number", data.tier, 0)));
+        row.appendChild(cell(input("stack", "checkbox", !!data.stack)));
+
+        var kills = input("kills", "number", data.kills || 0, "0");
+        kills.min = "0";
+        kills.title = "Kills needed to advance from this tier; 0 keeps the node there.";
+        kills.disabled = !fProgressive.checked;
+
+        row.appendChild(cell(kills));
+
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "sp-btn sp-btn-danger";
+        remove.textContent = "x";
+        remove.style.padding = ".1rem .45rem";
+
+        remove.addEventListener("click", function () {
+            row.remove();
+        });
+
+        row.appendChild(cell(remove));
+
+        entryRows.appendChild(row);
+    }
+
+    function cell(child) {
+        var td = document.createElement("td");
+        td.appendChild(child);
+        return td;
+    }
+
+    function input(field, type, value, placeholder) {
+        var el = document.createElement("input");
+        el.type = type;
+        el.dataset.f = field;
+
+        if (type === "checkbox") {
+            el.checked = !!value;
+        } else {
+            el.value = value;
+        }
+
+        if (type === "number") {
+            el.step = "1";
+        }
+
+        if (field === "template") {
+            el.setAttribute("list", "templateList");
+            el.placeholder = placeholder;
+            el.autocomplete = "off";
+        }
+
+        if (field === "kills") {
+            el.placeholder = placeholder;
+        }
+
+        return el;
+    }
+
+    function collectEntries() {
+        var entries = [];
+
+        Array.prototype.forEach.call(entryRows.querySelectorAll("tr"), function (row) {
+            var template = row.querySelector('[data-f="template"]').value.trim();
+
+            if (!template) {
+                return;
+            }
+
+            var properties = {};
+
+            try {
+                properties = JSON.parse(row.dataset.props || "{}");
+            } catch (e) {
+                properties = {};
+            }
+
+            entries.push({
+                entryId: row.dataset.entryId || "",
+                template: template,
+                min: Number(row.querySelector('[data-f="min"]').value) || 1,
+                max: Number(row.querySelector('[data-f="max"]').value) || 1,
+                tier: Number(row.querySelector('[data-f="tier"]').value) || 0,
+                kills: Math.max(0, Number(row.querySelector('[data-f="kills"]').value) || 0),
+                stack: row.querySelector('[data-f="stack"]').checked,
+                properties: properties
+            });
+        });
+
+        return entries;
+    }
+
+    function saveNode(event) {
+        event.preventDefault();
+
+        if (!state.editingId) {
+            return;
+        }
+
+        var payload = {
+            id: state.editingId,
+            map: fMap.value,
+            x: Number(fX.value) || 0,
+            y: Number(fY.value) || 0,
+            z: Number(fZ.value) || 0,
+            radius: Number(fRadius.value) || 0,
+            homeRange: Number(fHomeRange.value) || 0,
+            homeRangeIsRelative: fHomeRangeRelative.checked,
+            minDelaySeconds: Number(fMinDelay.value) || 0,
+            maxDelaySeconds: Number(fMaxDelay.value) || 0,
+            progressive: fProgressive.checked,
+            entries: collectEntries()
+        };
+
+        var saveBtn = document.getElementById("saveBtn");
+        saveBtn.disabled = true;
+        setStatus("Saving...");
+
+        request("/api/spawn/node", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Save failed.");
+            }
+
+            setStatus(result.message || "Saved.");
+
+            return loadMapsSilently().then(function () {
+                if (payload.map !== state.map.name) {
+                    return selectMap(payload.map);
+                }
+
+                return loadNodes(state.map.name).then(function () {
+                    state.selectedId = payload.id;
+                    renderPins();
+                });
+            });
+        }).catch(function (error) {
+            setStatus(error.message, true);
+        }).finally(function () {
+            saveBtn.disabled = false;
+        });
+    }
+
+    function loadMapsSilently() {
+        return request("/api/spawn/maps").then(function (data) {
+            state.maps = data.maps || [];
+
+            Array.prototype.forEach.call(mapSelect.options, function (option) {
+                var map = state.maps.filter(function (m) {
+                    return m.name === option.value;
+                })[0];
+
+                if (map) {
+                    option.textContent = map.name + " (" + map.nodes + " nodes)";
+                }
+            });
+        });
+    }
+
+    function deleteNode() {
+        if (!state.editingId) {
+            return;
+        }
+
+        if (!window.confirm("Delete node '" + state.editingId + "' and its spawned entities?")) {
+            return;
+        }
+
+        var id = state.editingId;
+
+        setStatus("Deleting...");
+
+        request("/api/spawn/node/delete?id=" + encodeURIComponent(id), {
+            method: "POST"
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Delete failed.");
+            }
+
+            closeEditor();
+            setStatus(result.message || "Deleted.");
+
+            return loadMapsSilently().then(function () {
+                return loadNodes(state.map.name);
+            });
+        }).catch(function (error) {
+            setStatus(error.message, true);
+        });
+    }
+
+    //
+    // Region outlines for the selected map. They come from the shard's own
+    // Region objects, so the boundary on the map is the boundary a quest, a
+    // collection or a spawn lookup already uses.
+    //
+    function loadRegions(mapName) {
+        return request("/api/spawn/regions?map=" + encodeURIComponent(mapName))
+            .then(function (data) {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.regions = data.regions || [];
+                state.regionWilderness = data.wilderness || 0;
+                state.regionError = null;
+
+                drawRegions();
+            })
+            .catch(function (error) {
+                //
+                // A failed lookup used to leave an empty overlay and no
+                // explanation, which is indistinguishable from a map that
+                // has no regions at all. Say which one it is.
+                //
+                state.regions = [];
+                state.regionWilderness = 0;
+                state.regionError = error.message;
+
+                drawRegions();
+                setStatus("Regions unavailable: " + error.message, true);
+            });
+    }
+
+    function drawRegions() {
+        if (!state.showRegions) {
+            regionsCanvas.hidden = true;
+            return;
+        }
+
+        regionsCanvas.hidden = false;
+
+        var width = viewport.clientWidth;
+        var height = viewport.clientHeight;
+
+        if (regionsCanvas.width !== width || regionsCanvas.height !== height) {
+            regionsCanvas.width = width;
+            regionsCanvas.height = height;
+        }
+
+        regionsContext.clearRect(0, 0, width, height);
+
+        if (!state.regions.length) {
+            return;
+        }
+
+        var scale = state.view.scale;
+
+        regionsContext.save();
+        regionsContext.lineWidth = 1;
+        regionsContext.setLineDash([6, 4]);
+        regionsContext.strokeStyle = "rgba(255, 209, 102, .65)";
+        regionsContext.font = "11px system-ui, sans-serif";
+
+        state.regions.forEach(function (region) {
+            var left = state.view.x + (region.x || 0) * scale;
+            var top = state.view.y + (region.y || 0) * scale;
+            var boxWidth = (region.width || 0) * scale;
+            var boxHeight = (region.height || 0) * scale;
+
+            if (left > width || top > height ||
+                left + boxWidth < 0 || top + boxHeight < 0) {
+                return;
+            }
+
+            regionsContext.beginPath();
+
+            (region.rects || []).forEach(function (rect) {
+                regionsContext.rect(
+                    state.view.x + rect[0] * scale,
+                    state.view.y + rect[1] * scale,
+                    rect[2] * scale,
+                    rect[3] * scale);
+            });
+
+            regionsContext.stroke();
+
+            //
+            // The label sits on the region's bottom-left corner and carries
+            // that corner's world coordinates, which is the number an author
+            // needs to write into a step, a quest or a collection region.
+            //
+            var text = region.name + "  " +
+                region.x + "," + (region.y + region.height);
+
+            var textWidth = regionsContext.measureText(text).width;
+            var labelX = Math.max(2, Math.min(width - textWidth - 6, left));
+            var labelY = Math.max(16, Math.min(height - 2, top + boxHeight));
+
+            regionsContext.fillStyle = "rgba(10, 14, 24, .72)";
+            regionsContext.fillRect(labelX - 3, labelY - 14, textWidth + 6, 15);
+
+            regionsContext.fillStyle = "#ffd166";
+            regionsContext.fillText(text, labelX, labelY - 3);
+        });
+
+        regionsContext.restore();
+    }
+
+    function applyView() {
+        stage.style.transform =
+            "translate(" + state.view.x + "px, " + state.view.y + "px) " +
+            "scale(" + state.view.scale + ")";
+
+        layoutPins();
+        drawHeat();
+        drawRegions();
+    }
+
+    //
+    // Open at one pixel per tile, centred on the spawn nodes so the
+    // first thing on screen is the cluster that matters.
+    //
+    function resetView() {
+        var size = mapStageSize();
+        var scale = 1;
+        var focusX = size.width / 2;
+        var focusY = size.height / 2;
+
+        if (state.nodes.length > 0) {
+            var sumX = 0;
+            var sumY = 0;
+
+            state.nodes.forEach(function (node) {
+                sumX += node.x;
+                sumY += node.y;
+            });
+
+            focusX = sumX / state.nodes.length;
+            focusY = sumY / state.nodes.length;
+        }
+
+        state.view = {
+            x: viewport.clientWidth / 2 - focusX * scale,
+            y: viewport.clientHeight / 2 - focusY * scale,
+            scale: scale
+        };
+
+        applyView();
+    }
+
+    //
+    // Pointer input. Pointer events carry mouse, touch and pen in one
+    // stream, so the map behaves the same on a tablet: one finger (or
+    // the left button) drags to pan, two fingers pinch to zoom around
+    // their midpoint, and the wheel still zooms at the cursor.
+    //
+    function viewportPoint(event) {
+        var rect = viewport.getBoundingClientRect();
+
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top
+        };
+    }
+
+    function pinchMetrics() {
+        var points = [];
+
+        mapPointers.forEach(function (point) {
+            points.push(point);
+        });
+
+        if (points.length < 2) {
+            return null;
+        }
+
+        var first = points[0];
+        var second = points[1];
+
+        return {
+            x: (first.x + second.x) / 2,
+            y: (first.y + second.y) / 2,
+            distance: Math.sqrt(
+                Math.pow(second.x - first.x, 2) +
+                Math.pow(second.y - first.y, 2)) || 1
+        };
+    }
+
+    //
+    // The world point under the pinch midpoint is pinned, so spreading
+    // the fingers zooms and moving both of them at once pans without
+    // the map sliding out from under the gesture.
+    //
+    function beginPinch() {
+        var metrics = pinchMetrics();
+
+        if (!metrics) {
+            return;
+        }
+
+        state.drag = null;
+        pinchUsed = true;
+
+        pinch = {
+            distance: metrics.distance,
+            scale: state.view.scale,
+            worldX: (metrics.x - state.view.x) / state.view.scale,
+            worldY: (metrics.y - state.view.y) / state.view.scale
+        };
+
+        viewport.classList.add("dragging");
+    }
+
+    function updatePinch() {
+        var metrics = pinchMetrics();
+
+        if (!pinch || !metrics) {
+            return;
+        }
+
+        var scale = Math.max(
+            fitScale(),
+            Math.min(8, pinch.scale * (metrics.distance / pinch.distance)));
+
+        state.view.x = metrics.x - pinch.worldX * scale;
+        state.view.y = metrics.y - pinch.worldY * scale;
+        state.view.scale = scale;
+
+        applyView();
+    }
+
+    //
+    // The browser still fires a click after a drag or a pinch; this
+    // keeps that one click from placing a node where the map was moved.
+    //
+    function markPanned() {
+        panMoved = true;
+
+        if (panMovedTimer) {
+            clearTimeout(panMovedTimer);
+        }
+
+        panMovedTimer = setTimeout(function () {
+            panMoved = false;
+            panMovedTimer = null;
+        }, 350);
+    }
+
+    viewport.addEventListener("pointerdown", function (event) {
+        if (state.placing) {
+            return;
+        }
+
+        if (event.pointerType === "mouse" && event.button !== 0) {
+            return;
+        }
+
+        if (event.target.closest(".sp-pin")) {
+            return;
+        }
+
+        mapPointers.set(event.pointerId, viewportPoint(event));
+
+        if (mapPointers.size >= 2) {
+            beginPinch();
+            return;
+        }
+
+        state.drag = {
+            x: event.clientX - state.view.x,
+            y: event.clientY - state.view.y,
+            startX: event.clientX,
+            startY: event.clientY,
+            moved: false
+        };
+
+        viewport.classList.add("dragging");
+    });
+
+    window.addEventListener("pointermove", function (event) {
+        if (pinDrag) {
+            if (pinDrag.pointerId !== event.pointerId) {
+                return;
+            }
+
+            var point = screenToWorld(event.clientX, event.clientY);
+
+            if (!point) {
+                return;
+            }
+
+            if (!pinDrag.moved &&
+                Math.abs(event.clientX - pinDrag.startX) +
+                Math.abs(event.clientY - pinDrag.startY) < 4) {
+                return;
+            }
+
+            pinDrag.moved = true;
+            pinDrag.pin.classList.add("dragging");
+            pinDrag.x = point.x;
+            pinDrag.y = point.y;
+
+            var left = (state.view.x + point.x * state.view.scale) + "px";
+            var top = (state.view.y + point.y * state.view.scale) + "px";
+
+            pinDrag.pin.style.left = left;
+            pinDrag.pin.style.top = top;
+            pinDrag.ring.style.left = left;
+            pinDrag.ring.style.top = top;
+
+            cursorCoords.textContent = point.x + ", " + point.y;
+
+            return;
+        }
+
+        if (!mapPointers.has(event.pointerId)) {
+            return;
+        }
+
+        mapPointers.set(event.pointerId, viewportPoint(event));
+
+        if (mapPointers.size >= 2) {
+            updatePinch();
+            return;
+        }
+
+        if (!state.drag) {
+            return;
+        }
+
+        if (Math.abs(event.clientX - state.drag.startX) +
+            Math.abs(event.clientY - state.drag.startY) > 3) {
+            state.drag.moved = true;
+        }
+
+        state.view.x = event.clientX - state.drag.x;
+        state.view.y = event.clientY - state.drag.y;
+
+        applyView();
+    });
+
+    function endPointer(event, cancelled) {
+        if (pinDrag && pinDrag.pointerId === event.pointerId) {
+            finishPinDrag(cancelled);
+            return;
+        }
+
+        if (!mapPointers.has(event.pointerId)) {
+            return;
+        }
+
+        mapPointers.delete(event.pointerId);
+
+        if (pinch && mapPointers.size < 2) {
+            pinch = null;
+        }
+
+        if (mapPointers.size > 0) {
+            return;
+        }
+
+        var moved = !!(state.drag && state.drag.moved) || pinchUsed;
+
+        state.drag = null;
+        pinchUsed = false;
+        viewport.classList.remove("dragging");
+
+        if (moved) {
+            markPanned();
+        }
+    }
+
+    window.addEventListener("pointerup", function (event) {
+        endPointer(event, false);
+    });
+
+    window.addEventListener("pointercancel", function (event) {
+        endPointer(event, true);
+    });
+
+    //
+    // A pin press ends in a move, or - when the pointer never left its
+    // start - in a selection. Touch has no double-click, so a second
+    // tap on the same pin inside 450 ms opens the editor.
+    //
+    function finishPinDrag(cancelled) {
+        var dragged = pinDrag;
+
+        pinDrag = null;
+
+        if (!dragged) {
+            return;
+        }
+
+        dragged.pin.classList.remove("dragging");
+
+        if (cancelled) {
+            //
+            // The gesture was taken away mid-drag; put the pin back
+            // where the node still is instead of leaving it floating.
+            //
+            renderPins();
+            return;
+        }
+
+        state.selectedId = dragged.id;
+
+        if (dragged.moved) {
+            moveNode(dragged.id, dragged.x, dragged.y);
+            return;
+        }
+
+        var now = Date.now();
+        var doubleTap =
+            lastPinTap.id === dragged.id &&
+            now - lastPinTap.time < 450;
+
+        lastPinTap = {
+            id: dragged.id,
+            time: doubleTap ? 0 : now
+        };
+
+        if (doubleTap) {
+            openNode(dragged.id);
+            return;
+        }
+
+        renderPins();
+    }
+
+    function moveNode(id, x, y) {
+        var node = null;
+
+        state.nodes.forEach(function (candidate) {
+            if (candidate.id === id) {
+                node = candidate;
+            }
+        });
+
+        if (!node) {
+            return;
+        }
+
+        setStatus("Moving " + id + "...");
+
+        request("/api/spawn/node/move", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                id: id,
+                map: state.map.name,
+                x: x,
+                y: y,
+                z: node.z
+            })
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Move failed.");
+            }
+
+            node.x = result.x;
+            node.y = result.y;
+            node.z = result.z;
+
+            if (state.editingId === id) {
+                fX.value = node.x;
+                fY.value = node.y;
+                fZ.value = node.z;
+            }
+
+            renderPins();
+            setStatus(result.message || "Node moved.");
+        }).catch(function (error) {
+            setStatus(error.message, true);
+
+            return loadNodes(state.map.name);
+        });
+    }
+
+    //
+    // The account's own character, tracked from the game server. The
+    // marker is only drawn while the viewed facet is theirs.
+    //
+    function loadCharacter() {
+        return request("/api/spawn/character")
+            .then(function (data) {
+                state.character = data && data.online ? data : null;
+
+                updateCharacter();
+            })
+            .catch(function () {
+                state.character = null;
+
+                updateCharacter();
+            });
+    }
+
+    function updateCharacter() {
+        var character = state.character;
+
+        selfLayer.innerHTML = "";
+
+        if (!character) {
+            charStatus.textContent = "No character in game";
+            charStatus.classList.remove("online");
+            charStatus.title =
+                "A character of this account must be logged in to track it.";
+            return;
+        }
+
+        charStatus.textContent = character.name + " - " + character.map +
+            " (" + character.x + ", " + character.y + ")";
+        charStatus.classList.add("online");
+        charStatus.title = "Click to jump the view to " + character.name + ".";
+
+        if (!state.map || character.map !== state.map.name) {
+            return;
+        }
+
+        var marker = document.createElement("div");
+
+        marker.className = "sp-self";
+        marker.dataset.x = character.x;
+        marker.dataset.y = character.y;
+        marker.title = character.name;
+
+        selfLayer.appendChild(marker);
+
+        layoutPins();
+    }
+
+    //
+    // Every other character in game gets a blue pin. The account's own
+    // character keeps the white marker so it stays distinguishable.
+    //
+    function loadPlayers() {
+        return request("/api/spawn/players")
+            .then(function (data) {
+                state.players = (data && data.players) || [];
+
+                renderPlayers();
+            })
+            .catch(function () {
+                state.players = [];
+
+                renderPlayers();
+            });
+    }
+
+    function renderPlayers() {
+        playerLayer.innerHTML = "";
+
+        if (!state.map) {
+            return;
+        }
+
+        state.players.forEach(function (player) {
+            if (player.self || player.map !== state.map.name) {
+                return;
+            }
+
+            var pin = document.createElement("div");
+
+            pin.className = "sp-player";
+            pin.dataset.x = player.x;
+            pin.dataset.y = player.y;
+            pin.title = player.name + " - " + player.map +
+                " (" + player.x + ", " + player.y + ")";
+
+            playerLayer.appendChild(pin);
+        });
+
+        layoutPins();
+    }
+
+    function moveCharacter(x, y) {
+        if (!state.map) {
+            return;
+        }
+
+        state.gotoMode = false;
+        gotoBtn.classList.remove("active");
+        viewport.classList.remove("goto");
+
+        var name = state.character ? state.character.name : "Character";
+
+        setStatus("Moving " + name + " to " + x + ", " + y + "...");
+
+        request("/api/spawn/character/goto", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                map: state.map.name,
+                x: x,
+                y: y
+            })
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Goto failed.");
+            }
+
+            setStatus(result.message || "Character moved.");
+
+            return loadCharacter();
+        }).catch(function (error) {
+            setStatus(error.message, true);
+        });
+    }
+
+    function focusCharacter() {
+        var character = state.character;
+
+        if (!character) {
+            return;
+        }
+
+        function center() {
+            var scale = Math.max(fitScale(), 1);
+
+            state.view = {
+                x: viewport.clientWidth / 2 - character.x * scale,
+                y: viewport.clientHeight / 2 - character.y * scale,
+                scale: scale
+            };
+
+            applyView();
+        }
+
+        if (!state.map || state.map.name !== character.map) {
+            selectMap(character.map).then(center);
+            return;
+        }
+
+        center();
+    }
+
+    viewport.addEventListener("wheel", function (event) {
+        event.preventDefault();
+
+        var rect = viewport.getBoundingClientRect();
+        var mx = event.clientX - rect.left;
+        var my = event.clientY - rect.top;
+
+        var factor = event.deltaY < 0 ? 1.2 : 1 / 1.2;
+        var minimum = fitScale();
+        var scale = Math.max(minimum, Math.min(8, state.view.scale * factor));
+        var ratio = scale / state.view.scale;
+
+        state.view.x = mx - (mx - state.view.x) * ratio;
+        state.view.y = my - (my - state.view.y) * ratio;
+        state.view.scale = scale;
+
+        applyView();
+    }, { passive: false });
+
+    viewport.addEventListener("mousemove", function (event) {
+        if (!state.map || !state.map.width || pinDrag) {
+            return;
+        }
+
+        var point = screenToWorld(event.clientX, event.clientY);
+
+        if (!point) {
+            return;
+        }
+
+        cursorCoords.textContent = point.x + ", " + point.y;
+    });
+
+    viewport.addEventListener("click", function (event) {
+        if (panMoved) {
+            panMoved = false;
+            return;
+        }
+
+        if (event.target.closest(".sp-pin")) {
+            return;
+        }
+
+        if (state.gotoMode) {
+            var destination = screenToWorld(event.clientX, event.clientY);
+
+            if (destination) {
+                moveCharacter(destination.x, destination.y);
+            }
+
+            return;
+        }
+
+        if (!state.placing) {
+            return;
+        }
+
+        var point = screenToWorld(event.clientX, event.clientY);
+
+        if (!point) {
+            return;
+        }
+
+        createNode(point.x, point.y);
+    });
+
+    addPinBtn.addEventListener("click", function () {
+        state.placing = !state.placing;
+
+        addPinBtn.classList.toggle("active", state.placing);
+        viewport.classList.toggle("placing", state.placing);
+
+        if (state.placing && state.gotoMode) {
+            state.gotoMode = false;
+            gotoBtn.classList.remove("active");
+            viewport.classList.remove("goto");
+        }
+
+        if (state.placing) {
+            setStatus("Click the map to place a new spawn node.");
+        } else {
+            setStatus("Placement cancelled.");
+        }
+    });
+
+    function createNode(x, y) {
+        if (!state.map) {
+            return;
+        }
+
+        state.placing = false;
+        addPinBtn.classList.remove("active");
+        viewport.classList.remove("placing");
+
+        setStatus("Creating node at " + x + ", " + y + "...");
+
+        request("/api/spawn/node/create", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                map: state.map.name,
+                x: x,
+                y: y,
+                z: 0,
+                radius: 10
+            })
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Create failed.");
+            }
+
+            return loadMapsSilently()
+                .then(function () { return loadNodes(state.map.name); })
+                .then(function () { return openNode(result.id); });
+        }).catch(function (error) {
+            setStatus(error.message, true);
+        });
+    }
+
+    var templateTimer = null;
+
+    entryRows.addEventListener("input", function (event) {
+        if (event.target.dataset.f !== "template") {
+            return;
+        }
+
+        var value = event.target.value;
+
+        clearTimeout(templateTimer);
+
+        templateTimer = setTimeout(function () {
+            request("/api/spawn/templates?q=" + encodeURIComponent(value))
+                .then(function (data) {
+                    templateList.innerHTML = "";
+
+                    (data.templates || []).forEach(function (name) {
+                        var option = document.createElement("option");
+                        option.value = name;
+                        templateList.appendChild(option);
+                    });
+                })
+                .catch(function () { });
+        }, 200);
+    });
+
+    window.addEventListener("resize", function () {
+        layoutPins();
+        drawHeat();
+        drawRegions();
+    });
+
+    filterInput.addEventListener("input", function () {
+        state.filter = filterInput.value.trim();
+
+        renderPins();
+        drawHeat();
+    });
+
+    densityBtn.addEventListener("click", function () {
+        state.density = !state.density;
+
+        densityBtn.classList.toggle("active", state.density);
+
+        drawHeat();
+    });
+
+    regionsBtn.addEventListener("click", function () {
+        state.showRegions = !state.showRegions;
+
+        regionsBtn.classList.toggle("active", state.showRegions);
+
+        drawRegions();
+
+        if (!state.showRegions) {
+            return;
+        }
+
+        //
+        // A failed lookup leaves the array empty too, so say which case this
+        // is instead of reporting a crash as "no boundaries".
+        //
+        if (state.regionError) {
+            setStatus("Regions unavailable: " + state.regionError, true);
+            return;
+        }
+
+        if (state.regions.length === 0) {
+            setStatus(
+                "No region boundaries for " +
+                (state.map ? state.map.name : "this map") +
+                " (the shard returned none).", true);
+            return;
+        }
+
+        setStatus(
+            state.regions.length + " regions, " +
+            (state.regionWilderness || 0) +
+            " nodes outside any region.");
+    });
+
+    regionsExportBtn.addEventListener("click", function () {
+        if (!state.map) {
+            return;
+        }
+
+        setStatus("Exporting regions...");
+
+        request("/api/spawn/regions/export?map=" +
+            encodeURIComponent(state.map.name), {
+            method: "POST"
+        }).then(function (data) {
+            if (data.error) {
+                setStatus(data.error, true);
+                return;
+            }
+
+            setStatus("Exported " + data.nodes + " nodes into " +
+                (data.files || []).length + " region files under " +
+                "Spawns/regions/" + String(data.map).toLowerCase() + ".");
+        }).catch(function (error) {
+            setStatus(error.message, true);
+        });
+    });
+
+    gotoBtn.addEventListener("click", function () {
+        if (!state.character) {
+            setStatus("No character is in game to move.", true);
+            return;
+        }
+
+        state.gotoMode = !state.gotoMode;
+
+        if (state.gotoMode && state.placing) {
+            state.placing = false;
+            addPinBtn.classList.remove("active");
+            viewport.classList.remove("placing");
+        }
+
+        gotoBtn.classList.toggle("active", state.gotoMode);
+        viewport.classList.toggle("goto", state.gotoMode);
+
+        setStatus(state.gotoMode
+            ? "Click the map to move " + state.character.name + " there."
+            : "Goto cancelled.");
+    });
+
+    charStatus.addEventListener("click", focusCharacter);
+
+    mapSelect.addEventListener("change", function () {
+        selectMap(mapSelect.value);
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", function () {
+        if (state.map) {
+            loadMapsSilently().then(function () {
+                return loadNodes(state.map.name);
+            });
+        }
+    });
+
+    document.getElementById("resetViewBtn").addEventListener("click", function () {
+        resetView();
+    });
+
+    document.getElementById("addEntryBtn").addEventListener("click", function () {
+        addEntryRow(null);
+    });
+
+    nodeForm.addEventListener("submit", saveNode);
+    document.getElementById("deleteBtn").addEventListener("click", deleteNode);
+
+    loadMaps()
+        .then(function () {
+            return Promise.all([loadCharacter(), loadPlayers()]);
+        })
+        .catch(function (error) {
+            setStatus(error.message, true);
+        });
+
+    //
+    // Keep the character marker and tool bar chip fresh while the
+    // page is in the foreground.
+    //
+    window.setInterval(function () {
+        if (!document.hidden) {
+            loadCharacter();
+            loadPlayers();
+        }
+    }, 4000);
+})();
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
 
 </body>
 </html>

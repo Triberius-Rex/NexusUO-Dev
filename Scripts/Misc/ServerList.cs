@@ -2,6 +2,7 @@
 using System;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
@@ -11,6 +12,8 @@ namespace Server.Misc
 {
     public class ServerList
     {
+        private static readonly HttpClient Http = new HttpClient();
+
         /* 
         * The default setting for Address, a value of 'null', will use your local IP address. If all of your local IP addresses
         * are private network addresses and AutoDetect is 'true' then ServUO will attempt to discover your public IP address
@@ -232,10 +235,7 @@ namespace Server.Misc
 
                         Console.WriteLine("ServerList: >>> {0}", uri.Host);
 
-                        using (WebClient client = new WebClient())
-                        {
-                            data = client.DownloadString(uri);
-                        }
+                        data = Http.GetStringAsync(uri).GetAwaiter().GetResult();
 
                         Console.WriteLine("ServerList: <<< {0}", data);
 
