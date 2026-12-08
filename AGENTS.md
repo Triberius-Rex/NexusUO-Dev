@@ -44,6 +44,7 @@ Systems documented so far:
 - `Documentation/script-index.md`
 - `Documentation/content-audit.md`
 - `Documentation/config.md`
+- `Documentation/licensing.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/event-engine.md` and
