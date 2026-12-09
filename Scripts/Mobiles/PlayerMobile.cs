@@ -448,7 +448,7 @@ namespace Server.Mobiles
         public bool UseOwnFilter { get => GetFlag(PlayerFlag.UseOwnFilter); set => SetFlag(PlayerFlag.UseOwnFilter, value); }
 
         [CommandProperty(AccessLevel.GameMaster)]
-        public bool PublicMyRunUO { get => GetFlag(PlayerFlag.PublicMyRunUO); set => SetFlag(PlayerFlag.PublicMyRunUO, value); }
+        public bool PrivateMyRunUO { get => GetFlag(PlayerFlag.PublicMyRunUO); set => SetFlag(PlayerFlag.PublicMyRunUO, value); }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public bool AcceptGuildInvites { get => GetFlag(PlayerFlag.AcceptGuildInvites); set => SetFlag(PlayerFlag.AcceptGuildInvites, value); }

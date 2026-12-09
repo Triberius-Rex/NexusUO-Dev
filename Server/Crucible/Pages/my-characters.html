@@ -101,15 +101,6 @@
             border-radius: 6px;
             padding: 0.45rem 0.9rem;
         }
-
-        .profile button.hint {
-            background: none;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 6px;
-            cursor: pointer;
-            font: inherit;
-            padding: 0.3rem 0.6rem;
-        }
     </style>
 </head>
 
@@ -244,8 +235,7 @@
     <div class="divider"></div>
 
     <p class="lead">
-        The characters on your account, and the characters other players
-        chose to show.
+        The characters on your account, and every other player's build.
     </p>
 
     <section class="section">
@@ -266,9 +256,9 @@
         <h2>Who else plays</h2>
 
         <p class="muted">
-            Only characters whose owners typed
-            <code>[PublicChar</code> are listed here, with their three best
-            skills at a general level.
+            Every player character is listed here with its full skills,
+            strongest first. A character whose owner typed
+            <code>[PrivateChar</code> is not shown.
         </p>
 
         <form class="search" id="search-form">
@@ -348,9 +338,9 @@
 
         if (character.own) {
 
-            const own = line("Visibility", character.public
+            const own = line("Visibility", character.listed
                 ? "shown to other players"
-                : "private, three best skills only");
+                : "hidden from other players");
 
             if (own) {
                 card.appendChild(own);
@@ -431,46 +421,15 @@
 
         }
 
-        if (!character.own) {
-
-            const open = document.createElement("button");
-
-            open.type = "button";
-            open.className = "profile-line hint";
-            open.textContent = "Show full profile";
-
-            open.addEventListener("click", function () {
-
-                fetch(
-                    "/api/myrunuo/character?serial=" + character.serial,
-                    { credentials: "same-origin" })
-                    .then(function (response) { return response.json(); })
-                    .then(function (data) {
-
-                        if (!data.ok) {
-                            return;
-                        }
-
-                        card.replaceWith(profile(data.character));
-
-                    })
-                    .catch(function () { });
-
-            });
-
-            card.appendChild(open);
-
-        }
-
         if (character.own) {
 
             const hint = document.createElement("div");
 
             hint.className = "profile-line hint";
 
-            hint.textContent = character.public
-                ? "Type [PrivateChar in game to leave the directory."
-                : "Type [PublicChar in game to appear in the directory.";
+            hint.textContent = character.listed
+                ? "Type [PrivateChar in game to hide this character."
+                : "Type [PublicChar in game to show this character again.";
 
             card.appendChild(hint);
 

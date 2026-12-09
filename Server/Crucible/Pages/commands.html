@@ -491,12 +491,12 @@
 <tr><td><code>[PromoReload</code></td><td>Administrator</td><td>Re-reads the promo code state from disk, discarding unsaved in-memory changes.</td></tr>
 <tr><td><code>[PromoSave</code></td><td>Administrator</td><td>Writes the in-memory promo code state to disk.</td></tr>
 </tbody></table></div></article>
-<article class="cmd-section" id="character-profiles"><h2>Character profiles</h2><p>The web page at <code>/my-characters</code> shows a player their own characters and a directory of the characters other players chose to show. See <code>Documentation/user/my-characters.md</code> for the page and what each list shows.</p><div class="cmd-table-wrap">
+<article class="cmd-section" id="character-profiles"><h2>Character profiles</h2><p>The web page at <code>/my-characters</code> shows a player their own characters and a directory of every player character on the shard, with its full skills. See <code>Documentation/user/my-characters.md</code> for the page and what each list shows.</p><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>[PublicChar</code></td><td>Player</td><td>Lists your character in the directory, with its full skills, for other signed-in players.</td></tr>
-<tr><td><code>[PrivateChar</code></td><td>Player</td><td>Takes your character out of the directory again. You still see it on your own page.</td></tr>
+<tr><td><code>[PrivateChar</code></td><td>Player</td><td>Hides your character from the directory. Other signed-in players no longer see it; you still see it on your own page.</td></tr>
+<tr><td><code>[PublicChar</code></td><td>Player</td><td>Puts your character back in the directory after <code>[PrivateChar</code>.</td></tr>
 </tbody></table></div></article>
 <article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
 <table class="cmd-table">

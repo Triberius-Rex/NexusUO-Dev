@@ -1,11 +1,11 @@
 # My Characters
 
-**Who this is for:** a player who wants to look up their characters on the web,
-or who wants to show a character to other players.
+**Who this is for:** a player who wants to look up their own characters on the
+web, read another player's build, or keep their own character out of the list.
 
-The shard has a web page with two lists: the characters on your account, and the
-characters other players chose to show. You sign in with the same account you
-use to play, so there is nothing new to register.
+The shard has a web page with two lists: the characters on your account, and
+every player character on the shard with its full skills. You sign in with the
+same account you use to play, so there is nothing new to register.
 
 ## Open the page
 
@@ -26,36 +26,40 @@ players. Each card shows:
 
 A character with no trained skill shows no skill table.
 
-## Show or hide a character
+## Read another player's build
 
-New characters are private: only you see them on this page. To show one to other
-players, type this in the game client, playing that character:
+Under **Who else plays** every player character is listed with its skills, so
+you can see how a finished template looks before you train one yourself.
 
-```
-[PublicChar
-```
+- The list is sorted by total skill points, highest first. The strongest
+  characters are at the top, and a character with one trained skill is at the
+  bottom.
+- Each card shows str, dex, int, kills, guild and every trained skill with its
+  exact value, the same detail you see on your own page.
+- Type part of a name in the search box and select **Search** to find one
+  character. The search keeps names that contain what you typed, in any
+  capitalisation.
 
-The character then appears under **Who else plays**, and any signed-in player can
-open it. Its card in that list shows the name, title, guild, stats and its three
-best skills at a rough level, rounded down to the nearest ten. Opening the
-character shows every skill at its exact value.
+## Hide a character
 
-To hide it again:
+Every character is in the list by default. To take one out, play that character
+and type:
 
 ```
 [PrivateChar
 ```
 
-The character leaves the list at once. You still see it on your own page.
+The character leaves the list at once. You still see it on your own page, and
+the visibility line on your card says that other players cannot see it.
 
-**Staff characters are never listed**, even with `[PublicChar` set, so a staff
-member's test character does not appear among player characters.
+To put it back:
 
-## Search
+```
+[PublicChar
+```
 
-Type part of a name in the search box and select **Search**. The list keeps the
-characters whose name contains what you typed, in any capitalisation, sorted by
-name.
+**Staff characters are never listed**, so a staff member's test character does
+not appear among player characters.
 
 ## Turn the page off
 
@@ -67,11 +71,14 @@ change is picked up.
 ## Limits
 
 - Only signed-in players can see the page. There is no address that shows a
-  character to someone without an account.
-- The list stops at 200 characters and sorts by name. On a very busy shard, a
-  name near the end of the alphabet may not be in it.
-- The page reads the shard when you open or search it. It does not update by
+  character to someone without a game account.
+- The list stops at 200 characters, strongest first, and keeps no paging. A
+  character with fewer total skill points than the 200th may not be in it, but
+  the search still finds nothing above the cap.
+- The page reads the shard when you open it or search. It does not update by
   itself; reload it to see a change.
+- The order is by total skill points. It does not tell a template from a crafter
+  with many cheap skills.
 
 ## Need the internals?
 

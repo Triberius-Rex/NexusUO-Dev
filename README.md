@@ -9,7 +9,7 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--2.0-blue)
-![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2010%20files-orange)
+![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2012%20files-orange)
 
 </div>
 
@@ -19,10 +19,12 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: of 6,178 imported C# files,
-**10 are modified** — the Linux portability layer, four event hooks, a region-path fix and one
-config-backed constant. Everything else is new work sitting *beside* the core rather than inside
-it, which is what keeps a future upstream merge a merge and not an archaeology project.
+**This is not a technological fork.** The engine is still TrueUO's: **12 files in `Server/` differ
+from upstream** — eleven modified and one new, a login throttle — which is 0.2 % of upstream's C#
+files. The changes are the Linux portability layer, four event hooks, a region-path fix, one
+config-backed constant and the throttle. Everything else is new work sitting *beside* the core
+rather than inside it, which is what keeps a future upstream merge a merge and not an archaeology
+project.
 
 **It is a philosophical fork, and it amounts to a reformation of how content creation is thought
 of.** In a conventional shard, content is code: a creature, a spawn point, a quest step is a
@@ -45,19 +47,21 @@ who does not write C#. The people building the frameworks create the tree; the p
 content manage the leaves.
 
 **3. The console is a browser.** The Kestrel host runs inside the same process, serves the
-management pages over HTTPS on port 5001, and — spawn manager, quest and event editors, a prototyping lab, journal,
-content registry — over authenticated sessions. No external service, no second deploy.
+management pages over HTTPS on port 5001 — spawn manager, quest and event editors, a prototyping
+lab, journal, character profiles, command and help pages — over authenticated sessions. No
+external service, no second deploy. A fresh checkout has no certificate, so it serves plain HTTP
+on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 ## Status at a glance
 
 | | |
 | --- | --- |
-| Engine divergence | 10 files, +299/−14 — **98.5 %** of the imported tree untouched |
+| Engine divergence | 12 C# files against upstream, +305/−21, plus a new 168-line file — **0.2 %** of upstream's C# files |
 | Crucible (server side) | 67 files: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 82 files, 37,797 lines: spawn engine, prototyping, events, quests, tribes, factions, character profiles |
-| Web console | 13 pages on `:5001` over HTTPS (`:5000` redirects), session sign-in behind a throttle |
+| Crucible (script side) | 81 files, 37,809 lines: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
 | Documentation | 30 engineering documents, one per distributed system |
-| Tests | 26 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
+| Tests | 22 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
 
 ## What this adds
 
@@ -92,14 +96,16 @@ document for each.
   ([champion-system.md](Documentation/Engineering/champion-system.md)), the Death Knight encounter
   ([death-knight.md](Documentation/Engineering/death-knight.md)) and the store's stock and pricing
   ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
-- **Character profiles** — RunUO's MyRunUO rebuilt on the live world: your characters plus an
-  opt-in directory of other players', with no MySQL tables and no second sign-in
+- **Character profiles** — RunUO's MyRunUO rebuilt on the live world: your characters plus a
+  directory of every player build, strongest first, so a template can be read and a popular build
+  spotted; no MySQL tables and no second sign-in
   ([my-characters.md](Documentation/Engineering/my-characters.md)).
 
 **The web console**
 
-- **Kestrel inside the process** — 13 pages on `:5001` over HTTPS with `:5000` redirecting, session
-  cookies, three access levels and a sidebar that hides what a page cannot open
+- **Kestrel inside the process** — 13 pages, HTTPS on `:5001` with `:5000` redirecting once a
+  certificate is set, session cookies, three access levels and a sidebar that hides what a page
+  cannot open
   ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
 - **Discord status** — `/api/discord/status`, guarded by a shared token, for a bot to poll
   ([discord-status.md](Documentation/Engineering/discord-status.md)).
@@ -117,14 +123,14 @@ document for each.
   and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
 - **Config reference** — 32 files and 162 keys, with the two ways a setting is silently ignored
   ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 26 unit tests in `Server.Tests` cover the rules that break quietly: hashing, the
+- **Tests** — 22 unit tests in `Server.Tests` cover the rules that break quietly: hashing, the
   sign-in limit, sessions, the faction switch, the Discord token and the profile skill rules.
 
 ## Requirements
 
 - **.NET 10 SDK** (the projects target `net10.0`)
 - An **Ultima Online 2D client installation** — the client data is not distributed with this repo
-- Windows 10/11 or Linux (x64 or arm64)
+- Windows 10/11 or Linux (x64)
 
 ## Quick start
 
@@ -143,22 +149,25 @@ locked while it runs.
 
 ### Point it at your client
 
-NexusUO looks for the client folder in this order: `NEXUSUO_DATA`, `UO_DIR`, `UO_DATA`,
-`ULTIMA_ONLINE`, XDG paths and `/usr/share/ultima-online`, then the registry (Windows only). You can
-also pin it in `Config/DataPath.cfg`. Set `NEXUSUO_NO_REGISTRY=1` to skip the registry entirely.
+A folder pinned in `Config/DataPath.cfg` wins. On Windows, NexusUO then reads the EA Games
+registry key; on Linux it tries `NEXUSUO_DATA`, `UO_DIR`, `UO_DATA`, `ULTIMA_ONLINE`, then the XDG
+locations, `/usr/share/ultima-online`, `/usr/local/share/ultima-online` and `/opt/ultima-online`.
+The registry lookup is compiled out with the `NEXUSUO_NO_REGISTRY` build symbol.
 
 ### Ports
 
 | Service | Where it is configured | Default |
 | --- | --- | --- |
 | Game listener | `Config/Server.cfg` → `Port` | `2593` |
-| Web console (Kestrel) | `Config/Kestrel.cfg` → `Kestrel.HttpsPort` | `5000` plain, `5001` HTTPS |
+| Web console, plain | fixed at `5000` in `KestrelHost` | redirects to HTTPS when a certificate is set |
+| Web console, HTTPS | `Config/Kestrel.cfg` → `HttpsPort` + `CertificatePath` | `5001` with `Config/crucible.pfx`, off without it |
 
 ## Content lives in data, not code
 
 The XML spawn databases in `Spawns/` are the import format; the JSON definitions are what the
-server actually runs on. `*.json` is ignored on purpose, with one exception: `Encyclopedia/` is
-tracked, so an authored definition has a diff and a revert like source does. `Spawns/` stays out,
+server actually runs on. `*.json` is ignored on purpose, with exceptions: `Encyclopedia/` is
+tracked, and so are three `Data/*.json` files (the store catalogue, promo codes and tribes), so an
+authored definition has a diff and a revert like source does. `Spawns/` stays out,
 because the shard writes it. Your world is yours, not the repository's.
 
 | In game | What it does |
@@ -182,7 +191,7 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 10 files diverged from the import
+Server/              engine core (TrueUO), 12 files diverged from upstream
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles

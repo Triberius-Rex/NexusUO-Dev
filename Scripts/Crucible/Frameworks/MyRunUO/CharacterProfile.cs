@@ -15,56 +15,37 @@ namespace Server.Crucible.Frameworks.MyRunUO
     // from inside the process, so the profile is built on the game thread when
     // a page asks, and there is nothing to keep in step and no second login.
     //
-    // What the old site did is kept on purpose: a character is listed to other
-    // players only after its owner opts in with [PublicChar, and a character
-    // that opts out shows only its three best skills, rounded down to the
-    // nearest ten, which is the "general level" the old site showed.
+    // A character is listed to other players by default, with every trained
+    // skill at its exact value. Two people need that list: a player reading a
+    // finished template before spending a skill scroll on one, and staff
+    // comparing the builds that are popular this month. A player who does not
+    // want to be listed types [PrivateChar, which sets one flag, and
+    // [PublicChar clears it again.
     //
     public static class CharacterProfiles
     {
-        //
-        // A small size on purpose. Three skills at a rough level says what the
-        // character is for without publishing a template to copy.
-        //
-        public const int PublicSkillCount = 3;
-
         public const int DirectoryLimit = 200;
 
         //
         // Staff are never listed. The old engine used AccessLevel.Counselor as
-        // the cut off, and the panel keeps that so a hidden staff character
-        // does not appear because its owner happened to tick the box.
+        // the cut off, and the panel keeps that so a staff character does not
+        // appear in a player directory.
         //
         public static bool Listed(PlayerMobile player)
         {
             return player != null &&
                    !player.Deleted &&
-                   player.PublicMyRunUO &&
+                   !player.PrivateMyRunUO &&
                    player.AccessLevel < AccessLevel.Counselor;
         }
 
         //
-        // 67.4 becomes 60, 100 becomes 100, 9.9 becomes 0. The value is what the
-        // owner of a private character lets the world see.
-        //
-        public static double Coarse(double value)
-        {
-            if (value <= 0)
-            {
-                return 0;
-            }
-
-            return Math.Floor(value / 10.0) * 10.0;
-        }
-
-        //
         // Kept free of world state so it can be tested: the caller reads the
-        // skills on the game thread and passes them in.
+        // skills on the game thread and passes them in. Untrained skills are
+        // dropped, the rest are sorted by value and then by skill id, and each
+        // value is rounded to one decimal place.
         //
-        public static List<SkillProfile> Select(
-            IReadOnlyList<SkillValue> skills,
-            bool full,
-            int max)
+        public static List<SkillProfile> Select(IReadOnlyList<SkillValue> skills)
         {
             var known = new List<SkillValue>();
 
@@ -84,13 +65,9 @@ namespace Server.Crucible.Frameworks.MyRunUO
                     ? right.Value.CompareTo(left.Value)
                     : left.Id.CompareTo(right.Id));
 
-            int take = full
-                ? known.Count
-                : Math.Min(Math.Max(1, max), known.Count);
+            var result = new List<SkillProfile>(known.Count);
 
-            var result = new List<SkillProfile>(take);
-
-            for (int index = 0; index < take; index++)
+            for (int index = 0; index < known.Count; index++)
             {
                 SkillValue skill = known[index];
 
@@ -99,21 +76,16 @@ namespace Server.Crucible.Frameworks.MyRunUO
                     {
                         Id = skill.Id,
                         Name = skill.Name,
-                        Value = full ? Math.Round(skill.Value, 1) : Coarse(skill.Value)
+                        Value = Math.Round(skill.Value, 1)
                     });
             }
 
             return result;
         }
 
-        //
-        // preview: the short form the directory shows. Three best skills at a
-        // general level, so a list of strangers does not publish templates.
-        //
         public static CharacterProfile Build(
             PlayerMobile player,
-            bool owner,
-            bool preview = false)
+            bool owner)
         {
             if (player == null)
             {
@@ -142,9 +114,9 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 Guild = player.Guild?.Name,
                 GuildAbbreviation = player.Guild?.Abbreviation,
                 Online = player.NetState != null,
-                Public = player.PublicMyRunUO,
+                Listed = !player.PrivateMyRunUO,
                 Own = owner,
-                Skills = Select(skills, !preview, PublicSkillCount)
+                Skills = Select(skills)
             };
         }
     }
@@ -198,7 +170,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
 
         public bool Online { get; set; }
 
-        public bool Public { get; set; }
+        public bool Listed { get; set; }
 
         public bool Own { get; set; }
 

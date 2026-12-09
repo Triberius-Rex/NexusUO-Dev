@@ -150,11 +150,11 @@ namespace Server.Crucible.Frameworks.MyRunUO
                             CharacterProfiles.Listed(player) &&
                             Matches(player.Name, query))
                         {
-                            list.Add(CharacterProfiles.Build(player, false, true));
+                            list.Add(CharacterProfiles.Build(player, false));
                         }
                     }
 
-                    Sort(list);
+                    SortByStrength(list);
 
                     if (list.Count > CharacterProfiles.DirectoryLimit)
                     {
@@ -208,7 +208,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 return new
                 {
                     ok = false,
-                    error = "No such character, or its owner keeps it private."
+                    error = "No such character, or its owner hid it from the directory."
                 };
             }
 
@@ -233,6 +233,42 @@ namespace Server.Crucible.Frameworks.MyRunUO
 
             return name != null &&
                    name.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        //
+        // Strongest first, so a reader sees the finished builds before a mule
+        // with one trained skill, and the 200 entry cap drops the weakest
+        // characters instead of the end of the alphabet.
+        //
+        private static void SortByStrength(List<CharacterProfile> list)
+        {
+            list.Sort(
+                (left, right) =>
+                {
+                    int byTotal = Total(right).CompareTo(Total(left));
+
+                    return byTotal != 0
+                        ? byTotal
+                        : string.Compare(
+                            left.Name,
+                            right.Name,
+                            StringComparison.OrdinalIgnoreCase);
+                });
+        }
+
+        private static double Total(CharacterProfile character)
+        {
+            double total = 0;
+
+            if (character.Skills != null)
+            {
+                for (int index = 0; index < character.Skills.Count; index++)
+                {
+                    total += character.Skills[index].Value;
+                }
+            }
+
+            return total;
         }
 
         private static void Sort(List<CharacterProfile> list)

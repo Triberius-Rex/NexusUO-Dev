@@ -7,9 +7,9 @@ using Xunit;
 namespace Server.Tests;
 
 //
-// The rules that decide what a private character shows. The old MyRunUO did
-// this inside its database writer; here it is a pure function, so it can be
-// tested without a shard, a client or a database.
+// The rules behind a profile's skill list. The old MyRunUO did this inside its
+// database writer; here it is a pure function, so it can be tested without a
+// shard, a client or a database.
 //
 public class MyRunUOTests
 {
@@ -22,57 +22,60 @@ public class MyRunUOTests
         new SkillValue(5, "Camping", 0.0)
     };
 
-    [Theory]
-    [InlineData(100.0, 100.0)]
-    [InlineData(99.9, 90.0)]
-    [InlineData(70.4, 70.0)]
-    [InlineData(9.9, 0.0)]
-    [InlineData(0.0, 0.0)]
-    [InlineData(-5.0, 0.0)]
-    public void Coarse_rounds_down_to_ten(double value, double expected)
-    {
-        Assert.Equal(expected, CharacterProfiles.Coarse(value));
-    }
-
     [Fact]
-    public void Select_private_keeps_three_best_at_a_general_level()
+    public void Select_keeps_every_trained_skill_at_its_exact_value()
     {
-        List<SkillProfile> result =
-            CharacterProfiles.Select(Skills, false, CharacterProfiles.PublicSkillCount);
+        List<SkillProfile> result = CharacterProfiles.Select(Skills);
 
-        Assert.Equal(3, result.Count);
+        Assert.Equal(4, result.Count);
         Assert.Equal("Magery", result[0].Name);
         Assert.Equal(100.0, result[0].Value);
         Assert.Equal("Evaluate Intelligence", result[1].Name);
-        Assert.Equal(70.0, result[1].Value);
-        Assert.Equal("Meditation", result[2].Name);
-        Assert.Equal(50.0, result[2].Value);
-    }
-
-    [Fact]
-    public void Select_public_keeps_every_skill_at_its_exact_value()
-    {
-        List<SkillProfile> result =
-            CharacterProfiles.Select(Skills, true, CharacterProfiles.PublicSkillCount);
-
-        Assert.Equal(4, result.Count);
         Assert.Equal(70.4, result[1].Value);
         Assert.Equal(20.0, result[3].Value);
     }
 
     [Fact]
+    public void Select_sorts_by_value_then_skill_id()
+    {
+        var tied = new[]
+        {
+            new SkillValue(9, "Second", 50.0),
+            new SkillValue(3, "First", 50.0)
+        };
+
+        List<SkillProfile> result = CharacterProfiles.Select(tied);
+
+        Assert.Equal("First", result[0].Name);
+        Assert.Equal("Second", result[1].Name);
+    }
+
+    [Fact]
     public void Select_drops_unused_skills()
     {
-        List<SkillProfile> result =
-            CharacterProfiles.Select(Skills, true, CharacterProfiles.PublicSkillCount);
+        List<SkillProfile> result = CharacterProfiles.Select(Skills);
 
         Assert.DoesNotContain(result, skill => skill.Name == "Camping");
     }
 
     [Fact]
+    public void Select_rounds_to_one_decimal_place()
+    {
+        var skills = new[] { new SkillValue(1, "Magery", 55.54) };
+
+        Assert.Equal(55.5, CharacterProfiles.Select(skills)[0].Value);
+    }
+
+    [Fact]
     public void Select_on_a_new_character_is_empty()
     {
-        Assert.Empty(CharacterProfiles.Select(new List<SkillValue>(), false, 3));
-        Assert.Empty(CharacterProfiles.Select(null, true, 3));
+        Assert.Empty(CharacterProfiles.Select(new List<SkillValue>()));
+        Assert.Empty(CharacterProfiles.Select(null));
+    }
+
+    [Fact]
+    public void Listed_is_false_without_a_character()
+    {
+        Assert.False(CharacterProfiles.Listed(null));
     }
 }

@@ -7,7 +7,9 @@ namespace Server.Crucible.Frameworks.MyRunUO
 {
     //
     // The two commands the old MyRunUO registered, kept with the same words so
-    // a player who knew them still does.
+    // a player who knew them still does. The meaning is reversed: the directory
+    // lists every player character, so [PrivateChar is the one that changes
+    // anything and [PublicChar puts the character back.
     //
     public static class MyRunUOCommands
     {
@@ -28,7 +30,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
         }
 
         [Usage("PublicChar")]
-        [Description("Shows your skills and stats to other players on the My Characters page.")]
+        [Description("Shows your character in the My Characters directory again.")]
         private static void PublicChar(CommandEventArgs e)
         {
             if (!(e.Mobile is PlayerMobile player))
@@ -36,21 +38,22 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 return;
             }
 
-            if (player.PublicMyRunUO)
+            if (!player.PrivateMyRunUO)
             {
-                player.SendMessage("Your skills and stats are already shown publicly.");
+                player.SendMessage(
+                    "Your character is already shown in the My Characters directory.");
 
                 return;
             }
 
-            player.PublicMyRunUO = true;
+            player.PrivateMyRunUO = false;
 
             player.SendMessage(
-                "Your skills and stats are now shown publicly on the My Characters page.");
+                "Your character is shown in the My Characters directory again.");
         }
 
         [Usage("PrivateChar")]
-        [Description("Shows only your three best skills on the My Characters page.")]
+        [Description("Hides your character from the My Characters directory.")]
         private static void PrivateChar(CommandEventArgs e)
         {
             if (!(e.Mobile is PlayerMobile player))
@@ -58,18 +61,19 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 return;
             }
 
-            if (!player.PublicMyRunUO)
+            if (player.PrivateMyRunUO)
             {
-                player.SendMessage("Your skills and stats are already private.");
+                player.SendMessage(
+                    "Your character is already hidden from other players.");
 
                 return;
             }
 
-            player.PublicMyRunUO = false;
+            player.PrivateMyRunUO = true;
 
             player.SendMessage(
-                "Only your three best skills, at a general level, are shown on the " +
-                "My Characters page.");
+                "Your character is hidden from other players. Type [PublicChar " +
+                "to show it in the My Characters directory again.");
         }
     }
 }

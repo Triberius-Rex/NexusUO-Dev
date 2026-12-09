@@ -32,7 +32,7 @@ engineering page.
 | know how account passwords are stored and changed | [accounts.md](accounts.md) |
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
-| see your characters on the web, or show one to other players | [my-characters.md](my-characters.md) |
+| read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
 

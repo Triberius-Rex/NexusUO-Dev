@@ -195,13 +195,13 @@ Catalogue layout, pricing and promo codes are covered in
 ## Character profiles
 
 The web page at `/my-characters` shows a player their own characters and a
-directory of the characters other players chose to show. See
+directory of every player character on the shard, with its full skills. See
 [my-characters.md](my-characters.md) for the page and what each list shows.
 
 | Command | Access | What it does |
 | --- | --- | --- |
-| `[PublicChar` | Player | Lists your character in the directory, with its full skills, for other signed-in players. |
-| `[PrivateChar` | Player | Takes your character out of the directory again. You still see it on your own page. |
+| `[PrivateChar` | Player | Hides your character from the directory. Other signed-in players no longer see it; you still see it on your own page. |
+| `[PublicChar` | Player | Puts your character back in the directory after `[PrivateChar`. |
 
 ## Diagnostics
 
