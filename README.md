@@ -4,9 +4,11 @@
 
 **Ultima Online emulation, rebuilt around data instead of constructors.**
 
+**Not a technological fork — a philosophical one: a reformation of how content creation is thought of.**
+
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
-![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
+![License](https://img.shields.io/badge/license-GPL--2.0-blue)
 ![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2010%20files-orange)
 
 </div>
@@ -14,14 +16,19 @@
 ---
 
 NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively on Linux. It
-does now — but the port was the easy part, and the project kept going: the parts of a shard that
-are usually written as code (spawns, creatures, items, quests, events) became **definitions the
-runtime interprets**, and the engine was left alone to do what an engine does.
+does now — but the port was the easy part, and the project kept going in a different direction
+than a fork usually takes.
 
-The engine is still TrueUO's. Of 6,178 imported C# files, **10 are modified** — the Linux
-portability layer, four event hooks, a region-path fix and one config-backed constant. Everything
-else is new work sitting *beside* the core rather than inside it, which is what keeps a future
-upstream merge a merge and not an archaeology project.
+**This is not a technological fork.** The engine is still TrueUO's: of 6,178 imported C# files,
+**10 are modified** — the Linux portability layer, four event hooks, a region-path fix and one
+config-backed constant. Everything else is new work sitting *beside* the core rather than inside
+it, which is what keeps a future upstream merge a merge and not an archaeology project.
+
+**It is a philosophical fork, and it amounts to a reformation of how content creation is thought
+of.** In a conventional shard, content is code: a creature, a spawn point, a quest step is a
+class, and changing it means editing C#, rebuilding and restarting. Here content is data that the
+runtime interprets. The people who build the frameworks create the tree; the people who build
+content manage the leaves — without a compiler, a build step or a copy of the engine's source.
 
 ## The idea
 
@@ -47,9 +54,9 @@ content registry — over authenticated sessions. No external service, no second
 | --- | --- |
 | Engine divergence | 10 files, +299/−14 — **98.5 %** of the imported tree untouched |
 | Crucible (server side) | 63 files: framework host, content registry, Kestrel web layer |
-| Crucible (script side) | 78 files, 36,573 lines: spawn engine, prototyping, events, quests, tribes |
+| Crucible (script side) | 78 files, 37,170 lines: spawn engine, prototyping, events, quests, tribes |
 | Web console | 13 pages on `:5000`, session-auth login |
-| Documentation | 26 engineering documents, one per system |
+| Documentation | 28 engineering documents, one per system |
 | Tests | none yet — verification is by build plus live shard observation |
 
 ## Requirements
@@ -89,8 +96,9 @@ also pin it in `Config/DataPath.cfg`. Set `NEXUSUO_NO_REGISTRY=1` to skip the re
 ## Content lives in data, not code
 
 The XML spawn databases in `Spawns/` are the import format; the JSON definitions are what the
-server actually runs on. `*.json` is git-ignored on purpose, so a fresh clone starts with the XML
-and an empty `Encyclopedia/` — your content is yours, not the repository's.
+server actually runs on. `*.json` is ignored on purpose, with one exception: `Encyclopedia/` is
+tracked, so an authored definition has a diff and a revert like source does. `Spawns/` stays out,
+because the shard writes it. Your world is yours, not the repository's.
 
 | In game | What it does |
 | --- | --- |
@@ -117,10 +125,10 @@ Server/              engine core (TrueUO), 10 files diverged from the import
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes
-Scripts/Custom/      shard content: DeathKnight, EchoOfMondain, XmlAttach, ...
+Scripts/Custom/      shard content: DeathKnight, XmlAttach, DoorPlacer, ...
 Data/                regions, decoration, store data
 Spawns/              XML spawn databases (JSON output is git-ignored)
-Encyclopedia/        per-definition metadata (git-ignored, local)
+Encyclopedia/        authored definitions, tracked beside the code
 Config/              .cfg per subsystem
 Documentation/       Engineering/ per-system engineering docs, user/ end-user guides
 Saves/  Backups/     runtime world state and rotated backups (git-ignored)
@@ -137,14 +145,39 @@ One file name per system, in two trees:
 
 | Engineering document | Covers |
 | --- | --- |
-| [prototyping-framework.md](Documentation/Engineering/prototyping-framework.md) | The definition graph, node model, revision guards |
 | [crucible-content-registry.md](Documentation/Engineering/crucible-content-registry.md) | How frameworks and definitions are discovered |
+| [prototyping-framework.md](Documentation/Engineering/prototyping-framework.md) | The definition graph, node model, revision guards |
+| [node-survey.md](Documentation/Engineering/node-survey.md) | Inventory of the behaviour graph behind the definitions |
+| [config.md](Documentation/Engineering/config.md) | How config keys resolve, and the two silent failure modes |
+| [script-index.md](Documentation/Engineering/script-index.md) | Script load order and how to disable a file |
 | [spawn-engine.md](Documentation/Engineering/spawn-engine.md) | The JSON spawn engine that replaced the timer-driven spawner |
+| [spawn-regions.md](Documentation/Engineering/spawn-regions.md) | Authoring spawns by area, and the region export |
+| [creature-spawn-proof.md](Documentation/Engineering/creature-spawn-proof.md) | The probe that measures spawn and loot parity with upstream |
+| [invasion-spawners.md](Documentation/Engineering/invasion-spawners.md) | Creatures that march a route |
+| [loot-fidelity.md](Documentation/Engineering/loot-fidelity.md) | Matching loot totals to upstream data |
+| [fillable-containers.md](Documentation/Engineering/fillable-containers.md) | Chests that refill from a weighted loot pack |
 | [content-audit.md](Documentation/Engineering/content-audit.md) | Revision tokens, audit trail, history snapshots |
 | [content-backups.md](Documentation/Engineering/content-backups.md) | World backup rotation and the audit-trail staging order |
-| [config.md](Documentation/Engineering/config.md) | How config keys resolve, and the two silent failure modes |
+| [event-engine.md](Documentation/Engineering/event-engine.md) | Timed events with phases and rewards |
+| [quest-engine.md](Documentation/Engineering/quest-engine.md) | Quests, objectives and hand-off to a player |
+| [champion-system.md](Documentation/Engineering/champion-system.md) | The champion spawn |
+| [death-knight.md](Documentation/Engineering/death-knight.md) | The Death Knight encounter |
+| [tribes.md](Documentation/Engineering/tribes.md) | Opposition pairings |
+| [tribe-tools.md](Documentation/Engineering/tribe-tools.md) | The tribe pairing editor |
+| [door-placer.md](Documentation/Engineering/door-placer.md) | Placing doors and gates with exact facing |
+| [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store's stock and pricing |
+| [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
+| [map-rendering.md](Documentation/Engineering/map-rendering.md) | The world map and the density overlay |
+| [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
 | [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
 | [licensing.md](Documentation/Engineering/licensing.md) | What is under which license, and why |
+| [echo-of-mondain.md](Documentation/Engineering/echo-of-mondain.md) | A personal encounter, kept on one machine — see below |
+| [moving-fire-wall.md](Documentation/Engineering/moving-fire-wall.md) | Personal staff fire tools — see below |
+
+Two systems are personal work rather than part of the shared shard: the **Echo of Mondain**
+encounter (`Scripts/Services/EchoOfMondain/`) and the staff fire tools (`[MovingFireWall`,
+`[FireCircle`). Their code is git-ignored on purpose, so a clone builds without it; their pages
+stay in this tree because they describe decisions that still apply.
 
 In-game operator commands are listed in [Documentation/user/commands.md](Documentation/user/commands.md).
 
