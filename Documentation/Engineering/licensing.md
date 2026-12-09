@@ -2,16 +2,17 @@
 
 ## Purpose
 
-The repository describes itself as GPL, but "GPL" is three different things across this tree:
-relicensed v2 code, v3 code, and files with no header at all. This document records what is
-actually in the tree, where the unlabelled content came from, and which questions are still open.
+The repository is published under GPL v3, but its files do not all carry the same grant: 8 say
+v3-or-later, 20 say v2-or-later, and about 6,250 carry no header at all. This document records what
+is actually in the tree, where the unlabelled content came from, why v3 is the label that covers
+it, and which questions are still open.
 
 ## File map
 
 | Path | What it is |
 | --- | --- |
-| `LICENSE` | GPL v2 text (339 lines) — the license the tree is distributed under, matching upstream TrueUO |
-| `README.md` | The public statement: GPL-2.0, plus what is not covered |
+| `LICENSE` | GPL v3 text (674 lines), downloaded from gnu.org on 2026-12-09; its appendix names NexusUO and grants "version 3 … or any later version" |
+| `README.md` | The public statement: GPL-3.0, the reason for the bump, plus what is not covered |
 | `Server/**`, `Scripts/**` | The copyrighted work — see the matrix below |
 | `Spawns/*.xml` | Spawn databases, provenance traced below |
 
@@ -23,18 +24,37 @@ Counted with `grep -rl 'GNU General Public License' --include='*.cs' Server Scri
 | --- | --- | --- |
 | RunUO-era gumps (`Server/Gumps/*`) | 20 | GPL **v2 or later** |
 | ModernUO (`Server/HashUtility.cs`, `Server/Logging/{ILogger,LogFactory,SerilogLogger}.cs`, `Server/Timer/{Timer,Timer.DelayCall,Timer.DelayStateCall,Timer.TimerWheel}.cs`) | 8 | GPL **v3 or later** |
-| Everything else | ~6,250 | no header; covered by the root `LICENSE` |
+| Everything else | ~6,250 | no header; takes the v2-or-later notice TrueUO shipped |
 
 ## Upstream: what TrueUO licenses
 
-Checked against `github.com/TrueUO/TrueUO` on 2026-12-08. It is public, actively pushed (last push
-2026-12-06), and GitHub reports its license as **GPL-2.0**. The `LICENSE` file is the standard
-GPL v2 text; the only "or any later version" wording in it is inside the *appendix* boilerplate
-("How to Apply These Terms to Your New Programs"), which is a template, not a grant for the
-program. TrueUO's own source files carry no license header at all.
+Checked against `github.com/TrueUO/TrueUO` on 2026-12-09 (`7827f45`). It is public, actively pushed,
+and GitHub reports its license as **GPL-2.0**. The `LICENSE` file is the standard GPL v2 text, 339
+lines, byte-identical to ours. Its appendix ("How to Apply These Terms to Your New Programs") is
+not left as a blank template: it names "TrueUO Repository / Copyright (C) 2021 TrueUO" and carries
+the notice "either version 2 of the License, or (at your option) any later version".
 
-Consequence: **TrueUO-derived files are GPL v2 only.** The 20 RunUO gumps are the exception — their
-headers say "or later" — but the ~6,250 unheadered files are v2, full stop.
+TrueUO's source files are not all unheadered either. 28 `.cs` files carry a GPL header:
+
+| Header in TrueUO | Files |
+| --- | --- |
+| "version 2 … or any later version" (`Server/Gumps/*`) | 20 |
+| "version 3 … or any later version" (the ModernUO files) | 8 |
+| no header | ~6,250 |
+
+Consequence: the unheadered bulk does **not** default to v2 only. Two things point the other way:
+
+- **The notice that shipped with it.** A file with no header takes the terms of the `LICENSE` beside
+  it, and the `LICENSE` TrueUO shipped at `7827f45` — the v2 file we carried until 2026-12-09 —
+  carries the notice "TrueUO Repository / Copyright (C) 2021 TrueUO … version 2 … or (at your
+  option) any later version".
+- **GPL v2 §9 says it directly:** "If the Program does not specify a version number of this
+  License, you may choose any version ever published by the Free Software Foundation."
+
+The 20 RunUO gump headers say the same thing, so the whole TrueUO-derived tree reads as **v2 or
+later**. The weak point is where the notice sits: the appendix is the section the Free Software
+Foundation describes as instructions for authors, not license terms. If a reader refuses it as a
+grant, the unheadered bulk falls back to the v2 text alone.
 
 ### TrueUO ships the ModernUO components itself
 
@@ -50,34 +70,37 @@ Verified against `TrueUO/TrueUO@master` on 2026-12-08:
   untouched by us: `git diff edebd10 -- Server/Timer/Timer.TimerWheel.cs` is empty.
 
 So the v2/v3 mix is **inherited, not introduced here.** Every one of those files arrived with the
-engine import, and NexusUO's posture now matches the upstream it came from: a GPL-2.0 `LICENSE`
-sitting next to GPL-3.0-or-later ModernUO files.
+engine import. Upstream still ships a GPL-2.0 `LICENSE` next to GPL-3.0-or-later ModernUO files;
+NexusUO now ships a GPL-3.0 `LICENSE`, which covers them.
 
-### The conflict, and why it is still open
+### Why v3
 
-GPL v2 and v3 are not interchangeable in one distribution, so neither label is fully honest about
-this tree:
+GPL v2 and v3 are not interchangeable in one distribution. Read against the files, one label covers
+everything and one does not:
 
-- **v2** does not cover the eight ModernUO files;
-- **v3** does not cover the TrueUO-derived bulk, whose authors never granted "or later".
+- **v2 alone** does not cover the eight ModernUO files, which are v3-or-later;
+- **v3** covers all three groups: the eight ModernUO files are v3-or-later, the 20 gumps are
+  v2-or-later, and the unheadered bulk takes the v2-or-later notice TrueUO shipped.
 
-Matching upstream is therefore the *least wrong* position rather than a correct one: TrueUO has the
-same inconsistency, so NexusUO is no worse than the tree it forked — but inheriting a problem does
-not solve it. The realistic paths remain:
+**Decided by the owner, 2026-12-09: the tree is published as GPL v3.** `LICENSE` now holds the FSF
+v3 text, and its appendix names NexusUO and grants "version 3 … or any later version". The reason
+is the one above: v3 is the only label that covers all three groups, and a v2-only release left the
+eight ModernUO files uncovered. The file headers were not touched — they are grants from their
+authors and they already permit v3.
 
-1. **Ask.** TrueUO is active and is the party that adopted the timer wheel; a v2-or-later grant, or
-   their own statement of how they treat the mix, settles it and keeps the component.
-2. **Replace the eight files** with v2-compatible equivalents. The timer wheel is the hard one —
-   every spawn and AI timer depends on it.
+The decision rests on the appendix notice being a grant. If a reader refuses it, the unheadered
+bulk is v2 only, and then no single label covers the tree. That is why the ask below is still
+open: one sentence from TrueUO — "our code is v2 or later" — removes the doubt.
 
-Recorded state: `LICENSE` was switched to GPL v3 earlier on 2026-12-08 on the assumption that
-upstream allowed later versions. That assumption was wrong, and it has been reverted to v2. The
-repository now states what the bulk of its code actually permits, and the ModernUO dependency is
-recorded here as an inherited blocker rather than papered over with a license file.
+History: `LICENSE` was switched to GPL v3 on 2026-12-08 on the assumption that upstream allowed
+later versions, then reverted to v2 the same day, because that assumption had not been checked.
+The check on 2026-12-09 found the assumption was right after all — upstream's notice says "or any
+later version", and GPL v2 §9 gives the recipient that choice when no version is specified — so
+the bump was made again, this time with the reason written down in `README.md` and here.
 
-**Rejected alternative:** shipping as v3 anyway and hoping nobody asks. It would put the public tree
-out of compliance with the engine it is built on, which is the one claim this project cannot afford
-to get wrong.
+**Rejected alternative:** staying at v2. It leaves the eight ModernUO files uncovered, which is
+the one claim this project cannot afford to get wrong. **Also rejected:** bumping the label with no
+statement of why, which claims more than the files say and settles nothing.
 
 ## Spawn data: where `Spawns/*.xml` came from
 
@@ -188,6 +211,12 @@ it has: re-export the spawn data and update the numbers here.
 - **Checked against upstream**, same day: `TrueUO/TrueUO` is public with GitHub reporting GPL-2.0 and
   a standard v2 `LICENSE`; `ServUO/ServUO` is public with GPL-2.0, and its `Spawns/` and
   `RevampedSpawns/` listings match our file names.
+- **Re-checked against upstream**, 2026-12-09 (`7827f45`): 28 `.cs` files in TrueUO carry a GPL
+  header — 20 v2-or-later, 8 v3-or-later — and the other ~6,250 carry none. TrueUO's `LICENSE` is
+  byte-identical to ours, and its appendix is filled in with "TrueUO Repository / Copyright (C)
+  2021 TrueUO" and the "or any later version" notice. Read with GPL v2 §9, that notice makes the
+  unheadered files v2-or-later, not v2 only. The earlier "v2 only, full stop" conclusion was wrong
+  and is corrected above.
 - **Proven by checksum, same day:** the eight ModernUO files came from TrueUO — seven are
   byte-identical to `TrueUO/TrueUO@master`, and the eighth differs only in the project name inside
   one comment. TrueUO's copies carry the same ModernUO banners.
@@ -200,13 +229,17 @@ it has: re-export the spawn data and update the numbers here.
   `HeritageSovereign.cs` had been marked "permission is not recorded"; it was published in the
   ServUO resources repository. Where a file does not state its own provenance, this document asks
   rather than inferring from a name.
-- **Reverted, same day:** the GPL v3 swap described above, after the TrueUO check.
+- **Reverted, 2026-12-08:** the first GPL v3 swap, made before the TrueUO check.
+- **Bumped to v3, 2026-12-09:** `LICENSE` replaced with the FSF v3 text (674 lines, downloaded
+  from gnu.org), appendix filled in with "NexusUO Repository / Copyright (C) 2026 NexusUO" and the
+  v3-or-later notice. No file header was edited. The reason is stated in `README.md` and above.
 - **No legal review.** This is an engineering inventory, not advice.
 
 ## Gaps and next step
 
-1. Resolve the ModernUO v3 files: ask TrueUO for a v2-or-later grant, or replace the timer, logging
-   and hashing components.
+1. Ask TrueUO to confirm v2-or-later in writing. The v3 label rests on the appendix notice; a
+   written statement removes the doubt. If they refuse, replace the timer, logging and hashing
+   components.
 2. `Spawns/AccurateSpawn.xml` needs no identification. Keep the four-command check above as a
    drift check: it tells you whether the file changed since this record.
 3. Credit the UltimaStore author if it also came from ServUO resources.

@@ -256,19 +256,25 @@ In-game operator commands are listed in [Documentation/user/commands.md](Documen
 
 ## License
 
-NexusUO is distributed under the **GNU General Public License v2.0**, the same license as the
-TrueUO tree it derives from. The full text is in [LICENSE](LICENSE).
+NexusUO is distributed under the **GNU General Public License v3.0**. The full text is in
+[LICENSE](LICENSE).
 
-Three origins meet in this repository, and one of them is still open:
+The tree was published as GPL v2.0 until 2026-12-09. It moved to v3 because its files do not all
+carry the same grant:
 
-- **RunUO / ServUO / TrueUO** code — GPL v2; the 20 inherited RunUO files say "v2 or later"
-- **NexusUO**'s own code — GPL v2, following the tree it lives in
-- **ModernUO** components — GPL **v3** (`Server/HashUtility.cs`, `Server/Logging/*`,
-  `Server/Timer/*`). These came in with the TrueUO import, which ships them the same way, and they
-  cannot be redistributed under v2 — the one item still to resolve, by grant or replacement
+- **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
+  later**. They came in with the TrueUO import, which ships them the same way.
+- **20 inherited RunUO files** say GPL **v2 or later**.
+- **About 6,250 files** carry no header. They take the notice that shipped with TrueUO, which says
+  "version 2 … or any later version", and GPL v2 §9 gives the recipient that choice when no
+  version is specified.
+
+v3 is the only label that covers all three groups. A v2-only release did not cover the eight
+ModernUO files. The file headers are unchanged: they are grants from their authors, and they
+already permit v3.
 
 Ultima Online client data is Electronic Arts' and is not distributed here. The full inventory,
-the spawn-data provenance and the open licensing question are set out in
+the spawn-data provenance and the remaining questions are set out in
 [Documentation/Engineering/licensing.md](Documentation/Engineering/licensing.md).
 
 ## Credits
