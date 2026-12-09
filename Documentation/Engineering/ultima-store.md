@@ -18,7 +18,7 @@ gump IDs, hues, costs and categories all match the stock store.
 | File | Owns |
 | --- | --- |
 | `Scripts/Services/UltimaStore/UltimaStore.cs` | Catalog load/seed, constructor map, registration list, point spending, pending deliveries. |
-| `Scripts/Services/UltimaStore/StoreEntry.cs` | One catalog entry: display data, price, category and `Construct`. |
+| `Scripts/Services/UltimaStore/StoreEntry.cs` | One catalog entry: display data, price, category, `Construct` and the backpack / bank box / cancel delivery rule. |
 | `Scripts/Services/UltimaStore/UltimaStoreGump.cs` | Store UI, search/sort/cart, promo-code entry field. |
 | `Scripts/Services/UltimaStore/PlayerProfile.cs` | Per-account cart persistence. |
 | `Scripts/Services/UltimaStore/SystemConfig.cs` | Store configuration, including `CostMultiplier`. |
@@ -103,6 +103,35 @@ commas, convert decimal/hex literals, and keep the optional trailing constructor
 name. Do not hand-write empty `NameNumbers`; constructors that read `Name[1]`
 will return `null` and the purchase will fail.
 
+## Delivery
+
+`StoreEntry.Construct` builds the item, then decides where it lands:
+
+1. **Backpack** — `m.Backpack.TryDropItem(m, item, false)`, only while the buyer
+   has a backpack and is alive.
+2. **Bank box** — `StoreEntry.TryBankBox` uses `m.BankBox`. The buyer is told the
+   item went to the bank (`0x35`).
+3. **Neither** — the item is `Delete()`d, the buyer gets `0x22` "There is no room
+   in your backpack or your bank box. The purchase was cancelled and you were not
+   charged.", and `Construct` returns `false`.
+
+`UltimaStore.TryPurchase` adds an entry to `subtotal` only when its `Construct`
+returned `true`, and calls `DeductCurrency` once at the end with that total. A
+refused delivery therefore costs nothing: no currency is withdrawn,
+`PlayerProfile.RemoveFromCart` is not called for the entry, and the item stays in
+the cart so the buyer can retry after freeing space. The charge was already
+correct before this rule (it only counted successful constructs); the change is
+what counts as success.
+
+`BankBox` carries unlimited weight (`DefaultMaxWeight` is `0`) but keeps the
+container item limit, `Container.GlobalMaxItems` = 125, so a bank box does refuse
+once its 125 slots are used.
+
+The older pending-delivery path (`UltimaStore.AddPendingItem`, `PendingItems`,
+`CheckPendingItem`) is kept only to drain items saved before this rule existed.
+`Construct` no longer queues anything there, and `PlayerMobile` still calls
+`CheckPendingItem` at login when a queue exists.
+
 ## Promo codes
 
 ### Data
@@ -183,14 +212,18 @@ security guard, not a campaign setting.
 
 ## Verification
 
-- `dotnet build NexusUO.sln -v q -nologo -o <temp>` completed with **0 errors**
-  and 36 warnings (the repository's existing warning set).
+- `dotnet build NexusUO.sln --no-incremental -v q` completed with **0 errors**
+  and 4 warnings: CS8632 twice in `Server/HashUtility.cs`, CA2022 in
+  `Server/ArtData.cs` and `Server/FileIndex.cs`. All four are pre-existing.
 - The regenerated catalog was checked programmatically: 239 entries, 152 unique
   types, all six categories, zero empty `NameNumbers`, 94 entries with named
   constructors and zero unknown constructor names.
 - **Not runtime-verified.** The shard was not restarted, no store purchase was
   made, and no promo code was redeemed. The cooldown, account tags, milestone
   marking and each constructor's in-game result still need a live check.
+- The bank-box fallback and the cancel-on-full rule build clean but have not been
+  run: no purchase was made with a full pack, or with a full pack and a full
+  bank box.
 
 ## Known gaps / next step
 

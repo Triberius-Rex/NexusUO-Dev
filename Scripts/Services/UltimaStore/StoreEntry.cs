@@ -62,11 +62,20 @@ namespace Server.Engines.UOStore
 
                 if (m.Backpack == null || !m.Alive || !m.Backpack.TryDropItem(m, item, false))
                 {
-                    UltimaStore.AddPendingItem(m, item);
+                    if (TryBankBox(m, item))
+                    {
+                        m.SendMessage(0x35, "Your backpack could not hold the item, so it was placed in your bank box.");
+                    }
+                    else
+                    {
+                        // Neither container can take the item. Nothing has been charged yet: the
+                        // purchase is counted as failed, so TryPurchase deducts nothing for it.
+                        item.Delete();
 
-                    // Your purchased will be delivered to you once you free up room in your backpack.
-                    // Your purchased item will be delivered to you once you are resurrected.
-                    m.SendLocalizedMessage(m.Alive ? 1156846 : 1156848);
+                        m.SendMessage(0x22, "There is no room in your backpack or your bank box. The purchase was cancelled and you were not charged.");
+
+                        return false;
+                    }
                 }
                 else if (item is IPromotionalToken token && token.ItemName != null)
                 {
@@ -95,6 +104,15 @@ namespace Server.Engines.UOStore
             Utility.WriteConsoleColor(ConsoleColor.Red, $"[Ultima Store Warning]: {ItemType.Name} failed to construct.");
 
             return false;
+        }
+
+        private static bool TryBankBox(Mobile m, Item item)
+        {
+            BankBox bank = m.BankBox;
+
+            // The bank box caps item count but not weight (BankBox.DefaultMaxWeight is 0), so this
+            // still refuses once the 125 item slots are used.
+            return bank != null && !bank.Deleted && bank.TryDropItem(m, item, false);
         }
     }
 }

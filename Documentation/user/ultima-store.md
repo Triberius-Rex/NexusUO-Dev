@@ -90,8 +90,13 @@ copy; the built-in seed writes exactly one Soulstone entry.
 - Search is available from the gump, and the list sorts by name, price either
   way, and newest or oldest.
 - A bought item is built, then placed in the buyer's backpack. If the buyer has
-  no backpack, is not alive, or the pack is full, the item stays in the store's
-  own holding container instead of reaching the character.
+  no backpack, is not alive, or the pack is full, the item goes to the buyer's
+  bank box instead.
+- If the backpack and the bank box both refuse the item, the purchase is
+  cancelled. The item is not created, no currency is taken, and the entry stays
+  in the cart so the buyer can try again after freeing space. The buyer sees
+  "There is no room in your backpack or your bank box. The purchase was
+  cancelled and you were not charged."
 - A constructor that throws or returns nothing fails the purchase with a message
   instead of charging for an item that does not exist.
 
