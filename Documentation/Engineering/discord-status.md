@@ -1,0 +1,184 @@
+# Discord shard status
+
+## Purpose
+
+A Discord community wants to show whether the shard is up and how many players
+are on it. The bot that answers `!status` lives in Discord, not in the shard. So
+the shard needs to answer one question over HTTP, safely, and the answer must be
+readable without a game account.
+
+`/api/discord/status` is that answer: a small JSON body with the shard name, an
+`up` flag, the player count and the uptime. A bot polls it, or calls it when
+someone types a command.
+
+## File map
+
+| Path | Role |
+| --- | --- |
+| `Server/Crucible/Frameworks/Discord/DiscordStatus.cs` | The switch reads, the token comparison, and `Build`, which shapes the body |
+| `Server/Crucible/Frameworks/Discord/DiscordApi.cs` | `IKestrelApi` for `/api/discord/*`, the route, the console line |
+| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `IsPublic` lets `/api/discord/` past the session check |
+| `Config/Discord.cfg` | `Discord.Enabled`, and the comment that says where the token lives |
+| `Config/Discord.token` | The token itself, one line, never committed (`Config/Discord.token` in `.gitignore`) |
+| `Server.Tests/DiscordStatusTests.cs` | The token cases and the body shape |
+
+## How it works
+
+`KestrelHost.IsPublic` decides which paths reach a handler without a session. It
+already carried `/api/auth/*`; `/api/discord/` joins that list, and the reason is
+the same: the caller has no account. Everything the endpoint gives away is
+decided by `DiscordApi`, not by the host.
+
+`DiscordStatus.Token` reads the secret, in this order:
+
+1. the environment variable `NEXUSUO_DISCORD_TOKEN`, for a hosted bot;
+2. the first line of `Config/Discord.token` that is not blank and does not start
+   with `#`, trimmed.
+
+The file wins nothing over the variable: if both are set, the variable is used.
+The value is held in a `Lazy<string>`, so it is read once per process, like every
+setting in `Config`, and a new token needs a restart. A missing file is not an
+error: the token is empty, and an empty token keeps the endpoint closed.
+
+`DiscordApi.HandleAsync` does these checks in order:
+
+1. `GET` only. Anything else is `405` with a JSON body.
+2. `DiscordStatus.Allows(DiscordStatus.Enabled, DiscordStatus.Token, supplied)`,
+   where the supplied token comes from `?token=` or the `X-Discord-Token`
+   header. Anything but a match is `401`.
+3. The route must be `status`; another `/api/discord/...` path is `404`.
+4. The body is built inside `GameThread.Run`, because `NetState.Instances` and
+   `Core.StartTime` are world state.
+5. `WriteJson` sets `application/json` and `Cache-Control: no-store`.
+
+`Allows` fails closed on every input that is not a real secret: the feature is
+off, the configured token is empty, the configured token is only whitespace, the
+caller sent nothing, or the values differ. A token that is only spaces is a
+configuration mistake, and the first test run caught the version that accepted
+it: `TokenMatches` used `IsNullOrEmpty`, and `Allows(true, "   ", "   ")` came
+back true. It now uses `IsNullOrWhiteSpace`.
+
+`TokenMatches` compares every byte with `difference |= left[i] ^ right[i]` rather
+than exiting at the first mismatch, so the reply time does not report how much of
+a guess was right. Length is compared first, which does reveal a token's length;
+that is the usual trade in a byte comparison and it tells an attacker nothing
+useful about a long random token.
+
+The body:
+
+```json
+{
+  "ok": true,
+  "shard": "NexusUO Dev",
+  "up": true,
+  "playersOnline": 7,
+  "uptime": "01.02:03:04",
+  "started": "2026-12-09T05:00:00Z",
+  "checked": "2026-12-10T07:03:04Z"
+}
+```
+
+`up` is always true in a body that exists: only a running shard can write it. A
+bot reads "down" from a refused connection or a timeout, which is also why there
+is no `"shuttingDown"` value - the process that would report it is the process
+going away. `uptime` uses the same `dd.hh:mm:ss` shape as the status page.
+
+`DiscordApi.Initialize` runs at `CallPriority(2100)`, after the Kestrel host
+starts at 2000, and prints one of three console lines:
+
+```
+Discord: status endpoint off.
+Discord: enabled but no token; create Config/Discord.token or set NEXUSUO_DISCORD_TOKEN. The status endpoint stays closed.
+Discord: status endpoint at /api/discord/status.
+```
+
+## Decisions
+
+- **Inbound poll, not an outbound webhook.** A Discord webhook is one way: the
+  shard can post into a channel, but nothing can ask it a question. `!status`
+  needs an answer, so the shard serves one.
+- **Not a gateway bot.** Running the bot inside the shard would need the Discord
+  gateway, a bot token, a WebSocket client and a library, all inside the game
+  process, and every command change would mean a shard restart. The bot belongs
+  outside, where it can be restarted on its own.
+- **A shared token, not a session.** A bot has no game account, and handing a
+  bot a game password would give it the account. The token is a separate secret
+  and it can be changed with one restart.
+- **The token is not in `Config/Discord.cfg`.** That file is tracked, and this
+  tree is published: a token there would be committed on the first `git add`.
+  The switch stays in the tracked file and the secret goes to a file `.gitignore`
+  covers, the same arrangement as the HTTPS certificate (`*.pfx`). The
+  environment variable comes first because a hosted bot already has one.
+- **A missing token file is not an error.** It means "no token yet", which is
+  the state of a fresh checkout, and the endpoint stays closed. A warning on
+  every start would train an operator to ignore the warning that matters.
+- **Fail closed.** Off, empty token, whitespace token, no token from the caller
+  and a wrong token all answer the same `401`. The endpoint cannot be opened by
+  forgetting a setting.
+- **No player names.** The count is what the community asked for. Names would be
+  a privacy decision, and the page that does show them stays behind a session.
+- **Its own framework folder.** `Server/Crucible/Frameworks/Discord/` is
+  discovered like every other `IKestrelApi`, so the feature is one folder, one
+  config file and one line in `IsPublic`. Deleting the folder and the config file
+  removes it; the stale `IsPublic` line then matches nothing.
+- **`Enabled=False` in the shipped file.** A new install should not publish an
+  endpoint by accident. The operator sets two lines when they want it.
+
+## Verification
+
+- **Tests:** `dotnet test Server.Tests` -> **16 passed, 0 failed**. The first run
+  was 15 passed and 1 failed: `EnabledWithoutTokenAnswersNothing`, because a
+  whitespace-only token was accepted. The cause was `IsNullOrEmpty` in
+  `TokenMatches`, the fix is `IsNullOrWhiteSpace`, and the rerun passed. The six
+  new tests cover disabled, empty and whitespace token, wrong and right token,
+  and the body's fields, including a clock that would go backwards.
+- **Build into the repository root, 2026-12-09:** `dotnet build NexusUO.sln -v q`
+  -> **0 errors, 4 warnings** (the baseline `CS8632` x2 and `CA2022` x2). The
+  shard was stopped first, so the root binaries were replaced; `Server.dll` in the
+  root matches the build output byte for byte.
+- **Run, 2026-12-09, with `Config/Discord.token` holding a 64-character hex token:**
+  start up printed `Discord.Enabled=True` and
+  `Discord: status endpoint at /api/discord/status.` over HTTPS on 5001. Against
+  `https://127.0.0.1:5001/api/discord/status`:
+
+  | Request | Answer |
+  | --- | --- |
+  | no token | `401` |
+  | wrong token, `X-Discord-Token: wrong` | `401` |
+  | right token, header | `200`, `{"ok":true,"shard":"NexusUO Dev","up":true,"playersOnline":0,"uptime":"00.00:00:07",...}` |
+  | right token, `?token=` | `200` |
+  | `POST` with the right token | `405` |
+  | `/api/discord/other` with the right token | `404` |
+  | headers on a `200` | `Content-Type: application/json`, `Cache-Control: no-store` |
+
+- **Not run:** the `Discord.Enabled=False` path on a live shard; the
+  `no token` start up line was seen only in the earlier build, before the message
+  named the token file. A player count above zero was not seen, because nobody was
+  connected. `NEXUSUO_DISCORD_TOKEN` was not exercised; only the file path was.
+
+## Gaps
+
+- Nothing announces a stop or a start in Discord. A channel that should say "the
+  shard is up" needs an outbound webhook, which is a second, write-only path.
+- A wrong token is not counted or delayed. The check is a byte compare, so this
+  costs almost nothing, but a weak token could still be guessed at whatever rate
+  the caller likes.
+- A token in the query string appears in a reverse proxy's access log. The
+  `X-Discord-Token` header avoids that; both are accepted.
+- The body has no version or build identifier, so a bot cannot tell which shard
+  build it is talking to.
+- The token is cached for the life of the process, so changing the file or the
+  environment variable needs a restart, like every other setting.
+- The environment variable path was not run; only the file was.
+- The bot is not in this tree. `Documentation/user/discord-status.md` carries a
+  Node.js sample that reads the JSON by field name, so a change to the body means a
+  change to that page as well. Nothing checks the sample against the endpoint: it
+  was syntax-checked, not run against Discord.
+
+## Next step
+
+Enable `Config/Discord.cfg` on a scratch install, restart, and call the address
+with no token, a wrong token and the right one. Confirm the three console lines
+by flipping the two keys. After that, decide whether the start and stop
+announcement is wanted; if it is, it is a small outbound post at `Initialize` and
+at `shutdown`, and it needs a webhook URL in the same config file.

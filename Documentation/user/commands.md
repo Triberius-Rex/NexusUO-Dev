@@ -164,6 +164,22 @@ the delete command first if you want to regenerate.
 | `[NewTargetOfTheDay` | GameMaster | Rerolls the Eodon target of the day. |
 | `[FishMongerStatus` | Player | Shows your standing with the Fish Mongers. |
 
+## Factions
+
+The classic faction war, as an alternative to Vice vs Virtue. See
+[factions.md](factions.md) for the switch and the operator steps.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[GenerateFactions` | Administrator | Places join stones, faction stones, monoliths, town stones and collection boxes on Felucca. Refuses while VvV is enabled. |
+| `[DeleteFactions` | Administrator | Deletes every object the generator placed. Destructive, with no prompt. |
+| `[FactionElection` | GameMaster | Then target a faction stone to open its election properties. |
+| `[FactionCommander` | Administrator | Then target a member to make that character the commander. |
+| `[FactionItemReset` | Administrator | Resets the faction hue on world items and reports how many it reset. |
+| `[FactionReset` | Administrator | Clears every sigil, then puts towns back to no owner and no treasury. |
+| `[FactionTownReset` | Administrator | Clears every sigil and town ownership; member lists are left alone. |
+| `[GrantTownSilver <amount>` | Administrator | Adds silver to the treasury of the town you are standing in. |
+
 ## Ultima Store
 
 Catalogue layout, pricing and promo codes are covered in
@@ -176,6 +192,17 @@ Catalogue layout, pricing and promo codes are covered in
 | `[PromoReload` | Administrator | Re-reads the promo code state from disk, discarding unsaved in-memory changes. |
 | `[PromoSave` | Administrator | Writes the in-memory promo code state to disk. |
 
+## Character profiles
+
+The web page at `/my-characters` shows a player their own characters and a
+directory of the characters other players chose to show. See
+[my-characters.md](my-characters.md) for the page and what each list shows.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[PublicChar` | Player | Lists your character in the directory, with its full skills, for other signed-in players. |
+| `[PrivateChar` | Player | Takes your character out of the directory again. You still see it on your own page. |
+
 ## Diagnostics
 
 | Command | Access | What it does |
@@ -183,7 +210,7 @@ Catalogue layout, pricing and promo codes are covered in
 | `[CrucibleVerbose [on\|off]` | GameMaster | Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print. |
 | `[ContentRegistry list\|validate\|reload\|orphans` | Administrator | Prints what the registry found, or checks every definition's references. `reload` rebuilds the registry from disk, then validates. |
 | `[ContentRegistry nodes\|dependants <id>\|dependencies <id>\|impact <id> [depth>` | Administrator | Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes. |
-| `[Kestrel` | GameMaster | Opens the shard's web UI at `http://localhost:5000/` in your browser. |
+| `[Kestrel` | GameMaster | Opens the shard's web UI at `http://localhost:5000/` in your browser. With HTTPS on, the browser then moves on to `https://localhost:5001/`. |
 
 ## Stock commands you will need
 
@@ -218,3 +245,9 @@ Catalogue layout, pricing and promo codes are covered in
 - `[SpawnPurge confirm` deletes world entities. Read the dry-run list first.
 - Generator commands add content; run their delete counterpart before generating
   again or the world ends up with two copies.
+
+## Need the internals?
+
+This list has no engineering page of its own. Each command is described in its system's page under
+`../Engineering/`, and the copy served at `/commands` is built from this file by hand - see
+`../Engineering/hello-world-webux.md`.

@@ -448,6 +448,9 @@ namespace Server.Mobiles
         public bool UseOwnFilter { get => GetFlag(PlayerFlag.UseOwnFilter); set => SetFlag(PlayerFlag.UseOwnFilter, value); }
 
         [CommandProperty(AccessLevel.GameMaster)]
+        public bool PublicMyRunUO { get => GetFlag(PlayerFlag.PublicMyRunUO); set => SetFlag(PlayerFlag.PublicMyRunUO, value); }
+
+        [CommandProperty(AccessLevel.GameMaster)]
         public bool AcceptGuildInvites { get => GetFlag(PlayerFlag.AcceptGuildInvites); set => SetFlag(PlayerFlag.AcceptGuildInvites, value); }
 
         [CommandProperty(AccessLevel.GameMaster)]
@@ -1199,6 +1202,25 @@ namespace Server.Mobiles
             }
         }
 
+        // Faction membership. The state itself is owned and saved by
+        // Server.Factions.FactionPersistence, and re-attached on load by
+        // PlayerState.Attach(), so nothing here is serialized.
+        private Server.Factions.PlayerState m_FactionPlayerState;
+
+        [CommandProperty(AccessLevel.GameMaster)]
+        public Server.Factions.PlayerState FactionPlayerState
+        {
+            get => m_FactionPlayerState;
+            set
+            {
+                if (m_FactionPlayerState != value)
+                {
+                    m_FactionPlayerState = value;
+                    InvalidateProperties();
+                }
+            }
+        }
+
         public override void OnLogin()
         {
             CheckAtrophies(this);
@@ -1279,6 +1301,7 @@ namespace Server.Mobiles
             QuestSystem.OnLogin(this);
             ResponseEntry.OnLogin(this);
             ScrollOfAlacrity.OnLogin(this);
+            Server.Factions.Settings.OnLogin(this);
             ShadowguardController.OnLogin(this);
             ShardPoller.OnLogin(this);
             StormLevelGump.OnLogin(this);
@@ -1661,6 +1684,7 @@ namespace Server.Mobiles
             BasketOfHerbs.CheckBonus(pm);
             InstanceRegion.OnLogout(pm);
             ScrollOfAlacrity.OnLogout(pm);
+            Server.Factions.Faction.OnLogout(pm);
             Engines.PartySystem.Party.OnLogout(pm);
         }
 

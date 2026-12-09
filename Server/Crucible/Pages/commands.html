@@ -198,6 +198,10 @@
             Status
         </a>
 
+        <a href="/my-characters">
+            My Characters
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -314,6 +318,7 @@
                 <a href="#tribes-opposition-groupings">Tribes (opposition groupings)</a>
                 <a href="#doors-banners-and-attachments">Doors, banners and attachments</a>
                 <a href="#content-generators">Content generators</a>
+                <a href="#factions">Factions</a>
                 <a href="#ultima-store">Ultima Store</a>
                 <a href="#diagnostics">Diagnostics</a>
                 <a href="#stock-commands-you-will-need">Stock commands you will need</a>
@@ -463,6 +468,20 @@
 <tr><td><code>[NewTargetOfTheDay</code></td><td>GameMaster</td><td>Rerolls the Eodon target of the day.</td></tr>
 <tr><td><code>[FishMongerStatus</code></td><td>Player</td><td>Shows your standing with the Fish Mongers.</td></tr>
 </tbody></table></div></article>
+<article class="cmd-section" id="factions"><h2>Factions</h2><p>The classic faction war, as an alternative to Vice vs Virtue. See <code>Documentation/user/factions.md</code> for the switch and the operator steps.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[GenerateFactions</code></td><td>Administrator</td><td>Places join stones, faction stones, monoliths, town stones and collection boxes on Felucca. Refuses while VvV is enabled.</td></tr>
+<tr><td><code>[DeleteFactions</code></td><td>Administrator</td><td>Deletes every object the generator placed. Destructive, with no prompt.</td></tr>
+<tr><td><code>[FactionElection</code></td><td>GameMaster</td><td>Then target a faction stone to open its election properties.</td></tr>
+<tr><td><code>[FactionCommander</code></td><td>Administrator</td><td>Then target a member to make that character the commander.</td></tr>
+<tr><td><code>[FactionItemReset</code></td><td>Administrator</td><td>Resets the faction hue on world items and reports how many it reset.</td></tr>
+<tr><td><code>[FactionReset</code></td><td>Administrator</td><td>Clears every sigil, then puts towns back to no owner and no treasury.</td></tr>
+<tr><td><code>[FactionTownReset</code></td><td>Administrator</td><td>Clears every sigil and town ownership; member lists are left alone.</td></tr>
+<tr><td><code>[GrantTownSilver &lt;amount&gt;</code></td><td>Administrator</td><td>Adds silver to the treasury of the town you are standing in.</td></tr>
+</tbody></table></div></article>
 <article class="cmd-section" id="ultima-store"><h2>Ultima Store</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
@@ -472,6 +491,13 @@
 <tr><td><code>[PromoReload</code></td><td>Administrator</td><td>Re-reads the promo code state from disk, discarding unsaved in-memory changes.</td></tr>
 <tr><td><code>[PromoSave</code></td><td>Administrator</td><td>Writes the in-memory promo code state to disk.</td></tr>
 </tbody></table></div></article>
+<article class="cmd-section" id="character-profiles"><h2>Character profiles</h2><p>The web page at <code>/my-characters</code> shows a player their own characters and a directory of the characters other players chose to show. See <code>Documentation/user/my-characters.md</code> for the page and what each list shows.</p><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[PublicChar</code></td><td>Player</td><td>Lists your character in the directory, with its full skills, for other signed-in players.</td></tr>
+<tr><td><code>[PrivateChar</code></td><td>Player</td><td>Takes your character out of the directory again. You still see it on your own page.</td></tr>
+</tbody></table></div></article>
 <article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
@@ -479,7 +505,7 @@
 <tr><td><code>[CrucibleVerbose [on|off]</code></td><td>GameMaster</td><td>Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print.</td></tr>
 <tr><td><code>[ContentRegistry list|validate|reload|orphans</code></td><td>Administrator</td><td>Prints what the registry found, or checks every definition's references. <code>reload</code> rebuilds the registry from disk, then validates.</td></tr>
 <tr><td><code>[ContentRegistry nodes|dependants &lt;id&gt;|dependencies &lt;id&gt;|impact &lt;id&gt; [depth&gt;</code></td><td>Administrator</td><td>Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes.</td></tr>
-<tr><td><code>[Kestrel</code></td><td>GameMaster</td><td>Opens the shard's web UI at <code>http://localhost:5000/</code> in your browser.</td></tr>
+<tr><td><code>[Kestrel</code></td><td>GameMaster</td><td>Opens the shard's web UI at <code>http://localhost:5000/</code> in your browser. With HTTPS on, the browser then moves on to <code>https://localhost:5001/</code>.</td></tr>
 </tbody></table></div></article>
 <article class="cmd-section" id="stock-commands-you-will-need"><h2>Stock commands you will need</h2><div class="cmd-table-wrap">
 <table class="cmd-table">

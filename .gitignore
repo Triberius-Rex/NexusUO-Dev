@@ -105,3 +105,7 @@ TestResults/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Secrets that sit beside the tracked config files:
+# the Discord status token and the panel certificate key.
+Config/Discord.token

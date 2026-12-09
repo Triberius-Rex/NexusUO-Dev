@@ -34,6 +34,10 @@ namespace Server.Crucible.Frameworks.Kestrel
         private static IHost _host;
         private static bool _running;
 
+        private static int _httpsPort;
+        private static bool _httpsListening;
+        private static bool _redirectHttpToHttps;
+
         public static bool Running => _running;
 
         [CallPriority(2000)]
@@ -76,6 +80,18 @@ namespace Server.Crucible.Frameworks.Kestrel
                         "; HTTPS is off.");
                 }
             }
+
+            _httpsPort = httpsPort;
+            _httpsListening = httpsListening;
+
+            //
+            // With a certificate the plain HTTP port answers with a redirect
+            // and nothing else, so the sign in form is never served in clear
+            // text. Turned off for a reverse proxy, which forwards plain HTTP
+            // after ending TLS itself.
+            //
+            _redirectHttpToHttps =
+                Config.Get("Kestrel.RedirectHttpToHttps", true);
 
             _host = Host.CreateDefaultBuilder()
                 .ConfigureLogging(logging =>
@@ -124,6 +140,14 @@ namespace Server.Crucible.Frameworks.Kestrel
             {
                 Console.WriteLine(
                     "KestrelHost: Listening on https://0.0.0.0:" + httpsPort);
+
+                if (_redirectHttpToHttps)
+                {
+                    Console.WriteLine(
+                        "KestrelHost: http://0.0.0.0:" + HttpPort +
+                        " redirects to HTTPS; no page or sign in is served over " +
+                        "plain HTTP.");
+                }
             }
             else
             {
@@ -135,9 +159,45 @@ namespace Server.Crucible.Frameworks.Kestrel
             await _host.RunAsync();
         }
 
+        //
+        // Same page on the TLS port, so a typed http:// address lands on the
+        // encrypted one. 308 keeps the method and the body, which a browser
+        // that posted a form to the wrong address needs.
+        //
+        private static void RedirectToHttps(HttpContext context)
+        {
+            string host = context.Request.Host.Host;
+
+            if (String.IsNullOrEmpty(host))
+            {
+                host = "localhost";
+            }
+
+            string port = _httpsPort == 443 ? String.Empty : ":" + _httpsPort;
+
+            string path = context.Request.Path.Value ?? "/";
+            string query = context.Request.QueryString.Value ?? String.Empty;
+
+            context.Response.StatusCode = StatusCodes.Status308PermanentRedirect;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.Headers["Location"] =
+                "https://" + host + port + path + query;
+        }
+
         private static async Task HandleRequestAsync(
             HttpContext context)
         {
+            //
+            // A request that arrives over plain HTTP leaves with a redirect
+            // before it reaches a page, an API or the sign in form.
+            //
+            if (_httpsListening && _redirectHttpToHttps && !context.Request.IsHttps)
+            {
+                RedirectToHttps(context);
+
+                return;
+            }
+
             string path =
                 context.Request.Path.Value?
                     .ToLowerInvariant() ?? "/";
@@ -236,6 +296,10 @@ namespace Server.Crucible.Frameworks.Kestrel
 
                 case "/status":
                     pageFile = "status.html";
+                    break;
+
+                case "/my-characters":
+                    pageFile = "my-characters.html";
                     break;
 
                 case "/journal":
@@ -635,8 +699,15 @@ namespace Server.Crucible.Frameworks.Kestrel
                     return true;
             }
 
+            //
+            // /api/discord/ is the shard status a Discord bot polls. A bot has
+            // no game account, so the endpoint checks the token from
+            // Config/Discord.cfg itself instead of a session, and stays closed
+            // until Discord.Enabled and Discord.Token are both set.
+            //
             return path.StartsWith("/css/", StringComparison.OrdinalIgnoreCase) ||
-                   path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase);
+                   path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase) ||
+                   path.StartsWith("/api/discord/", StringComparison.OrdinalIgnoreCase);
         }
 
         private static readonly object _apiLock = new object();

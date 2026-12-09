@@ -34,3 +34,16 @@ The `@` prefix above is the other way to make a value inert, and the opposite
 trap: it suppresses that warning, so a dead setting looks healthy. A key that is
 meant to apply must carry neither a missing scope nor an `@`.
 
+## Files that are not settings
+
+`Config/Discord.token` holds the shared token for the Discord status address, one
+line. The config loader reads only `.cfg` files, so this file is not a setting,
+and `.gitignore` keeps it out of the repository. `Documentation/user/discord-status.md`
+says how to make one.
+
+## Every file and every key
+
+`Documentation/user/config.md` lists all 30 files in this folder, every key in
+each one, its built-in default, what it does, and the keys that nothing reads.
+Start there before changing a value.
+

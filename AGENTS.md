@@ -40,10 +40,15 @@ Systems documented so far:
 - `Documentation/Engineering/content-backups.md`
 - `Documentation/Engineering/sector-activation.md`
 - `Documentation/Engineering/loot-fidelity.md`
+- `Documentation/Engineering/fillable-containers.md`
 - `Documentation/Engineering/script-index.md`
 - `Documentation/Engineering/content-audit.md`
 - `Documentation/Engineering/config.md`
+- `Documentation/Engineering/accounts.md`
 - `Documentation/Engineering/licensing.md`
+- `Documentation/Engineering/factions.md`
+- `Documentation/Engineering/discord-status.md`
+- `Documentation/Engineering/my-characters.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

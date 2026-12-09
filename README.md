@@ -44,8 +44,8 @@ class you have to recompile. Definitions can be validated, diffed, versioned and
 who does not write C#. The people building the frameworks create the tree; the people building
 content manage the leaves.
 
-**3. The console is a browser.** The Kestrel host runs inside the same process on port 5000 and
-serves management pages — spawn manager, quest and event editors, a prototyping lab, journal,
+**3. The console is a browser.** The Kestrel host runs inside the same process, serves the
+management pages over HTTPS on port 5001, and — spawn manager, quest and event editors, a prototyping lab, journal,
 content registry — over authenticated sessions. No external service, no second deploy.
 
 ## Status at a glance
@@ -53,11 +53,72 @@ content registry — over authenticated sessions. No external service, no second
 | | |
 | --- | --- |
 | Engine divergence | 10 files, +299/−14 — **98.5 %** of the imported tree untouched |
-| Crucible (server side) | 63 files: framework host, content registry, Kestrel web layer |
-| Crucible (script side) | 78 files, 37,170 lines: spawn engine, prototyping, events, quests, tribes |
-| Web console | 13 pages on `:5000`, session-auth login |
-| Documentation | 26 engineering documents, one per distributed system |
-| Tests | none yet — verification is by build plus live shard observation |
+| Crucible (server side) | 67 files: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 82 files, 37,797 lines: spawn engine, prototyping, events, quests, tribes, factions, character profiles |
+| Web console | 13 pages on `:5001` over HTTPS (`:5000` redirects), session sign-in behind a throttle |
+| Documentation | 30 engineering documents, one per distributed system |
+| Tests | 26 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
+
+## What this adds
+
+The engine is TrueUO's; the work sits beside it. Grouped by what it gives you, with the engineering
+document for each.
+
+**Content as data**
+
+- **Spawn engine** — JSON spawn nodes with tiers and progressive spawns replace the timer-driven
+  spawner ([spawn-engine.md](Documentation/Engineering/spawn-engine.md)), and spawns can be planned
+  by area and exported as a region ([spawn-regions.md](Documentation/Engineering/spawn-regions.md)).
+- **Definitions** — a creature, item or behaviour node is a JSON definition with a behaviour graph,
+  discovered, validated and revision-checked instead of compiled
+  ([prototyping-framework.md](Documentation/Engineering/prototyping-framework.md),
+  [crucible-content-registry.md](Documentation/Engineering/crucible-content-registry.md)).
+- **Loot and containers** — loot totals matched to the upstream data
+  ([loot-fidelity.md](Documentation/Engineering/loot-fidelity.md)), and chests that refill from a
+  weighted loot pack ([fillable-containers.md](Documentation/Engineering/fillable-containers.md)).
+
+**Gameplay systems**
+
+- **Event engine and quest engine** — timed events with phases and rewards
+  ([event-engine.md](Documentation/Engineering/event-engine.md)), and quests with objectives and a
+  hand-off to a player ([quest-engine.md](Documentation/Engineering/quest-engine.md)).
+- **Tribes and tribe tools** — opposition pairings ([tribes.md](Documentation/Engineering/tribes.md))
+  and a browser editor for them ([tribe-tools.md](Documentation/Engineering/tribe-tools.md)).
+- **Factions** — the ServUO faction war, four factions and eight towns, ported as an alternative to
+  Vice vs Virtue with a veto so only one of the two runs
+  ([factions.md](Documentation/Engineering/factions.md)).
+- **Invasion spawners, champion spawn, Death Knight, Ultima Store** — creatures that march a route
+  ([invasion-spawners.md](Documentation/Engineering/invasion-spawners.md)), the champion spawn
+  ([champion-system.md](Documentation/Engineering/champion-system.md)), the Death Knight encounter
+  ([death-knight.md](Documentation/Engineering/death-knight.md)) and the store's stock and pricing
+  ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
+- **Character profiles** — RunUO's MyRunUO rebuilt on the live world: your characters plus an
+  opt-in directory of other players', with no MySQL tables and no second sign-in
+  ([my-characters.md](Documentation/Engineering/my-characters.md)).
+
+**The web console**
+
+- **Kestrel inside the process** — 13 pages on `:5001` over HTTPS with `:5000` redirecting, session
+  cookies, three access levels and a sidebar that hides what a page cannot open
+  ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
+- **Discord status** — `/api/discord/status`, guarded by a shared token, for a bot to poll
+  ([discord-status.md](Documentation/Engineering/discord-status.md)).
+- **Journal and map** — the content change trail
+  ([content-audit.md](Documentation/Engineering/content-audit.md)) and the world map with a density
+  overlay ([map-rendering.md](Documentation/Engineering/map-rendering.md)).
+
+**Operations**
+
+- **Account passwords** — PBKDF2 hashing with a documented way back, and five failed sign-ins from
+  one address stop that address for a cooldown
+  ([accounts.md](Documentation/Engineering/accounts.md)).
+- **Backups, load order, Linux** — the backup rotation ([content-backups.md](Documentation/Engineering/content-backups.md)),
+  script load order and how to disable a file ([script-index.md](Documentation/Engineering/script-index.md)),
+  and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
+- **Config reference** — 32 files and 162 keys, with the two ways a setting is silently ignored
+  ([config.md](Documentation/Engineering/config.md)).
+- **Tests** — 26 unit tests in `Server.Tests` cover the rules that break quietly: hashing, the
+  sign-in limit, sessions, the faction switch, the Discord token and the profile skill rules.
 
 ## Requirements
 
@@ -91,7 +152,7 @@ also pin it in `Config/DataPath.cfg`. Set `NEXUSUO_NO_REGISTRY=1` to skip the re
 | Service | Where it is configured | Default |
 | --- | --- | --- |
 | Game listener | `Config/Server.cfg` → `Port` | `2593` |
-| Web console (Kestrel) | `KestrelHost.cs` → `ListenAnyIP` | `5000` |
+| Web console (Kestrel) | `Config/Kestrel.cfg` → `Kestrel.HttpsPort` | `5000` plain, `5001` HTTPS |
 
 ## Content lives in data, not code
 
@@ -124,7 +185,8 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 Server/              engine core (TrueUO), 10 files diverged from the import
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
 Scripts/             script layer (RunUO / ServUO lineage)
-Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes
+Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
+Scripts/Services/    ported services: Factions
 Scripts/Custom/      shard content: DeathKnight, XmlAttach, DoorPlacer, ...
 Data/                regions, decoration, store data
 Spawns/              XML spawn databases (JSON output is git-ignored)
@@ -149,6 +211,7 @@ One file name per system, in two trees:
 | [prototyping-framework.md](Documentation/Engineering/prototyping-framework.md) | The definition graph, node model, revision guards |
 | [node-survey.md](Documentation/Engineering/node-survey.md) | Inventory of the behaviour graph behind the definitions |
 | [config.md](Documentation/Engineering/config.md) | How config keys resolve, and the two silent failure modes |
+| [accounts.md](Documentation/Engineering/accounts.md) | Password hashing, the way back, and the sign-in limit |
 | [script-index.md](Documentation/Engineering/script-index.md) | Script load order and how to disable a file |
 | [spawn-engine.md](Documentation/Engineering/spawn-engine.md) | The JSON spawn engine that replaced the timer-driven spawner |
 | [spawn-regions.md](Documentation/Engineering/spawn-regions.md) | Authoring spawns by area, and the region export |
@@ -164,13 +227,16 @@ One file name per system, in two trees:
 | [death-knight.md](Documentation/Engineering/death-knight.md) | The Death Knight encounter |
 | [tribes.md](Documentation/Engineering/tribes.md) | Opposition pairings |
 | [tribe-tools.md](Documentation/Engineering/tribe-tools.md) | The tribe pairing editor |
+| [factions.md](Documentation/Engineering/factions.md) | The faction war, ported, and how it shares the shard with Vice vs Virtue |
 | [door-placer.md](Documentation/Engineering/door-placer.md) | Placing doors and gates with exact facing |
 | [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store's stock and pricing |
 | [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
 | [map-rendering.md](Documentation/Engineering/map-rendering.md) | The world map and the density overlay |
 | [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
+| [discord-status.md](Documentation/Engineering/discord-status.md) | The token-guarded status address a Discord bot polls |
 | [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
 | [licensing.md](Documentation/Engineering/licensing.md) | What is under which license, and why |
+| [my-characters.md](Documentation/Engineering/my-characters.md) | Character profiles built from the live world, replacing the MySQL copy |
 
 Two systems are personal work rather than part of the shared shard: the **Echo of Mondain**
 encounter (`Scripts/Services/EchoOfMondain/`) and the staff fire tools (`[MovingFireWall`,

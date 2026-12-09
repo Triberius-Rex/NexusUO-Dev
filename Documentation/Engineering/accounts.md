@@ -20,6 +20,7 @@ instead of one hash.
 | `Scripts/Accounting/Account.cs` | `PlainPassword`, `_MD5Password`, `_SHA1Password`, `_SHA512Password`, `_Pbkdf2Password`; `SetPassword`; `CheckPassword`; `HashMD5`, `HashSHA1`, `HashSHA512`, `HashPbkdf2`, `CheckPbkdf2`; the `password` / `cryptPassword` / `newCryptPassword` / `newSecureCryptPassword` / `pbkdf2Password` XML elements in the load switch and in `Save` |
 | `Scripts/Accounting/AccountHandler.cs` | `enum PasswordProtection` and `ProtectPasswords`, read once at start up from `Accounts.ProtectPasswords` |
 | `Config/Accounts.cfg` | the `ProtectPasswords` setting and its comment |
+| `Server.Tests/*.cs` | the tests that pin this behaviour: `AccountPasswordTests`, `LoginThrottleTests`, `WebSessionCookieTests` |
 
 Callers of `SetPassword` and `CheckPassword`:
 
@@ -114,6 +115,28 @@ a note (nothing changes for a shard owner who never reads the note).
   `pbkdf2Password` element for a migrated account. The file itself was not read,
   per the rule that account data stays out of the tooling; the element was for
   the owner to confirm.
+- Tests, 2026-12-09: `dotnet test Server.Tests/Server.Tests.csproj` -> 7 passed,
+  0 failed, 250 ms. `Server.Tests` is a new project in `NexusUO.sln`. It
+  references `Scripts` (and through it `Server`) and never `Application`, so a
+  test run does not write `NexusUO.exe` in the repository root and the shard may
+  keep running. What the seven check:
+  - PBKDF2 accepts its own password and rejects `Correct horse`, a trailing
+    space and an empty string; the record splits into four parts titled
+    `pbkdf2-sha256` with `210000` iterations.
+  - The 256 character cut: a 266 character password verifies against the same
+    first 256 and 270 characters, and fails when character 256 differs.
+  - Migration: an account written under `NewCrypt` holds `_SHA1Password`; after a
+    successful `CheckPassword` under `Pbkdf2` that field is null,
+    `_Pbkdf2Password` holds a record, and the record answers for the same
+    password.
+  - Five failures lock an address and report more than nine minutes left; more
+    tries do not unlock it; a second address stays free; a good password clears
+    it; four failures, then a success, then four failures still do not lock.
+  - The session cookie carries `Secure` over `https`, not over `http`, and not
+    for a client that sends `X-Forwarded-Proto: https` while
+    `Kestrel.TrustForwardedProto` is off.
+  The tests run with no `Config/Accounts.cfg` beside them, so the values they
+  check are the shipped defaults: five failures and ten minutes.
 - On disk, confirmed: the repository owner opened
   `Saves/Accounts/accounts.xml` on 2026-12-09 and found the `pbkdf2Password`
   element on the signed-in account. That closes the loop: the record the shard
@@ -125,23 +148,30 @@ a note (nothing changes for a shard owner who never reads the note).
 - An account that never signs in again keeps its old hash. That is by design;
   a shard owner who wants them all moved can set each password once.
 - The web sign in sets its cookie with `Secure` only when the request arrived
-  over TLS (`WebSession.IsSecure`). Until a certificate is set in
-  `Config/Kestrel.cfg` the pages are served over plain HTTP on every interface,
-  so a password still crosses the local network in clear text. See
+  over TLS (`WebSession.IsSecure`). `Config/Kestrel.cfg` now names
+  `Config/crucible.pfx`, so the pages are served over TLS on port 5001 and plain
+  port 5000 answers only with a redirect. The certificate is self-signed, so a
+  browser warns before it shows the page, and port 5000 still accepts a
+  connection: close it at the firewall when no plain request should arrive. See
   `../Engineering/hello-world-webux.md`.
 - Failed sign-ins are limited per address by `Server/LoginThrottle.cs`, which
   `AccountHandler` and `WebAuthApi` both call: five failures lock the address
   for ten minutes (`Accounts.LoginFailureLimit`, `Accounts.LoginFailureCooldown`
-  in `Config/Accounts.cfg`), and a successful sign in clears the count. Verified
-  on the web route only; the game login calls the same class but no client has
-  tried a sixth bad password.
+  in `Config/Accounts.cfg`), and a successful sign in clears the count. The
+  class is covered by `LoginThrottleTests` and the web route was seen to answer
+  429 on the sixth try; the game client's own sixth attempt was never tried, and
+  the class is the only thing the two paths share.
 - The limit is per address, so a school, a cafe or a household behind one NAT
   can lock its neighbours out for the cooldown. Counting per account instead
   would let one script rotate names and never trip the limit.
 - A password has no minimum length and no complexity rule; `[password` and the
   admin gump accept anything.
-- Next step: step 5 of the plan, a test project that pins this behaviour, so a
-  later merge from TrueUO cannot restore the fast hash without a failed test:
-  the PBKDF2 round trip, the 256 character cut, migration on sign in, the
-  throttle, the `Secure` cookie flag and the game-thread timeout.
-- After that, a certificate for `Config/Kestrel.cfg` is the next security item.
+- The tests do not cover the game-thread hand-off: its timeout is a fixed 30
+  seconds, so a test of it would have to wait that long or the shipping code
+  would need an injectable clock.
+- A merge from TrueUO can still remove the tests themselves. The protection is
+  that `Server.Tests` now sits in `NexusUO.sln`, so a solution build runs them.
+- Next step: decide what to do about the self-signed certificate. Import it into
+  the operating system's trust store so the browser stops warning, or replace it
+  with one from a real certificate authority if the panel is reachable from
+  outside the local network.

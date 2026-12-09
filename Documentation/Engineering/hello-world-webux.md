@@ -8,7 +8,7 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | Path | Role |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Host, routing, auth, page rendering |
-| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `journal`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
+| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
 | `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
 | `Server/Crucible/Core/` | `TokenRenderer`, `GlobalTokens` |
@@ -18,8 +18,10 @@ server process that serves server-rendered HTML pages and JSON APIs.
 
 1. `KestrelHost.HandleRequestAsync` lowercases the path.
 2. `AuthorizeAsync` — everything except `/login`, `/signin`, `/favicon.ico`,
-   `/css/*` and `/api/auth/*` needs a valid web session; unauthenticated page
-   requests redirect to `/login?next=`, API requests get a 401 JSON body.
+   `/css/*`, `/api/auth/*` and `/api/discord/*` needs a valid web session;
+   unauthenticated page requests redirect to `/login?next=`, API requests get a
+   401 JSON body. `/api/discord/*` is the Discord bot's status address: it has
+   no session, so the handler checks a token instead (see `discord-status.md`).
 3. Framework APIs are tried first: every `IKestrelApi` in the loaded assemblies is
    instantiated once and asked `CanHandle(path)`.
 4. `/css/*` is served from `Server/Crucible/Pages/css`.
@@ -93,6 +95,12 @@ lower-ranked account stays signed in - it gets the 403 page for the Lab or the
 Quest Builder and the `{"ok":false,"error":"This account does not have Seer access."}`
 body for their APIs, rather than a redirect to sign in.
 
+**`/api/discord/status` is the one public API.** A Discord bot has no game
+account, so the path skips the session check and `DiscordApi` checks a shared
+token from `Config/Discord.cfg` instead. It reports the shard name, an `up`
+flag, the player count and the uptime, and takes no input. The full account is
+in `discord-status.md`.
+
 **Sign out is on every page.** The sidebar's `Session` group holds a `Sign Out`
 entry; it clears the `crucible_web` cookie through `POST /api/auth/logout`
 (`WebAuthApi.HandleLogoutAsync`) and sends the browser to `/login`. It is plain
@@ -114,13 +122,13 @@ over every page after token rendering and removes each `<a href="/...">...</a>`
 whose target this account cannot open according to `RequiredAccess`, so a player
 never sees Prototyping Lab, Quest Engine or Spawn Manager in the sidebar and a
 GameMaster never sees the Lab or the Quest Engine. The sidebar markup stays
-identical in all twelve page files - the filter is the single place the rule
+identical in all thirteen page files - the filter is the single place the rule
 lives - and typing a hidden URL still returns the 403 page, since hiding is
 presentation, not authorisation.
 
-**One navigation block, twelve copies.** Every page that shows a sidebar carries
+**One navigation block, thirteen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
-Status), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
+Status, My Characters), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
 Tribe Tools), `Operations` (Journal), `Community` (Documentation, Commands,
 Roadmap, Community) and `Session` (Sign Out). Only the `active` class moves - the
 page's own address on its own page, and none on `notfound.html`. Pages are not
@@ -201,13 +209,13 @@ arguments, the access level it needs and what it is for. It is the web rendition
 of `Documentation/user/commands.md`, which says so in its lead line; the two are
 kept in step by hand, so an edit to either wants the other.
 
-- Thirteen sections — spawn engine, spawn node tools, invasions, events, quests,
-  prototypes, tribes, doors and attachments, content generators, ultima store,
-  echo of mondain, moving wall of fire, diagnostics, stock commands, cautions —
-  one `<table class="cmd-table">` each, wrapped in
+- Fifteen sections — spawn engine, spawn node tools, invasions, events, quests,
+  prototypes, tribes, doors and attachments, content generators, factions,
+  ultima store, character profiles, diagnostics, stock
+  commands, cautions — one `<table class="cmd-table">` each, wrapped in
   `.cmd-table-wrap` so the command column can stay `white-space: nowrap` without
   pushing the page sideways on a narrow window.
-- The section nav (`.cmd-nav`) is built from the twelve `<h2>` anchors and stays
+- The section nav (`.cmd-nav`) is built from the fifteen `<h2>` anchors and stays
   sticky beside the tables; each `<article class="cmd-section">` carries the id,
   so a copied `#spawn-engine` link lands on the section.
 - Static and unpersonalised: no tokens, no API, and the page is read from disk on
@@ -274,13 +282,26 @@ the game thread.
 
 ## HTTPS
 
-The site is served over plain HTTP at port 5000 and can also be served over TLS
-on a second port. Three keys in `Config/Kestrel.cfg` control it:
+The site is served over TLS on port 5001 in the shipped config, and the plain
+port 5000 answers only with a redirect. Four keys in `Config/Kestrel.cfg`
+control it; `HttpsPort=0` turns TLS off and serves plain HTTP on 5000 alone:
 
 - `Kestrel.HttpsPort` - the TLS port, `0` for off;
 - `Kestrel.CertificatePath` - a PFX file, read from the shard folder when the
   path is relative;
-- `Kestrel.CertificatePassword` - the PFX password.
+- `Kestrel.CertificatePassword` - the PFX password, empty for a PFX that has
+  none;
+- `Kestrel.RedirectHttpToHttps` - default `True`: with a certificate, plain
+  HTTP answers only with a redirect to the TLS port.
+
+**Shipped state (2026-12-09):** the file named in the repository sets
+`HttpsPort=5001`, `CertificatePath=Config/crucible.pfx`, an empty password and
+`RedirectHttpToHttps=True`, so a serving shard redirects `:5000` to `:5001`.
+The PFX itself is not in Git (`*.pfx`), so a fresh checkout has no certificate.
+`StartAsync` then prints `Certificate not found at ...; HTTPS is off.`, leaves
+`httpsListening` false, and the redirect branch in `HandleRequestAsync` never
+runs because it also tests `_httpsListening`. Plain HTTP on 5000 is the whole
+site in that case, which is why the user page says to make a certificate.
 
 `KestrelHost.StartAsync` adds
 `options.ListenAnyIP(httpsPort, listen => listen.UseHttps(path, password))` only
@@ -304,12 +325,21 @@ Behind a reverse proxy the request reaches Kestrel as plain HTTP, so
 reads `X-Forwarded-Proto`: the cookie is then marked Secure when that header
 says `https`. The header is ignored by default, because any client can send it.
 A proxy chain that appends its own value (`https, http`) is handled - only the
-first entry counts, which is the scheme the browser used.
+first entry counts, which is the scheme the browser used. The operator steps for
+Nginx Proxy Manager, with `HttpsPort=0`, `TrustForwardedProto=True` and a
+placeholder for the shard address, are in `Documentation/user/config.md`.
 
-The HTTP port also stays open next to the TLS one, so anyone on the network can
-still reach the clear-text listener until the owner closes that port at the
-firewall. On a proxied install the shard's own port should not be reachable from
-outside.
+With a certificate the plain HTTP port answers every request with
+`308 Permanent Redirect` to the same path on the TLS port, before a page, an API
+or the sign in form is reached. The target is built from the request's `Host`
+header and keeps the query string, so `http://host:5000/login?next=/spawn` lands
+on `https://host:5001/login?next=/spawn`. That is what keeps a password off the
+network: the form is only ever delivered over TLS. `Kestrel.RedirectHttpToHttps`
+turns the redirect off for a reverse proxy that forwards plain HTTP to the shard
+after ending TLS itself; that install needs `TrustForwardedProto=True` instead.
+The redirect is a courtesy, not a wall: port 5000 still accepts a connection, so
+an owner who wants no plain HTTP at all closes it at the firewall. On a proxied
+install the shard's own port should not be reachable from outside.
 
 Certificate files are ignored by Git: `.gitignore` carries `*.pfx` and `*.p12`,
 so a key cannot be committed by accident.
@@ -365,6 +395,25 @@ rotate names to escape it.
   `Documentation/user/commands.md` and checked by inspection - balanced
   `<table>`/`</table>`, `<article>`/`</article>`, `<tr>`/`</tr>` and `<td>`/`</td>`,
   no duplicate ids, no leftover markdown (`**`, escaped pipes) in the output.
+- Faction commands added to `/commands` on 2026-12-09: the `Factions` section from
+  `Documentation/user/commands.md` (8 rows, `[GenerateFactions` through
+  `[GrantTownSilver <amount>`) sits between content generators and Ultima Store,
+  with its own nav entry. The page now has fifteen sections and fifteen `<h2>`
+  anchors. Checked by inspection with a Bun script: 15 `<article>` open and
+  close, 14 tables, 131 `<tr>`, 345 `<td>`, 181 `<code>` spans, all balanced; 17
+  ids with no duplicate; 14 nav anchors and none without a target; no leftover
+  markdown and line endings still CRLF throughout. The file is read per request,
+  so the running shard serves the new section without a restart, and no `.cs`
+  change means no build. **Not run**: the page was not opened in a browser, so
+  the new section's layout and its nav entry are unverified on screen.
+- Character profiles added to `/commands` on 2026-12-09: the `Character profiles` section from
+  `Documentation/user/commands.md` (2 rows, `[PublicChar` and `[PrivateChar`) sits between Ultima
+  Store and Diagnostics, with its own nav entry, and **My Characters** joined the `Hello World`
+  group in all thirteen sidebars. Checked by inspection: 16 `<article>` elements, 15 of them
+  command sections; 15 `<table class="cmd-table">`, 134 `<tr>`, 351 `<td>`, 185 `<code>` spans;
+  15 `<h2>` and 15 nav anchors, none without a target; no duplicate ids; CRLF throughout. Only
+  `.html` changed, so no build. **Not run**: the page was not opened in a browser on a shard
+  running this build, so the new section and the My Characters entry are unverified on screen.
 - `KestrelHost` gained `case "/commands": pageFile = "commands.html"`, and the
   Commands link was added to ten page sidebars (`home`, `status`, `journal`,
   `documentation`, `spawn`, `prototyping-lab`, `quest-engine`, `event-engine`,
@@ -442,7 +491,24 @@ rotate names to escape it.
   `Set-Cookie: crucible_web=; ...; secure; samesite=lax; httponly`; the same call
   over HTTP answered with the identical header **without** `secure`. The
   certificate and the edited config were removed afterwards and the shard was
-  stopped, so the tree ships `HttpsPort=0`.
+  stopped, so the tree shipped `HttpsPort=0` until the certificate below.
+- **Run on 2026-12-09, second pass - shipped certificate and redirect.**
+  `Config/crucible.pfx` is a self-signed certificate made with
+  `openssl req -x509 -newkey rsa:2048` and `openssl pkcs12 -export`, CN
+  `DESKTOP`, SANs `localhost`, `DESKTOP`, `127.0.0.1` and `192.168.1.227`,
+  valid to 2029-03-13, no password. `Config/Kestrel.cfg` names it with
+  `HttpsPort=5001`, `CertificatePassword=` empty and `RedirectHttpToHttps=True`.
+  On the live shard, none of these over plain HTTP: `GET /login` answered
+  `308` with `Location: https://127.0.0.1:5001/login`, `Host: DESKTOP:5000`
+  produced `https://DESKTOP:5001/login`, `?next=%2Fspawn` survived, and
+  `POST /api/auth/logout` answered 308 instead of 401. Over TLS:
+  `GET https://127.0.0.1:5001/login` answered 200, `/css/site.css` answered 200,
+  and `POST /api/auth/logout` sent `Set-Cookie: ...; secure; ...`. Start up
+  printed `Listening on https://0.0.0.0:5001` and
+  `http://0.0.0.0:5000 redirects to HTTPS; no page or sign in is served over
+  plain HTTP.`
+- **Not run**: a browser sign-in over TLS (no account was used), a browser's
+  handling of the self-signed warning, and the `Certificate not found` branch.
 - **Not run**: the `Certificate not found` branch, a browser sign-in (the flag
   was seen on the logout path, which uses the same `IsSecure` helper), and a
   certificate that a browser trusts.
@@ -479,6 +545,19 @@ rotate names to escape it.
   awaits `GameThread.Run(GlobalTokens.Get)` before `TokenRenderer.Render`, so
   `NetState.Instances` and `Core.StartTime` are read on the game thread. Same
   build as the queue itself.
+- **Local HTTPS switched on 2026-12-09**: `Config/Kestrel.cfg` now ships
+  `HttpsPort=5001` beside the existing `CertificatePath` and redirect, so the
+  default install serves the pages over TLS instead of leaving the certificate
+  idle. Config only - no code changed, so no build. The NPM block is unchanged
+  and stays the alternative for an install that puts a name and a trusted
+  certificate in front of the shard. The shard that was running at the time had
+  started before the edit, so it still answered 200 on 5000 and refused 5001.
+  After the owner restarted it, the same probe gave
+  `http://127.0.0.1:5000/login` -> `308` with
+  `Location: https://127.0.0.1:5001/login` and
+  `https://127.0.0.1:5001/login` -> `200`, and the owner confirmed the panel
+  works in the browser. **Not verified**: the `Secure` flag on a real browser
+  sign-in with this certificate, which `curl` cannot show for a session cookie.
 
 ## Known issue (not changed here)
 

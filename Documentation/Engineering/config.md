@@ -19,6 +19,7 @@ different words, and neither was obvious enough from reading a `.cfg` file.
 | `Server/Config.cs` | `Load`, `LoadFile`, `InternalGet`, `Get<T>` overloads, `Set`, `Save`, `SaveFile`, `Entry`, `_Entries`, `_Path` |
 | `Config/README.md` | Operator-facing format: `#` description, `Key=Value`, the `@` prefix, and the scope rule |
 | `Config/*.cfg` | One file per area — `Server.cfg`, `Accounts.cfg`, `AutoSave.cfg`, … |
+| `Documentation/user/config.md` | Operator reference: every file, every key, its built-in default and whether a reader exists |
 
 ## How a key resolves
 
@@ -36,7 +37,7 @@ different words, and neither was obvious enough from reading a `.cfg` file.
 
 | File | Key used in code |
 | --- | --- |
-| `Config/Server.cfg` | `Config.Get("Server.Port", 2595)` |
+| `Config/Server.cfg` | `Config.Get("Server.Port", 2593)` |
 | `Config/AutoSave.cfg` | `Config.Get("AutoSave.Enabled", true)` |
 | `Config/Accounts.cfg` | `Config.Get("Accounts.RestrictDeletion", true)` |
 
@@ -58,6 +59,87 @@ opposite failure to a bare key, which is ignored *loudly*.
 `Entry.ToString()` renders the `@` back. With `Core.Debug` set, `Load()` prints
 every entry, so `@`-prefixed ones can be spotted in the startup dump.
 
+## File inventory
+
+Thirty-two files. The counts are entries in the file, including `@` entries and keys
+that no code reads; the last column names the ones that do nothing.
+
+| File | Area | Keys | Dead or inert |
+| --- | --- | --- | --- |
+| `Server.cfg` | identity, address, port, awake range | 5 | `Address` (inert, `@`) |
+| `Client.cfg` | allowed clients | 5 | — |
+| `DataPath.cfg` | client data folder | 1 | — (both example lines are commented out) |
+| `Links.cfg` | sidebar links | 2 | — |
+| `Kestrel.cfg` | web panel TLS | 5 | — |
+| `Discord.cfg` | Discord status address | 1 | — |
+| `MyRunUO.cfg` | character profiles on the web panel | 1 | — |
+| `Accounts.cfg` | accounts and sign-in | 8 | `RestrictDeletion` (inert, `@`) |
+| `Staff.cfg` | `[GMbody` and level hues | 11 | — |
+| `PlayerCaps.cfg` | stat and skill caps | 11 | — |
+| `TestCenter.cfg` | test-centre mode | 1 | — |
+| `General.cfg` | help text, decay, reds | 5 | — |
+| `AutoSave.cfg` | world save | 3 | — |
+| `AutoRestart.cfg` | scheduled restart | 5 | — |
+| `Housing.cfg` | house limit | 1 | — |
+| `Loot.cfg` | loot budgets | 8 | — |
+| `Vendors.cfg` | restock and economy | 7 | — |
+| `DailyRares.cfg` | daily rares | 1 | — |
+| `TreasureMaps.cfg` | map drops | 2 | — |
+| `Honesty.cfg` | Honesty virtue | 4 | — |
+| `Champions.cfg` | champion spawns | 19 | — |
+| `CityLoyalty.cfg` | city loyalty | 10 | — |
+| `CityTrading.cfg` | trade orders | 4 | — |
+| `Factions.cfg` | faction war | 2 | — |
+| `VvV.cfg` | Vice vs Virtue | 3 | — |
+| `Siege.cfg` | siege ruleset | 2 | — |
+| `Shadowguard.cfg` | Shadowguard rooms | 2 | — |
+| `Store.cfg` | Ultima Store | 9 | — |
+| `VetRewards.cfg` | veteran rewards | 5 | — |
+| `Tracking.cfg` | Tracking skill | 9 | — |
+| `Chat.cfg` | chat system | 3 | — |
+| `Email.cfg` | SMTP | 8 | — (read, but the connection is never built; see below) |
+
+## Keys that do nothing
+
+Found by searching every key against its `Config.Get` call site on 2026-12-09. The first
+three were then removed from their files; see the cleanup entry under Verification.
+
+- **`AutoSave.cfg` `Archives*` (5 keys) - deleted.** `ArchivesEnabled`, `ArchivesAsync`,
+  `ArchivesExpire`, `ArchivesMerging` and `ArchivesPath` had no reader, and the word
+  `Archive` appeared nowhere outside their own file and the docs. The block was left over
+  from an older save format. The comments went with the keys, so an operator is no longer
+  asked to tune five settings that cannot act.
+- **`PlayerCaps.StatCap` - deleted.** The file itself marked it deprecated, and no
+  `Config.Get` named it.
+- **`VetRewards.AgeCheckOnUse` - deleted.** The file said "broken right now", and no
+  `Config.Get` named it.
+- **`Accounts.RestrictDeletion`.** Deliberate: `@`-prefixed, so the built-in default
+  (`!TestCenter.Enabled`) runs. Unchanged here; removing the `@` is an owner decision.
+- **All eight `Email.*` keys are read but mail never sends.** `Email.Configure()` exists
+  and builds the `SmtpClient`, and nothing in the tree calls it. `Email.Send` then takes
+  `lock (_Client)` on a null field, catches the exception, logs it and returns false, so
+  crash mail and page mail fail quietly on every shard. The keys are correct; the call is
+  missing. Not wired here, because it changes runtime behaviour and needs a decision on
+  where the call belongs (`Start` priority, and whether a failed send should log once).
+
+## Mismatches found while documenting
+
+Each of these is a real difference between the file and the code fallback. The file
+wins, so none of them is a live fault; each is a trap for the next editor.
+
+| Key | File | Code fallback |
+| --- | --- | --- |
+| `AutoSave.Frequency` | 15 minutes in the file and its comment | 5 minutes |
+| `AutoSave.WarningTime` | 15 seconds | 0 |
+| `Champions.Rank4RedSkulls` | 13 | 10 |
+| `General.RestrictRedsToFel` | `True` | `False` |
+| `Client.AllowGod` | `True` | `False` |
+| `CityTrading.CrateDuration` | comment says minutes | used as hours |
+| `Vendors.BribeDecayMaxTime` | `30 ` with a trailing space | parsed as 30, harmless |
+
+`Tracking.cfg` pads its keys with spaces (`Tracking. RegionTracking=False`); the reader
+trims the key, so those keys are live and were checked, not assumed dead.
+
 ## Incidents, 2026-12-08
 
 **`SectorActiveRange` never applied.** `Server/Map.cs` asked for
@@ -72,7 +154,11 @@ parsed, discarded, and logged nothing, so the listener bound the code default
 (2593) while the file appeared to say 2595. The default was edited in code to
 2595 to compensate, which is why `SocketOptions.cs` shipped with
 `Config.Get("Server.Port", 2595)` next to a comment claiming 2593. The `@` was
-removed, so the file now drives the port and the code value is a fallback only.
+removed, so   the file now drives the port and the code value is a fallback only.
+- **The fallback came back to 2593 on 2026-12-09.** The `2595` value had been put there
+  only to work around the inert `@Port`. With the file authoritative it was a trap: delete
+  the key and the shard would move to a port no client expects. `SocketOptions.Port` is
+  `Config.Get("Server.Port", 2593)` again, so the file and the fallback agree.
 
 **`@RestrictDeletion=True` is still inert.** `Config/Accounts.cfg` has the same
 defect. Its default is `!TestCenter.Enabled`, which is true on a normal shard, so
@@ -85,11 +171,13 @@ decision to make the value explicit belongs to the shard owner.
   documented and intentional; changing `InternalGet` to warn on `@` entries would
   defeat their purpose.
 - **A shard-specific default hides the next mistake.** The `2595` fallback in
-  `SocketOptions.cs` was added when the file was inert, to force the port the
-  shard wanted. The file is now authoritative and says 2593, so the fallback is
-  the odd value out: a deleted key would start the shard on 2595. Restoring the
-  stock 2593 is the remaining tidy-up; not done yet because it needs another
-  build cycle.
+  `SocketOptions.cs` was added when the file was inert, to force the port the shard
+  wanted. Once the file was authoritative it became the odd value out: a deleted key
+  would have started the shard on 2595. The stock 2593 is restored, so the two agree.
+- **Delete a dead key, not just document it.** A `.cfg` key with no reader is a trap in
+  its own right: it is advice to set something that cannot act. The five `Archives*`
+  keys, `PlayerCaps.StatCap` and `VetRewards.AgeCheckOnUse` were removed rather than
+  listed as "ignored", and the user reference no longer carries rows for them.
 - **Document the contract in both directions.** `Config/README.md` is the
   operator's view; this file is the engineer's, and names the members.
 
@@ -103,7 +191,7 @@ decision to make the value explicit belongs to the shard owner.
   `Server.SectorActiveRange` now resolves where the bare key never did.
 - **The port check came out stronger than planned.** The intended test was a
   temporary `Port=2596`; instead `Config/Server.cfg` was set to `Port=2593`
-  while the fallback in `SocketOptions.cs` is still `2595`, and `netstat -ano`
+  while the fallback in `SocketOptions.cs` was still `2595` on that day, and `netstat -ano`
   showed `NexusUO.exe` (PID 33844) listening on `0.0.0.0:2593`. A listener on
   2593 can only come from the file, so the file is authoritative and removing
   the `@` is what made it so. (Listener and file value checked here; the absent
@@ -112,16 +200,54 @@ decision to make the value explicit belongs to the shard owner.
   (untouched), and any option whose value differs from its code default other
   than the port — those still need a change-and-restart to prove.
 
+## Reference pass, 2026-12-09
+
+`Documentation/user/config.md` was rewritten with a full reference: 30 files and 167
+keys at the time of that pass, each with its built-in default, what it does, and whether
+a reader exists. A count of 167 was the live entries in the files; the commented
+`CustomPath` example in `DataPath.cfg` is documented too, so the tables had one row more
+than the counter. The cleanup below removed seven of those keys, which leaves 160.
+
+- **How it was checked:** every key was searched against its scoped `Config.Get`,
+  `Config.GetEnum` or `Config.GetDelegate` call site. The defaults in the tables are the
+  fallbacks from those calls, not the values in the file. Seven mismatches are listed
+  above. Docs only on that pass - no code or `.cfg` file changed, so no build and no
+  restart.
+- **What the tables say:** live keys, `@`-inert keys, and keys with no reader are marked
+  separately, so an operator is not asked to tune something that cannot act.
+- **Not verified at runtime:** no setting was changed and no shard was started for this
+  pass, so the reference states what the readers do and what the defaults are. It does
+  not claim that a changed value was seen to work. Where a value would cost a restart to
+  prove (loot budgets, champion pacing, vendor economy), the page describes the reader
+  and leaves the trial to the operator.
+- **Cleanup, 2026-12-09:** the five `Archives*` keys, `PlayerCaps.StatCap` and
+  `VetRewards.AgeCheckOnUse` are deleted from their files, and `SocketOptions.Port` is
+  back to a `2593` fallback. The three files now hold 3, 11 and 5 keys; the tree is 160
+  keys over 30 files; `Config/Discord.cfg` added one more (161 keys over 31 files) and
+  `Config/MyRunUO.cfg` added one more again (162 keys over 32 files). The Discord
+  token lives in `Config/Discord.token`, which is not a `.cfg` file and
+  is in `.gitignore`. Build: `dotnet build NexusUO.sln -v q -o
+  %LOCALAPPDATA%/Temp/nexusuo-build-cfgcleanup` -> **0 errors, 1 warning** (the
+  solution-output `NETSDK1194`), 28 s. The root binaries were left alone because the
+  shard was running; the build proves the code compiles, not that the new binary ran.
+  **Not run**: no shard was restarted with it, so the `2593` fallback was not seen at
+  start up. The three removed keys were read by nothing, so their absence cannot change
+  behaviour.
+
 ## Gaps
 
 - There is no diagnostic for "key present in the file but not applied". The only
   signal is the startup warning, which `@` suppresses.
 - Nothing validates that a `.cfg` key has a reader. A typo in a key name is
-  indistinguishable from an unused option.
+  indistinguishable from an unused option; the inventory above is the only list.
 - `@RestrictDeletion=True` in `Config/Accounts.cfg` remains unresolved.
+- `Email.Configure()` has no caller, so crash and page mail never send.
+- The cleanup is source only until the shard is stopped and rebuilt into the repository
+  root; the running binary still has the `2595` fallback.
 
 ## Next step
 
-Decide on the `2595` fallback in `SocketOptions.cs` (restore 2593, or leave it)
-and on `@RestrictDeletion=True` in `Config/Accounts.cfg`. Both are one-line
-changes; the first needs a build, the second does not.
+Rebuild into the repository root at the next restart, then decide on
+`@RestrictDeletion=True` in `Config/Accounts.cfg` and whether to call `Email.Configure()` at
+start up. The second needs a decision on what a failed send should log: one line per
+send, or one line at start up and silence after it.

@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>My Characters</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .profiles {
+            display: grid;
+            gap: 1rem;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            margin-top: 1rem;
+        }
+
+        .profile {
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            padding: 1rem;
+        }
+
+        .profile-head {
+            align-items: baseline;
+            display: flex;
+            gap: 0.5rem;
+            justify-content: space-between;
+        }
+
+        .profile-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .badge {
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 999px;
+            font-size: 0.7rem;
+            letter-spacing: 0.06em;
+            padding: 0.1rem 0.5rem;
+            text-transform: uppercase;
+        }
+
+        .badge-online {
+            border-color: #4ade80;
+            color: #4ade80;
+        }
+
+        .profile-line {
+            color: rgba(255, 255, 255, 0.65);
+            font-size: 0.85rem;
+            margin-top: 0.35rem;
+        }
+
+        .profile-stats {
+            display: flex;
+            gap: 0.75rem;
+            font-size: 0.85rem;
+            margin-top: 0.6rem;
+        }
+
+        .skills {
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            margin-top: 0.75rem;
+            width: 100%;
+        }
+
+        .skills td {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 0.25rem 0;
+        }
+
+        .skills td:last-child {
+            text-align: right;
+        }
+
+        .hint {
+            margin-top: 0.75rem;
+        }
+
+        .search {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .search input {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: inherit;
+            padding: 0.45rem 0.6rem;
+            width: 20rem;
+        }
+
+        .search button {
+            border-radius: 6px;
+            padding: 0.45rem 0.9rem;
+        }
+
+        .profile button.hint {
+            background: none;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 6px;
+            cursor: pointer;
+            font: inherit;
+            padding: 0.3rem 0.6rem;
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters" class="active">
+            My Characters
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <h1>My Characters <span>Profiles</span></h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        The characters on your account, and the characters other players
+        chose to show.
+    </p>
+
+    <section class="section">
+
+        <h2>Your characters</h2>
+
+        <p class="muted" id="own-empty" hidden>
+            No character on this account yet. Create one in game, then
+            reload this page.
+        </p>
+
+        <div class="profiles" id="own-list"></div>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Who else plays</h2>
+
+        <p class="muted">
+            Only characters whose owners typed
+            <code>[PublicChar</code> are listed here, with their three best
+            skills at a general level.
+        </p>
+
+        <form class="search" id="search-form">
+
+            <input
+                id="search"
+                type="search"
+                placeholder="Search a character name"
+                autocomplete="off"
+                aria-label="Search a character name">
+
+            <button type="submit">
+                Search
+            </button>
+
+        </form>
+
+        <div class="profiles" id="results"></div>
+
+    </section>
+
+</main>
+
+<script>
+
+    function text(value) {
+
+        const span = document.createElement("span");
+
+        span.textContent = value == null ? "" : String(value);
+
+        return span;
+    }
+
+    function line(label, value) {
+
+        if (value == null || value === "") {
+            return null;
+        }
+
+        const div = document.createElement("div");
+
+        div.className = "profile-line";
+        div.textContent = label + ": " + value;
+
+        return div;
+    }
+
+    function profile(character) {
+
+        const card = document.createElement("div");
+
+        card.className = "profile";
+
+        const head = document.createElement("div");
+
+        head.className = "profile-head";
+
+        const name = document.createElement("span");
+
+        name.className = "profile-name";
+        name.textContent = character.name || "(unnamed)";
+
+        head.appendChild(name);
+
+        const badge = document.createElement("span");
+
+        badge.className = character.online
+            ? "badge badge-online"
+            : "badge";
+
+        badge.textContent = character.online ? "online" : "offline";
+
+        head.appendChild(badge);
+
+        card.appendChild(head);
+
+        if (character.own) {
+
+            const own = line("Visibility", character.public
+                ? "shown to other players"
+                : "private, three best skills only");
+
+            if (own) {
+                card.appendChild(own);
+            }
+
+        }
+
+        if (character.title) {
+
+            const title = line("Title", character.title);
+
+            if (title) {
+                card.appendChild(title);
+            }
+
+        }
+
+        if (character.guild) {
+
+            const guild = line("Guild", character.guildAbbreviation
+                ? character.guild +
+                  " [" +
+                  character.guildAbbreviation +
+                  "]"
+                : character.guild);
+
+            if (guild) {
+                card.appendChild(guild);
+            }
+
+        }
+
+        const stats = document.createElement("div");
+
+        stats.className = "profile-stats";
+
+        [["Str", character.str],
+         ["Dex", character.dex],
+         ["Int", character.int],
+         ["Kills", character.kills]].forEach(function (entry) {
+
+            const item = document.createElement("span");
+
+            item.textContent = entry[0] + " " + entry[1];
+
+            stats.appendChild(item);
+
+        });
+
+        card.appendChild(stats);
+
+        if (character.skills && character.skills.length) {
+
+            const table = document.createElement("table");
+
+            table.className = "skills";
+
+            character.skills.forEach(function (skill) {
+
+                const row = document.createElement("tr");
+
+                const nameCell = document.createElement("td");
+
+                nameCell.textContent = skill.name;
+
+                const valueCell = document.createElement("td");
+
+                valueCell.textContent = skill.value.toFixed(1);
+
+                row.appendChild(nameCell);
+                row.appendChild(valueCell);
+
+                table.appendChild(row);
+
+            });
+
+            card.appendChild(table);
+
+        }
+
+        if (!character.own) {
+
+            const open = document.createElement("button");
+
+            open.type = "button";
+            open.className = "profile-line hint";
+            open.textContent = "Show full profile";
+
+            open.addEventListener("click", function () {
+
+                fetch(
+                    "/api/myrunuo/character?serial=" + character.serial,
+                    { credentials: "same-origin" })
+                    .then(function (response) { return response.json(); })
+                    .then(function (data) {
+
+                        if (!data.ok) {
+                            return;
+                        }
+
+                        card.replaceWith(profile(data.character));
+
+                    })
+                    .catch(function () { });
+
+            });
+
+            card.appendChild(open);
+
+        }
+
+        if (character.own) {
+
+            const hint = document.createElement("div");
+
+            hint.className = "profile-line hint";
+
+            hint.textContent = character.public
+                ? "Type [PrivateChar in game to leave the directory."
+                : "Type [PublicChar in game to appear in the directory.";
+
+            card.appendChild(hint);
+
+        }
+
+        return card;
+    }
+
+    function render(target, characters, emptyId) {
+
+        target.innerHTML = "";
+
+        characters.forEach(function (character) {
+            target.appendChild(profile(character));
+        });
+
+        if (emptyId) {
+
+            const empty = document.getElementById(emptyId);
+
+            if (empty) {
+                empty.hidden = characters.length > 0;
+            }
+
+        }
+
+    }
+
+    function loadOwn() {
+
+        fetch("/api/myrunuo/me", { credentials: "same-origin" })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+
+                if (!data.ok) {
+                    return;
+                }
+
+                render(
+                    document.getElementById("own-list"),
+                    data.characters,
+                    "own-empty");
+
+            })
+            .catch(function () { });
+
+    }
+
+    function search() {
+
+        const query =
+            document.getElementById("search").value.trim();
+
+        fetch(
+            "/api/myrunuo/directory?q=" + encodeURIComponent(query),
+            { credentials: "same-origin" })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+
+                if (!data.ok) {
+                    return;
+                }
+
+                render(
+                    document.getElementById("results"),
+                    data.characters,
+                    null);
+
+            })
+            .catch(function () { });
+
+    }
+
+    document
+        .getElementById("search-form")
+        .addEventListener("submit", function (event) {
+
+            event.preventDefault();
+
+            search();
+
+        });
+
+    loadOwn();
+    search();
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

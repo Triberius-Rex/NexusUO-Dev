@@ -4,9 +4,12 @@ This tree is written for the people who *use* the shard and its tools: players, 
 staff, content authors and shard operators. It describes what a thing does, what you type,
 which page you open and what can go wrong at the keyboard.
 
-It is not the place for how the code works. Every page here has an engineering counterpart in
-`../Engineering/` with the same file name, holding the architecture, the decisions, the
-rejected alternatives and the verification status. Each user page ends with a pointer to it.
+It is not the place for how the code works. Every page here, except this index and
+`commands.md`, has an engineering counterpart in `../Engineering/` with the same file name,
+holding the architecture, the decisions, the rejected alternatives and the verification status.
+Each user page ends with a pointer to it. `commands.md` is the master command list, so it has no
+engineering page of its own: the code behind each command is described in that system's
+engineering page.
 
 | If you want to | Read |
 | --- | --- |
@@ -27,6 +30,9 @@ rejected alternatives and the verification status. Each user page ends with a po
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
 | change a setting without silently breaking it | [config.md](config.md) |
 | know how account passwords are stored and changed | [accounts.md](accounts.md) |
+| run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
+| let a Discord bot read shard status | [discord-status.md](discord-status.md) |
+| see your characters on the web, or show one to other players | [my-characters.md](my-characters.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
 
@@ -36,7 +42,8 @@ disagree, `commands.md` is the one to correct.
 
 ## The web UI
 
-The shard serves a small site on its web port (`5000` in this install). Pages are only visible
+The shard serves a small site on its web port (`5000` in this install, which sends you
+to HTTPS on `5001`). Pages are only visible
 to a signed-in account of sufficient access level; signing in uses the same account name and
 password as the game client.
 
@@ -46,6 +53,7 @@ password as the game client.
 | `/status` | Shard status | Player |
 | `/commands` | Command reference | Player |
 | `/documentation` | In-browser help articles | Player |
+| `/my-characters` | Your characters and the player directory | Player |
 | `/event-engine` | Event builder and runner | Seer |
 | `/tribe-tools` | Tribe pairing editor | Seer |
 | `/prototyping-lab` | Definition editor | Seer |
