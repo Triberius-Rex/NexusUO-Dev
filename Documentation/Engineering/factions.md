@@ -128,6 +128,47 @@ recorded separately in `licensing.md`.
   call, and wiring one in would delete faction objects on a VvV shard.
 - The switch is read at startup only. Changing it needs a restart, which is also
   what `[GenerateFactions` needs to place the stones.
+## Gargoyles and the collection box
+
+A gargoyle can only wear an item whose graphic is in `RaceDefinitions.GargoyleOnlyIDs`,
+so a human-graphic artifact is out of reach even when its stats fit. The gargoyle
+item for each slot in this tree:
+
+| Slot (layer) | Human / elf item | Gargoyle item |
+| --- | --- | --- |
+| Chest | `PlateChest`, `PlateDo` | `GargishPlateChest`, `GargishStoneChest` |
+| Legs | `ChainLegs` | `GargishPlateLegs`, `GargishStoneLegs`, `GargishLeatherLegs` |
+| Gloves | `PlateGloves`, `LeatherNinjaMitts` | the kilt: `GargishPlateKilt`, `GargishStoneKilt`, `GargishLeatherKilt`, `GargishClothKilt` (all on `Layer.Gloves`) |
+| Helm | `Kasa`, `DeerMask`, `BearMask` | none in this tree |
+| Waist | `HalfApron` | `GargoyleHalfApron` |
+| Cloak | `Cloak` | wing armor: `GargishLeatherWingArmor`, `GargishClothWingArmor` (on `Layer.Cloak`) |
+| Earrings | `GoldEarrings` | `GargishEarrings` |
+| Head area | glasses | `GargishGlasses` (on `Layer.Earrings`, not `Layer.Helm`) |
+| Neck | `GoldNecklace` | `GargishNecklace` |
+| Bracelet | `GoldBracelet` | `GargishBracelet` (rings and bracelets are open to all races anyway) |
+| Shield | `OrderShield` | `GargishOrderShield` |
+
+The collection box now lists ten gargish twins beside the human artifact, at the
+same point and rank cost, and `FactionEquipment.CheckProperties` applies the same
+faction overrides to both versions:
+
+- already in the tree and only listed: `GargishCrimsonCincture`,
+  `GargishFoldedSteelGlasses`, `GargishMaceAndShieldGlasses`,
+  `GargishWizardsCrystalGlasses`;
+- new in `Items/Equipment/FactionGargishArtifacts.cs`: `GargishHeartOfTheLion` and
+  `GargishRuneBeetleCarapace` (plate chest), `GargishFeyLeggings` (leather legs),
+  `GargishInquisitorsResolution` (plate kilt) and `GargishStormgrip` (leather
+  kilt) for the gloves slot, `GargishVesperOrderShield`.
+
+Still without a gargoyle version:
+
+- **Kasa of the Rajin, Hunter's Headdress, Spirit of the Totem.** They are helms,
+  and this tree has no gargoyle helm. The only head-area item a gargoyle can wear
+  is glasses on the earrings layer, which already holds three rewards. A twin
+  needs a chosen base and art first.
+- **Morph Earrings.** A gargoyle cannot wear the human earring art, and the item's
+  effect only lifts the elf-only rule on other gear, so a twin would do nothing.
+  VvV ships `VvVGargishEarrings` for the same reward slot.
 - Next step: restart on a scratch world with `VvV.Enabled=False`, run
   `[GenerateFactions`, and walk a character through join stone, sigil corruption
   and election before any of this goes near a live world.

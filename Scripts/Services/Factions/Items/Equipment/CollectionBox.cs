@@ -127,22 +127,32 @@ namespace Server.Factions
             Rewards.Add(new FactionCollectionItem(typeof(PrimerOnArmsTalisman), 12121, 1094704, 0, this.Faction, 3000, 7));
             Rewards.Add(new FactionCollectionItem(typeof(ClaininsSpellbook), 3834, 1094705, 0x84D, this.Faction, 4000, 9));
             Rewards.Add(new FactionCollectionItem(typeof(CrimsonCincture), 5435, 1075043, 0x485, this.Faction, 2000, 4));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishCrimsonCincture), 0x50D8, 1075043, 0x485, this.Faction, 2000, 4));
             Rewards.Add(new FactionCollectionItem(typeof(CrystallineRing), 4234, 1075096, 1152, this.Faction, 4000, 9));
             Rewards.Add(new FactionCollectionItem(typeof(HumanFeyLeggings), 5054, 1075041, 0, this.Faction, 1000, 1));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishFeyLeggings), 0x305, 1075041, 0, this.Faction, 1000, 1));
             Rewards.Add(new FactionCollectionItem(typeof(FoldedSteelGlasses), 12216, 1073380, 1150, this.Faction, 4000, 9));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishFoldedSteelGlasses), 0x4644, 1073380, 1150, this.Faction, 4000, 9));
             Rewards.Add(new FactionCollectionItem(typeof(HeartOfTheLion), 5141, 1070817, 1281, this.Faction, 2000, 4));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishHeartOfTheLion), 0x30A, 1070817, 1281, this.Faction, 2000, 4));
             Rewards.Add(new FactionCollectionItem(typeof(HuntersHeaddress), 5447, 1061595, 1428, this.Faction, 2000, 4));
             Rewards.Add(new FactionCollectionItem(typeof(KasaOfTheRajin), 10136, 1070969, 0, this.Faction, 1000, 1));
             Rewards.Add(new FactionCollectionItem(typeof(MaceAndShieldGlasses), 12216, 1073381, 477, this.Faction, 5000, 10));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishMaceAndShieldGlasses), 0x4644, 1073381, 477, this.Faction, 5000, 10));
             Rewards.Add(new FactionCollectionItem(typeof(VesperOrderShield), 7108, 1073258, 0, this.Faction, 4000, 9));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishVesperOrderShield), 0x422A, 1073258, 0, this.Faction, 4000, 9));
             Rewards.Add(new FactionCollectionItem(typeof(OrnamentOfTheMagician), 4230, 1061105, 1364, this.Faction, 5000, 10));
             Rewards.Add(new FactionCollectionItem(typeof(RingOfTheVile), 4234, 1061102, 1271, this.Faction, 2000, 4));
             Rewards.Add(new FactionCollectionItem(typeof(RuneBeetleCarapace), 10109, 1070968, 0, this.Faction, 1000, 1));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishRuneBeetleCarapace), 0x30A, 1070968, 0, this.Faction, 1000, 1));
             Rewards.Add(new FactionCollectionItem(typeof(SpiritOfTheTotem), 5445, 1061599, 1109, this.Faction, 3000, 7));
             Rewards.Add(new FactionCollectionItem(typeof(Stormgrip), 10130, 1070970, 0, this.Faction, 1000, 1));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishStormgrip), 0x311, 1070970, 0, this.Faction, 1000, 1));
             Rewards.Add(new FactionCollectionItem(typeof(InquisitorsResolution), 5140, 1060206, 1266, this.Faction, 5000, 10));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishInquisitorsResolution), 0x30C, 1060206, 1266, this.Faction, 5000, 10));
             Rewards.Add(new FactionCollectionItem(typeof(TomeOfLostKnowledge), 3834, 1070971, 1328, this.Faction, 3000, 7));
             Rewards.Add(new FactionCollectionItem(typeof(WizardsCrystalGlasses), 4102, 1094756, 0, this.Faction, 3000, 7));
+            Rewards.Add(new FactionCollectionItem(typeof(GargishWizardsCrystalGlasses), 0x4644, 1073374, 0, this.Faction, 3000, 7));
         }
 
         public override void IncreaseTier()
