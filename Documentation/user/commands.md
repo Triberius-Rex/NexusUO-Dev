@@ -176,28 +176,6 @@ Catalogue layout, pricing and promo codes are covered in
 | `[PromoReload` | Administrator | Re-reads the promo code state from disk, discarding unsaved in-memory changes. |
 | `[PromoSave` | Administrator | Writes the in-memory promo code state to disk. |
 
-## Echo of Mondain
-
-The encounter itself is described in [echo-of-mondain.md](echo-of-mondain.md). One
-command:
-
-- `[EchoOfMondain arena|start|stop|status` - GameMaster. `arena` asks you to target
-  the spot where the statue should stand, `start` begins a run for you, `stop` ends
-  the run in progress, and `status` reports whether one is active.
-
-## Fire walls and circles
-
-The staff fire effects are described in [moving-fire-wall.md](moving-fire-wall.md).
-Anything standing on a fire tile takes 30 to 42 fire damage once a second, except
-the character who made the wave.
-
-| Command | Access | What it does |
-| --- | --- | --- |
-| `[MovingFireWall <north\|south\|east\|west> [width]` | Owner | Draws a row of fire across you, `width` tiles wide (20 by default), and walks it one tile every 0.3 seconds in that direction. A tile that cannot enter the next square is put out; the rest carry on. Anything on a tile takes 30-42 fire damage once a second; you are spared. |
-| `[MovingFireWall stop` | Owner | Puts out every wall of fire that is running. |
-| `[FireCircle [radius]` | Owner | Draws a closed ring of fire around you and spreads it outward one tile every 0.3 seconds, up to `radius` tiles (20 by default, 60 at most). A piece of the ring that cannot enter the next square is put out for the rest of the wave; the rest carry on. Anything on the ring burns. |
-| `[FireCircle stop` | Owner | Puts out every circle of fire that is running. |
-
 ## Diagnostics
 
 | Command | Access | What it does |

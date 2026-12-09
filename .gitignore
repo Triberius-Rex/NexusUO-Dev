@@ -45,6 +45,10 @@
 /Scripts/Services/EchoOfMondain/
 /Scripts/Commands/MovingFireWall.cs
 /Scripts/Commands/ExpandingFireCircle.cs
+/Documentation/Engineering/echo-of-mondain.md
+/Documentation/Engineering/moving-fire-wall.md
+/Documentation/user/echo-of-mondain.md
+/Documentation/user/moving-fire-wall.md
 
 # Wildcard Files
 *.pdb

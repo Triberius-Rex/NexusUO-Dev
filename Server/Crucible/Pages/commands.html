@@ -315,8 +315,6 @@
                 <a href="#doors-banners-and-attachments">Doors, banners and attachments</a>
                 <a href="#content-generators">Content generators</a>
                 <a href="#ultima-store">Ultima Store</a>
-                <a href="#echo-of-mondain">Echo of Mondain</a>
-                <a href="#fire-walls-and-circles">Fire walls and circles</a>
                 <a href="#diagnostics">Diagnostics</a>
                 <a href="#stock-commands-you-will-need">Stock commands you will need</a>
                 <a href="#cautions">Cautions</a>
@@ -473,22 +471,6 @@
 <tr><td><code>[StoreReload</code></td><td>Administrator</td><td>Re-reads the store catalogue from its data file so an edit reaches players.</td></tr>
 <tr><td><code>[PromoReload</code></td><td>Administrator</td><td>Re-reads the promo code state from disk, discarding unsaved in-memory changes.</td></tr>
 <tr><td><code>[PromoSave</code></td><td>Administrator</td><td>Writes the in-memory promo code state to disk.</td></tr>
-</tbody></table></div></article>
-<article class="cmd-section" id="echo-of-mondain"><h2>Echo of Mondain</h2><div class="cmd-table-wrap">
-<table class="cmd-table">
-<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td><code>[EchoOfMondain arena|start|stop|status</code></td><td>GameMaster</td><td><code>arena</code> asks you to target the spot where the statue should stand, <code>start</code> begins a run for you, <code>stop</code> ends the run in progress, and <code>status</code> reports whether one is active.</td></tr>
-</tbody></table></div></article>
-<article class="cmd-section" id="fire-walls-and-circles"><h2>Fire walls and circles</h2><p>Staff fire effects for events: a straight wall that walks in one direction, and a ring that spreads out from you. Anything standing on a fire tile takes 30 to 42 fire damage once a second, except the character who made the wave. See <code>Documentation/user/moving-fire-wall.md</code>.</p>
-<div class="cmd-table-wrap">
-<table class="cmd-table">
-<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
-<tbody>
-<tr><td><code>[MovingFireWall &lt;north|south|east|west&gt; [width]</code></td><td>Owner</td><td>Draws a row of fire across you, <code>width</code> tiles wide (20 by default), and walks it one tile every 0.3 seconds in that direction. A tile that cannot enter the next square is put out; the rest carry on. Anything on a tile takes 30-42 fire damage once a second; you are spared.</td></tr>
-<tr><td><code>[MovingFireWall stop</code></td><td>Owner</td><td>Puts out every wall of fire that is running.</td></tr>
-<tr><td><code>[FireCircle [radius]</code></td><td>Owner</td><td>Draws a closed ring of fire around you and spreads it outward one tile every 0.3 seconds, up to <code>radius</code> tiles (20 by default, 60 at most). A piece of the ring that cannot enter the next square is put out for the rest of the wave; the rest carry on. Anything on the ring burns.</td></tr>
-<tr><td><code>[FireCircle stop</code></td><td>Owner</td><td>Puts out every circle of fire that is running.</td></tr>
 </tbody></table></div></article>
 <article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
 <table class="cmd-table">

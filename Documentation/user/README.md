@@ -22,14 +22,12 @@ rejected alternatives and the verification status. Each user page ends with a po
 | place a door or gate exactly | [door-placer.md](door-placer.md) |
 | fight or staff a champion spawn | [champion-system.md](champion-system.md) |
 | know what the Death Knight does and drops | [death-knight.md](death-knight.md) |
-| run or play the Echo of Mondain | [echo-of-mondain.md](echo-of-mondain.md) |
 | price and stock the Ultima Store | [ultima-store.md](ultima-store.md) |
 | see who changed a definition and roll it back | [content-audit.md](content-audit.md) |
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
 | change a setting without silently breaking it | [config.md](config.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
-| send a wall or a circle of fire across the field | [moving-fire-wall.md](moving-fire-wall.md) |
 
 `commands.md` is the master command list and the copy served at `/commands`. The other pages
 describe a system's workflow and only repeat a command where the flow needs it; when the two

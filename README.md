@@ -56,7 +56,7 @@ content registry — over authenticated sessions. No external service, no second
 | Crucible (server side) | 63 files: framework host, content registry, Kestrel web layer |
 | Crucible (script side) | 78 files, 37,170 lines: spawn engine, prototyping, events, quests, tribes |
 | Web console | 13 pages on `:5000`, session-auth login |
-| Documentation | 28 engineering documents, one per system |
+| Documentation | 26 engineering documents, one per distributed system |
 | Tests | none yet — verification is by build plus live shard observation |
 
 ## Requirements
@@ -171,13 +171,11 @@ One file name per system, in two trees:
 | [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
 | [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
 | [licensing.md](Documentation/Engineering/licensing.md) | What is under which license, and why |
-| [echo-of-mondain.md](Documentation/Engineering/echo-of-mondain.md) | A personal encounter, kept on one machine — see below |
-| [moving-fire-wall.md](Documentation/Engineering/moving-fire-wall.md) | Personal staff fire tools — see below |
 
 Two systems are personal work rather than part of the shared shard: the **Echo of Mondain**
 encounter (`Scripts/Services/EchoOfMondain/`) and the staff fire tools (`[MovingFireWall`,
-`[FireCircle`). Their code is git-ignored on purpose, so a clone builds without it; their pages
-stay in this tree because they describe decisions that still apply.
+`[FireCircle`). Their code and their documentation are git-ignored on purpose, so a clone builds
+without them and this repository does not describe them.
 
 In-game operator commands are listed in [Documentation/user/commands.md](Documentation/user/commands.md).
 

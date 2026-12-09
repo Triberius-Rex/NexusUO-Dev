@@ -187,7 +187,6 @@ properties that fit exactly one boss.
 | `Services/Dungeons/` | 311 | Dungeon content, gauntlets, spawn controllers |
 | `Services/ChampionSystem/` | 13 | Altar progression, skulls, champion-level scaling |
 | `Services/InstancedPeerless/`, `Services/Peerless/` | 26 | Instancing, keys, altar/teleporter plumbing |
-| `Services/EchoOfMondain/` | 17 | Phase machine, hazard gate, damage ledger, results gump |
 | `Services/XmlSpawner/` | 17 | Legacy spawner, still the basis of several dungeons |
 | `Regions/Spawning/`, `Services/PointsSystems/`, `Services/LootGeneration/` | — | World structure and reward plumbing |
 

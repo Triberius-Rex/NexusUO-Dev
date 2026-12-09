@@ -27,7 +27,6 @@ Systems documented so far:
 - `Documentation/Engineering/linux-portability.md`
 - `Documentation/Engineering/hello-world-webux.md`
 - `Documentation/Engineering/creature-spawn-proof.md`
-- `Documentation/Engineering/echo-of-mondain.md`
 - `Documentation/Engineering/death-knight.md`
 - `Documentation/Engineering/champion-system.md`
 - `Documentation/Engineering/node-survey.md`
@@ -45,7 +44,6 @@ Systems documented so far:
 - `Documentation/Engineering/content-audit.md`
 - `Documentation/Engineering/config.md`
 - `Documentation/Engineering/licensing.md`
-- `Documentation/Engineering/moving-fire-wall.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and
