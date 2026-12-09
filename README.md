@@ -8,7 +8,7 @@
 
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
-![License](https://img.shields.io/badge/license-GPL--2.0-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 ![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2012%20files-orange)
 
 </div>
