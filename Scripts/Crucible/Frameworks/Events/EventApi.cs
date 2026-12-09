@@ -24,8 +24,15 @@ namespace Server.Crucible.Frameworks.Events
     // Same contract as the quest builder: the browser only reads and
     // writes JSON documents, and every save is re-parsed and validated by
     // EventDefinitions so the runtime's view of a document is the only
-    // view there is. Start/stop are the exception — they act on the
+    // view there is. Start/stop are the exception - they act on the
     // running shard through EventEngine, which is why they are POST only.
+    //
+    // This API used to call the engine straight from the Kestrel thread.
+    // Every route now hands its world work to GameThread.Run, so a request
+    // can never read or start an event while a game loop pass is halfway
+    // through the same collection. The web thread keeps what is safe
+    // there: request parsing, the revision check against the file, and
+    // the response.
     //
     public sealed class EventApi : IKestrelApi
     {
@@ -54,13 +61,11 @@ namespace Server.Crucible.Frameworks.Events
             switch (route)
             {
                 case "list":
-                    await WriteJson(
-                        context,
-                        new { ok = true, events = EventEngine.DescribeAll() });
+                    await HandleListAsync(context);
                     return;
 
                 case "catalog":
-                    await WriteJson(context, Catalog());
+                    await HandleCatalogAsync(context);
                     return;
 
                 case "entry":
@@ -84,13 +89,7 @@ namespace Server.Crucible.Frameworks.Events
                     return;
 
                 case "log":
-                    await WriteJson(
-                        context,
-                        new
-                        {
-                            ok = true,
-                            entries = EventEngine.LogSnapshot(QueryInt(context, "count", 40))
-                        });
+                    await HandleLogAsync(context);
                     return;
             }
 
@@ -103,6 +102,34 @@ namespace Server.Crucible.Frameworks.Events
         //  READ
         // ============================================================
 
+        private static async Task HandleListAsync(HttpContext context)
+        {
+            Payload payload = await GameThread.Run(
+                () => new Payload
+                {
+                    Body = new
+                    {
+                        ok = true,
+                        events = EventEngine.DescribeAll()
+                    }
+                });
+
+            await RespondAsync(context, payload);
+        }
+
+        private static async Task HandleCatalogAsync(HttpContext context)
+        {
+            Payload payload = await GameThread.Run(
+                () => new Payload { Body = Catalog() });
+
+            await RespondAsync(context, payload);
+        }
+
+        //
+        // The editor's palette: step and objective kinds, spawn nodes,
+        // definitions and quest documents. Every one of those comes from a
+        // live registry, so the whole build runs on the game thread.
+        //
         private static object Catalog()
         {
             var kinds = new List<object>();
@@ -232,28 +259,34 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            Payload payload = await GameThread.Run(() => ReadEntry(id));
+
+            await RespondAsync(context, payload);
+        }
+
+        private static Payload ReadEntry(string id)
+        {
             EventDefinition definition = EventDefinitions.Load(id);
 
             if (definition == null)
             {
-                await WriteJson(
-                    context,
-                    new
+                return new Payload
+                {
+                    Body = new
                     {
                         ok = false,
                         error = $"No event document named '{id}'.",
                         isNew = true
-                    });
-                return;
+                    }
+                };
             }
 
             string revision = ContentAudit.Revision(definition.FilePath);
 
-            context.Response.Headers["X-Content-Revision"] = revision;
-
-            await WriteJson(
-                context,
-                new
+            return new Payload
+            {
+                Revision = revision,
+                Body = new
                 {
                     ok = true,
                     id = definition.Id,
@@ -262,7 +295,8 @@ namespace Server.Crucible.Frameworks.Events
                     document = EventDefinitions.Serialize(definition),
                     issues = EventDefinitions.Validate(definition),
                     status = EventEngine.Describe(definition)
-                });
+                }
+            };
         }
 
         // ============================================================
@@ -320,26 +354,49 @@ namespace Server.Crucible.Frameworks.Events
             }
 
             bool existed = File.Exists(file);
+            string actor = ContentAudit.Actor(context);
 
+            Payload payload = await GameThread.Run(
+                () => SaveEvent(definition, id, file, existed, currentRevision, actor));
+
+            await RespondAsync(context, payload);
+        }
+
+        //
+        // The write, its audit line and the registry entry are one step on
+        // the game thread. A save followed by a reload cannot be split by a
+        // tick that reads the document in between.
+        //
+        private static Payload SaveEvent(
+            EventDefinition definition,
+            string id,
+            string file,
+            bool existed,
+            string currentRevision,
+            string actor)
+        {
             ContentAudit.Snapshot("event", id, file);
 
             if (!EventDefinitions.Save(definition, out List<string> issues))
             {
-                await WriteJson(
-                    context,
-                    new { ok = false, error = "Document has errors.", issues });
-                return;
+                return new Payload
+                {
+                    Body = new
+                    {
+                        ok = false,
+                        error = "Document has errors.",
+                        issues
+                    }
+                };
             }
 
             string revision = ContentAudit.Revision(file);
-
-            context.Response.Headers["X-Content-Revision"] = revision;
 
             ContentAudit.Record(
                 "event",
                 id,
                 existed ? "save" : "create",
-                ContentAudit.Actor(context),
+                actor,
                 currentRevision,
                 revision,
                 definition.Name);
@@ -352,9 +409,10 @@ namespace Server.Crucible.Frameworks.Events
                     EventContentSource.Describe(saved));
             }
 
-            await WriteJson(
-                context,
-                new
+            return new Payload
+            {
+                Revision = revision,
+                Body = new
                 {
                     ok = true,
                     id,
@@ -363,7 +421,8 @@ namespace Server.Crucible.Frameworks.Events
                         ? new List<string>()
                         : EventDefinitions.Validate(saved),
                     status = saved == null ? null : EventEngine.Describe(saved)
-                });
+                }
+            };
         }
 
         private static async Task HandleDeleteAsync(HttpContext context)
@@ -382,6 +441,27 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            string file = Path.Combine(
+                EventDefinitions.Directory,
+                id + ".json");
+
+            string expectedRevision =
+                ContentAudit.ExpectedRevision(context);
+
+            string actor = ContentAudit.Actor(context);
+
+            Payload payload = await GameThread.Run(
+                () => DeleteEvent(id, file, expectedRevision, actor));
+
+            await RespondAsync(context, payload);
+        }
+
+        private static Payload DeleteEvent(
+            string id,
+            string file,
+            string expectedRevision,
+            string actor)
+        {
             //
             // Removing a document something else names is a refactor, not
             // a delete, and removing one that is running takes its
@@ -392,54 +472,47 @@ namespace Server.Crucible.Frameworks.Events
 
             if (dependants.Count > 0)
             {
-                await WriteJson(
-                    context,
-                    new
+                return new Payload
+                {
+                    Status = 409,
+                    Body = new
                     {
                         ok = false,
                         error = "Event is still referenced by: " +
                                 string.Join(", ", dependants) + "."
-                    },
-                    409);
-                return;
+                    }
+                };
             }
 
             if (EventEngine.IsRunning(id))
             {
-                await WriteJson(
-                    context,
-                    new
+                return new Payload
+                {
+                    Status = 409,
+                    Body = new
                     {
                         ok = false,
                         error = "Event is running; stop it before deleting it."
-                    },
-                    409);
-                return;
+                    }
+                };
             }
-
-            string file = Path.Combine(
-                EventDefinitions.Directory,
-                id + ".json");
-
-            string expectedRevision =
-                ContentAudit.ExpectedRevision(context);
 
             if (!ContentAudit.Matches(
                     file,
                     expectedRevision,
                     out string currentRevision))
             {
-                await WriteJson(
-                    context,
-                    new
+                return new Payload
+                {
+                    Status = 409,
+                    Body = new
                     {
                         ok = false,
                         error = "This event changed since it was loaded. " +
                                 "Reload it before deleting.",
                         revision = currentRevision
-                    },
-                    409);
-                return;
+                    }
+                };
             }
 
             ContentAudit.Snapshot("event", id, file);
@@ -452,27 +525,25 @@ namespace Server.Crucible.Frameworks.Events
                     "event",
                     id,
                     "delete",
-                    ContentAudit.Actor(context),
+                    actor,
                     currentRevision,
                     string.Empty,
                     "deleted");
 
                 EventCollectionState.Remove(id);
-            }
 
-            if (deleted)
-            {
                 ContentRegistry.Current.Remove(
                     EventContentSource.Prefix + id);
             }
 
-            await WriteJson(
-                context,
-                new
+            return new Payload
+            {
+                Body = new
                 {
                     ok = deleted,
                     error = deleted ? null : $"No event document named '{id}'."
-                });
+                }
+            };
         }
 
         private static async Task HandleStartStopAsync(
@@ -493,27 +564,84 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            bool force = IsForced(context);
+
+            Payload payload = await GameThread.Run(
+                () => StartOrStop(id, start, force));
+
+            await RespondAsync(context, payload);
+        }
+
+        //
+        // The only route that changes the world while players are in it:
+        // it builds creatures, moves them and starts timers. It runs on
+        // the game thread or it does not run.
+        //
+        private static Payload StartOrStop(string id, bool start, bool force)
+        {
             bool ok = start
-                ? EventEngine.TryStart(id, IsForced(context), out string error)
+                ? EventEngine.TryStart(id, force, out string error)
                 : EventEngine.TryStop(id, out error);
 
             EventDefinition definition = EventDefinitions.Load(id);
 
-            await WriteJson(
-                context,
-                new
+            return new Payload
+            {
+                Body = new
                 {
                     ok,
                     error,
                     status = definition == null
                         ? null
                         : EventEngine.Describe(definition)
+                }
+            };
+        }
+
+        private static async Task HandleLogAsync(HttpContext context)
+        {
+            int count = QueryInt(context, "count", 40);
+
+            Payload payload = await GameThread.Run(
+                () => new Payload
+                {
+                    Body = new
+                    {
+                        ok = true,
+                        entries = EventEngine.LogSnapshot(count)
+                    }
                 });
+
+            await RespondAsync(context, payload);
         }
 
         // ============================================================
         //  HELPERS
         // ============================================================
+
+        private static async Task RespondAsync(HttpContext context, Payload payload)
+        {
+            if (!string.IsNullOrEmpty(payload.Revision))
+            {
+                context.Response.Headers["X-Content-Revision"] = payload.Revision;
+            }
+
+            await WriteJson(context, payload.Body, payload.Status);
+        }
+
+        //
+        // One reply built on the game thread. Body is an anonymous object,
+        // which is safe to serialise from the web thread afterwards: it is
+        // a copy, not a reference into a live collection.
+        //
+        private sealed class Payload
+        {
+            public int Status { get; set; } = 200;
+
+            public string Revision { get; set; } = string.Empty;
+
+            public object Body { get; set; }
+        }
 
         private static bool IsPost(HttpContext context)
         {

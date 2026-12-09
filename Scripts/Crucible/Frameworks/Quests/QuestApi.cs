@@ -342,15 +342,31 @@ namespace Server.Crucible.Frameworks.Quests
                     revision,
                     StringOf(root, "name"));
 
-                QuestDefinitions.Reload();
+                //
+                // The definition cache, the reload and the registry entry
+                // are shared world state. Reload, re-read and validate in
+                // one hand-off, so no quester sees a half cleared cache.
+                //
+                List<string> issues = null;
 
-                QuestDefinition saved = QuestDefinitions.Load(id);
-
-                if (saved != null)
+                await GameThread.Run(() =>
                 {
-                    ContentRegistry.Current.Upsert(
-                        QuestContentSource.Describe(saved));
-                }
+                    QuestDefinitions.Reload();
+
+                    QuestDefinition saved = QuestDefinitions.Load(id);
+
+                    if (saved != null)
+                    {
+                        ContentRegistry.Current.Upsert(
+                            QuestContentSource.Describe(saved));
+                    }
+
+                    issues = saved == null
+                        ? new List<string>()
+                        : QuestDefinitions.Validate(saved);
+
+                    return true;
+                });
 
                 await WriteJson(
                     context,
@@ -360,9 +376,7 @@ namespace Server.Crucible.Frameworks.Quests
                         id,
                         file = Path.GetFileName(file),
                         revision,
-                        issues = saved == null
-                            ? new List<string>()
-                            : QuestDefinitions.Validate(saved)
+                        issues
                     });
             }
         }
@@ -487,8 +501,17 @@ namespace Server.Crucible.Frameworks.Quests
                 string.Empty,
                 "deleted");
 
-            ContentRegistry.Current.Remove(QuestContentSource.Prefix + id);
-            QuestDefinitions.Reload();
+            //
+            // The registry entry and the definition cache are shared world
+            // state, so the removal and the reload cross together.
+            //
+            await GameThread.Run(() =>
+            {
+                ContentRegistry.Current.Remove(QuestContentSource.Prefix + id);
+                QuestDefinitions.Reload();
+
+                return true;
+            });
 
             await WriteJson(context, new { ok = true, id });
         }

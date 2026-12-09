@@ -2,9 +2,13 @@
   "version": 1,
   "groups": [
     {
-      "name": "Fey",
-      "notes": "Fey creatures; at war with the undead.",
-      "enemies": [ "Undead" ]
+      "name": "Dragons",
+      "enemies": [ "Elemental" ]
+    },
+    {
+      "name": "Elemental",
+      "notes": "Elemental Creatures fight Dragons",
+      "enemies": [ "Dragons", "Undead" ]
     },
     {
       "name": "GrayGoblin",
@@ -49,7 +53,7 @@
     {
       "name": "Undead",
       "notes": "Undead; at war with the fey.",
-      "enemies": [ "Fey" ]
+      "enemies": [ "Elemental" ]
     }
   ]
 }

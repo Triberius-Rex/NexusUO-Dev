@@ -1,0 +1,32 @@
+{
+  "kind": "event",
+  "id": "2026-12-09",
+  "name": "Test Event",
+  "description": "Treasures of Type Event",
+  "complete": "Event has Ended Be Well!",
+  "durationMinutes": 60,
+  "repeatMinutes": 0,
+  "enabled": true,
+  "collection": {
+    "items": [
+      {
+        "item": "Robe",
+        "chance": 1,
+        "turnIn": true
+      }
+    ],
+    "map": "TerMur",
+    "required": 10,
+    "rewards": [
+      "Robe",
+      "FancyShirt"
+    ]
+  },
+  "steps": [
+    {
+      "atMinutes": 0,
+      "kind": "announce",
+      "text": "Get to Killing in TerMur for goodies!"
+    }
+  ]
+}

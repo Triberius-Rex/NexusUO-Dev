@@ -29,6 +29,8 @@ namespace Server.Crucible.Frameworks.Kestrel
         //
         private const int RequestTimeoutSeconds = 30;
 
+        private const int HttpPort = 5000;
+
         private static IHost _host;
         private static bool _running;
 
@@ -45,6 +47,34 @@ namespace Server.Crucible.Frameworks.Kestrel
             if (_running)
             {
                 return;
+            }
+
+            //
+            // HTTPS is optional. Without a certificate the pages are served
+            // over plain HTTP and the console says so, because a sign in then
+            // crosses the network in clear text.
+            //
+            int httpsPort = Config.Get("Kestrel.HttpsPort", 0);
+            string certificatePath = Config.Get("Kestrel.CertificatePath", String.Empty);
+            string certificatePassword = Config.Get("Kestrel.CertificatePassword", String.Empty);
+            bool httpsListening = false;
+
+            if (httpsPort > 0 && !String.IsNullOrWhiteSpace(certificatePath))
+            {
+                certificatePath = Path.IsPathRooted(certificatePath)
+                    ? certificatePath
+                    : Path.Combine(Core.BaseDirectory, certificatePath);
+
+                if (File.Exists(certificatePath))
+                {
+                    httpsListening = true;
+                }
+                else
+                {
+                    Console.WriteLine(
+                        "KestrelHost: Certificate not found at " + certificatePath +
+                        "; HTTPS is off.");
+                }
             }
 
             _host = Host.CreateDefaultBuilder()
@@ -66,7 +96,16 @@ namespace Server.Crucible.Frameworks.Kestrel
                 {
                     webBuilder.UseKestrel(options =>
                     {
-                        options.ListenAnyIP(5000);
+                        options.ListenAnyIP(HttpPort);
+
+                        if (httpsListening)
+                        {
+                            options.ListenAnyIP(
+                                httpsPort,
+                                listen => listen.UseHttps(
+                                    certificatePath,
+                                    certificatePassword));
+                        }
                     });
 
                     webBuilder.Configure(app =>
@@ -79,7 +118,19 @@ namespace Server.Crucible.Frameworks.Kestrel
             _running = true;
 
             Console.WriteLine(
-                "KestrelHost: Listening on http://0.0.0.0:5000");
+                "KestrelHost: Listening on http://0.0.0.0:" + HttpPort);
+
+            if (httpsListening)
+            {
+                Console.WriteLine(
+                    "KestrelHost: Listening on https://0.0.0.0:" + httpsPort);
+            }
+            else
+            {
+                Console.WriteLine(
+                    "KestrelHost: No HTTPS endpoint. Sign-in passwords cross " +
+                    "the network in clear text; see Config/Kestrel.cfg.");
+            }
 
             await _host.RunAsync();
         }
@@ -252,9 +303,14 @@ namespace Server.Crucible.Frameworks.Kestrel
                     ? File.ReadAllText(fullPath)
                     : $"<h1>Missing Page</h1><p>{fullPath}</p>";
 
+            //
+            // The status tokens read the live world: NetState.Instances
+            // and Core.StartTime. They come from the game thread like any
+            // other world read, so a page render crosses the queue once.
+            //
             html = TokenRenderer.Render(
                 html,
-                GlobalTokens.Get());
+                await GameThread.Run(GlobalTokens.Get));
 
             //
             // Roadmap and Community read their address from Config/Links.cfg.

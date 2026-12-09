@@ -2314,7 +2314,7 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             try
             {
-                result = await OnGameThread(() =>
+                result = await GameThread.Run(() =>
                 {
                     Mobile character = FindOnlineCharacter(username);
 
@@ -2380,26 +2380,6 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             value = parsed;
             return true;
-        }
-
-        private static Task<T> OnGameThread<T>(Func<T> action)
-        {
-            var completion = new TaskCompletionSource<T>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-            Timer.DelayCall(TimeSpan.Zero, () =>
-            {
-                try
-                {
-                    completion.TrySetResult(action());
-                }
-                catch (Exception ex)
-                {
-                    completion.TrySetException(ex);
-                }
-            });
-
-            return completion.Task;
         }
 
         private static Mobile FindOnlineCharacter(string username)

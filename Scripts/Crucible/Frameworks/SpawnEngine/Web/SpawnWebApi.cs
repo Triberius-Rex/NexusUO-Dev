@@ -138,7 +138,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             string mapName = CanonicalMap(context.Request.Query["map"]);
 
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 try
                 {
@@ -195,7 +195,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             string mapName = CanonicalMap(context.Request.Query["map"]);
 
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 Map map = ResolveMap(mapName);
 
@@ -225,7 +225,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
         private static Task<object> GetMapsAsync()
         {
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 var maps = new List<object>();
 
@@ -266,7 +266,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             string mapName = CanonicalMap(context.Request.Query["map"]);
 
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 Map map = ResolveMap(mapName);
 
@@ -341,7 +341,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     return;
                 }
 
-                object result = await OnGameThread(() => SaveNode(detail));
+                object result = await GameThread.Run(() => SaveNode(detail));
 
                 await WriteJson(context, result);
                 return;
@@ -359,7 +359,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 return;
             }
 
-            object node = await OnGameThread<object>(() => GetNode(id));
+            object node = await GameThread.Run<object>(() => GetNode(id));
 
             if (node == null)
             {
@@ -656,7 +656,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 return;
             }
 
-            object result = await OnGameThread<object>(() =>
+            object result = await GameThread.Run<object>(() =>
             {
                 if (!JsonSpawnerEngine.Definitions.ContainsKey(id))
                 {
@@ -706,7 +706,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 return;
             }
 
-            object result = await OnGameThread(() => MoveNode(request));
+            object result = await GameThread.Run(() => MoveNode(request));
 
             await WriteJson(context, result);
         }
@@ -807,7 +807,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 return;
             }
 
-            object result = await OnGameThread(() => CreateNode(request));
+            object result = await GameThread.Run(() => CreateNode(request));
 
             await WriteJson(context, result);
         }
@@ -885,7 +885,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 return;
             }
 
-            object result = await OnGameThread(() => CopyNode(request));
+            object result = await GameThread.Run(() => CopyNode(request));
 
             await WriteJson(context, result);
         }
@@ -1114,7 +1114,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             string username = WebSessions.FromRequest(context)?.Username;
 
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 Mobile character = FindOnlineCharacter(username);
 
@@ -1146,7 +1146,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             string username = WebSessions.FromRequest(context)?.Username;
 
-            return OnGameThread<object>(() =>
+            return GameThread.Run<object>(() =>
             {
                 Mobile self = FindOnlineCharacter(username);
 
@@ -1205,7 +1205,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
             string username = WebSessions.FromRequest(context)?.Username;
 
-            object result = await OnGameThread(
+            object result = await GameThread.Run(
                 () => MoveCharacter(username, request));
 
             await WriteJson(context, result);
@@ -1404,26 +1404,6 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
             await context.Response.WriteAsync(
                 JsonSerializer.Serialize(payload, SerializerOptions));
-        }
-
-        private static Task<T> OnGameThread<T>(Func<T> action)
-        {
-            var completion = new TaskCompletionSource<T>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-            Timer.DelayCall(TimeSpan.Zero, () =>
-            {
-                try
-                {
-                    completion.TrySetResult(action());
-                }
-                catch (Exception ex)
-                {
-                    completion.TrySetException(ex);
-                }
-            });
-
-            return completion.Task;
         }
 
         // ============================================================

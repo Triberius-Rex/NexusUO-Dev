@@ -20,6 +20,11 @@ namespace Server.Crucible.Frameworks.Tribes
     // incremental edit route, so two tabs cannot interleave half a file
     // between them.
     //
+    // The tribe table is read by every creature that looks for an enemy,
+    // so the save, its reload and the snapshot the page shows are one
+    // hand-off to GameThread.Run. A reload used to run on the Kestrel
+    // thread and could swap the table under a spawn tick.
+    //
     public sealed class TribeToolsApi : IKestrelApi
     {
         private const string Prefix = "/api/tribes/";
@@ -47,9 +52,7 @@ namespace Server.Crucible.Frameworks.Tribes
             switch (route)
             {
                 case "state":
-                    await WriteJson(
-                        context,
-                        new { ok = true, state = TribeEditor.Describe() });
+                    await HandleStateAsync(context);
                     return;
 
                 case "save":
@@ -62,6 +65,14 @@ namespace Server.Crucible.Frameworks.Tribes
             }
 
             await WriteJson(context, new { ok = false, error = "Unknown tribe route." });
+        }
+
+        private static async Task HandleStateAsync(HttpContext context)
+        {
+            Payload payload = await GameThread.Run(
+                () => new Payload { Body = new { ok = true, state = TribeEditor.Describe() } });
+
+            await RespondAsync(context, payload);
         }
 
         private static async Task HandleSaveAsync(HttpContext context)
@@ -114,43 +125,57 @@ namespace Server.Crucible.Frameworks.Tribes
             }
 
             bool existed = File.Exists(path);
+            string actor = ContentAudit.Actor(context);
 
+            Payload payload = await GameThread.Run(
+                () => SaveTribe(document, path, existed, currentRevision, actor));
+
+            await RespondAsync(context, payload);
+        }
+
+        private static Payload SaveTribe(
+            TribeDocument document,
+            string path,
+            bool existed,
+            string currentRevision,
+            string actor)
+        {
             ContentAudit.Snapshot("tribe", "tribes", path);
 
             if (!TribeEditor.Save(document, out List<string> issues))
             {
-                await WriteJson(
-                    context,
-                    new
+                return new Payload
+                {
+                    Body = new
                     {
                         ok = false,
                         error = "The tribe file was not written.",
                         issues
-                    });
-                return;
+                    }
+                };
             }
 
             string revision = ContentAudit.Revision(path);
-
-            context.Response.Headers["X-Content-Revision"] = revision;
 
             ContentAudit.Record(
                 "tribe",
                 "tribes",
                 existed ? "save" : "create",
-                ContentAudit.Actor(context),
+                actor,
                 currentRevision,
                 revision,
                 document.Groups.Count + " group(s)");
 
-            await WriteJson(
-                context,
-                new
+            return new Payload
+            {
+                Revision = revision,
+                Body = new
                 {
                     ok = true,
                     revision,
                     state = TribeEditor.Describe()
-                });
+                }
+            };
         }
 
         private static async Task HandleReloadAsync(HttpContext context)
@@ -161,11 +186,39 @@ namespace Server.Crucible.Frameworks.Tribes
                 return;
             }
 
-            TribeRegistry.Reload();
+            Payload payload = await GameThread.Run(
+                () =>
+                {
+                    TribeRegistry.Reload();
 
-            await WriteJson(
-                context,
-                new { ok = true, state = TribeEditor.Describe() });
+                    return new Payload
+                    {
+                        Body = new { ok = true, state = TribeEditor.Describe() }
+                    };
+                });
+
+            await RespondAsync(context, payload);
+        }
+
+        // ============================================================
+        //  HELPERS
+        // ============================================================
+
+        private static async Task RespondAsync(HttpContext context, Payload payload)
+        {
+            if (!string.IsNullOrEmpty(payload.Revision))
+            {
+                context.Response.Headers["X-Content-Revision"] = payload.Revision;
+            }
+
+            await WriteJson(context, payload.Body);
+        }
+
+        private sealed class Payload
+        {
+            public string Revision { get; set; } = string.Empty;
+
+            public object Body { get; set; }
         }
 
         private static bool IsPost(HttpContext context)

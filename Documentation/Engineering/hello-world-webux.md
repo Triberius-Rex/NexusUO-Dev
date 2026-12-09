@@ -26,6 +26,56 @@ server process that serves server-rendered HTML pages and JSON APIs.
 5. Otherwise the path is mapped to a page file, rendered through
    `TokenRenderer.Render(html, GlobalTokens.Get())`, and returned as `text/html`.
 
+## The game thread rule
+
+The Kestrel host runs on its own threads. The world, the spawn engine, the event
+engine and the content registries are only safe on the thread that runs
+`Core.Run()`. So one rule holds for every page and every API:
+
+**No request reads or changes world state off the game thread. It calls
+`GameThread.Run` and awaits the answer.**
+
+The hand-off lives in one file, `Server/Crucible/Core/GameThread.cs`:
+
+- `GameThread.Run<T>(Func<T>)` returns a `Task<T>`. On the game thread it runs
+  the work inline; on a Kestrel thread it queues it.
+- `Core.Slice` drains the queue once per game loop pass, at most 32 items or
+  4 ms, so a burst of requests cannot slow the shard. There is no timer per
+  request.
+- A queued item that has not run within 30 seconds fails with a
+  `TimeoutException` instead of hanging. A game loop blocked in `World.Save()`
+  blocks the queue with it; the host's own 30 second abort (`RequestTimeoutSeconds`)
+  is the backstop for that case.
+- An exception is passed back to the caller, so a handler keeps its own error
+  reply.
+- `GameThread.Initialize` records the thread id and hooks `Core.Slice` during the
+  shard's `Initialize` pass, at `CallPriority(-1000)`, before the Kestrel host
+  starts at 2000.
+
+What the web thread still owns: request parsing, the revision check against a
+file, and writing the response. What must cross the hand-off: `World.Mobiles`,
+`World.Items`, `JsonSpawnerEngine`, `DefinitionSpawner`, `EventEngine`,
+`EventDefinitions` and `QuestDefinitions` reloads, `TribeRegistry`,
+`ContentRegistry` and `ContentDependencies`.
+
+Page tokens follow the same rule. `GlobalTokens.Get()` reads
+`NetState.Instances` and `Core.StartTime`, so `KestrelHost.HandleRequestAsync`
+awaits `GameThread.Run(GlobalTokens.Get)` before `TokenRenderer.Render`. A page
+load crosses the queue once, and no page render touches world state off the
+game thread.
+
+Build the reply object on the game thread and serialise it afterwards. An
+anonymous object is a copy; a reference into a live collection is not.
+
+This was learned the hard way. Three private copies of the same helper
+(`SpawnWebApi`, `PrototypeApi`, `WebAuthApi`) each used `Timer.DelayCall`, and two
+routes skipped it entirely: `EventApi` called `EventEngine.TryStart` on the
+request thread, and `TribeEditor.Save` wrote and reloaded the tribe table there.
+All of them now share `GameThread.Run`. The quest editor did the same on save and
+delete: it cleared `QuestDefinitions` on the request thread. Both routes now
+reload inside the hand-off, and the save route re-reads the document and upserts
+`ContentRegistry` in that same hand-off.
+
 ## Access levels
 
 - Default for a signed-in account: `AccessLevel.Player`.
@@ -222,9 +272,68 @@ loaded assemblies; discovery is automatic. Return JSON, set
 `Cache-Control: no-store` on personalised data, and keep world state changes on
 the game thread.
 
+## HTTPS
+
+The site is served over plain HTTP at port 5000 and can also be served over TLS
+on a second port. Three keys in `Config/Kestrel.cfg` control it:
+
+- `Kestrel.HttpsPort` - the TLS port, `0` for off;
+- `Kestrel.CertificatePath` - a PFX file, read from the shard folder when the
+  path is relative;
+- `Kestrel.CertificatePassword` - the PFX password.
+
+`KestrelHost.StartAsync` adds
+`options.ListenAnyIP(httpsPort, listen => listen.UseHttps(path, password))` only
+when the port is above zero and the file exists. Otherwise it prints
+`KestrelHost: Certificate not found at ...; HTTPS is off.` The HTTP port stays
+open either way, so an owner can still reach the UI locally.
+
+`WebSession.Attach` and `WebSession.Clear` set
+`Secure = WebSession.IsSecure(context)`, which is `context.Request.IsHttps`. A
+cookie set over TLS is therefore marked Secure and is never sent on a
+clear-text request, and the clear path uses the same flag so the browser really
+drops it.
+
+With no certificate the console says, at every start up:
+`KestrelHost: No HTTPS endpoint. Sign-in passwords cross the network in clear
+text; see Config/Kestrel.cfg.`
+
+Behind a reverse proxy the request reaches Kestrel as plain HTTP, so
+`Request.IsHttps` is false even when the browser used HTTPS. Set
+`Kestrel.TrustForwardedProto=True` in `Config/Kestrel.cfg` and `IsSecure` also
+reads `X-Forwarded-Proto`: the cookie is then marked Secure when that header
+says `https`. The header is ignored by default, because any client can send it.
+A proxy chain that appends its own value (`https, http`) is handled - only the
+first entry counts, which is the scheme the browser used.
+
+The HTTP port also stays open next to the TLS one, so anyone on the network can
+still reach the clear-text listener until the owner closes that port at the
+firewall. On a proxied install the shard's own port should not be reachable from
+outside.
+
+Certificate files are ignored by Git: `.gitignore` carries `*.pfx` and `*.p12`,
+so a key cannot be committed by accident.
+
+## Sign-in attempts
+
+`/api/auth/login` and the game login share `Server/LoginThrottle.cs`. Five
+failures from one address stop it. The web route answers
+`429 {"ok":false,"error":"Too many failed sign-ins. Try again in N minute(s)."}`
+instead of checking the password, so the shard pays nothing per try. The game
+login is refused before `CheckPassword` runs and prints
+`Login: <state>: Too many failed sign-ins; refused for N more minutes`; the
+client gets `ALRReason.BadPass`, because the login packet has no "too many
+tries" reason. A successful sign in clears the count.
+
+Both values come from `Config/Accounts.cfg`: `Accounts.LoginFailureLimit` (5)
+and `Accounts.LoginFailureCooldown` (`00:00:10:00`). Either set to zero turns
+the limit off. The count is per address, never per account, so a script cannot
+rotate names to escape it.
+
 ## Notes
 
-- The host listens with `ListenAnyIP(5000)`, not loopback-only.
+- The host listens with `ListenAnyIP(5000)`, not loopback-only, plus a TLS
+  listener on `Kestrel.HttpsPort` when `Config/Kestrel.cfg` names a certificate.
 - Pages are read from disk on each request, so HTML/CSS edits are live; compiled
   changes need a rebuild and a shard restart.
 - The site stylesheet exposes `--accent-color`, `--card-background`,
@@ -289,6 +398,87 @@ the game thread.
 - **Not run**: the shard was not restarted, so no page has been requested through
   the new renderer, the values have not been read back through the real `Config`
   parser, and no page was opened in a browser.
+
+- The game thread rule was written down and enforced on 2026-12-09:
+  `Server/Crucible/Core/GameThread.cs` is new (queue, `Core.Slice` drain,
+  30 second deadline, inline path), the three `OnGameThread` copies in
+  `SpawnWebApi`, `PrototypeApi` and `WebAuthApi` are deleted in favour of
+  `GameThread.Run`, and `EventApi` plus `TribeToolsApi`/`TribeEditor` moved their
+  world work onto it. Build: `dotnet build NexusUO.sln --no-incremental -v q` →
+  **0 errors, 4 warnings** (the baseline `CS8632` ×2 and `CA2022` ×2).
+- **Run on 2026-12-09**: a live shard served `/login` with 200 in 11 ms through
+  the page hand-off. Staff then saved an event, started it, and saved a tribe
+  group. The document `Encyclopedia/events/2026-12-09.json` appeared and
+  `Data/Tribes.json` changed, so both save paths ran their world work inside
+  the hand-off and returned. `Logs/Crash/Exceptions` is empty and no `[Kestrel]`
+  error or deadline timeout was logged.
+- **Not run**: the inline path under real client load, the 30 second deadline
+  branch, event stop, and the 409 revision conflict on a stale event save. The
+  JSON contracts of the event and tribe routes are unchanged.
+- Quest definitions joined the rule on 2026-12-09: `QuestApi` save and delete
+  call `QuestDefinitions.Reload()` inside `GameThread.Run`, and save also does
+  its `Load`, `Validate` and `ContentRegistry` upsert in the same hand-off.
+  Run on the same day: staff saved `Encyclopedia/dmatop.json` (03:08) and
+  deleted `Encyclopedia/hunt-orcish-necromancers.json`, with no console
+  message and no exception log. Not run: the timeout branch. A
+  `TimeoutException` from a save that already wrote its file leaves the file on
+  disk and the cache stale; the next save or a `[PrototypeQuest reload` clears
+  it.
+
+- HTTPS and cookie flags added 2026-12-09: `Config/Kestrel.cfg` is new,
+  `KestrelHost` reads `Kestrel.HttpsPort`, `Kestrel.CertificatePath` and
+  `Kestrel.CertificatePassword` and adds a TLS listener when the file exists,
+  `WebSession.Attach` and `Clear` derive `Secure` from `Request.IsHttps` through
+  the new `IsSecure`, and start up now names each scheme it serves or warns that
+  there is none. Build: `dotnet build NexusUO.sln --no-incremental -v q` -> 0
+  errors, 4 warnings (the baseline four).
+- **Run on 2026-12-09** with a throwaway certificate from
+  `dotnet dev-certs https -ep` (CN=localhost, valid to 2027-03-04), a copy of
+  `Config/Kestrel.cfg` pointing at it with `HttpsPort=5001`, and a live shard.
+  Start up printed both lines: `Listening on http://0.0.0.0:5000` and
+  `Listening on https://0.0.0.0:5001`. `GET https://127.0.0.1:5001/login`
+  returned 200 in 35 ms and `GET http://127.0.0.1:5000/login` returned 200.
+  `POST /api/auth/logout` over HTTPS answered with
+  `Set-Cookie: crucible_web=; ...; secure; samesite=lax; httponly`; the same call
+  over HTTP answered with the identical header **without** `secure`. The
+  certificate and the edited config were removed afterwards and the shard was
+  stopped, so the tree ships `HttpsPort=0`.
+- **Not run**: the `Certificate not found` branch, a browser sign-in (the flag
+  was seen on the logout path, which uses the same `IsSecure` helper), and a
+  certificate that a browser trusts.
+- Reverse proxy support added 2026-12-09: `Kestrel.TrustForwardedProto` in
+  `Config/Kestrel.cfg` (default `False`), `WebSession.TrustForwardedProto`, and
+  `IsSecure` extended to read `X-Forwarded-Proto` and take the first entry of a
+  comma-separated chain. `.gitignore` gained `*.p12` beside the existing `*.pfx`;
+  `git check-ignore` confirms both match a `cert.pfx` / `cert.p12` at any depth.
+  Build: `dotnet build NexusUO.sln --no-incremental -v q` with `-p:OutputPath`
+  in the temp folder, because a shard was running -> 0 errors, 4 warnings.
+- Sign-in limit added 2026-12-09: `Server/LoginThrottle.cs` is new, the private
+  attempt map in `WebAuthApi` is deleted in favour of it, and `AccountHandler`
+  checks and records in both `EventSink_AccountLogin` and `TryGameLogin`.
+  `Config/Accounts.cfg` gained `Accounts.LoginFailureLimit=5` and
+  `Accounts.LoginFailureCooldown=00:00:10:00`.
+- **Run on 2026-12-09** with a one minute cooldown and a live shard: six
+  `POST /api/auth/login` calls with a wrong password gave five 401 replies and a
+  sixth `429 Too many failed sign-ins. Try again in 1 minute(s).`; a seventh call
+  after 70 seconds returned 401 again, so the cooldown expires and the count
+  starts clean. A scratch program calling `LoginThrottle` directly showed the
+  same five-then-locked sequence. The first version failed this check: `IsLocked`
+  removed a live entry, which wiped the count on every attempt, and the probe
+  caught it before the live run.
+- **Not run**: a sixth bad password from a game client, and a good password
+  clearing a partial count.
+- **Run on 2026-12-09** with `Kestrel.TrustForwardedProto=True` and a live shard
+  on port 5000. `POST /api/auth/logout` with `X-Forwarded-Proto: https` replied
+  with `Set-Cookie: ...; secure; ...`; with no header, and with the header set to
+  `http`, the reply had no `secure`; with `https, http` it had `secure` (first
+  entry wins); with `HTTPS` it had `secure` (case-insensitive). The flag was then
+  put back to `False`, the shard restarted, and the same header was ignored: the
+  cookie came back without `secure`, which is the shipped state.
+- Status tokens joined the rule on 2026-12-09: `KestrelHost.HandleRequestAsync`
+  awaits `GameThread.Run(GlobalTokens.Get)` before `TokenRenderer.Render`, so
+  `NetState.Instances` and `Core.StartTime` are read on the game thread. Same
+  build as the queue itself.
 
 ## Known issue (not changed here)
 

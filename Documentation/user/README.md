@@ -26,6 +26,7 @@ rejected alternatives and the verification status. Each user page ends with a po
 | see who changed a definition and roll it back | [content-audit.md](content-audit.md) |
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
 | change a setting without silently breaking it | [config.md](config.md) |
+| know how account passwords are stored and changed | [accounts.md](accounts.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
 

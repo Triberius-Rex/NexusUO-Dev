@@ -4,9 +4,7 @@
   "name": "DMATOP",
   "kind": "creature",
   "baseType": "PrototypeQuester",
-  "overrides": {
-    "QuestIds": "hunt-orcish-necromancers"
-  },
+  "overrides": {},
   "capabilities": [],
   "suppress": [],
   "unique": false,
@@ -16,6 +14,6 @@
   "nodes": [],
   "connections": [],
   "meta": {
-    "updated": "2026-12-06T23:12:50.255Z"
+    "updated": "2026-12-09T08:08:43.139Z"
   }
 }

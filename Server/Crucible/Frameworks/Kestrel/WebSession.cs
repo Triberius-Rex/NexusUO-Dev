@@ -139,8 +139,11 @@ namespace Server.Crucible.Kestrel
                     MaxAge = Lifetime,
                     IsEssential = true,
 
-                    // The web host speaks plain HTTP on the local network.
-                    Secure = false
+                    // A session cookie is only sent over TLS. On the plain
+                    // HTTP listener the browser still accepts it, but it is
+                    // not marked Secure, so a site served over HTTPS keeps its
+                    // cookie out of a clear-text request. See Config/Kestrel.cfg.
+                    Secure = IsSecure(context)
                 });
         }
 
@@ -154,8 +157,62 @@ namespace Server.Crucible.Kestrel
                     SameSite = SameSiteMode.Lax,
                     Path = "/",
                     IsEssential = true,
-                    Secure = false
+                    Secure = IsSecure(context)
                 });
+        }
+
+        //
+        // Set in Config/Kestrel.cfg when a reverse proxy ends TLS and forwards
+        // plain HTTP to the shard. Off by default: without it any client could
+        // claim its link was encrypted.
+        //
+        private static readonly bool TrustForwardedProto =
+            Config.Get("Kestrel.TrustForwardedProto", false);
+
+        //
+        // True when this request arrived over TLS, so the cookie carries the
+        // same flag it was set with. Clearing a cookie with a different Secure
+        // flag would leave it in the browser.
+        //
+        private static bool IsSecure(HttpContext context)
+        {
+            if (context == null)
+            {
+                return false;
+            }
+
+            if (context.Request.IsHttps)
+            {
+                return true;
+            }
+
+            if (!TrustForwardedProto)
+            {
+                return false;
+            }
+
+            string forwarded = context.Request.Headers["X-Forwarded-Proto"];
+
+            if (String.IsNullOrEmpty(forwarded))
+            {
+                return false;
+            }
+
+            //
+            // A chain of proxies appends its own entry, so the first one is
+            // the scheme the browser used.
+            //
+            int comma = forwarded.IndexOf(',');
+
+            if (comma >= 0)
+            {
+                forwarded = forwarded.Substring(0, comma);
+            }
+
+            return String.Equals(
+                forwarded.Trim(),
+                "https",
+                StringComparison.OrdinalIgnoreCase);
         }
 
         private static void Prune()

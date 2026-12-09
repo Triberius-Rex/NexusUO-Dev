@@ -20,16 +20,6 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
     {
         private const string Prefix = "/api/auth/";
 
-        private const int MaxAttempts = 5;
-
-        private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(5);
-        private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(1);
-
-        private static readonly object _attemptLock = new object();
-
-        private static readonly Dictionary<string, AttemptRecord> _attempts =
-            new Dictionary<string, AttemptRecord>(StringComparer.OrdinalIgnoreCase);
-
         private static readonly JsonSerializerOptions SerializerOptions =
             new JsonSerializerOptions
             {
@@ -135,12 +125,24 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             string address =
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-            if (IsLockedOut(address))
+            //
+            // Shared with the game login, so both surfaces stop at the same
+            // number of failures from one address.
+            //
+            if (LoginThrottle.IsLocked(address, out TimeSpan cooldown))
             {
+                int minutes = Math.Max(
+                    1,
+                    (int)Math.Ceiling(cooldown.TotalMinutes));
+
                 await WriteJsonAsync(
                     context,
                     429,
-                    "{\"ok\":false,\"error\":\"Too many attempts. Try again in a minute.\"}");
+                    "{\"ok\":false,\"error\":" +
+                    Quote(
+                        "Too many failed sign-ins. Try again in " +
+                        minutes + " minute(s).") +
+                    "}");
 
                 return;
             }
@@ -150,7 +152,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
             try
             {
-                result = await OnGameThread(
+                result = await GameThread.Run(
                     () => ValidateAccount(username, password));
 
                 failure = null;
@@ -165,7 +167,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
             if (failure != null || !result.Ok)
             {
-                RecordFailure(address);
+                LoginThrottle.RecordFailure(address);
 
                 await WriteJsonAsync(
                     context,
@@ -176,7 +178,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
-            ClearFailures(address);
+            LoginThrottle.RecordSuccess(address);
 
             WebSession session = WebSessions.Create(
                 result.Username,
@@ -224,78 +226,6 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             return LoginResult.Success(account.Username, account.AccessLevel);
         }
 
-        private static Task<T> OnGameThread<T>(Func<T> action)
-        {
-            var completion = new TaskCompletionSource<T>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-            Timer.DelayCall(TimeSpan.Zero, () =>
-            {
-                try
-                {
-                    completion.TrySetResult(action());
-                }
-                catch (Exception ex)
-                {
-                    completion.TrySetException(ex);
-                }
-            });
-
-            return completion.Task;
-        }
-
-        private static bool IsLockedOut(string address)
-        {
-            lock (_attemptLock)
-            {
-                if (!_attempts.TryGetValue(address, out AttemptRecord record))
-                {
-                    return false;
-                }
-
-                if (record.LockedUntilUtc > DateTime.UtcNow)
-                {
-                    return true;
-                }
-
-                return false;
-            }
-        }
-
-        private static void RecordFailure(string address)
-        {
-            lock (_attemptLock)
-            {
-                if (!_attempts.TryGetValue(address, out AttemptRecord record) ||
-                    DateTime.UtcNow - record.FirstUtc > AttemptWindow)
-                {
-                    record = new AttemptRecord
-                    {
-                        FirstUtc = DateTime.UtcNow
-                    };
-
-                    _attempts[address] = record;
-                }
-
-                record.Count++;
-
-                if (record.Count >= MaxAttempts)
-                {
-                    record.LockedUntilUtc = DateTime.UtcNow + LockoutTime;
-                    record.Count = 0;
-                    record.FirstUtc = DateTime.UtcNow;
-                }
-            }
-        }
-
-        private static void ClearFailures(string address)
-        {
-            lock (_attemptLock)
-            {
-                _attempts.Remove(address);
-            }
-        }
-
         private static async Task WriteJsonAsync(
             HttpContext context,
             int status,
@@ -324,15 +254,6 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             public string Username { get; set; }
 
             public string Password { get; set; }
-        }
-
-        private sealed class AttemptRecord
-        {
-            public int Count { get; set; }
-
-            public DateTime FirstUtc { get; set; }
-
-            public DateTime LockedUntilUtc { get; set; }
         }
 
         private sealed class LoginResult

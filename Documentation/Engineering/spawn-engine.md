@@ -605,7 +605,8 @@ the shutdown flush has not been observed.
 
 Concurrency, stated plainly: there is no lock and no version token. Two people on
 the same shard's web editor are safe for different nodes, because both edits go
-through `OnGameThread` into the one `Definitions` dictionary; they conflict only
+through `GameThread.Run` onto the game thread and into the one `Definitions`
+dictionary; they conflict only
 on the same node, where the last save wins and no one is told. Any second *writer*
 of the file (a second shard, a copy, a hand edit) is caught by the guard above and
 is no longer silently erased.

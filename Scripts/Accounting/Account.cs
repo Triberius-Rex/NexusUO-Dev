@@ -59,6 +59,7 @@ namespace Server.Accounting
             string MD5Password = Utility.GetText(node["cryptPassword"], null);
             string SHA1Password = Utility.GetText(node["newCryptPassword"], null);
             string SHA512Password = Utility.GetText(node["newSecureCryptPassword"], null);
+            string PBKDF2Password = Utility.GetText(node["pbkdf2Password"], null);
 
             switch (AccountHandler.ProtectPasswords)
             {
@@ -154,6 +155,35 @@ namespace Server.Accounting
                         else if (MD5Password != null)
                         {
                             _MD5Password = MD5Password;
+                        }
+                        else
+                        {
+                            SetPassword("empty");
+                        }
+
+                        break;
+                    }
+                case PasswordProtection.Pbkdf2:
+                    {
+                        if (PBKDF2Password != null)
+                        {
+                            _Pbkdf2Password = PBKDF2Password;
+                        }
+                        else if (SHA512Password != null)
+                        {
+                            _SHA512Password = SHA512Password;
+                        }
+                        else if (SHA1Password != null)
+                        {
+                            _SHA1Password = SHA1Password;
+                        }
+                        else if (MD5Password != null)
+                        {
+                            _MD5Password = MD5Password;
+                        }
+                        else if (plainPassword != null)
+                        {
+                            SetPassword(plainPassword);
                         }
                         else
                         {
@@ -300,6 +330,12 @@ namespace Server.Accounting
         ///     Account username and password hashed with SHA512. May be null.
         /// </summary>
         public string _SHA512Password { get; set; }
+
+        /// <summary>
+        ///     Account password hashed with PBKDF2-SHA256. The value carries its
+        ///     own salt and iteration count, so it can be checked years later. May be null.
+        /// </summary>
+        public string _Pbkdf2Password { get; set; }
 
         /// <summary>
         ///     Internal bitfield of account flags. Consider using direct access properties (Banned, Young), or GetFlag/SetFlag
@@ -572,6 +608,7 @@ namespace Server.Accounting
                         _MD5Password = null;
                         _SHA1Password = null;
                         _SHA512Password = null;
+                        _Pbkdf2Password = null;
                     }
                     break;
                 case PasswordProtection.Crypt:
@@ -580,6 +617,7 @@ namespace Server.Accounting
                         _MD5Password = HashMD5(plainPassword);
                         _SHA1Password = null;
                         _SHA512Password = null;
+                        _Pbkdf2Password = null;
                     }
                     break;
                 case PasswordProtection.NewCrypt:
@@ -588,6 +626,16 @@ namespace Server.Accounting
                         _MD5Password = null;
                         _SHA1Password = HashSHA1(Username + plainPassword);
                         _SHA512Password = null;
+                        _Pbkdf2Password = null;
+                    }
+                    break;
+                case PasswordProtection.Pbkdf2:
+                    {
+                        PlainPassword = null;
+                        _MD5Password = null;
+                        _SHA1Password = null;
+                        _SHA512Password = null;
+                        _Pbkdf2Password = HashPbkdf2(plainPassword);
                     }
                     break;
                 default: // PasswordProtection.NewSecureCrypt
@@ -596,6 +644,7 @@ namespace Server.Accounting
                         _MD5Password = null;
                         _SHA1Password = null;
                         _SHA512Password = HashSHA512(Username + plainPassword);
+                        _Pbkdf2Password = null;
                     }
                     break;
             }
@@ -610,6 +659,14 @@ namespace Server.Accounting
             {
                 ok = PlainPassword == plainPassword;
                 curProt = PasswordProtection.None;
+            }
+            else if (_Pbkdf2Password != null)
+            {
+                // A value from another mode still verifies, so an account
+                // migrates on its next successful sign in instead of being
+                // reset by hand.
+                ok = CheckPbkdf2(_Pbkdf2Password, plainPassword);
+                curProt = PasswordProtection.Pbkdf2;
             }
             else if (_MD5Password != null)
             {
@@ -717,6 +774,97 @@ namespace Server.Accounting
             byte[] hashed = m_SHA512HashProvider.ComputeHash(_HashBuffer, 0, length);
 
             return BitConverter.ToString(hashed);
+        }
+
+        //
+        // PBKDF2-SHA256 with a random salt per password. The stored value
+        // carries its own parameters, so the iteration count can rise later
+        // without breaking the accounts already written:
+        //
+        //   pbkdf2-sha256$<iterations>$<salt base64>$<hash base64>
+        //
+        // The salt does the job Username does in the older modes, and it also
+        // makes two accounts with the same password store different values.
+        // The 256 character cut matches HashMD5/HashSHA1/HashSHA512, so a
+        // password means the same thing in every mode.
+        //
+        private const int Pbkdf2Iterations = 210_000;
+        private const int Pbkdf2SaltBytes = 16;
+        private const int Pbkdf2HashBytes = 32;
+
+        private static string HashPbkdf2(string phrase)
+        {
+            phrase ??= string.Empty;
+
+            if (phrase.Length > 256)
+            {
+                phrase = phrase.Substring(0, 256);
+            }
+
+            byte[] salt = RandomNumberGenerator.GetBytes(Pbkdf2SaltBytes);
+
+            byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
+                phrase,
+                salt,
+                Pbkdf2Iterations,
+                HashAlgorithmName.SHA256,
+                Pbkdf2HashBytes);
+
+            return "pbkdf2-sha256$" + Pbkdf2Iterations + "$" +
+                   Convert.ToBase64String(salt) + "$" +
+                   Convert.ToBase64String(hash);
+        }
+
+        private static bool CheckPbkdf2(string stored, string phrase)
+        {
+            if (string.IsNullOrEmpty(stored))
+            {
+                return false;
+            }
+
+            string[] parts = stored.Split('$');
+
+            if (parts.Length != 4 ||
+                parts[0] != "pbkdf2-sha256" ||
+                !int.TryParse(parts[1], out int iterations) ||
+                iterations < 1)
+            {
+                return false;
+            }
+
+            byte[] salt;
+            byte[] expected;
+
+            try
+            {
+                salt = Convert.FromBase64String(parts[2]);
+                expected = Convert.FromBase64String(parts[3]);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+
+            if (salt.Length == 0 || expected.Length == 0)
+            {
+                return false;
+            }
+
+            phrase ??= string.Empty;
+
+            if (phrase.Length > 256)
+            {
+                phrase = phrase.Substring(0, 256);
+            }
+
+            byte[] actual = Rfc2898DeriveBytes.Pbkdf2(
+                phrase,
+                salt,
+                iterations,
+                HashAlgorithmName.SHA256,
+                expected.Length);
+
+            return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
 
         /// <summary>
@@ -1282,6 +1430,13 @@ namespace Server.Accounting
             {
                 xml.WriteStartElement("newSecureCryptPassword");
                 xml.WriteString(_SHA512Password);
+                xml.WriteEndElement();
+            }
+
+            if (_Pbkdf2Password != null)
+            {
+                xml.WriteStartElement("pbkdf2Password");
+                xml.WriteString(_Pbkdf2Password);
                 xml.WriteEndElement();
             }
 

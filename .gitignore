@@ -92,6 +92,7 @@ TestResults/
 .env.*
 !.env.example
 *.pfx
+*.p12
 *.snk
 
 # Scratch, patch and OS leftovers

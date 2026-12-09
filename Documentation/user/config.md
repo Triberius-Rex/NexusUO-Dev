@@ -86,6 +86,7 @@ default.
 | `Champions.cfg` | champion spawn pacing and rewards | `Champions.Enabled`, `Champions.Rank1MaxKills`, `Champions.ScrollChance` |
 | `Store.cfg` | the Ultima Store | `Store.Enabled`, `Store.CurrencyName`, `Store.CostMultiplier` |
 | `Staff.cfg` | staff bodies, hair and access | `Staff.GameMaster`, `Staff.UseColoring`, `Staff.GiveBoots` |
+| `Kestrel.cfg` | web UI port, TLS certificate, reverse proxy | `Kestrel.HttpsPort`, `Kestrel.CertificatePath`, `Kestrel.TrustForwardedProto` |
 | `TestCenter.cfg` | test-centre mode | `TestCenter.Enabled` |
 
 The tree also holds `CityLoyalty.cfg`, `CityTrading.cfg`, `Chat.cfg`, `DailyRares.cfg`,

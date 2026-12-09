@@ -16,7 +16,8 @@ namespace Server.Misc
         None,
         Crypt,
         NewCrypt,
-        NewSecureCrypt
+        NewSecureCrypt,
+        Pbkdf2
     }
 
     public class AccountHandler
@@ -225,6 +226,27 @@ namespace Server.Misc
                 return;
             }
 
+            //
+            // A burst of bad passwords from one address is refused before the
+            // hash runs, so the 70 ms cost is paid a handful of times rather
+            // than all afternoon. Shared with the web sign in.
+            //
+            if (LoginThrottle.IsLocked(e.State.Address?.ToString(), out TimeSpan cooldown))
+            {
+                e.Accepted = false;
+                e.RejectReason = ALRReason.BadPass;
+
+                Utility.PushColor(ConsoleColor.Red);
+                Console.WriteLine(
+                    "Login: {0}: Too many failed sign-ins; refused for {1:0} more minutes",
+                    e.State,
+                    Math.Ceiling(cooldown.TotalMinutes));
+                Utility.PopColor();
+
+                AccountAttackLimiter.RegisterInvalidAccess(e.State);
+                return;
+            }
+
             string un = e.Username;
             string pw = e.Password;
 
@@ -262,6 +284,8 @@ namespace Server.Misc
                 Console.WriteLine("Login: {0}: Invalid password for '{1}'", e.State, un);
                 Utility.PopColor();
                 e.RejectReason = ALRReason.BadPass;
+
+                LoginThrottle.RecordFailure(e.State.Address?.ToString());
             }
             else if (acct.Banned)
             {
@@ -278,6 +302,8 @@ namespace Server.Misc
                 Utility.PopColor();
                 e.State.Account = acct;
                 e.Accepted = true;
+
+                LoginThrottle.RecordSuccess(e.State.Address?.ToString());
 
                 acct.LogAccess(e.State);
             }
@@ -298,6 +324,19 @@ namespace Server.Misc
                 {
                     op.WriteLine("{0}\tPast IP limit threshold\t{1}", state, DateTime.UtcNow);
                 }
+
+                AccountAttackLimiter.RegisterInvalidAccess(state);
+                return false;
+            }
+
+            if (LoginThrottle.IsLocked(state.Address?.ToString(), out TimeSpan cooldown))
+            {
+                Utility.PushColor(ConsoleColor.Red);
+                Console.WriteLine(
+                    "Login: {0}: Too many failed sign-ins; refused for {1:0} more minutes",
+                    state,
+                    Math.Ceiling(cooldown.TotalMinutes));
+                Utility.PopColor();
 
                 AccountAttackLimiter.RegisterInvalidAccess(state);
                 return false;
@@ -327,6 +366,8 @@ namespace Server.Misc
                 Console.WriteLine("Login: {0}: Invalid password for '{1}'", state, userName);
                 Utility.PopColor();
 
+                LoginThrottle.RecordFailure(state.Address?.ToString());
+
                 AccountAttackLimiter.RegisterInvalidAccess(state);
                 return false;
             }
@@ -340,6 +381,8 @@ namespace Server.Misc
                 AccountAttackLimiter.RegisterInvalidAccess(state);
                 return false;
             }
+
+            LoginThrottle.RecordSuccess(state.Address?.ToString());
 
             acct.LogAccess(state);
 
