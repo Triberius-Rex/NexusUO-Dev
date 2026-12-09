@@ -1,0 +1,170 @@
+{
+  "version": 2,
+  "id": "ubersquirrel",
+  "name": "UberSquirrel",
+  "kind": "creature",
+  "baseType": "AlbinoSquirrel",
+  "overrides": {
+    "HitsMaxSeed": "440",
+    "DamageMax": "10",
+    "DamageMin": "5",
+    "ManaMaxSeed": "2000",
+    "StamMaxSeed": "75"
+  },
+  "capabilities": [
+    "BleedAttack",
+    "HowlOfCacophony"
+  ],
+  "suppress": [],
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n3",
+      "type": "creature.stats",
+      "title": "Set Stats",
+      "x": 422,
+      "y": 147,
+      "props": {
+        "damageMin": 10,
+        "damageMax": 15,
+        "hitsMin": 100,
+        "hitsMax": 200,
+        "stamMin": 100,
+        "stamMax": 200,
+        "manaMin": 1000,
+        "manaMax": 2000
+      }
+    },
+    {
+      "id": "n5",
+      "type": "creature.spawn",
+      "title": "Spawn Creature",
+      "x": 105,
+      "y": 145,
+      "props": {
+        "type": "AlbinoSquirrel",
+        "count": 1,
+        "name": "UberSquirrel",
+        "hue": 0
+      }
+    },
+    {
+      "id": "n6",
+      "type": "creature.skills",
+      "title": "Set Skills",
+      "x": 718,
+      "y": 146,
+      "props": {
+        "skills": [
+          {
+            "skill": "Wrestling",
+            "min": 100,
+            "max": 120
+          },
+          {
+            "skill": "Parry",
+            "min": 120,
+            "max": 140
+          }
+        ]
+      }
+    },
+    {
+      "id": "n7",
+      "type": "creature.ai",
+      "title": "Set AI",
+      "x": 1024,
+      "y": 152,
+      "props": {
+        "aiType": "AI_Melee",
+        "fightMode": "Aggressive",
+        "perception": 10
+      }
+    },
+    {
+      "id": "n12",
+      "type": "event.onDeath",
+      "title": "On Death",
+      "x": 111,
+      "y": 424,
+      "props": {}
+    },
+    {
+      "id": "n13",
+      "type": "loot.pack",
+      "title": "Add Loot Pack",
+      "x": 616,
+      "y": 459,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 30,
+        "chance": 100
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n3",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n3",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n6",
+        "pin": 0
+      },
+      "to": {
+        "node": "n7",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n12",
+        "pin": 0
+      },
+      "to": {
+        "node": "n5",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n12",
+        "pin": 0
+      },
+      "to": {
+        "node": "n13",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n12",
+        "pin": 3
+      },
+      "to": {
+        "node": "n13",
+        "pin": 1
+      }
+    }
+  ],
+  "meta": {
+    "updated": "2026-12-05T08:22:38.725Z"
+  }
+}

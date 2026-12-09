@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "test-quest",
+  "name": "Test Quest",
+  "kind": "creature",
+  "baseType": "PrototypeQuester",
+  "overrides": {
+    "QuestIds": "circle-of-rot-1-bones,circle-of-rot-2-writ,circle-of-rot-3-site"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-06T20:18:39.549Z"
+  }
+}

@@ -19,36 +19,37 @@ Do not present build-only checks as runtime verification.
 
 Systems documented so far:
 
-- `Documentation/prototyping-framework.md`
-- `Documentation/crucible-content-registry.md`
-- `Documentation/spawn-engine.md`
-- `Documentation/ultima-store.md`
-- `Documentation/map-rendering.md`
-- `Documentation/linux-portability.md`
-- `Documentation/hello-world-webux.md`
-- `Documentation/creature-spawn-proof.md`
-- `Documentation/echo-of-mondain.md`
-- `Documentation/death-knight.md`
-- `Documentation/champion-system.md`
-- `Documentation/node-survey.md`
-- `Documentation/quest-engine.md`
-- `Documentation/spawn-regions.md`
-- `Documentation/event-engine.md`
-- `Documentation/invasion-spawners.md`
-- `Documentation/door-placer.md`
-- `Documentation/tribes.md`
-- `Documentation/tribe-tools.md`
-- `Documentation/content-backups.md`
-- `Documentation/sector-activation.md`
-- `Documentation/loot-fidelity.md`
-- `Documentation/script-index.md`
-- `Documentation/content-audit.md`
-- `Documentation/config.md`
-- `Documentation/licensing.md`
+- `Documentation/Engineering/prototyping-framework.md`
+- `Documentation/Engineering/crucible-content-registry.md`
+- `Documentation/Engineering/spawn-engine.md`
+- `Documentation/Engineering/ultima-store.md`
+- `Documentation/Engineering/map-rendering.md`
+- `Documentation/Engineering/linux-portability.md`
+- `Documentation/Engineering/hello-world-webux.md`
+- `Documentation/Engineering/creature-spawn-proof.md`
+- `Documentation/Engineering/echo-of-mondain.md`
+- `Documentation/Engineering/death-knight.md`
+- `Documentation/Engineering/champion-system.md`
+- `Documentation/Engineering/node-survey.md`
+- `Documentation/Engineering/quest-engine.md`
+- `Documentation/Engineering/spawn-regions.md`
+- `Documentation/Engineering/event-engine.md`
+- `Documentation/Engineering/invasion-spawners.md`
+- `Documentation/Engineering/door-placer.md`
+- `Documentation/Engineering/tribes.md`
+- `Documentation/Engineering/tribe-tools.md`
+- `Documentation/Engineering/content-backups.md`
+- `Documentation/Engineering/sector-activation.md`
+- `Documentation/Engineering/loot-fidelity.md`
+- `Documentation/Engineering/script-index.md`
+- `Documentation/Engineering/content-audit.md`
+- `Documentation/Engineering/config.md`
+- `Documentation/Engineering/licensing.md`
+- `Documentation/Engineering/moving-fire-wall.md`
 
 Event creation and quest creation have both started; their engineering
-documents are `Documentation/event-engine.md` and
-`Documentation/quest-engine.md`. Each system gets its own file when work on it
+documents are `Documentation/Engineering/event-engine.md` and
+`Documentation/Engineering/quest-engine.md`. Each system gets its own file when work on it
 starts, not before — a file describing an unbuilt system is speculation, not
 documentation.
 
@@ -56,16 +57,26 @@ Use `Documentation/`, not `docs/`: `.gitignore` line 22 ignores `/Docs`, and Git
 matches that case-insensitively on Windows, so a `docs/` folder is silently
 untracked.
 
-### Future layout: engineering vs. user
+### Layout: engineering vs. user
 
-When user-facing documentation is written, split into
-`Documentation/engineering/` and `Documentation/user/`. Keep the same file name
-for the same system in both trees (`spawn-engine.md`, `prototyping-framework.md`,
-...), so every engineering document has an obvious user counterpart and links
-between them stay predictable. Do not create a third layout later; do not
-sanitise engineering documents in place — write the user version separately.
-The current flat `Documentation/*.md` files are the engineering set and move into
-`Documentation/engineering/` at that point. `AGENTS.md` stays at the root.
+Two trees, and a system keeps its file name in both, so each engineering
+document has an obvious user counterpart:
+
+- `Documentation/Engineering/` — how the system is built: purpose, file map,
+  decisions with rejected alternatives, verification status, gaps and next step.
+  Everything the paragraphs above require goes here.
+- `Documentation/user/` — how a player, GM, event runner, content author or
+  operator uses it: the commands with access levels, the gump labels, the web
+  page and route, the safe procedure, the limits that bite at the keyboard. No
+  class names, no line numbers, no build or verification talk. Each page ends
+  with a "Need the internals?" line pointing at `../Engineering/<same name>.md`.
+  `Documentation/user/README.md` is the index and lists, with a reason, any
+  system that has no user page.
+
+Do not sanitise an engineering document in place to make a user version: write
+the user page separately, or it loses the detail the engineering page exists
+for. When behaviour changes, both pages change in the same edit. `AGENTS.md`
+stays at the root.
 
 ## Repository conventions
 

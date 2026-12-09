@@ -812,6 +812,10 @@
                         Save
                     </button>
 
+                    <button type="button" class="sp-btn sp-btn-secondary" id="copyBtn">
+                        Copy Node
+                    </button>
+
                     <button type="button" class="sp-btn sp-btn-danger" id="deleteBtn">
                         Delete
                     </button>
@@ -840,6 +844,7 @@
         selectedId: null,
         editingId: null,
         placing: false,
+        copySource: null,
         density: false,
         showRegions: false,
         regions: [],
@@ -874,6 +879,7 @@
     var entryRows = document.getElementById("entryRows");
     var templateList = document.getElementById("templateList");
     var addPinBtn = document.getElementById("addPinBtn");
+    var copyBtn = document.getElementById("copyBtn");
     var densityBtn = document.getElementById("densityBtn");
     var filterInput = document.getElementById("filterInput");
     var fProgressive = document.getElementById("fProgressive");
@@ -1347,6 +1353,8 @@
         state.editingId = null;
         nodeForm.hidden = true;
         editorEmpty.hidden = false;
+
+        stopCopy();
     }
 
     function addEntryRow(entry) {
@@ -2231,6 +2239,16 @@
             return;
         }
 
+        if (state.copySource) {
+            var copyPoint = screenToWorld(event.clientX, event.clientY);
+
+            if (copyPoint) {
+                placeCopy(copyPoint.x, copyPoint.y);
+            }
+
+            return;
+        }
+
         if (state.gotoMode) {
             var destination = screenToWorld(event.clientX, event.clientY);
 
@@ -2255,6 +2273,8 @@
     });
 
     addPinBtn.addEventListener("click", function () {
+        stopCopy();
+
         state.placing = !state.placing;
 
         addPinBtn.classList.toggle("active", state.placing);
@@ -2272,6 +2292,87 @@
             setStatus("Placement cancelled.");
         }
     });
+
+    //
+    // Copy mode stays on after each click: the point of the button is to
+    // lay the same node over a wide area, one click at a time. It ends at
+    // the button again, or on the first refusal.
+    //
+    copyBtn.addEventListener("click", function () {
+        if (state.copySource) {
+            stopCopy();
+            setStatus("Copy stopped.");
+            return;
+        }
+
+        if (!state.editingId) {
+            setStatus("Open a node before you copy it.", true);
+            return;
+        }
+
+        state.copySource = state.editingId;
+        state.placing = false;
+
+        addPinBtn.classList.remove("active");
+        copyBtn.classList.add("active");
+        viewport.classList.add("placing");
+
+        if (state.gotoMode) {
+            state.gotoMode = false;
+            gotoBtn.classList.remove("active");
+            viewport.classList.remove("goto");
+        }
+
+        setStatus(
+            "Click the map to place copies of '" + state.copySource +
+            "'. Each click makes one node. Click Copy Node again to stop.");
+    });
+
+    function stopCopy() {
+        state.copySource = null;
+        viewport.classList.remove("placing");
+        copyBtn.classList.remove("active");
+    }
+
+    function placeCopy(x, y) {
+        if (!state.map || !state.copySource) {
+            return;
+        }
+
+        var source = state.copySource;
+        var mapName = state.map.name;
+
+        setStatus("Copying '" + source + "' to " + x + ", " + y + "...");
+
+        request("/api/spawn/node/copy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                id: source,
+                map: mapName,
+                x: x,
+                y: y,
+                z: 0
+            })
+        }).then(function (result) {
+            if (result.ok === false) {
+                throw new Error(result.error || "Copy failed.");
+            }
+
+            setStatus(result.message || "Copied.");
+
+            return loadMapsSilently()
+                .then(function () { return loadNodes(mapName); })
+                .then(function () {
+                    state.selectedId = result.id;
+                    renderPins();
+                });
+        }).catch(function (error) {
+            setStatus(error.message, true);
+
+            stopCopy();
+        });
+    }
 
     function createNode(x, y) {
         if (!state.map) {

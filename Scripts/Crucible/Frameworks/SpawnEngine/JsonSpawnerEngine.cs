@@ -411,6 +411,92 @@ namespace Server.Engines.JsonSpawner
         }
 
         //
+        // A template that cannot stack has to ignore the entry's Stack
+        // flag. Without this guard a sword entry ticked Stack keeps
+        // exactly one sword, because the population maths below treat a
+        // stack entry as a single entity.
+        //
+        private static readonly Dictionary<string, bool> StackableTemplates =
+            new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        //
+        // Stackable is decided by the built item, not by its type, so the
+        // answer comes from building one and asking it. The probe is
+        // cached per template and dropped on reload, because a definition
+        // can be repointed at a different base type.
+        //
+        public static bool CanStack(SpawnEntry entry)
+        {
+            if (entry == null ||
+                String.IsNullOrWhiteSpace(entry.TemplateName))
+            {
+                return false;
+            }
+
+            if (StackableTemplates.TryGetValue(
+                    entry.TemplateName,
+                    out bool cached))
+            {
+                return cached;
+            }
+
+            object probe = null;
+
+            try
+            {
+                probe = CreateEntity(entry);
+
+                if (probe is Item item)
+                {
+                    StackableTemplates[entry.TemplateName] =
+                        item.Stackable;
+
+                    return item.Stackable;
+                }
+
+                //
+                // A creature cannot stack. A template that did not
+                // resolve is not cached: the definition may be authored
+                // later, and caching false would outlive the fix.
+                //
+                if (probe != null)
+                {
+                    StackableTemplates[entry.TemplateName] = false;
+                }
+
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                //
+                // In the world the moment it is constructed, so it has to
+                // go again whatever happened above.
+                //
+                if (probe is Mobile mob)
+                    mob.Delete();
+                else if (probe is Item built)
+                    built.Delete();
+            }
+        }
+
+        //
+        // The authored flag means something only for a template that can
+        // actually stack, so every reader asks this instead of the raw
+        // flag. The gump, the web save and the spawn path all agree on
+        // the answer because they use the same probe.
+        //
+        public static bool UsesStack(SpawnEntry entry)
+        {
+            return entry != null &&
+                   entry.SpawnAsStack &&
+                   CanStack(entry);
+        }
+
+        //
         // Hard ceiling for an entry: the authored maximum, and one for
         // a stack spawn (the range is the stack amount there).
         //
@@ -421,7 +507,7 @@ namespace Server.Engines.JsonSpawner
                 return 0;
             }
 
-            if (entry.SpawnAsStack)
+            if (UsesStack(entry))
             {
                 return 1;
             }
@@ -442,7 +528,7 @@ namespace Server.Engines.JsonSpawner
                 return 0;
             }
 
-            if (entry.SpawnAsStack)
+            if (UsesStack(entry))
             {
                 return 1;
             }
@@ -1043,6 +1129,13 @@ namespace Server.Engines.JsonSpawner
             }
 
             LoadDatabaseStreaming();
+
+            //
+            // Templates may now resolve to different types - or to
+            // definitions that did not exist before - so the stackable
+            // probes have to be taken again.
+            //
+            StackableTemplates.Clear();
 
             ReconcileWorld();
 
@@ -2372,6 +2465,99 @@ namespace Server.Engines.JsonSpawner
             ForceSaveDatabase();
 
             return GetProxy(id);
+        }
+
+        //
+        // Copy a node: the same entries, radius, delays, kind and route
+        // under a new id, at a new place.
+        //
+        // Every entry is rebuilt field by field so each one takes the
+        // EntryId its own initializer generates. That is what keeps the
+        // two nodes apart: JsonSpawnerAttachment names the node by id and
+        // the entry by EntryId, and CountAlive/QueueRespawn key on the
+        // entry, so a shared EntryId would let one node read the other's
+        // counts. The runtime state is new, so the copy starts with no
+        // population, no tier progress and nothing queued.
+        //
+        public static SpawnDefinition CopyNode(
+            string sourceId,
+            string id,
+            Point3D location,
+            Map map)
+        {
+            if (String.IsNullOrWhiteSpace(sourceId) ||
+                String.IsNullOrWhiteSpace(id) ||
+                map == null)
+            {
+                return null;
+            }
+
+            if (!Definitions.TryGetValue(sourceId, out SpawnDefinition source) ||
+                source == null ||
+                Definitions.ContainsKey(id))
+            {
+                return null;
+            }
+
+            var copy = new SpawnDefinition
+            {
+                Id = id,
+                Map = map,
+                Location = location,
+                Radius = source.Radius,
+                HomeRange = source.HomeRange,
+                HomeRangeIsRelative = source.HomeRangeIsRelative,
+                MinDelay = source.MinDelay,
+                MaxDelay = source.MaxDelay,
+                IsProgressive = source.IsProgressive,
+                Kind = source.Kind,
+                Route = source.Route == null
+                    ? new List<Point3D>()
+                    : new List<Point3D>(source.Route),
+                RoutePatrol = source.RoutePatrol,
+                TriggerRange = source.TriggerRange,
+                SchemaVersion = source.SchemaVersion,
+                SpawnEntries = new List<SpawnEntry>(),
+                TierAdvancementKills = source.TierAdvancementKills == null
+                    ? new Dictionary<int, int>()
+                    : new Dictionary<int, int>(source.TierAdvancementKills)
+            };
+
+            foreach (SpawnEntry entry in source.SpawnEntries ?? new List<SpawnEntry>())
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                copy.SpawnEntries.Add(new SpawnEntry
+                {
+                    TemplateName = entry.TemplateName,
+                    MinCount = entry.MinCount,
+                    MaxCount = entry.MaxCount,
+                    SpawnAsStack = entry.SpawnAsStack,
+                    Tier = entry.Tier,
+                    SpawnArguments = entry.SpawnArguments == null
+                        ? new List<string>()
+                        : new List<string>(entry.SpawnArguments),
+                    Properties = entry.Properties == null
+                        ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        : new Dictionary<string, string>(
+                            entry.Properties,
+                            StringComparer.OrdinalIgnoreCase)
+                });
+            }
+
+            Definitions[id] = copy;
+            ActiveStates[id] = new ActiveSpawnState(copy);
+
+            MoveProxyObject(id, location, map);
+
+            SpawnContentSource.Refresh(copy);
+
+            ForceSaveDatabase();
+
+            return copy;
         }
 
         public static void MoveProxyObject(

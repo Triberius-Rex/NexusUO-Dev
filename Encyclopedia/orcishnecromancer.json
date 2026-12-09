@@ -1,0 +1,199 @@
+{
+  "version": 2,
+  "id": "orcishnecromancer",
+  "name": "Orcish Necromancer",
+  "kind": "creature",
+  "baseType": "AncientLich",
+  "overrides": {
+    "BodyValue": "17"
+  },
+  "capabilities": [
+    "AuraOfNausea",
+    "RuneCorruption",
+    "EssenceOfDisease",
+    "LifeDrain"
+  ],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "creature.spawn",
+      "title": "Spawn Creature",
+      "x": 51,
+      "y": 66,
+      "props": {
+        "type": "AncientLich",
+        "count": 1,
+        "name": "Orcish Necromancer",
+        "hue": 763
+      }
+    },
+    {
+      "id": "n2",
+      "type": "creature.tribe",
+      "title": "Set Tribe",
+      "x": 375,
+      "y": 63,
+      "props": {
+        "group": "Orc"
+      }
+    },
+    {
+      "id": "n3",
+      "type": "ability.summonAdds",
+      "title": "Summon Adds",
+      "x": 653,
+      "y": 62,
+      "props": {
+        "types": "Skeleton,Wraith,BoneKnight",
+        "min": 2,
+        "max": 8,
+        "radius": 5,
+        "cap": 1,
+        "cooldown": 30,
+        "hitsPercent": 50,
+        "sound": "0x567"
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.pack",
+      "title": "Add Loot Pack",
+      "x": 397,
+      "y": 492,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 10,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onDeath",
+      "title": "On Death",
+      "x": -21,
+      "y": 484,
+      "props": {}
+    },
+    {
+      "id": "n6",
+      "type": "loot.gold",
+      "title": "Pack Gold",
+      "x": 785,
+      "y": 495,
+      "props": {
+        "min": 5000,
+        "max": 15000
+      }
+    },
+    {
+      "id": "n7",
+      "type": "creature.identity",
+      "title": "Set Identity",
+      "x": 378,
+      "y": 221,
+      "props": {
+        "name": "Orcish Necromancer",
+        "title": "",
+        "body": 17,
+        "hue": 763
+      }
+    },
+    {
+      "id": "n8",
+      "type": "ability.powerWordKill",
+      "title": "Power Word Kill",
+      "x": 975,
+      "y": 80,
+      "props": {
+        "radius": 10,
+        "damageMin": 50000,
+        "damageMax": 60000,
+        "cooldown": 900,
+        "hitsPercent": 5,
+        "targets": "players",
+        "hue": "0x43",
+        "message": "Stupid Humies!  DIE!"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n1",
+        "pin": 0
+      },
+      "to": {
+        "node": "n2",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n2",
+        "pin": 0
+      },
+      "to": {
+        "node": "n3",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n4",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n4",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n1",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n1",
+        "pin": 0
+      },
+      "to": {
+        "node": "n7",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n3",
+        "pin": 0
+      },
+      "to": {
+        "node": "n8",
+        "pin": 0
+      }
+    }
+  ],
+  "meta": {
+    "updated": "2026-12-06T09:34:47.160Z"
+  }
+}

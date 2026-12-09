@@ -1,0 +1,36 @@
+{
+  "httpStatus": 200,
+  "version": 1,
+  "id": "circle-of-rot-2-writ",
+  "name": "The Sealed Writ",
+  "kind": "quest",
+  "title": "The Sealed Writ",
+  "description": "The writ names the place where the circle meets. Carry it yourself - it will not survive a courier.",
+  "offer": "Take this and give it to no one but me. No one.",
+  "refuse": "Then it stays sealed, and the bones were wasted.",
+  "inProgress": "The writ. Bring it back to me, unopened.",
+  "complete": "Sealed still. You may yet be useful.",
+  "restartDelaySeconds": 0,
+  "doneOnce": false,
+  "chain": "circle-of-rot",
+  "next": "circle-of-rot-3-site",
+  "requires": [
+    "circle-of-rot-1-bones"
+  ],
+  "objectives": [
+    {
+      "kind": "deliver",
+      "amount": 1,
+      "type": "BlankScroll",
+      "destination": "PrototypeQuester",
+      "destinationName": "the quest giver",
+      "name": "a sealed writ"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 400
+    }
+  ]
+}

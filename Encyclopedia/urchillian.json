@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "id": "urchillian",
+  "name": "Urchillian",
+  "kind": "creature",
+  "baseType": "RidableLlama",
+  "overrides": {
+    "CorpseNameOverride": "an urchillian corpse",
+    "Name": "an urchillian",
+    "Hue": "1152"
+  },
+  "capabilities": [
+    "ColdWind",
+    "StickySkin",
+    "TrueFear"
+  ],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-08T08:14:14.020Z"
+  }
+}

@@ -20,6 +20,15 @@ namespace Server.Crucible.Frameworks.Kestrel
 {
     public static class KestrelHost
     {
+        //
+        // A handler that waits on the shard must not wait for ever. A
+        // response that never finishes is what Kestrel prints as
+        // "application never completed" at critical level, and the page is
+        // left with a request that never answers. The wait is closed here
+        // with an aborted connection instead.
+        //
+        private const int RequestTimeoutSeconds = 30;
+
         private static IHost _host;
         private static bool _running;
 
@@ -101,7 +110,31 @@ namespace Server.Crucible.Frameworks.Kestrel
 
                 try
                 {
-                    await api.HandleAsync(context, path);
+                    Task handling = api.HandleAsync(context, path);
+
+                    using (var timeout = new System.Threading.CancellationTokenSource())
+                    {
+                        Task delay = Task.Delay(
+                            TimeSpan.FromSeconds(RequestTimeoutSeconds),
+                            timeout.Token);
+
+                        Task finished = await Task.WhenAny(handling, delay);
+
+                        timeout.Cancel();
+
+                        if (finished != handling)
+                        {
+                            Console.WriteLine(
+                                $"[Kestrel] {api.Name} did not answer {path} " +
+                                $"in {RequestTimeoutSeconds}s; connection closed.");
+
+                            context.Abort();
+
+                            return;
+                        }
+                    }
+
+                    await handling;
                 }
                 catch (Exception ex)
                 {
@@ -115,6 +148,16 @@ namespace Server.Crucible.Frameworks.Kestrel
 
                         await context.Response.WriteAsync(
                             "{\"error\":\"request failed\"}");
+                    }
+                    else
+                    {
+                        //
+                        // A started response cannot take a status now. Ending
+                        // the connection is the only way to close it, and an
+                        // unfinished response is what Kestrel reports as
+                        // "application never completed".
+                        //
+                        context.Abort();
                     }
                 }
 

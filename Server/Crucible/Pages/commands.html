@@ -305,17 +305,20 @@
 
         <nav class="cmd-nav">
             <span class="cmd-nav-title">Sections</span>
-                <a href="#spawn-engine">Spawn engine</a>
-                <a href="#spawn-node-tools">Spawn node tools</a>
-                <a href="#invasions">Invasions</a>
-                <a href="#events">Events</a>
-                <a href="#quests">Quests</a>
-                <a href="#prototypes-encyclopedia-definitions">Prototypes (encyclopedia definitions)</a>
-                <a href="#tribes-opposition-groupings">Tribes (opposition groupings)</a>
-                <a href="#doors-banners-and-attachments">Doors, banners and attachments</a>
-                <a href="#content-generators">Content generators</a>
-                <a href="#diagnostics">Diagnostics</a>
-                <a href="#stock-commands-you-will-need">Stock commands you will need</a>
+                <a href="#spawn-engine">Spawn engine</a>
+                <a href="#spawn-node-tools">Spawn node tools</a>
+                <a href="#invasions">Invasions</a>
+                <a href="#events">Events</a>
+                <a href="#quests">Quests</a>
+                <a href="#prototypes-encyclopedia-definitions">Prototypes (encyclopedia definitions)</a>
+                <a href="#tribes-opposition-groupings">Tribes (opposition groupings)</a>
+                <a href="#doors-banners-and-attachments">Doors, banners and attachments</a>
+                <a href="#content-generators">Content generators</a>
+                <a href="#ultima-store">Ultima Store</a>
+                <a href="#echo-of-mondain">Echo of Mondain</a>
+                <a href="#fire-walls-and-circles">Fire walls and circles</a>
+                <a href="#diagnostics">Diagnostics</a>
+                <a href="#stock-commands-you-will-need">Stock commands you will need</a>
                 <a href="#cautions">Cautions</a>
         </nav>
 
@@ -332,13 +335,13 @@
 <tr><td>Seer</td><td>event staff</td></tr>
 <tr><td>Administrator</td><td>shard operators</td></tr>
 <tr><td>Developer / Owner</td><td>code owners</td></tr>
-</tbody></table></div></article>
-<article class="cmd-section" id="spawn-engine"><h2>Spawn engine</h2><p>The spawn database is <code>Spawns/all_spawns.json</code>, holding every spawn node. See <code>Documentation/spawn-engine.md</code> for how it works.</p>
+</tbody></table></div></article>
+<article class="cmd-section" id="spawn-engine"><h2>Spawn engine</h2><p>The spawn database is <code>Spawns/all_spawns.json</code>, holding every spawn node. See <code>Documentation/user/spawn-engine.md</code> for how it works.</p>
 <div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>[JsonReload</code></td><td>Administrator</td><td>Re-reads <code>Spawns/all_spawns.json</code> into the running shard and reconciles the world. <strong>Never</strong> rewrites the file and never runs the XML migration. This is the safe command after editing the JSON or pasting in a new database.</td></tr>
+<tr><td><code>[JsonReload</code></td><td>Administrator</td><td>Re-reads <code>Spawns/all_spawns.json</code> into the running shard and reconciles the world. It never runs the XML migration, and it does not overwrite a file that changed on disk; a save the shard still had pending is written first only when the file is untouched. This is the safe command after editing the JSON or pasting in a new database.</td></tr>
 <tr><td><code>[JsonSave</code></td><td>Administrator</td><td>Writes the shard's in-memory spawn set over <code>Spawns/all_spawns.json</code>, discarding any edit made to the file since it was loaded. Use it deliberately, for example to clear the "file changed on disk" block when you mean to keep the shard's copy.</td></tr>
 <tr><td><code>[JsonResetNode &lt;nodeId&gt;</code></td><td>Administrator</td><td>Clears one node's "abandoned" flag and failed-fill count so it starts trying again without a restart. Runtime only; the database is not changed.</td></tr>
 <tr><td><code>[SpawnAudit [nodeId]</code></td><td>Administrator</td><td>Read-only audit. Per node: authored ceiling, counted population and actually alive. With a node id (or part of one) it prints that node entry by entry. It also lists creatures whose node is no longer in the database.</td></tr>
@@ -347,7 +350,7 @@
 <tr><td><code>[AddJsonSpawn</code> / <code>[AddJSpawn</code></td><td>Administrator</td><td>Target a location to create an empty spawn node there. It gets an id like <code>manual_spawn_1a2b3c4d</code>; configure it by double-clicking the invisible proxy or from the spawn manager page.</td></tr>
 <tr><td><code>[MigrateSpawns</code></td><td>Administrator</td><td><strong>Destructive.</strong> Rebuilds <code>Spawns/all_spawns.json</code> from the XML files in <code>Spawns/</code>. It undoes hand edits, including per-entry counts and added nodes.</td></tr>
 <tr><td><code>[BuildWorld</code></td><td>Administrator</td><td>The full setup pipeline: XML migration, JSON reload, then <code>[CreateWorld</code>. Destructive for the same reason as <code>[MigrateSpawns</code>.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="spawn-node-tools"><h2>Spawn node tools</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
@@ -360,7 +363,7 @@
 <tr><td><code>[JDebugState &lt;spawnerId&gt;</code></td><td>GameMaster</td><td>Prints one node's live state: current tier, kills in tier, last activity and every entity it currently owns.</td></tr>
 <tr><td><code>[JDebugQueue</code></td><td>GameMaster</td><td>Lists pending respawns with their node, entry and due time.</td></tr>
 <tr><td><code>[JDebugOwnership</code></td><td>GameMaster</td><td>Lists every creature and item the engine currently counts as spawned, with its node.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="invasions"><h2>Invasions</h2><p>An invasion is a spawn node whose creatures march a route. The panel is <code>[Invasion gump &lt;id&gt;</code>; the commands do the same things. Node ids are 2-64 characters of <code>a-z</code>, <code>0-9</code>, <code>-</code> and <code>_</code>.</p>
 <div class="cmd-table-wrap">
 <table class="cmd-table">
@@ -372,24 +375,24 @@
 <tr><td><code>[Invasion add &lt;id&gt; &lt;template&gt; [count]</code></td><td>GameMaster</td><td>Adds a creature to the node's spawn list (default count 1).</td></tr>
 <tr><td><code>[Invasion point &lt;id&gt;</code></td><td>GameMaster</td><td>Then target a location: appends it to the route.</td></tr>
 <tr><td><code>[Invasion undo &lt;id&gt;</code></td><td>GameMaster</td><td>Removes the last route point.</td></tr>
-<tr><td><code>[Invasion march &lt;id&gt;</code></td><td>GameMaster</td><td>Then target a creature: sends that creature down the route now.</td></tr>
+<tr><td><code>[Invasion march &lt;id&gt;</code></td><td>GameMaster</td><td>Then target a <strong>location</strong>: replaces the whole route with that one waypoint, turns patrol off, and redirects every creature the node owns.</td></tr>
 <tr><td><code>[Invasion patrol &lt;id&gt;</code></td><td>GameMaster</td><td>Toggles whether the force walks the route again after the last point.</td></tr>
 <tr><td><code>[Invasion start &lt;id&gt;</code></td><td>GameMaster</td><td>Spawns the force and starts it marching.</td></tr>
 <tr><td><code>[Invasion stop &lt;id&gt;</code></td><td>GameMaster</td><td>Despawns what the node owns.</td></tr>
 <tr><td><code>[Invasion gump &lt;id&gt;</code></td><td>GameMaster</td><td>Opens the invasion panel.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="events"><h2>Events</h2><p>Event documents live in <code>Encyclopedia/events/</code>. The browser editor is the authoring surface; these are the in-game controls.</p>
 <div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[Events list</code></td><td>Seer</td><td>Lists every event document with its phase, duration and step count.</td></tr>
-<tr><td><code>[Events status &lt;id&gt;</code></td><td>Seer</td><td>Shows one run: phase, next step, timers.</td></tr>
+<tr><td><code>[Events status &lt;id&gt;</code></td><td>Seer</td><td>Shows one run: phase, steps fired, outcome, each objective's progress, the next start time and any validation issues.</td></tr>
 <tr><td><code>[Events start &lt;id&gt; [force]</code></td><td>Seer</td><td>Starts the event now, ignoring its schedule. Refuses while the document has validation errors; <code>force</code> starts anyway.</td></tr>
 <tr><td><code>[Events stop &lt;id&gt;</code></td><td>Seer</td><td>Stops a running event.</td></tr>
 <tr><td><code>[Events reload</code></td><td>Seer</td><td>Re-reads the event documents from disk.</td></tr>
-</tbody></table></div></article>
-<article class="cmd-section" id="quests"><h2>Quests</h2><p>Quest documents live in <code>Encyclopedia/quests/</code>.</p>
+</tbody></table></div></article>
+<article class="cmd-section" id="quests"><h2>Quests</h2><p>Quest documents live in <code>Encyclopedia/&lt;id&gt;.json</code>.</p>
 <div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
@@ -402,39 +405,39 @@
 <tr><td><code>[PrototypeQuest give &lt;id&gt; [player]</code></td><td>GameMaster</td><td>Offers the quest to a player; defaults to you.</td></tr>
 <tr><td><code>[PrototypeQuest state [player]</code></td><td>GameMaster</td><td>Prints a player's running quests and completed history.</td></tr>
 <tr><td><code>[PrototypeQuest clear &lt;id&gt; [player]</code></td><td>GameMaster</td><td>Removes a quest from the player's restart history so it can be given again.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="prototypes-encyclopedia-definitions"><h2>Prototypes (encyclopedia definitions)</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[PrototypeSpawn &lt;definition id&gt; [x y [z]] [facet]</code></td><td>GameMaster</td><td>Spawns a creature or item from <code>Encyclopedia/&lt;id&gt;.json</code>. With no coordinates it targets like <code>[add</code>; with coordinates it spawns there directly.</td></tr>
 <tr><td><code>[PrototypeInfo &lt;template&gt;</code></td><td>GameMaster</td><td>Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is.</td></tr>
-<tr><td><code>[VendorStock add &lt;itemType&gt; &lt;price&gt; [amount] [stack]</code></td><td>GameMaster</td><td>Adds a buy line to a prototype vendor, then target the vendor.</td></tr>
-<tr><td><code>[VendorStock sell &lt;itemType|*&gt; &lt;price&gt;</code></td><td>GameMaster</td><td>Adds a sell line (<code>*</code> means anything), then target the vendor.</td></tr>
+<tr><td><code>[VendorStock add &lt;itemType&gt; &lt;price&gt; [amount] [stack]</code></td><td>GameMaster</td><td>Adds a line to what the vendor sells (<code>amount</code> defaults to 10), then target the vendor.</td></tr>
+<tr><td><code>[VendorStock sell &lt;itemType|*&gt; &lt;price&gt;</code></td><td>GameMaster</td><td>Adds a line to what the vendor buys (<code>*</code> means any item), then target the vendor.</td></tr>
 <tr><td><code>[VendorStock remove &lt;n&gt;</code></td><td>GameMaster</td><td>Removes line <code>n</code> (its index in <code>[VendorStock list</code>) from the vendor you target.</td></tr>
 <tr><td><code>[VendorStock clear</code></td><td>GameMaster</td><td>Empties the vendor's catalogue.</td></tr>
 <tr><td><code>[VendorStock reload [definitionId]</code></td><td>GameMaster</td><td>Re-reads the catalogue from the definition file.</td></tr>
 <tr><td><code>[VendorStock list</code></td><td>GameMaster</td><td>Prints the vendor's current buy and sell lines.</td></tr>
 <tr><td><code>[VendorStock why</code></td><td>GameMaster</td><td>Then target the vendor: lists everything you carry with its type and whether one of the vendor's sell lines accepts it.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="tribes-opposition-groupings"><h2>Tribes (opposition groupings)</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[TribeList</code></td><td>GameMaster</td><td>Re-reads <code>Data/Tribes.json</code> and prints every group with who it fights.</td></tr>
 <tr><td><code>[TribeSet &lt;group|clear&gt;</code></td><td>GameMaster</td><td>Then target a creature: puts it in that group, or <code>clear</code> returns it to its compiled tribe. For testing a pairing before authoring it.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="doors-banners-and-attachments"><h2>Doors, banners and attachments</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>[PlaceDoor</code></td><td>GameMaster</td><td>Opens the door placement tool; see <code>Documentation/door-placer.md</code>.</td></tr>
-<tr><td><code>[ToggleRBanner</code></td><td>Player</td><td>Turns the region banner on or off for your client.</td></tr>
+<tr><td><code>[PlaceDoor</code></td><td>GameMaster</td><td>Opens the door placement tool; see <code>Documentation/user/door-placer.md</code>.</td></tr>
+<tr><td><code>[ToggleRBanner</code></td><td>Player</td><td>Turns the region banner on or off for the character you run it on.</td></tr>
 <tr><td><code>[GetAtt</code></td><td>GameMaster</td><td>Lists the XML attachments on the item or creature you target.</td></tr>
 <tr><td><code>[AddAtt</code></td><td>GameMaster</td><td>Then target an object: adds an XML attachment by type name.</td></tr>
 <tr><td><code>[AvailAtt</code></td><td>GameMaster</td><td>Lists the attachment types you can add.</td></tr>
 <tr><td><code>[XmlGetAtt</code></td><td>GameMaster</td><td>Attachment browser gump for the object you target.</td></tr>
-</tbody></table></div></article>
+</tbody></table></div></article>
 <article class="cmd-section" id="content-generators"><h2>Content generators</h2><p>These build or remove fixed world content. Several are one-way in practice: run the delete command first if you want to regenerate.</p>
 <div class="cmd-table-wrap">
 <table class="cmd-table">
@@ -460,14 +463,42 @@
 <tr><td><code>[GenSutek</code></td><td>Developer</td><td>Builds the Mad Scientist quest content.</td></tr>
 <tr><td><code>[AddController</code> / <code>[CompleteAllRooms</code></td><td>Administrator / GameMaster</td><td>Adds the Shadowguard controller / marks every room complete.</td></tr>
 <tr><td><code>[NewTargetOfTheDay</code></td><td>GameMaster</td><td>Rerolls the Eodon target of the day.</td></tr>
-<tr><td><code>[FishMongerStatus</code></td><td>Player</td><td>Shows your fishing quest progress.</td></tr>
-</tbody></table></div></article>
+<tr><td><code>[FishMongerStatus</code></td><td>Player</td><td>Shows your standing with the Fish Mongers.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="ultima-store"><h2>Ultima Store</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[Store</code></td><td>Player</td><td>Opens the store.</td></tr>
+<tr><td><code>[StoreReload</code></td><td>Administrator</td><td>Re-reads the store catalogue from its data file so an edit reaches players.</td></tr>
+<tr><td><code>[PromoReload</code></td><td>Administrator</td><td>Re-reads the promo code state from disk, discarding unsaved in-memory changes.</td></tr>
+<tr><td><code>[PromoSave</code></td><td>Administrator</td><td>Writes the in-memory promo code state to disk.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="echo-of-mondain"><h2>Echo of Mondain</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[EchoOfMondain arena|start|stop|status</code></td><td>GameMaster</td><td><code>arena</code> asks you to target the spot where the statue should stand, <code>start</code> begins a run for you, <code>stop</code> ends the run in progress, and <code>status</code> reports whether one is active.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="fire-walls-and-circles"><h2>Fire walls and circles</h2><p>Staff fire effects for events: a straight wall that walks in one direction, and a ring that spreads out from you. Anything standing on a fire tile takes 30 to 42 fire damage once a second, except the character who made the wave. See <code>Documentation/user/moving-fire-wall.md</code>.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[MovingFireWall &lt;north|south|east|west&gt; [width]</code></td><td>Owner</td><td>Draws a row of fire across you, <code>width</code> tiles wide (20 by default), and walks it one tile every 0.3 seconds in that direction. A tile that cannot enter the next square is put out; the rest carry on. Anything on a tile takes 30-42 fire damage once a second; you are spared.</td></tr>
+<tr><td><code>[MovingFireWall stop</code></td><td>Owner</td><td>Puts out every wall of fire that is running.</td></tr>
+<tr><td><code>[FireCircle [radius]</code></td><td>Owner</td><td>Draws a closed ring of fire around you and spreads it outward one tile every 0.3 seconds, up to <code>radius</code> tiles (20 by default, 60 at most). A piece of the ring that cannot enter the next square is put out for the rest of the wave; the rest carry on. Anything on the ring burns.</td></tr>
+<tr><td><code>[FireCircle stop</code></td><td>Owner</td><td>Puts out every circle of fire that is running.</td></tr>
+</tbody></table></div></article>
 <article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[CrucibleVerbose [on|off]</code></td><td>GameMaster</td><td>Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print.</td></tr>
-</tbody></table></div></article>
+<tr><td><code>[ContentRegistry list|validate|reload|orphans</code></td><td>Administrator</td><td>Prints what the registry found, or checks every definition's references. <code>reload</code> rebuilds the registry from disk, then validates.</td></tr>
+<tr><td><code>[ContentRegistry nodes|dependants &lt;id&gt;|dependencies &lt;id&gt;|impact &lt;id&gt; [depth&gt;</code></td><td>Administrator</td><td>Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes.</td></tr>
+<tr><td><code>[Kestrel</code></td><td>GameMaster</td><td>Opens the shard's web UI at <code>http://localhost:5000/</code> in your browser.</td></tr>
+</tbody></table></div></article>
 <article class="cmd-section" id="stock-commands-you-will-need"><h2>Stock commands you will need</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
@@ -484,11 +515,12 @@
 <tr><td><code>[decorate</code></td><td>Administrator</td><td>Applies the decoration data.</td></tr>
 <tr><td><code>[xmlload &lt;file&gt;</code></td><td>Administrator</td><td>Loads an XmlSpawner file, for example <code>[XmlLoad Spawns/Destard.xml</code>. The command's own name is <code>XmlLoad</code>; the file path is the argument.</td></tr>
 <tr><td><code>[xmlunload &lt;file&gt;</code></td><td>Administrator</td><td>Unloads the spawners a file created.</td></tr>
-<tr><td><code>[xmlsave &lt;file&gt;</code></td><td>Administrator</td><td>Saves the spawners in the world to an XmlSpawner file.</td></tr>
+<tr><td><code>[xmlsave &lt;file&gt;</code></td><td>Administrator</td><td>Saves every XmlSpawner on your current map to a file.</td></tr>
 <tr><td><code>[xmlfind</code></td><td>GameMaster</td><td>Searches spawners, items and creatures by type, name and properties.</td></tr>
-<tr><td><code>[xmlset &lt;property&gt; &lt;value&gt;</code></td><td>Administrator</td><td>Then target: sets a property on XmlSpawners you target.</td></tr>
-</tbody></table></div></article>
-<article class="cmd-section" id="cautions"><h2>Cautions</h2><ul><li><code>[MigrateSpawns</code>, <code>[BuildWorld</code> and <code>[JsonSave</code> all overwrite <code>Spawns/all_spawns.json</code>. The first two replace it with the XML migration's output; the third replaces it with what the shard holds in memory.</li><li><code>[JsonReload</code> is the only command that picks up a hand-edited database without overwriting it.</li><li><code>[SpawnRespawnAll confirm</code> resets tier progression on every node, so a progressive dungeon under way starts again from tier 1.</li><li><code>[SpawnPurge confirm</code> deletes world entities. Read the dry-run list first.</li><li>Generator commands add content; run their delete counterpart before generating again or the world ends up with two copies.</li></ul></article>
+<tr><td><code>[xmlset &lt;property&gt; &lt;value&gt;</code></td><td>Administrator</td><td>Then target: sets a property by name on the object you target.</td></tr>
+<tr><td><code>[SetSaves &lt;true|false&gt;</code></td><td>Administrator</td><td>Turns automatic saving on or off for the running shard. It does not save; use <code>[save</code> for that.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="cautions"><h2>Cautions</h2><ul><li><code>[MigrateSpawns</code>, <code>[BuildWorld</code> and <code>[JsonSave</code> all overwrite <code>Spawns/all_spawns.json</code>. The first two replace it with the XML migration's output; the third replaces it with what the shard holds in memory.</li><li><code>[JsonReload</code> is the only command that picks up a hand-edited database without overwriting a file that changed on disk.</li><li><code>[SpawnRespawnAll confirm</code> resets tier progression on every node, so a progressive dungeon under way starts again from tier 1.</li><li><code>[SpawnPurge confirm</code> deletes world entities. Read the dry-run list first.</li><li>Generator commands add content; run their delete counterpart before generating again or the world ends up with two copies.</li></ul></article>
         </div>
 
     </div>

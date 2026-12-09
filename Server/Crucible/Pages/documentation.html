@@ -501,7 +501,7 @@
                 <h3>Good to know</h3>
 
                 <ul>
-                    <li>White pins carry the flow. Coloured pins carry data. A white pin only joins a white pin.</li>
+                    <li>White pins carry the flow, and only a white pin joins a white pin. Coloured pins carry data, and a data pin refuses the wrong kind: a corpse pin will not take a creature.</li>
                     <li>Capabilities add a ready-made skill, such as <code>PoisonSpit</code>, without a node.</li>
                     <li><strong>World presence</strong> controls special spawn rules, such as one copy per map.</li>
                     <li>The bar at the bottom says if the save worked. If it turns red, read the message.</li>
@@ -535,9 +535,9 @@
 
                 <ul>
                     <li>Drag the map to move it. Use the wheel to zoom.</li>
-                    <li>Type in <strong>Filter by spawn</strong> to find a node by name.</li>
+                    <li>Type in <strong>Filter by spawn</strong> to hide every pin whose entries do not name a template containing what you typed. It matches template names, not node ids.</li>
                     <li><strong>Density</strong> shows where many nodes sit close together.</li>
-                    <li><strong>Goto</strong> moves the map to your character.</li>
+                    <li><strong>Goto</strong> turns on a mode where the next click moves your character to that spot in game. Press it again to cancel. The character button beside it centres the map on you.</li>
                     <li><strong>Reset View</strong> puts the map back where it started.</li>
                     <li><strong>Refresh</strong> reads the node list again.</li>
                 </ul>
@@ -546,7 +546,7 @@
 
                 <ol>
                     <li>Double-click a pin. On a phone, double-tap it.</li>
-                    <li>Change <strong>Map</strong>, <strong>X</strong>, <strong>Y</strong>, <strong>Z</strong>, and <strong>Radius</strong>.</li>
+                    <li>Change <strong>Map</strong>, <strong>X</strong>, <strong>Y</strong>, <strong>Z</strong>, <strong>Radius</strong> and <strong>Home Range</strong>.</li>
                     <li>Set <strong>Min Delay</strong> and <strong>Max Delay</strong>. This is how long the game waits before it adds more.</li>
                     <li>Tick <strong>Progressive</strong> if later tiers should wait for enough kills.</li>
                     <li>Add a row in <strong>Spawn Entries</strong> for each thing the node can create.</li>
@@ -556,7 +556,8 @@
                 <p>
                     Saving changes the node in the running shard at once; the file on
                     disk is written a moment later, so a burst of edits becomes one
-                    write. If the message says the node changed but the file was not
+                    write. A save also rebuilds the node, so a progressive node
+                    starts again at its first tier. If the message says the node changed but the file was not
                     written, something else edited
                     <code>Spawns/all_spawns.json</code> while the shard was running.
                     Ask for <code>[JsonReload</code> to take that file, or
@@ -573,15 +574,16 @@
                     <li><strong>Template</strong> is the creature or item to create. It can be a game class or a definition from the Lab.</li>
                     <li><strong>Min</strong> and <strong>Max</strong> say how many to keep near the node.</li>
                     <li><strong>Tier</strong> says which wave the row belongs to.</li>
-                    <li><strong>Stack</strong> says how many can stand in one spot.</li>
-                    <li><strong>Kills</strong> says how many kills move the node to the next tier. <code>0</code> keeps it where it is.</li>
+                    <li><strong>Stack</strong> is a tick, and only means something for items that stack. Ticked, Min and Max are the size of one pile: Min 20 with Max 40 gives a single pile of twenty to forty. Cleared, they are a count of separate items, each one replaced on its own when somebody takes it.</li>
+                    <li><strong>Kills</strong> says how many kills move the node to the next tier. <code>0</code> keeps it where it is. The box only accepts a number once <strong>Progressive</strong> is ticked.</li>
                 </ul>
 
                 <h3>Add or remove a node</h3>
 
                 <ul>
-                    <li><strong>Add Pin</strong> makes a new node where you click.</li>
-                    <li><strong>Delete</strong> removes the selected node. This cannot be undone.</li>
+                    <li><strong>Add Pin</strong> makes one node where you click, with a radius of 10. One click ends the mode; press the button again to cancel.</li>
+                    <li><strong>Copy Node</strong> makes a second node with the same entries, radius, delays and kind, at the next place you click. The copy gets its own id, so it keeps its own population and restocks on its own. The mode stays on, so one click places one copy; press the button again to stop.</li>
+                    <li><strong>Delete</strong> removes the selected node and everything it spawned. This cannot be undone.</li>
                 </ul>
 
                 <div class="doc-callout">
@@ -740,7 +742,7 @@
                 <ul>
                     <li><strong>Slay</strong> &ndash; players must defeat a number of a creature.</li>
                     <li><strong>Visit</strong> &ndash; a player must reach a region or a point.</li>
-                    <li><strong>Finish a quest</strong> &ndash; a number of online players must have finished a quest you made in the Quest Builder.</li>
+                    <li><strong>Finish a quest</strong> &ndash; a number of online players must have finished a quest you made in the Quest Engine.</li>
                 </ul>
 
                 <h3>Treasure seasons</h3>
@@ -852,7 +854,7 @@
                 <ol>
                     <li>Click <strong>New group</strong>.</li>
                     <li>Type a <strong>Group name</strong>. Names are short, such as <code>Orc</code> or <code>Undead</code>.</li>
-                    <li>Write a <strong>Note</strong> so other staff know what the group is.</li>
+                    <li>Write a <strong>Notes</strong> line so other staff know what the group is.</li>
                     <li>Type a group name under <strong>Fights</strong> and click <strong>Add</strong>.</li>
                     <li>Click <strong>Save Data/Tribes.json</strong>.</li>
                 </ol>
@@ -869,7 +871,7 @@
                         <code>creature.tribe</code> node in the Lab, or the
                         <code>[TribeSet</code> command in game.
                     </li>
-                    <li><strong>Used by</strong> shows which definitions use the group.</li>
+                    <li><strong>Used by</strong> shows which encyclopedia definitions name the group. Creature classes are not listed, because their tribe is not in the file.</li>
                     <li><strong>Reload from disk</strong> throws away changes you have not saved.</li>
                 </ul>
 

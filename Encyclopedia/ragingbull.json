@@ -1,0 +1,238 @@
+{
+  "version": 2,
+  "id": "ragingbull",
+  "name": "RagingBull",
+  "kind": "creature",
+  "baseType": "Bull",
+  "overrides": {},
+  "capabilities": [
+    "HowlOfCacophony",
+    "StealLife",
+    "PoisonBreath"
+  ],
+  "suppress": [],
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "creature.spawn",
+      "title": "Spawn Creature",
+      "x": 131,
+      "y": 23,
+      "props": {
+        "type": "Bull",
+        "count": 1,
+        "name": "Raging Bull",
+        "hue": 0
+      }
+    },
+    {
+      "id": "n2",
+      "type": "creature.stats",
+      "title": "Set Stats",
+      "x": 438,
+      "y": 19,
+      "props": {
+        "damageMin": 15,
+        "damageMax": 535,
+        "hitsMin": 1000,
+        "hitsMax": 2000,
+        "stamMin": 100,
+        "stamMax": 200,
+        "manaMin": 500,
+        "manaMax": 750
+      }
+    },
+    {
+      "id": "n3",
+      "type": "creature.skills",
+      "title": "Set Skills",
+      "x": 737,
+      "y": 18,
+      "props": {
+        "skills": [
+          {
+            "skill": "Wrestling",
+            "min": 100,
+            "max": 120
+          },
+          {
+            "skill": "Parry",
+            "min": 100,
+            "max": 120
+          },
+          {
+            "skill": "Tactics",
+            "min": 100,
+            "max": 120
+          },
+          {
+            "skill": "Anatomy",
+            "min": 100,
+            "max": 120
+          },
+          {
+            "skill": "Healing",
+            "min": 100,
+            "max": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "n4",
+      "type": "creature.resist",
+      "title": "Set Resistances",
+      "x": 1046,
+      "y": 15,
+      "props": {
+        "resistances": [
+          {
+            "type": "Physical",
+            "value": 70
+          },
+          {
+            "type": "Cold",
+            "value": 70
+          },
+          {
+            "type": "Fire",
+            "value": 70
+          },
+          {
+            "type": "Poison",
+            "value": 125
+          },
+          {
+            "type": "Energy",
+            "value": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "n5",
+      "type": "creature.ai",
+      "title": "Set AI",
+      "x": 1346,
+      "y": 14,
+      "props": {
+        "aiType": "AI_Melee",
+        "fightMode": "Aggressive",
+        "perception": 15
+      }
+    },
+    {
+      "id": "n7",
+      "type": "loot.pack",
+      "title": "Add Loot Pack",
+      "x": 423,
+      "y": 232,
+      "props": {
+        "pack": "FilthyRich",
+        "amount": 3,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n8",
+      "type": "loot.item",
+      "title": "Add Loot Item",
+      "x": 708,
+      "y": 234,
+      "props": {
+        "type": "ArmorOfFortune",
+        "chance": 100,
+        "min": 1,
+        "max": 1
+      }
+    },
+    {
+      "id": "n9",
+      "type": "loot.pack",
+      "title": "Add Loot Pack",
+      "x": 1014,
+      "y": 225,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 3,
+        "chance": 100
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n1",
+        "pin": 0
+      },
+      "to": {
+        "node": "n2",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n2",
+        "pin": 0
+      },
+      "to": {
+        "node": "n3",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n3",
+        "pin": 0
+      },
+      "to": {
+        "node": "n4",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n4",
+        "pin": 0
+      },
+      "to": {
+        "node": "n5",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n7",
+        "pin": 0
+      },
+      "to": {
+        "node": "n8",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n8",
+        "pin": 0
+      },
+      "to": {
+        "node": "n9",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n1",
+        "pin": 1
+      },
+      "to": {
+        "node": "n7",
+        "pin": 1
+      }
+    }
+  ],
+  "meta": {
+    "updated": "2026-12-05T09:20:53.979Z"
+  }
+}

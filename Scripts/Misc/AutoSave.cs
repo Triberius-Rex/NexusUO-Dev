@@ -1,6 +1,7 @@
 using Server.Commands;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 
@@ -14,6 +15,12 @@ namespace Server.Misc
             "Second Backup",
             "Most Recent"
         };
+
+        //
+        // How many dated content folders are kept. The fifth week's save
+        // deletes the oldest, so the window rolls instead of growing.
+        //
+        private const int WeeklyContentKept = 4;
 
         //
         // How the audit trail is named in the console. Path.Combine so the
@@ -176,18 +183,146 @@ namespace Server.Misc
                 if (Directory.Exists(mostRecent))
                     Preserve(pending, rootFolder, "Saves");
                 else
-                    MoveWithRetry(pending, mostRecent, 6);
+                    MoveOrCopyTree(pending, mostRecent);
             }
 
             //
             // Move Saves/ aside *before* the rotation. The rotation shifts and
             // deletes the oldest folder, so rotating first meant every refused
             // move still cost a backup: on 2026-12-08 three failed attempts
-            // left a single folder. A refused move now aborts here with every
+            // left a single folder. The move happens here, before anything has
+            // rotated, so a run that cannot produce a snapshot leaves every
             // existing backup untouched.
             //
+            // A move is refused outright while anything holds a handle
+            // anywhere under the tree - a sync client, a scanner, an open
+            // editor, or a handle the shard itself is holding - and on
+            // 2026-12-08 the running shard held Saves/Crucible, so the move
+            // was denied every fifteen minutes and no backup was taken at all.
+            // The backup only needs a snapshot, not exclusive access, so a
+            // refused move falls back to moving the children one at a time,
+            // and copies only a child that refuses as well: the rotation, the
+            // promotion and the retention are unchanged, and Saves/ simply
+            // stays live for the world save to overwrite.
+            //
+            bool movedCrucible = false;
+
             if (Directory.Exists(saves))
-                MoveWithRetry(saves, pending, 6);
+            {
+                try
+                {
+                    MoveWithRetry(saves, pending, 6);
+
+                    movedCrucible = Directory.Exists(Path.Combine(pending, "Crucible"));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    //
+                    // One plain line, not ExceptionLogging. That helper always
+                    // prints a red "Caught Exception:" block, and anyone
+                    // reading the console reads that as a failed backup even
+                    // though the copy below is the backup. A refusal that the
+                    // copy does not survive rethrows into RunBackup, which
+                    // still reports it the loud way.
+                    //
+                    Console.WriteLine(
+                        $"WARNING: Saves could not be moved aside ({e.Message}); moving its contents instead.");
+
+                    //
+                    // A pending folder that is still here means the recovery
+                    // step above could not put the previous run back. Moving
+                    // into it would blend two saves in one folder, so this run
+                    // gives up instead.
+                    //
+                    if (Directory.Exists(pending))
+                        throw;
+
+                    //
+                    // The container can be refused while everything inside it
+                    // is free, which is what this machine does: Directory.Move
+                    // of Saves/ is denied in a millisecond with no process
+                    // holding it, while all 20 children rename fine one at a
+                    // time. Moving the children costs milliseconds and leaves
+                    // the same snapshot in Saves-Pending, so the 63 MB tree is
+                    // never copied for a refusal on the container alone. A child
+                    // that refuses as well is copied on its own, and the live
+                    // copy of it stays where it is.
+                    //
+                    List<string> movedChildren = new List<string>();
+
+                    try
+                    {
+                        Directory.CreateDirectory(pending);
+
+                        foreach (string child in Directory.GetFileSystemEntries(saves))
+                        {
+                            string name = Path.GetFileName(child);
+                            string target = Path.Combine(pending, name);
+
+                            try
+                            {
+                                if (Directory.Exists(child))
+                                    MoveWithRetry(child, target, 6);
+                                else
+                                    MoveFileWithRetry(child, target, 6);
+
+                                movedChildren.Add(name);
+
+                                if (name == "Crucible")
+                                    movedCrucible = true;
+                            }
+                            catch (Exception childError) when (
+                                childError is IOException || childError is UnauthorizedAccessException)
+                            {
+                                Console.WriteLine(
+                                    $"WARNING: {name} could not be moved aside ({childError.Message}); copying it instead.");
+
+                                if (Directory.Exists(child))
+                                    CopyTree(child, target);
+                                else
+                                    CopyFile(child, target);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        //
+                        // Put back what already moved, so Saves/ is whole again,
+                        // and drop the partial snapshot: a folder holding some
+                        // of the save would be promoted as though it were all of
+                        // it. Nothing is deleted that Saves/ does not have.
+                        //
+                        for (int i = 0; i < movedChildren.Count; ++i)
+                        {
+                            string name = movedChildren[i];
+
+                            try
+                            {
+                                MoveWithRetry(
+                                    Path.Combine(pending, name),
+                                    Path.Combine(saves, name),
+                                    6);
+                            }
+                            catch (Exception restore)
+                            {
+                                Diagnostics.ExceptionLogging.LogException(restore);
+                            }
+                        }
+
+                        try
+                        {
+                            if (Directory.Exists(pending))
+                                Directory.Delete(pending, true);
+                        }
+                        catch (Exception cleanup)
+                        {
+                            Diagnostics.ExceptionLogging.LogException(cleanup);
+                        }
+
+                        throw;
+                    }
+                }
+            }
 
             //
             // The Crucible audit trail and its version history travel with
@@ -201,7 +336,12 @@ namespace Server.Misc
             // move would leave a stale copy behind whenever the move was
             // refused.
             //
-            bool holdCrucible = Directory.Exists(Path.Combine(pending, "Crucible"));
+            // A copied backup needs no hold: the move never took the live
+            // trail, so copying it back would overwrite whatever the shard
+            // appended while the copy was running.
+            //
+            bool holdCrucible =
+                movedCrucible && Directory.Exists(Path.Combine(pending, "Crucible"));
 
             if (holdCrucible)
             {
@@ -292,7 +432,7 @@ namespace Server.Misc
             }
 
             if (Directory.Exists(pending))
-                MoveWithRetry(pending, mostRecent, 6);
+                MoveOrCopyTree(pending, mostRecent);
 
             if (holdCrucible)
             {
@@ -317,6 +457,8 @@ namespace Server.Misc
 
             if (Directory.Exists(mostRecent))
                 CopyContent(mostRecent);
+
+            CopyWeeklyContent();
 
             return anySuccess;
         }
@@ -346,6 +488,110 @@ namespace Server.Misc
             //
             CopyFolder("Encyclopedia", target);
             CopyFolder("Data", target);
+        }
+
+        //
+        // One dated copy of the authored content per week, kept in a four week
+        // window. The anchor is the most recent Sunday at 00:00 local time, so
+        // the first save after it writes Backups/Content/<that Sunday>/ and
+        // every later save in the same week finds the folder and does nothing.
+        // The folder is named for the anchor, not the save, so a restart-heavy
+        // week still leaves one. On the fifth week the oldest folder goes, so
+        // the window rolls and the tree does not grow without end.
+        //
+        private static void CopyWeeklyContent()
+        {
+            DateTime now = DateTime.Now;
+            DateTime anchor = now.Date.AddDays(-(int)now.DayOfWeek);
+
+            string root = Path.Combine(Core.BaseDirectory, "Backups", "Content");
+            string target = Path.Combine(root, anchor.ToString("yyyy-MM-dd"));
+
+            if (Directory.Exists(target))
+                return;
+
+            string staging = target + ".partial";
+
+            try
+            {
+                if (Directory.Exists(staging))
+                    Directory.Delete(staging, true);
+
+                Directory.CreateDirectory(staging);
+
+                CopyFolder("Encyclopedia", staging);
+                CopyFolder("Data", staging);
+
+                //
+                // Rename last, so a half-written folder never wears the week's
+                // name and never blocks the next attempt.
+                //
+                Directory.Move(staging, target);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"WARNING: the weekly content copy failed: {e.Message}");
+                Diagnostics.ExceptionLogging.LogException(e);
+                return;
+            }
+
+            PruneWeeklyContent(root);
+        }
+
+        //
+        // Delete the oldest dated folders until WeeklyContentKept are left. A
+        // name that is not yyyy-MM-dd is not ours and is never touched, and the
+        // sort is ordinal because the name sorts by date as it stands.
+        //
+        private static void PruneWeeklyContent(string root)
+        {
+            string[] folders;
+
+            try
+            {
+                folders = Directory.GetDirectories(root);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"WARNING: the weekly content folders could not be listed: {e.Message}");
+                Diagnostics.ExceptionLogging.LogException(e);
+                return;
+            }
+
+            var dated = new List<string>();
+
+            foreach (string folder in folders)
+            {
+                if (DateTime.TryParseExact(
+                        Path.GetFileName(folder),
+                        "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.None,
+                        out _))
+                {
+                    dated.Add(folder);
+                }
+            }
+
+            dated.Sort(StringComparer.Ordinal);
+
+            while (dated.Count > WeeklyContentKept)
+            {
+                string oldest = dated[0];
+                dated.RemoveAt(0);
+
+                try
+                {
+                    Directory.Delete(oldest, true);
+
+                    Console.WriteLine($"Weekly content backup: removed {Path.GetFileName(oldest)}.");
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine($"WARNING: the weekly content backup {Path.GetFileName(oldest)} could not be removed: {e.Message}");
+                    Diagnostics.ExceptionLogging.LogException(e);
+                }
+            }
         }
 
         private static void CopyFolder(string name, string target)
@@ -425,6 +671,63 @@ namespace Server.Misc
                     (e is IOException || e is UnauthorizedAccessException))
                 {
                     Thread.Sleep(300);
+                }
+            }
+        }
+
+        //
+        // The four loose files inside Saves/ (PacketThrottles.bin and its
+        // neighbours) need File.Move, not Directory.Move, and they meet the same
+        // brief handles, so they get the same short retry.
+        //
+        private static void MoveFileWithRetry(string source, string destination, int attempts)
+        {
+            for (int attempt = 1; ; ++attempt)
+            {
+                try
+                {
+                    File.Move(source, destination);
+                    return;
+                }
+                catch (Exception e) when (
+                    attempt < attempts &&
+                    (e is IOException || e is UnauthorizedAccessException))
+                {
+                    Thread.Sleep(300);
+                }
+            }
+        }
+
+        //
+        // Promotion renames a folder that was filled moments earlier, and a
+        // scanner can hold a freshly written folder for seconds: on 2026-12-08
+        // the per-child move filled Saves-Pending and the rename into
+        // "Most Recent" was denied, which left the rotation without its newest
+        // slot and the save without a backup at all. Twenty attempts - six
+        // seconds - then a copy, so a snapshot that was written is always
+        // promoted. The copy runs only when the rename keeps failing.
+        //
+        private static void MoveOrCopyTree(string source, string destination)
+        {
+            try
+            {
+                MoveWithRetry(source, destination, 20);
+                return;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Console.WriteLine(
+                    $"WARNING: {Path.GetFileName(source)} could not be renamed to {Path.GetFileName(destination)} ({e.Message}); copying it instead.");
+
+                CopyTree(source, destination);
+
+                try
+                {
+                    Directory.Delete(source, true);
+                }
+                catch (Exception cleanup)
+                {
+                    Diagnostics.ExceptionLogging.LogException(cleanup);
                 }
             }
         }

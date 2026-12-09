@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ringofthecircle",
+  "name": "RingoftheCircle",
+  "kind": "item",
+  "baseType": "GoldRing",
+  "overrides": {
+    "Name": "Ring of the Circle"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-06T23:26:07.309Z"
+  }
+}

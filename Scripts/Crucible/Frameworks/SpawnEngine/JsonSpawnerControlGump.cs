@@ -37,7 +37,7 @@ namespace Server.Engines.JsonSpawner
         {
             AddPage(0);
 
-            AddBackground(0, 0, 730, 600, 5054);
+            AddBackground(0, 0, 830, 600, 5054);
 
             AddLabel(20, 20, 1152, "Json Spawner Control Matrix");
             AddLabel(20, 40, 1152, $"Spawner Id: {_id}");
@@ -403,6 +403,27 @@ namespace Server.Engines.JsonSpawner
                     500 + i,
                     tierRequirement.ToString());
 
+                //
+                // Stack: one item of Min-Max amount when ticked, one item
+                // of amount 1 per count when not. It is read on Apply with
+                // the rest of the row, so toggling it does not throw away
+                // the text entries being typed.
+                //
+
+                AddCheck(
+                    700,
+                    y + 2,
+                    210,
+                    211,
+                    JsonSpawnerEngine.UsesStack(entry),
+                    8000 + i);
+
+                AddLabel(
+                    722,
+                    y,
+                    1152,
+                    "Stack");
+
                 y += 25;
             }
 
@@ -663,6 +684,14 @@ namespace Server.Engines.JsonSpawner
                 var updatedEntries =
                     _def.SpawnEntries;
 
+                int firstOnPage =
+                    _page * EntriesPerPage;
+
+                int lastOnPage =
+                    Math.Min(
+                        firstOnPage + EntriesPerPage,
+                        updatedEntries.Count);
+
                 for (int i = 0; i < updatedEntries.Count; i++)
                 {
                     var entry = updatedEntries[i];
@@ -694,6 +723,25 @@ namespace Server.Engines.JsonSpawner
                             out var t))
                     {
                         entry.Tier = t;
+                    }
+
+                    //
+                    // The Stack switch only exists for the rows on screen,
+                    // and a switch that is not in the packet reads false.
+                    // Applying it to every entry would therefore clear the
+                    // flag on every row of every other page.
+                    //
+                    if (i >= firstOnPage && i < lastOnPage)
+                    {
+                        //
+                        // A tick on a template that cannot stack is
+                        // ignored rather than stored: the engine would
+                        // never honour it, and leaving it set would keep
+                        // Min/Max looking like a pile size.
+                        //
+                        entry.SpawnAsStack =
+                            info.IsSwitched(8000 + i) &&
+                            JsonSpawnerEngine.CanStack(entry);
                     }
 
                     entry.Validate();

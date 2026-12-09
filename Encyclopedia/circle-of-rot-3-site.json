@@ -1,0 +1,42 @@
+{
+  "httpStatus": 200,
+  "version": 1,
+  "id": "circle-of-rot-3-site",
+  "name": "Where the Circle Met",
+  "kind": "quest",
+  "title": "Where the Circle Met",
+  "description": "The writ\u0027s coordinates are west of Yew, in the old grave field. Stand where the circle stood and something will be waiting to keep it.",
+  "offer": "Go to the grave field and stand where they stood. Come back changed or not at all.",
+  "refuse": "Then you will never know what the bones were for.",
+  "inProgress": "The grave field, west of Yew. Whatever keeps the circle must fall before it can be broken.",
+  "complete": "You broke the circle. Take this, and forget the coordinates.",
+  "restartDelaySeconds": -1,
+  "doneOnce": false,
+  "chain": "circle-of-rot",
+  "requires": [
+    "circle-of-rot-1-bones",
+    "circle-of-rot-2-writ"
+  ],
+  "objectives": [
+    {
+      "kind": "ambush",
+      "amount": 1,
+      "definition": "circle-keeper",
+      "location": "722,1119,Felucca",
+      "radius": 5,
+      "message": "The circle closes. Something wearing its bones stands up."
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 750
+    },
+    {
+      "kind": "item",
+      "amount": 1,
+      "type": "GoldRing",
+      "name": "a ring of the circle"
+    }
+  ]
+}

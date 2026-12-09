@@ -84,6 +84,10 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     await CreateNodeAsync(context);
                     return;
 
+                case "node/copy":
+                    await CopyNodeAsync(context);
+                    return;
+
                 case "map.png":
                     await SendMapImageAsync(context);
                     return;
@@ -611,7 +615,14 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 entry.MinCount = Math.Max(1, item.Min);
                 entry.MaxCount = Math.Max(1, item.Max);
                 entry.Tier = item.Tier < 1 ? 1 : item.Tier;
-                entry.SpawnAsStack = item.Stack;
+                //
+                // The same safeguard as the gump: a template that cannot
+                // stack ignores the tick, so a stale page cannot save a
+                // flag the engine would refuse to honour.
+                //
+                entry.SpawnAsStack =
+                    item.Stack &&
+                    JsonSpawnerEngine.CanStack(entry);
                 entry.SpawnArguments = item.Args ?? new List<string>();
                 entry.Properties = item.Properties == null
                     ? new Dictionary<string, string>(
@@ -849,6 +860,125 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 z = location.Z,
                 queued = !JsonSpawnerEngine.DatabaseWriteBlocked,
                 message = $"Node created at {location} on {mapName}."
+            };
+        }
+
+        //
+        // A copy is a new node, not a second reference to the same one:
+        // new id, new EntryIds, its own state and its own population.
+        // The source is only read, so a node can be copied while it is
+        // partway through a progressive run.
+        //
+        private static async Task CopyNodeAsync(HttpContext context)
+        {
+            CopyNodeRequest request =
+                await ReadJsonAsync<CopyNodeRequest>(context);
+
+            if (request == null ||
+                String.IsNullOrWhiteSpace(request.Id))
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Malformed copy payload." },
+                    400);
+
+                return;
+            }
+
+            object result = await OnGameThread(() => CopyNode(request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object CopyNode(CopyNodeRequest request)
+        {
+            if (!JsonSpawnerEngine.Definitions.TryGetValue(
+                    request.Id,
+                    out SpawnDefinition source))
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Node '{request.Id}' no longer exists."
+                };
+            }
+
+            string mapName = String.IsNullOrWhiteSpace(request.Map)
+                ? source.MapName
+                : CanonicalMap(request.Map);
+
+            Map map = ResolveMap(mapName);
+
+            if (map == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            if (!request.X.HasValue || !request.Y.HasValue)
+            {
+                return new
+                {
+                    ok = false,
+                    error = "A copy needs a place to land."
+                };
+            }
+
+            int x = Math.Max(0, Math.Min(map.Width - 1, request.X.Value));
+            int y = Math.Max(0, Math.Min(map.Height - 1, request.Y.Value));
+
+            //
+            // The click point goes through the same surface check a
+            // dragged pin gets, so a copy dropped on a hill sits on it
+            // instead of inside it.
+            //
+            Point3D location = new Point3D(
+                x,
+                y,
+                TileValidator.ResolveSurfaceHeight(
+                    map,
+                    x,
+                    y,
+                    request.Z ?? source.Location.Z));
+
+            string id = Guid.NewGuid().ToString();
+
+            SpawnDefinition copy = JsonSpawnerEngine.CopyNode(
+                request.Id,
+                id,
+                location,
+                map);
+
+            if (copy == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Node '{request.Id}' could not be copied."
+                };
+            }
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Copied node '{request.Id}' to '{id}' " +
+                $"at {location} on {mapName} " +
+                $"({copy.SpawnEntries.Count} entries)");
+
+            return new
+            {
+                ok = true,
+                id,
+                source = request.Id,
+                map = mapName,
+                x = location.X,
+                y = location.Y,
+                z = location.Z,
+                entries = copy.SpawnEntries.Count,
+                queued = !JsonSpawnerEngine.DatabaseWriteBlocked,
+                message = $"Copied '{request.Id}' to {location} on {mapName} " +
+                          $"as a new node with {copy.SpawnEntries.Count} entries."
             };
         }
 
@@ -1257,6 +1387,17 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             object payload,
             int status = 200)
         {
+            //
+            // A page that navigated away or cancelled the request has no
+            // socket left. Writing to it throws, and a response that never
+            // finishes is what Kestrel reports as "application never
+            // completed".
+            //
+            if (context.RequestAborted.IsCancellationRequested)
+            {
+                return;
+            }
+
             context.Response.StatusCode = status;
             context.Response.ContentType = "application/json; charset=utf-8";
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -1341,6 +1482,19 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             public int Z { get; set; }
 
             public int Radius { get; set; }
+        }
+
+        private sealed class CopyNodeRequest
+        {
+            public string Id { get; set; }
+
+            public string Map { get; set; }
+
+            public int? X { get; set; }
+
+            public int? Y { get; set; }
+
+            public int? Z { get; set; }
         }
 
         private sealed class NodeDetail

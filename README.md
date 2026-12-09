@@ -27,7 +27,7 @@ upstream merge a merge and not an archaeology project.
 
 Three decisions carry most of the design:
 
-**1. Middleware, not edits.** [Crucible](Documentation/prototyping-framework.md) is a small
+**1. Middleware, not edits.** [Crucible](Documentation/Engineering/prototyping-framework.md) is a small
 framework host inside the server. It discovers `IFramework` implementations in both assemblies at
 boot, registers their modules, and gets out of the way. New functionality ships as a Crucible
 framework; the core stays clean enough to debug and to upgrade.
@@ -108,7 +108,7 @@ just changed:
 - **A leading `@` forces the default.** `@Port=2595` parses fine, logs nothing, and ignores the
   value — the single most invisible way to break a setting in this tree.
 
-Both are covered in [Documentation/config.md](Documentation/config.md).
+Both are covered in [Documentation/Engineering/config.md](Documentation/Engineering/config.md).
 
 ## Repository layout
 
@@ -122,24 +122,29 @@ Data/                regions, decoration, store data
 Spawns/              XML spawn databases (JSON output is git-ignored)
 Encyclopedia/        per-definition metadata (git-ignored, local)
 Config/              .cfg per subsystem
-Documentation/       one markdown per system, engineering set
+Documentation/       Engineering/ per-system engineering docs, user/ end-user guides
 Saves/  Backups/     runtime world state and rotated backups (git-ignored)
 ```
 
 ## Documentation
 
-Every system has its own document under `Documentation/`. Start with these:
+One file name per system, in two trees:
 
-| Document | Covers |
+- `Documentation/Engineering/` — how each system is built: architecture, decisions, rejected
+  alternatives, verification status, known gaps. Start with the table below.
+- `Documentation/user/` — how players, staff and operators use it: commands with access levels,
+  gump labels, web pages, safe procedures. Index: [user/README.md](Documentation/user/README.md).
+
+| Engineering document | Covers |
 | --- | --- |
-| [prototyping-framework.md](Documentation/prototyping-framework.md) | The definition graph, node model, revision guards |
-| [crucible-content-registry.md](Documentation/crucible-content-registry.md) | How frameworks and definitions are discovered |
-| [spawn-engine.md](Documentation/spawn-engine.md) | The JSON spawn engine that replaced the timer-driven spawner |
-| [content-audit.md](Documentation/content-audit.md) | Revision tokens, audit trail, history snapshots |
-| [content-backups.md](Documentation/content-backups.md) | World backup rotation and the audit-trail staging order |
-| [config.md](Documentation/config.md) | How config keys resolve, and the two silent failure modes |
-| [linux-portability.md](Documentation/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
-| [licensing.md](Documentation/licensing.md) | What is under which license, and why |
+| [prototyping-framework.md](Documentation/Engineering/prototyping-framework.md) | The definition graph, node model, revision guards |
+| [crucible-content-registry.md](Documentation/Engineering/crucible-content-registry.md) | How frameworks and definitions are discovered |
+| [spawn-engine.md](Documentation/Engineering/spawn-engine.md) | The JSON spawn engine that replaced the timer-driven spawner |
+| [content-audit.md](Documentation/Engineering/content-audit.md) | Revision tokens, audit trail, history snapshots |
+| [content-backups.md](Documentation/Engineering/content-backups.md) | World backup rotation and the audit-trail staging order |
+| [config.md](Documentation/Engineering/config.md) | How config keys resolve, and the two silent failure modes |
+| [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
+| [licensing.md](Documentation/Engineering/licensing.md) | What is under which license, and why |
 
 In-game operator commands are listed in [Documentation/user/commands.md](Documentation/user/commands.md).
 
@@ -158,7 +163,7 @@ Three origins meet in this repository, and one of them is still open:
 
 Ultima Online client data is Electronic Arts' and is not distributed here. The full inventory,
 the spawn-data provenance and the open licensing question are set out in
-[Documentation/licensing.md](Documentation/licensing.md).
+[Documentation/Engineering/licensing.md](Documentation/Engineering/licensing.md).
 
 ## Credits
 

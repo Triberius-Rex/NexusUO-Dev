@@ -1,5 +1,6 @@
 using Server.Commands;
 using Server.Mobiles;
+using Server.Regions;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -58,8 +59,24 @@ namespace Server.Items
 
         private static List<FillableContainer> _PostLoadCheck = new List<FillableContainer>();
 
+        //
+        // Chests that were saved with their loot still in a bag (version 4).
+        //
+        private static List<FillableContainer> _PostLoadUnpack = new List<FillableContainer>();
+
         public static void CheckPostLoad()
         {
+            if (_PostLoadUnpack != null)
+            {
+                for (int i = 0; i < _PostLoadUnpack.Count; i++)
+                {
+                    _PostLoadUnpack[i].UnpackLegacyLoot();
+                }
+
+                ColUtility.Free(_PostLoadUnpack);
+                _PostLoadUnpack = null;
+            }
+
             for (int i = 0; i < _PostLoadCheck.Count; i++)
             {
                 _PostLoadCheck[i].CheckRespawn();
@@ -100,6 +117,25 @@ namespace Server.Items
 
         protected FillableContent m_Content;
         protected DateTime m_NextRespawnTime;
+
+        //
+        // Set when the trade came from AcquireByRegion (a dungeon) instead of
+        // a shopkeeper. Such a chest also gets one loot pack.
+        //
+        private bool m_DungeonLoot;
+
+        //
+        // The items of this chest's loot pack, lying loose in the chest. They
+        // are replaced on every refill, and only while they are still inside
+        // the chest.
+        //
+        private readonly List<Item> m_LootItems = new List<Item>();
+
+        //
+        // A version 4 save kept the whole pack in one bag. The bag is held
+        // here until the world has loaded, then its items are laid out loose.
+        //
+        private Item m_LegacyLootBag;
 
         public FillableContainer(int itemID)
             : base(itemID)
@@ -166,6 +202,9 @@ namespace Server.Items
                         Items[i].Delete();
                 }
 
+                m_LootItems.Clear();
+                m_LegacyLootBag = null;
+
                 Respawn(true);
             }
         }
@@ -195,12 +234,160 @@ namespace Server.Items
         public virtual void AcquireContent()
         {
             if (m_Content != null)
+            {
                 return;
+            }
 
-            m_Content = FillableContent.Acquire(GetWorldLocation(), Map);
+            m_Content = FillableContent.Acquire(GetWorldLocation(), Map, out m_DungeonLoot);
 
-            if (m_Content != null)
-                Respawn();
+            if (m_Content == null)
+            {
+                return;
+            }
+
+            Respawn();
+        }
+
+        //
+        // One pack of loot, rolled fresh on every refill and dropped loose in
+        // the chest. The old pack is removed first, so the chest never keeps
+        // the loot a player left behind, and only items that are still inside
+        // the chest are touched: anything a player carried off is left alone.
+        // A dungeon chest is opened under attack, so the player must be able
+        // to take one item at a time instead of opening a bag first.
+        //
+        private void RerollLoot()
+        {
+            ClearLoot();
+
+            if (!m_DungeonLoot || Deleted)
+            {
+                return;
+            }
+
+            //
+            // LootPack rolls into a container, so roll into a bag that never
+            // enters the world and then move each item out of it.
+            //
+            var pack = new Bag();
+
+            RollLootPack().Generate(this, pack, LootStage.Death, 0, false);
+
+            var rolled = new List<Item>(pack.Items);
+
+            for (int i = 0; i < rolled.Count; ++i)
+            {
+                Item item = rolled[i];
+
+                if (item.Deleted)
+                {
+                    continue;
+                }
+
+                DropItem(item);
+
+                if (!item.Deleted)
+                {
+                    m_LootItems.Add(item);
+                }
+            }
+
+            rolled.Clear();
+
+            pack.Delete();
+        }
+
+        private void ClearLoot()
+        {
+            for (int i = 0; i < m_LootItems.Count; ++i)
+            {
+                Item item = m_LootItems[i];
+
+                if (item != null && !item.Deleted && item.Parent == this)
+                {
+                    item.Delete();
+                }
+            }
+
+            m_LootItems.Clear();
+        }
+
+        //
+        // A version 4 chest held its pack in one bag. Move the items into the
+        // chest and delete the bag. A bag a player carried off is left alone.
+        //
+        private void UnpackLegacyLoot()
+        {
+            Item bag = m_LegacyLootBag;
+
+            m_LegacyLootBag = null;
+
+            if (bag == null || bag.Deleted || bag.Parent != this)
+            {
+                return;
+            }
+
+            if (!(bag is Container pack))
+            {
+                return;
+            }
+
+            var items = new List<Item>(pack.Items);
+
+            for (int i = 0; i < items.Count; ++i)
+            {
+                Item item = items[i];
+
+                if (item.Deleted)
+                {
+                    continue;
+                }
+
+                DropItem(item);
+
+                if (!item.Deleted)
+                {
+                    m_LootItems.Add(item);
+                }
+            }
+
+            items.Clear();
+
+            pack.Delete();
+        }
+
+        //
+        // Weighted for a container that refills itself for ever. Rich is the
+        // anchor at half the chests; Average, Meager and Poor follow on a
+        // halving curve; FilthyRich is the rarest at 1 in 30. UltraRich and
+        // SuperBoss never drop from a chest: 1,600 or 2,000 gold on a ten
+        // minute refill is not a chest, it is a mine.
+        //
+        public static LootPack RollLootPack()
+        {
+            int roll = Utility.Random(10000);
+
+            if (roll < 5000) // 50.00%
+            {
+                return LootPack.Rich;
+            }
+
+            if (roll < 7667) // 26.67%
+            {
+                return LootPack.Average;
+            }
+
+            if (roll < 9000) // 13.33%
+            {
+                return LootPack.Meager;
+            }
+
+            if (roll < 9667) // 6.67%
+            {
+                return LootPack.Poor;
+            }
+
+            return LootPack.FilthyRich; // 3.33%
         }
 
         public override void OnItemRemoved(Item item)
@@ -208,6 +395,10 @@ namespace Server.Items
             CheckRespawn();
         }
 
+        //
+        // Trade goods only. The loot pack is left out, so a large pack cannot
+        // fill the chest on its own and stop the restock timer.
+        //
         public int GetItemsCount()
         {
             int count = 0;
@@ -215,6 +406,11 @@ namespace Server.Items
             for (var index = 0; index < Items.Count; index++)
             {
                 Item item = Items[index];
+
+                if (m_LootItems.Contains(item))
+                {
+                    continue;
+                }
 
                 count += item.Amount;
             }
@@ -224,6 +420,25 @@ namespace Server.Items
 
         public void CheckRespawn()
         {
+            //
+            // A container with no content type gets one more chance here, so
+            // a chest that is out of every vendor's reach (or that was saved
+            // before the region fallback existed) fills on the next load or
+            // item removal. AcquireContent() runs Respawn(), which comes back
+            // to this method with the type set.
+            //
+            if (m_Content == null)
+            {
+                AcquireContent();
+
+                if (m_Content == null)
+                {
+                    RemoveTimer();
+                }
+
+                return;
+            }
+
             bool canSpawn = m_Content != null && !Deleted && GetItemsCount() <= SpawnThreshold && !Movable && Parent == null && !IsLockedDown && !IsSecure;
 
             if (canSpawn)
@@ -250,6 +465,8 @@ namespace Server.Items
                 return;
 
             GenerateContent(all);
+
+            RerollLoot();
 
             if (IsLockable && !Locked)
             {
@@ -360,7 +577,16 @@ namespace Server.Items
         public override void Serialize(GenericWriter writer)
         {
             base.Serialize(writer);
-            writer.WriteEncodedInt(2); // version
+            writer.WriteEncodedInt(5); // version
+
+            writer.WriteEncodedInt(m_LootItems.Count);
+
+            for (int i = 0; i < m_LootItems.Count; ++i)
+            {
+                writer.Write(m_LootItems[i]);
+            }
+
+            writer.Write(m_DungeonLoot);
 
             writer.Write(TotalTraps);
             writer.Write(MaxSpawnCount);
@@ -385,6 +611,45 @@ namespace Server.Items
 
             switch (version)
             {
+                case 5:
+                    {
+                        int count = reader.ReadEncodedInt();
+
+                        for (int i = 0; i < count; ++i)
+                        {
+                            Item item = reader.ReadItem();
+
+                            if (item != null && !item.Deleted)
+                            {
+                                m_LootItems.Add(item);
+                            }
+                        }
+
+                        goto case 3;
+                    }
+                case 4:
+                    {
+                        m_LegacyLootBag = reader.ReadItem();
+
+                        if (m_LegacyLootBag != null)
+                        {
+                            if (_PostLoadUnpack != null)
+                            {
+                                _PostLoadUnpack.Add(this);
+                            }
+                            else
+                            {
+                                UnpackLegacyLoot();
+                            }
+                        }
+
+                        goto case 3;
+                    }
+                case 3:
+                    {
+                        m_DungeonLoot = reader.ReadBool();
+                        goto case 2;
+                    }
                 case 2:
                     {
                         TotalTraps = reader.ReadInt();
@@ -1581,6 +1846,17 @@ namespace Server.Items
 
         public static FillableContent Acquire(Point3D loc, Map map)
         {
+            return Acquire(loc, map, out _);
+        }
+
+        //
+        // fromRegion reports that the answer came from AcquireByRegion, which
+        // means the chest stands in a dungeon and gets the loot pack too.
+        //
+        public static FillableContent Acquire(Point3D loc, Map map, out bool fromRegion)
+        {
+            fromRegion = false;
+
             if (map == null || map == Map.Internal)
                 return null;
 
@@ -1618,7 +1894,49 @@ namespace Server.Items
 
             eable.Free();
 
+            //
+            // No vendor of a known trade is within reach. A dungeon has none
+            // at all, so the region supplies the type there. Anywhere else
+            // the chest keeps waiting for a vendor or an explicit
+            // ContentType, because a guessed trade in a town would hide a
+            // misplaced or mistyped chest.
+            //
+            content = AcquireByRegion(loc, map);
+            fromRegion = content != null;
+
             return content;
+        }
+
+        //
+        // Region fallback for a container that is nowhere near a vendor.
+        // Only dungeons are handled. Add another branch here when a region
+        // needs a trade of its own.
+        //
+        public static FillableContent AcquireByRegion(Point3D loc, Map map)
+        {
+            if (map == null || map == Map.Internal)
+            {
+                return null;
+            }
+
+            Region region = Region.Find(loc, map);
+
+            if (region != null && region.IsPartOf<DungeonRegion>())
+            {
+                return RandomContentType();
+            }
+
+            return null;
+        }
+
+        //
+        // One roll of all 35 stock trades. The result is written into the
+        // container, so a chest keeps the trade it rolled for as long as it
+        // exists; the roll happens again only if the trade is cleared.
+        //
+        private static FillableContent RandomContentType()
+        {
+            return m_ContentTypes[Utility.Random(m_ContentTypes.Length)];
         }
 
         public virtual Item Construct()

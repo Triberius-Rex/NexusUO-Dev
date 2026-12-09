@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "id": "junk-merchant",
+  "name": "Junk Merchant",
+  "kind": "creature",
+  "baseType": "PrototypeVendor",
+  "overrides": {},
+  "capabilities": [],
+  "suppress": [],
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "vendor.catalogue",
+      "title": "Vendor Catalogue",
+      "x": 399,
+      "y": 133,
+      "props": {
+        "buy": [
+          {
+            "type": "IronwoodCompositeBow",
+            "price": 100,
+            "amount": 10,
+            "stack": "500"
+          }
+        ],
+        "sell": [
+          {
+            "type": "OrcMask",
+            "price": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "n2",
+      "type": "event.onProximity",
+      "title": "On Proximity",
+      "x": 401,
+      "y": 248,
+      "props": {
+        "lines": "Wanna buy a duck?\nHey you, yes, you.  Buy something!\n",
+        "radius": 3,
+        "cooldown": 10,
+        "hue": "0x35"
+      }
+    }
+  ],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-06T01:32:46.050Z"
+  }
+}

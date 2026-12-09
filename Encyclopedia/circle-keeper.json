@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "circle-keeper",
+  "name": "Keeper of the Circle",
+  "kind": "creature",
+  "baseType": "BoneKnight",
+  "overrides": {
+    "Name": "Keeper of the Circle"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "editor": "hello-world/prototyping-lab"
+}

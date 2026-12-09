@@ -194,6 +194,11 @@ namespace Server.Engines.JsonSpawner
         // Items do not need a mobile-sized footprint: a tile that fits
         // the item's own height on the surface is enough.
         //
+        // The centre is the fallback, not the first answer. Returning it
+        // as soon as the middle tile fit - which it almost always does -
+        // put every item on the node's own point and left Radius with no
+        // effect on items at all.
+        //
         public static Point3D FindValidItemTile(
             Map map,
             Point3D center,
@@ -204,9 +209,6 @@ namespace Server.Engines.JsonSpawner
                 return center;
 
             int height = Math.Max(1, item.ItemData.CalcHeight);
-
-            if (map.CanFit(center.X, center.Y, center.Z, height, false, false))
-                return center;
 
             for (int i = 0; i < 50; i++)
             {

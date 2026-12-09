@@ -1,0 +1,88 @@
+# NexusUO user documentation
+
+This tree is written for the people who *use* the shard and its tools: players, GMs, event
+staff, content authors and shard operators. It describes what a thing does, what you type,
+which page you open and what can go wrong at the keyboard.
+
+It is not the place for how the code works. Every page here has an engineering counterpart in
+`../Engineering/` with the same file name, holding the architecture, the decisions, the
+rejected alternatives and the verification status. Each user page ends with a pointer to it.
+
+| If you want to | Read |
+| --- | --- |
+| know every command added to the shard | [commands.md](commands.md) |
+| build, tune or audit spawn nodes | [spawn-engine.md](spawn-engine.md) |
+| make creatures march a route | [invasion-spawners.md](invasion-spawners.md) |
+| plan spawns by area and export regions | [spawn-regions.md](spawn-regions.md) |
+| run a timed event with phases and rewards | [event-engine.md](event-engine.md) |
+| author a quest and hand it to a player | [quest-engine.md](quest-engine.md) |
+| write a creature or item definition | [prototyping-framework.md](prototyping-framework.md) |
+| add or change an opposition pairing | [tribes.md](tribes.md) |
+| edit tribe data from the browser safely | [tribe-tools.md](tribe-tools.md) |
+| place a door or gate exactly | [door-placer.md](door-placer.md) |
+| fight or staff a champion spawn | [champion-system.md](champion-system.md) |
+| know what the Death Knight does and drops | [death-knight.md](death-knight.md) |
+| run or play the Echo of Mondain | [echo-of-mondain.md](echo-of-mondain.md) |
+| price and stock the Ultima Store | [ultima-store.md](ultima-store.md) |
+| see who changed a definition and roll it back | [content-audit.md](content-audit.md) |
+| read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
+| change a setting without silently breaking it | [config.md](config.md) |
+| take, verify or restore a backup | [content-backups.md](content-backups.md) |
+| fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
+| send a wall or a circle of fire across the field | [moving-fire-wall.md](moving-fire-wall.md) |
+
+`commands.md` is the master command list and the copy served at `/commands`. The other pages
+describe a system's workflow and only repeat a command where the flow needs it; when the two
+disagree, `commands.md` is the one to correct.
+
+## The web UI
+
+The shard serves a small site on its web port (`5000` in this install). Pages are only visible
+to a signed-in account of sufficient access level; signing in uses the same account name and
+password as the game client.
+
+| Route | Page | Lowest access |
+| --- | --- | --- |
+| `/` | Home | Player |
+| `/status` | Shard status | Player |
+| `/commands` | Command reference | Player |
+| `/documentation` | In-browser help articles | Player |
+| `/event-engine` | Event builder and runner | Seer |
+| `/tribe-tools` | Tribe pairing editor | Seer |
+| `/prototyping-lab` | Definition editor | Seer |
+| `/quest-engine` | Quest builder | Seer |
+| `/journal` | Content change audit | GameMaster |
+| `/spawn-manager` (alias `/spawn`) | Spawn map, node list and editor | GameMaster |
+
+`/commands` and `/documentation` are hand-kept copies of markdown in this tree, not rendered
+from it. An edit to `commands.md` wants the same edit in
+`Server/Crucible/Pages/commands.html`; the help articles are in
+`Server/Crucible/Pages/documentation.html`.
+
+## Systems without a user page
+
+These have engineering documents only, because there is nothing an end user does with them:
+
+| System | Why there is no user page |
+| --- | --- |
+| `../Engineering/licensing.md` | License inventory and provenance; no in-game or web surface |
+| `../Engineering/sector-activation.md` | World wake-up behaviour; nothing to configure at the keyboard |
+| `../Engineering/loot-fidelity.md` | How loot totals were matched to upstream data; no user action |
+| `../Engineering/script-index.md` | Script load order and disabling files; a repository matter |
+| `../Engineering/hello-world-webux.md` | How to add a web page or API; developer work |
+| `../Engineering/crucible-content-registry.md` | How definitions are discovered and resolved |
+| `../Engineering/node-survey.md` | Inventory of the behaviour graph; planning material |
+| `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
+| `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
+
+## How these pages are written
+
+- Second person, task first: what you do, in order, then what it should look like.
+- Real names only - the exact command, gump label, button, field or file path you will see.
+  If a page names a button, it was read out of the shipped page, not remembered.
+- Access levels match `commands.md`. Every command table states the level it needs.
+- No class names, no line numbers, no build or test chatter. That belongs in `../Engineering/`.
+- Limitations are stated plainly, in the section where they matter, rather than omitted.
+
+When you change a system's behaviour, update both pages in the same change: the engineering
+page for what was built and verified, the user page for what the user now does differently.

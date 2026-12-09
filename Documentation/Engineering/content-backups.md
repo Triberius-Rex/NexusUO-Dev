@@ -1,0 +1,382 @@
+# Content Backups
+
+## Purpose
+
+The shard's content — item and creature definitions, events, quests, tribes and
+the region data documents resolve against — lives outside `Saves/`. The world
+backup in `Scripts/Misc/AutoSave.cs` only ever moved `Saves/`, so every automatic
+backup was a snapshot of the world as it *is* and nothing about the world as it
+was *made*. Delete a definition, or rename a region, and the three rolling world
+backups restore items the shard can no longer describe.
+
+Both content trees are now copied into the same backup folder on every world
+save, so the existing rotation carries them with the save they belong to.
+
+## File map
+
+| File | Owns |
+| --- | --- |
+| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores `Saves/Crucible`, and calls `CopyContent`; `CopyContent` copies the two trees into the snapshot; `CopyWeeklyContent` and `PruneWeeklyContent` keep the four week window in `Backups/Content/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
+| `Encyclopedia/` | The authored documents: definitions and quests as `Encyclopedia/<id>.json`, events as `Encyclopedia/events/<id>.json` |
+| `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
+
+At the time of writing `Encyclopedia/` is 13 files (48 KB) and `Data/` is 260
+files (2.4 MB), so a snapshot is roughly 2.5 MB and three rotations hold about
+7.5 MB.
+
+## How it works
+
+`AutoSave.Save()` is the pipeline every save goes through:
+
+1. `World.WaitForWriteCompletion()` — wait for any threaded save still flushing
+2. `RunBackup("Backups")` → `Backup("Backups")`
+3. `World.Save(true, new ThreadedSaveStrategy())`
+4. on failure, `RunBackup("FailedSaves")` and a blocking save
+
+The wait belongs **before** the backup, not after it. `Backup` moves `Saves/`,
+and a save that is still writing keeps handles open inside that tree, which is
+exactly what produces `IOException: Access to the path '...\Saves' is denied`.
+
+`Backup(folder)` runs in this order:
+
+1. clear `<rootFolder>/Temp/`, preserving anything a previous run left behind
+   (see below);
+2. put a leftover `Saves-Pending` back into "Most Recent", or preserve it under
+   `Recovered/` if that slot is occupied;
+3. move `Saves/` into `Backups/Automatic/Saves-Pending` — **before** the
+   rotation, so a refused move never costs an existing backup. When the
+   container refuses, move its children into `Saves-Pending` one at a time and
+   copy only a child that refuses as well, then carry on;
+4. hold `Saves-Pending/Crucible` in `Temp/Crucible`;
+5. copy the held trail straight back to `Saves/Crucible`, so the live log is
+   restored before anything else in the run can fail;
+6. rotate the three names in `m_Backups` — "Most Recent" → "Second Backup" →
+   "Third Backup" → deleted. The oldest is renamed into `Temp/Oldest-<utc>`
+   first, because `Temp/` is already holding the trail and cannot itself be the
+   rename target;
+7. move `Saves-Pending` into "Most Recent";
+8. delete the held copy in `Temp/`;
+9. copy `Encyclopedia/` and `Data/` into "Most Recent".
+
+`World.Save` recreates the rest of `Saves/` afterwards.
+
+`Saves/Crucible` is the exception to that move. The content audit trail and its
+version history are written by `ContentAudit`, not by `World.Save`, so a plain
+move carried them into the backup and left the live tree without them: the log
+restarted from the first save after every backup, and the folder only reappeared
+when something saved again. `Backup` holds `Saves-Pending/Crucible` in
+`Temp/Crucible` while the rotation runs, copies it back to `Saves/Crucible` once
+the promotion succeeds, and then deletes the held copy. The trail is therefore
+continuous on disk *and* present in every backup. Only a *move* needs the hold:
+a `Crucible` that was copied never left the live tree, so nothing is copied back
+over whatever the shard appended while the copy ran.
+
+A held copy that is still in `Temp/` at the start of the next backup means the
+copy back threw, so `Backup` does not simply clear `Temp/`: `Preserve` moves it
+to `<rootFolder>/Recovered/<label>-<utc>` first. Without that, the next run's
+cleanup would delete the only copy of the trail at the moment it is needed for
+recovery. The same helper keeps a `Saves-Pending` that could not be promoted when
+the "Most Recent" slot was already occupied.
+
+`CopyContent(mostRecent)` runs immediately after that move and copies
+`Encyclopedia/` and `Data/` recursively into `Most Recent/Encyclopedia/` and
+`Most Recent/Data/`. Because they land inside the folder that was just promoted,
+the next rotation carries them without any further bookkeeping: three world
+backups, three matching content snapshots.
+
+`DailyBackups` and `FailedSaves` go through the same `RunBackup` → `Backup` path,
+so they get the same content copy. A failed save therefore also preserves what
+was live at the moment it failed.
+
+### The weekly content window
+
+Three rotations cover three saves, which is minutes of history. `Encyclopedia/`
+changes less often than the world but is hand-written, so a bad document found a
+week later has already rolled out of every folder. `CopyWeeklyContent()` runs
+from `Backup()` after a promotion and writes `Backups/Content/<yyyy-MM-dd>/`
+with `Encyclopedia/` and `Data/` inside it.
+
+The date is the most recent Sunday at 00:00 local time, not the date of the
+save:
+
+- the first save after that moment finds no folder and writes one;
+- every later save in the same week finds the folder and returns at once;
+- a week with many restarts still leaves one folder, because the name comes
+  from the anchor and not from the save.
+
+The copy is written into `<date>.partial` and renamed to `<date>` only after
+`CopyFolder` has finished, the same rule as `Saves-Pending`: a folder that wears
+the week's name must be complete, or the next save would skip an empty one. A
+run that fails leaves the `.partial` behind, and the next save deletes it and
+starts again.
+
+`PruneWeeklyContent(root)` runs after the rename. It lists the folders in
+`Backups/Content/`, keeps the names that parse as `yyyy-MM-dd`, sorts them
+ordinally — the name already sorts by date — and deletes the oldest until
+`WeeklyContentKept` (4) remain. The fifth week is therefore the one that costs
+the first, and the tree stays at four folders. A name that is not a date is not
+ours and is never touched. A folder that will not delete is one console line;
+the window is a convenience, not a precondition for the save.
+
+A backup folder holds the *contents* of `Saves/`, not a `Saves/` subfolder: after
+a rotation, `Most Recent/` contains `Accounts`, `Items`, `Mobiles` and the rest
+directly. `Encyclopedia/` and `Data/` therefore sit beside them, and a restore is
+one folder — copy its contents back into `Saves/`, and the two content trees back
+to the shard root.
+
+## Decisions
+
+- **Move `Saves/` aside before rotating.** The rotation deletes the oldest
+  folder, so rotating first meant a refused move still cost a backup — the
+  failure on 2026-12-08 destroyed two of the three. Staging into
+  `Saves-Pending` makes the expensive, failure-prone step a precondition of the
+  cheap one instead.
+- **A refused move is reported in one line, not through
+  `ExceptionLogging`.** The fallback handles it, so the console gets
+  `WARNING: Saves could not be moved aside (...); moving its contents instead.`
+  and nothing else. `ExceptionLogging.LogException` always prints a red
+  `Caught Exception:` block, which reads as a failed backup to anyone watching;
+  on 2026-12-08 that block appeared on every save while the backup itself
+  succeeded. The exception is not swallowed: a refusal that the fallback cannot
+  survive rethrows into `RunBackup`, which reports it with the full trace.
+- **A refused move falls back to moving the children.** On this machine the
+  container is refused while everything inside it is free: `Directory.Move` of
+  `Saves/` fails in 1 ms with no process holding it, and all 20 children rename
+  one at a time. Moving the children costs milliseconds and leaves the same
+  `Saves-Pending` snapshot, so the rotation, the promotion and the retention are
+  untouched, and only a child that refuses as well is copied. The four loose
+  files need `File.Move`, so they go through `MoveFileWithRetry`.
+- **Promotion retries, then copies.** The promotion is a rename too, and a
+  folder that was filled seconds earlier can be held: at 17:19 the per-child
+  move filled `Saves-Pending`, then the rename into "Most Recent" was denied
+  and the save lost its backup altogether. `MoveOrCopyTree` gives the rename
+  twenty attempts (six seconds) and then copies the tree into the slot and
+  deletes the source, so a snapshot that was written is always promoted. The
+  copy costs 63 MB, but only when the rename keeps failing.
+- **Rejected: copying the whole tree on a refusal.** That was the first version:
+  it took the snapshot, but it read and wrote 63 MB on every save for a refusal
+  that affects only the container's own name. The copy stays in the code for a
+  child that refuses, not for the tree.
+- **Copy into the world backup, not a separate content rotation.** A parallel
+  rotation would need its own timing, its own retention and its own pairing rule,
+  and the pairing is the whole point: content is only meaningful next to the save
+  it was live with.
+- **Hold and restore `Saves/Crucible` rather than exclude it from the move.** It
+  belongs in the backup — it is the record of what the content was — but it is not
+  world state, so `World.Save` will not recreate it afterwards. Copying it aside,
+  moving, and copying it back keeps it in both places; excluding it from the move
+  would keep it in neither.
+- **A failed restore is preserved, not cleaned up.** `Temp/` is scratch and is
+  cleared on every run, but a held copy surviving into the next run is evidence
+  that the copy back failed. It is moved to `Recovered/Crucible-<utc>` and
+  announced on the console instead of being deleted with the rest of `Temp/`.
+- **`Data/` is copied too, not just the documents.** A definition can name a
+  region, and an event's collection scope is a list of region names; a backup of
+  the documents without `Regions.xml` restores documents that no longer resolve.
+  The tribe documents live in `Data/` as well, so this also covers them without
+  knowing where any individual framework writes.
+- **Whole trees, not known framework directories.** Copying `Encyclopedia/events/`
+  and the definition folder by name would fail open the day a framework adds a
+  directory — it would be silently unprotected. Two recursive copies have no list
+  to keep current.
+- **Full copy each time, no hashing or delta.** The target folder is new on every
+  rotation, so a diff would still have to walk every file to decide, and would
+  then need a hash store to be sure. 2.5 MB is not worth the machinery.
+- **`Config/` is deliberately excluded.** Configuration is an operator action and
+  is in source control; a copy here would suggest it is restorable from a backup
+  in a way it is not.
+- **Failure is isolated.** A content copy never fails a world save: `CopyFolder`
+  catches per file, logs through `Diagnostics.ExceptionLogging`, and prints one
+  warning naming how many of how many files were missed.
+- **Rejected: a `[ContentSave` command.** The cadence was the requirement, and a
+  manual snapshot duplicates a system that already runs on a timer and on demand
+  through `AutoSave.Save()`.
+- **Four weeks, not more.** `Encyclopedia/` is 49 KB and `Data/` is 2.4 MB, so a
+  weekly folder is about 2.5 MB and four of them are 10 MB — small beside a
+  66 MB world snapshot. Keeping every week would grow for ever for content that
+  changes a few times a week, and a monthly copy only would let a mistake sit
+  for four weeks before anyone could see it. Rejected as well: pruning at
+  startup (a shard that runs for a month would never prune) and pruning by file
+  age (a new week's folder is the newest file, so the rule would delete the
+  wrong end).
+- **The folder is named for the Sunday, not the save.** A save-driven name would
+  let a busy week write five folders and an idle week none, and comparing weeks
+  would need a date parser on the name anyway. The anchor is the same moment for
+  every save in the week, so the name is the week.
+- **Staging folder, rename last.** A half-written folder that already wears the
+  week's name is worse than no folder: every later save in that week skips it.
+  Rejected: copying straight into the dated folder.
+- **`Encyclopedia/` is no longer ignored by Git.** `*.json` hid every authored
+  document, so a bad save of `ubersquirrel.json` had no diff and no revert. The
+  rule `!/Encyclopedia/**` puts them under source control; `Spawns/` stays
+  ignored because the shard writes that file on every save and it is 11 MB.
+  The weekly window and Git therefore cover different failures: Git shows what
+  changed, the window restores what was.
+
+## Verification status
+
+- **Built only: the weekly window.** `dotnet build Scripts/Scripts.csproj` to a
+  temp output on 2026-12-09 gave 0 warnings and 0 errors. The running shard
+  predates it, so no weekly folder has been written. Not seen: a folder appearing
+  on the first save after Sunday 00:00, the `.partial` rename, the fifth week
+  removing the oldest, or a folder that refuses deletion. To check without
+  waiting a month, make four dated folders under `Backups/Content/` by hand and
+  run one save: the oldest should go and the new dated folder should appear.
+
+- **Built only.** `dotnet build NexusUO.sln -o %LOCALAPPDATA%\Temp\nexus-backup`
+  gave 0 errors (the usual `NETSDK1194` warning for an out-of-tree solution
+  build). The shard was running, so nothing was written to the real output
+  directory.
+- **The staged order, observed at runtime on 2026-12-08.** The first run of the
+  staged version (shard built 03:17:19) rotated at 03:17:34 and left three
+  matching generations — "Most Recent" 03:17:34, "Second Backup" 03:14:44,
+  "Third Backup" 03:12:39 — each with 22 entries and a `Crucible/` folder.
+  `Saves-Pending` was gone, `Backups/Temp/` was empty and no `Oldest-*` folder
+  survived, so the move, the hold, the copy back and the cleanup all completed.
+  The live log kept its ten lines across the rotation instead of restarting.
+- **An earlier generation of the hold/restore was observed too.** A rotation at
+  02:54:09 on the pre-staging build also preserved the trail; that check is what
+  found the move-before-rotate ordering and the `Temp/` name collision.
+- **`Preserve` has run, but not for a genuine restore failure.** Two
+  `Recovered/Crucible-<utc>` folders appeared on 2026-12-08, both left by the
+  earlier shared-`try` bug that reported a failed cleanup as a failed restore;
+  their contents matched the live log. A copy back that really fails has not been
+  forced.
+- **Not runtime-verified.** At the time of writing all three rotations are
+  identical (200,147 items, 62,319 mobiles) and none of them contains
+  `Encyclopedia/` or `Data/`, so the running shard still predates this change: no
+  copy has been observed. Not seen either: that the rotation moves the two trees
+  intact, that `DailyBackups` and `FailedSaves` receive them, or that a file
+  locked elsewhere is reported rather than aborting the save. The first check is
+  one autosave after a rebuild of the running shard: both folders should appear
+  beside `Accounts` and `Items` in "Most Recent", and after two more saves they
+  should have moved to "Second Backup".
+
+- **The copy fallback ran, and the snapshot held.** On 2026-12-08 the rebuilt
+  shard (started 13:21 after `shutdown` and a rebuild) took the copy path on its
+  first save: the console printed `WARNING: Saves could not be moved aside
+  (Access to the path '...\Saves' is denied.); copying it into the backup
+  instead.`, then `World: Saving...` and `Save finished in 0.26 seconds`. That
+  run also printed the red `Caught Exception:` trace through
+  `ExceptionLogging`, which is what the one-line reporting above replaced. The
+  quieter form was seen at runtime on 2026-12-08: one warning line, no trace.
+  `Backups/Automatic/Most Recent` was written at 13:21 with `Accounts`,
+  `Items`, `Mobiles`, `Misc`, `Crucible` and the rest directly inside it, plus
+  `Encyclopedia/` and `Data/`, while `Saves/` stayed live; "Second Backup" and
+  "Third Backup" carried the 12:22 and 12:07 snapshots, so the rotation shifted.
+  The copy is 63 MB per snapshot (`Most Recent` 63 MB, `Backups/` 315 MB). Not
+  seen: the cleanup of a half-written copy.
+- **The refusal came and went, then came back.** The machine restarted at 16:16
+  and the shard was stopped at 16:24: with nothing running, the rename of
+  `Saves/` succeeded in 0 ms — the call that had been refused for hours before
+  the restart. The automatic save at 16:39:07 then moved the tree with no
+  warning: `Saves/` was recreated at 16:38:58, `Most Recent` kept the 12:22
+  creation time of the folder it was, the rotation shifted (16:21 / 13:56 /
+  13:50) and no `Temp/` or `Saves-Pending` leftover remained. Every other save
+  that day copied: 16:21:47 and 16:45:30, typed by hand seconds after a start,
+  and 17:00:23 and 17:06:40, later saves of the same runs. Each rebuilt
+  `Most Recent` with a new creation time, left `Saves/` at its old creation
+  time and showed no `Temp` hold. Rename probes were denied in 1 ms at 17:01
+  with the shard running, and again after it was stopped, with nothing on 5000
+  or 2593 and no `NexusUO.exe` in the process list. So the holder is outside
+  the shard and outlives its shutdown, and the single success at 16:24 shows
+  it comes and goes without the code changing.
+
+## Known gaps and next step
+
+- **The handle behind the refused move is still unexplained.** On 2026-12-08
+  `Directory.Move` of `Saves/` threw `IOException: Access to the path '...\Saves'
+  is denied` on every fifteen-minute save. The folder is not a reparse point, the
+  account holds `DELETE` on it, and its children are free, so the refusal is a
+  reference to the directory object rather than a permission on it.
+- **Ruled out, all with the shard stopped** (2026-12-08):
+  - **The shard.** No `NexusUO.exe` was running and nothing was listening on 5000
+    or 2593, and the rename still failed, so no code in the shard process holds
+    it.
+  - **A locked file inside the tree.** All 20 entries directly inside `Saves/`
+    — 16 folders and 4 loose files — rename and rename back one at a time; the
+    refusal is on the container only.
+  - **An enumerable process handle.** An elevated walk of the system handle table
+    (`SeDebugPrivilege`, 4,811 handle names resolved) found none named `Saves` or
+    `Crucible`. 9,591 handles stayed unreadable even elevated, which is where a
+    kernel-mode holder hides.
+  - **Permissions.** The ACL matches `Spawns/`, `Documentation/` and `Backups/`,
+    and opening the directory with `DELETE` access succeeds.
+  - **The name, the contents or the working directory.** A `robocopy` copy of the
+    same tree (`Saves2/`) renames without complaint while the original keeps
+    refusing, and a parked process whose current directory was `Spawns/` did not
+    block renaming `Spawns/`.
+  - **OneDrive.** The shard sits under `OneDrive\Desktop\nexusuo-dev - Copy`, but
+    OneDrive is not running on this machine, so no cloud filter is attached to the
+    path and the directory is an ordinary local one. This was the first suspect
+    before it was checked; it is out.
+  - **The web console.** Kestrel runs inside `NexusUO.exe` on port 5000 and takes
+    its pages and CSS from `Server/Crucible/Pages`; the only path it touches under
+    `Saves/` is `Saves/Crucible/content-audit.jsonl`, opened and closed inside one
+    call under `ContentAudit.Sync`. There is no `FileSystemWatcher` anywhere in
+    the tree, no endpoint that streams a file out of `Saves/`, and a browser tab
+    holds no handle on the server's disk in any case. The
+    `ERROR_SHARING_VIOLATION` that `Saves/Crucible` answered earlier is gone as
+    well — it renames fine now — so it was a transient reader, not the blocker.
+- **The per-child move ran, and the promotion failed.** The 17:19 save on
+  2026-12-08 printed `WARNING: Saves could not be moved aside (...); moving its
+  contents instead.`, moved all 20 children into `Saves-Pending` with no
+  per-child warning, and then threw `IOException: Access to the path
+  '...\Backups\Automatic\Saves-Pending' is denied` from the promotion rename.
+  `RunBackup` printed `WARNING: Automatic backup FAILED to Backups` with the
+  red trace, the world still saved in 0.26 s, and the set was left with
+  `Saves-Pending` (20 entries), no "Most Recent", "Second Backup" 17:06:40,
+  "Third Backup" 17:00:23 and `Backups/Temp/Crucible` still held.
+- **A directory rename is refused at random, even on a new folder.** Probes
+  after that save: `Saves` renamed and the rename back was denied a moment
+  later (put back at once, 20 entries), `Saves-Pending` was denied outright,
+  and a fresh folder holding one file renamed both ways. The refusal is short
+  and comes and goes, which is why promotion now retries for six seconds
+  before it copies.
+- **The 17:47 save on the fixed build completed.** The build at 17:30 gave 0
+  warnings and 0 errors. Then `save` printed one warning only:
+  `WARNING: Saves-Pending could not be renamed to Most Recent (...); copying it
+  instead.` That was the leftover snapshot from 17:19 going back into the set
+  through the new fallback. `Saves` then moved as one folder with no per-child
+  warning, and the promotion of the new snapshot was a rename with no warning.
+  Result: "Most Recent" 22 entries (20 plus `Encyclopedia/` and `Data/`) with
+  the 16:38:58 creation time of the moved `Saves`, "Second Backup" 20 entries
+  (the copied snapshot), "Third Backup" 22, `Saves` recreated at 17:47:13 with
+  20 entries, `Temp/` empty and no `Saves-Pending` left. So the refusal came
+  and went inside a single run.
+- **Still not seen: the rollback and a per-child refusal.** A child has not yet
+  refused mid-move, so the rollback that puts moved children back has not been
+  forced, and the per-child copy warning has not printed in a real save.
+- **What is left is not in the process table.** The refusal is a kernel-mode
+  reference to the directory object, from software that protects its own
+  handles: a scanner's filter driver is the one suspect still standing. User
+  mode cannot name it, and the probe with the shard stopped shows it is not
+  the shard either: the holder outlived the shutdown. The per-child move —
+  move what renames, copy only the child that refuses — is therefore the fix
+  that does not depend on finding it, because it never asks for the whole
+  folder at once. The 17:47 save proved that: the whole folder moved that time
+  and the same build had refused it at 17:19. Next step is to name the holder,
+  not to change the backup code again.
+- **A copied backup is a copy, not a move.** The live `Saves/` stays in place
+  for the whole run, so the world save overwrites it as usual instead of writing
+  into a folder the shard has to recreate. Nothing prunes a file the live tree no
+  longer has, but the move did not either: `World.Save` writes the same files
+  either way.
+- **Cleaning up the held copy is separate from restoring it.** `File.Copy` of one
+  file inside the trail can fail on a transient handle, and deleting the held
+  tree can fail on the same. Both retry now — `CopyFile` makes four attempts 150
+  ms apart — and the delete has its own `try` and its own message. They used to
+  share one `try`, so a held copy that could not be deleted was reported as
+  "`Saves\Crucible` was not restored" while the live tree was already complete,
+  and the leftover was then preserved a run later under `Recovered/`.
+- **Cost is a full copy per save.** Fine at 2.5 MB; if `Data/` or the definition
+  set grows into hundreds of megabytes, the copy becomes the slowest part of the
+  save pipeline and would want either a hard-link copy or a delta against the
+  previous snapshot.
+- **Content has no retention of its own.** It is bound to the world rotation, so
+  a definition deleted an hour ago is gone as soon as three saves have passed.
+  That is the intended coupling; anything longer wants a separate archive, not a
+  longer rotation.
+- **No restore path.** This preserves files; it does not put them back. A restore
+  is still a manual copy, and a command that stages a backup folder for review
+  before overwriting is the obvious next step.

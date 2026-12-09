@@ -1,0 +1,31 @@
+{
+  "httpStatus": 200,
+  "version": 1,
+  "id": "circle-of-rot-1-bones",
+  "name": "Bones for the Circle",
+  "kind": "quest",
+  "title": "Bones for the Circle",
+  "description": "The circle is short of grave-goods for its work. Ten bones, gathered anywhere, and the first door opens.",
+  "offer": "Ten bones. I do not care whose. Bring them and we will speak of the circle.",
+  "refuse": "Then the circle waits, and so do you.",
+  "inProgress": "Ten bones. Not nine, not splinters.",
+  "complete": "Good. There is a writ that must reach the one who sent me.",
+  "restartDelaySeconds": 18000,
+  "doneOnce": false,
+  "chain": "circle-of-rot",
+  "next": "circle-of-rot-2-writ",
+  "objectives": [
+    {
+      "kind": "obtain",
+      "amount": 10,
+      "type": "Bone",
+      "name": "bone"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 250
+    }
+  ]
+}

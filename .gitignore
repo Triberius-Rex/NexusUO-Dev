@@ -40,6 +40,12 @@
 /TotalAccountGold.txt
 /NexusUO
 
+# Personal systems, kept out of the repository on purpose. The files stay on this
+# machine only, so a fresh clone builds without them.
+/Scripts/Services/EchoOfMondain/
+/Scripts/Commands/MovingFireWall.cs
+/Scripts/Commands/ExpandingFireCircle.cs
+
 # Wildcard Files
 *.pdb
 *.exe
@@ -58,6 +64,10 @@
 
 # Include Data Files
 !/Data/*
+
+# Include the authored definitions, so a bad save of a document has a diff and a
+# revert. Spawns/ stays ignored: it is written by the shard, not by hand.
+!/Encyclopedia/**
 
 # Build output anywhere (covers projects added later)
 bin/

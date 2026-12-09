@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "dmatop",
+  "name": "DMATOP",
+  "kind": "creature",
+  "baseType": "PrototypeQuester",
+  "overrides": {
+    "QuestIds": "hunt-orcish-necromancers"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-06T23:12:50.255Z"
+  }
+}

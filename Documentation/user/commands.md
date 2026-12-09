@@ -28,11 +28,11 @@ copy of this file, so an edit here wants the same edit there.
 ## Spawn engine
 
 The spawn database is `Spawns/all_spawns.json`, holding every spawn node. See
-`Documentation/spawn-engine.md` for how it works.
+[spawn-engine.md](spawn-engine.md) for how it works.
 
 | Command | Access | What it does |
 | --- | --- | --- |
-| `[JsonReload` | Administrator | Re-reads `Spawns/all_spawns.json` into the running shard and reconciles the world. **Never** rewrites the file and never runs the XML migration. This is the safe command after editing the JSON or pasting in a new database. |
+| `[JsonReload` | Administrator | Re-reads `Spawns/all_spawns.json` into the running shard and reconciles the world. It never runs the XML migration, and it does not overwrite a file that changed on disk; a save the shard still had pending is written first only when the file is untouched. This is the safe command after editing the JSON or pasting in a new database. |
 | `[JsonSave` | Administrator | Writes the shard's in-memory spawn set over `Spawns/all_spawns.json`, discarding any edit made to the file since it was loaded. Use it deliberately, for example to clear the "file changed on disk" block when you mean to keep the shard's copy. |
 | `[JsonResetNode <nodeId>` | Administrator | Clears one node's "abandoned" flag and failed-fill count so it starts trying again without a restart. Runtime only; the database is not changed. |
 | `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling, counted population and actually alive. With a node id (or part of one) it prints that node entry by entry. It also lists creatures whose node is no longer in the database. |
@@ -69,7 +69,7 @@ characters of `a-z`, `0-9`, `-` and `_`.
 | `[Invasion add <id> <template> [count]` | GameMaster | Adds a creature to the node's spawn list (default count 1). |
 | `[Invasion point <id>` | GameMaster | Then target a location: appends it to the route. |
 | `[Invasion undo <id>` | GameMaster | Removes the last route point. |
-| `[Invasion march <id>` | GameMaster | Then target a creature: sends that creature down the route now. |
+| `[Invasion march <id>` | GameMaster | Then target a location: **replaces** the whole route with that one waypoint, turns patrol off, and redirects every creature the node owns. |
 | `[Invasion patrol <id>` | GameMaster | Toggles whether the force walks the route again after the last point. |
 | `[Invasion start <id>` | GameMaster | Spawns the force and starts it marching. |
 | `[Invasion stop <id>` | GameMaster | Despawns what the node owns. |
@@ -83,14 +83,14 @@ authoring surface; these are the in-game controls.
 | Command | Access | What it does |
 | --- | --- | --- |
 | `[Events list` | Seer | Lists every event document with its phase, duration and step count. |
-| `[Events status <id>` | Seer | Shows one run: phase, next step, timers. |
+| `[Events status <id>` | Seer | Shows one run: phase, steps fired, objectives, next start and any validation issues. |
 | `[Events start <id> [force]` | Seer | Starts the event now, ignoring its schedule. Refuses while the document has validation errors; `force` starts anyway. |
 | `[Events stop <id>` | Seer | Stops a running event. |
 | `[Events reload` | Seer | Re-reads the event documents from disk. |
 
 ## Quests
 
-Quest documents live in `Encyclopedia/quests/`.
+Quest documents live in `Encyclopedia/<id>.json`.
 
 | Command | Access | What it does |
 | --- | --- | --- |
@@ -109,8 +109,8 @@ Quest documents live in `Encyclopedia/quests/`.
 | --- | --- | --- |
 | `[PrototypeSpawn <definition id> [x y [z]] [facet]` | GameMaster | Spawns a creature or item from `Encyclopedia/<id>.json`. With no coordinates it targets like `[add`; with coordinates it spawns there directly. |
 | `[PrototypeInfo <template>` | GameMaster | Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is. |
-| `[VendorStock add <itemType> <price> [amount] [stack]` | GameMaster | Adds a buy line to a prototype vendor, then target the vendor. |
-| `[VendorStock sell <itemType\|*> <price>` | GameMaster | Adds a sell line (`*` means anything), then target the vendor. |
+| `[VendorStock add <itemType> <price> [amount] [stack]` | GameMaster | Adds a line to what the vendor sells (`amount` defaults to 10), then target the vendor. |
+| `[VendorStock sell <itemType\|*> <price>` | GameMaster | Adds a line to what the vendor buys (`*` means any item), then target the vendor. |
 | `[VendorStock remove <n>` | GameMaster | Removes line `n` (its index in `[VendorStock list`) from the vendor you target. |
 | `[VendorStock clear` | GameMaster | Empties the vendor's catalogue. |
 | `[VendorStock reload [definitionId]` | GameMaster | Re-reads the catalogue from the definition file. |
@@ -128,8 +128,8 @@ Quest documents live in `Encyclopedia/quests/`.
 
 | Command | Access | What it does |
 | --- | --- | --- |
-| `[PlaceDoor` | GameMaster | Opens the door placement tool; see `Documentation/door-placer.md`. |
-| `[ToggleRBanner` | Player | Turns the region banner on or off for your client. |
+| `[PlaceDoor` | GameMaster | Opens the door placement tool; see [door-placer.md](door-placer.md). |
+| `[ToggleRBanner` | Player | Turns the region banner on or off for the character you run it on. |
 | `[GetAtt` | GameMaster | Lists the XML attachments on the item or creature you target. |
 | `[AddAtt` | GameMaster | Then target an object: adds an XML attachment by type name. |
 | `[AvailAtt` | GameMaster | Lists the attachment types you can add. |
@@ -162,13 +162,50 @@ the delete command first if you want to regenerate.
 | `[GenSutek` | Developer | Builds the Mad Scientist quest content. |
 | `[AddController` / `[CompleteAllRooms` | Administrator / GameMaster | Adds the Shadowguard controller / marks every room complete. |
 | `[NewTargetOfTheDay` | GameMaster | Rerolls the Eodon target of the day. |
-| `[FishMongerStatus` | Player | Shows your fishing quest progress. |
+| `[FishMongerStatus` | Player | Shows your standing with the Fish Mongers. |
+
+## Ultima Store
+
+Catalogue layout, pricing and promo codes are covered in
+[ultima-store.md](ultima-store.md).
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[Store` | Player | Opens the store. |
+| `[StoreReload` | Administrator | Re-reads the store catalogue from its data file so an edit reaches players. |
+| `[PromoReload` | Administrator | Re-reads the promo code state from disk, discarding unsaved in-memory changes. |
+| `[PromoSave` | Administrator | Writes the in-memory promo code state to disk. |
+
+## Echo of Mondain
+
+The encounter itself is described in [echo-of-mondain.md](echo-of-mondain.md). One
+command:
+
+- `[EchoOfMondain arena|start|stop|status` - GameMaster. `arena` asks you to target
+  the spot where the statue should stand, `start` begins a run for you, `stop` ends
+  the run in progress, and `status` reports whether one is active.
+
+## Fire walls and circles
+
+The staff fire effects are described in [moving-fire-wall.md](moving-fire-wall.md).
+Anything standing on a fire tile takes 30 to 42 fire damage once a second, except
+the character who made the wave.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[MovingFireWall <north\|south\|east\|west> [width]` | Owner | Draws a row of fire across you, `width` tiles wide (20 by default), and walks it one tile every 0.3 seconds in that direction. A tile that cannot enter the next square is put out; the rest carry on. Anything on a tile takes 30-42 fire damage once a second; you are spared. |
+| `[MovingFireWall stop` | Owner | Puts out every wall of fire that is running. |
+| `[FireCircle [radius]` | Owner | Draws a closed ring of fire around you and spreads it outward one tile every 0.3 seconds, up to `radius` tiles (20 by default, 60 at most). A piece of the ring that cannot enter the next square is put out for the rest of the wave; the rest carry on. Anything on the ring burns. |
+| `[FireCircle stop` | Owner | Puts out every circle of fire that is running. |
 
 ## Diagnostics
 
 | Command | Access | What it does |
 | --- | --- | --- |
 | `[CrucibleVerbose [on\|off]` | GameMaster | Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print. |
+| `[ContentRegistry list\|validate\|reload\|orphans` | Administrator | Prints what the registry found, or checks every definition's references. `reload` rebuilds the registry from disk, then validates. |
+| `[ContentRegistry nodes\|dependants <id>\|dependencies <id>\|impact <id> [depth>` | Administrator | Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes. |
+| `[Kestrel` | GameMaster | Opens the shard's web UI at `http://localhost:5000/` in your browser. |
 
 ## Stock commands you will need
 
@@ -181,14 +218,15 @@ the delete command first if you want to regenerate.
 | `[where` | Counselor | Prints your position and map. |
 | `[help` | Player | Lists the commands your access level allows. |
 | `[save` | Administrator | Saves the world. |
+| `[SetSaves <true\|false>` | Administrator | Turns automatic saving on or off for the running shard. It does not save; use `[save` for that. |
 | `[shutdown [nosave]` | Administrator | Stops the shard. `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
 | `[createworld [nogump]` | Administrator | Generates the standard world content. `nogump` skips the confirmation gump, which is how `[BuildWorld` calls it. |
 | `[decorate` | Administrator | Applies the decoration data. |
 | `[xmlload <file>` | Administrator | Loads an XmlSpawner file, for example `[XmlLoad Spawns/Destard.xml`. The command's own name is `XmlLoad`; the file path is the argument. |
 | `[xmlunload <file>` | Administrator | Unloads the spawners a file created. |
-| `[xmlsave <file>` | Administrator | Saves the spawners in the world to an XmlSpawner file. |
+| `[xmlsave <file>` | Administrator | Saves every XmlSpawner on your current map to a file. |
 | `[xmlfind` | GameMaster | Searches spawners, items and creatures by type, name and properties. |
-| `[xmlset <property> <value>` | Administrator | Then target: sets a property on XmlSpawners you target. |
+| `[xmlset <property> <value>` | Administrator | Then target: sets a property by name on the object you target. |
 
 ## Cautions
 
@@ -196,7 +234,7 @@ the delete command first if you want to regenerate.
   `Spawns/all_spawns.json`. The first two replace it with the XML migration's
   output; the third replaces it with what the shard holds in memory.
 - `[JsonReload` is the only command that picks up a hand-edited database without
-  overwriting it.
+  overwriting a file that changed on disk.
 - `[SpawnRespawnAll confirm` resets tier progression on every node, so a
   progressive dungeon under way starts again from tier 1.
 - `[SpawnPurge confirm` deletes world entities. Read the dry-run list first.
