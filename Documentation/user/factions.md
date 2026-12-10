@@ -91,6 +91,55 @@ the old faction death penalty, not a bug.
   and 3,000 gold.
 - A vendetta timer stops a player farming the same victim: the death brings no
   honor for a while, and the player is told so.
+- Reward points belong to one faction. Silver given to a faction's box buys that
+  faction's rewards only.
+
+## Rewards for gargoyles
+
+A gargoyle cannot wear a human artifact. The graphic decides, not the stats, so a
+matching chest piece does nothing for a gargoyle.
+
+The collection box in each stronghold now lists a gargoyle version beside the
+human version. Both cost the same reward points, need the same rank, and come
+with the same hue, label and faction marking. A reward taken this way is bound to
+the character that took it and cannot be traded.
+
+| Reward, human and gargoyle | Points | Rank |
+| --- | --- | --- |
+| Fey Leggings | 1,000 | 1 |
+| Rune Beetle Carapace | 1,000 | 1 |
+| Stormgrip | 1,000 | 1 |
+| Heart of the Lion | 2,000 | 4 |
+| Crimson Cincture | 2,000 | 4 |
+| Wizard's Crystal Glasses | 3,000 | 7 |
+| Inquisitor's Resolution | 5,000 | 10 |
+| Folded Steel Glasses | 4,000 | 9 |
+| Vesper Order Shield | 4,000 | 9 |
+| Mace and Shield Glasses | 5,000 | 10 |
+
+What to expect on a gargoyle:
+
+- **Legs.** The gargoyle Fey Leggings sit on the legs like any gargish leg armor.
+- **Chest.** The gargoyle Heart of the Lion and Rune Beetle Carapace are gargish
+  plate chests.
+- **Gloves slot.** A gargoyle wears a kilt where a human wears gloves, so the
+  gargoyle Stormgrip and Inquisitor's Resolution are kilts. Put them on the same
+  way you put on a kilt; they will not go on the feet or hands.
+- **Head area.** A gargoyle has no helm. The three pairs of glasses sit on the
+  earrings slot instead, so they fit a gargoyle and leave the head free.
+- **Shield.** The gargoyle Vesper Order Shield is a gargish shield.
+
+The ring, bracelet, talisman and spellbook rewards are open to every race, so
+those already worked and have no gargoyle version.
+
+Still human and elf only:
+
+- **Kasa of the Rajin, Hunter's Headdress, Spirit of the Totem.** All three are
+  helms, and this shard has no gargoyle helm. A gargoyle sees them in the box but
+  cannot wear them.
+- **Morph Earrings.** A gargoyle cannot wear the human earring graphic, and the
+  item only lifts the elf-only rule on other gear, so a gargoyle version would do
+  nothing. Vice vs Virtue ships a gargoyle earring for the same reward.
 
 ## Commands
 

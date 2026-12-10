@@ -11,7 +11,8 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
 | `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
-| `Server/Crucible/Core/` | `TokenRenderer`, `GlobalTokens` |
+| `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` | `GlobalTokens`, the values every page can use |
+| `Server/Crucible/Frameworks/Kestrel/Modules/Status/` | `StatusPageDataSource`, `StatusViewModel`, `TokenRenderer` |
 | `Scripts/**/Web/*Api.cs` | Feature APIs discovered by reflection |
 
 ## How a request is handled
@@ -370,6 +371,18 @@ rotate names to escape it.
   `--card-border`, `--text-color`, `--secondary-text` and `--sidebar-width`;
   workspace pages (spawn manager, Prototyping Lab) override `main.container`
   width and margin to use the full window.
+- Unused scaffolding was deleted on 2026-12-09: `IKestrelRegistry`,
+  `IAccessValidator`, `IKestrelSessionManager`, `IKestrelContributor`,
+  `IKestrelSession`, `INodeDefinition`, `IPage`, `IWorkspace`, the empty
+  `TestSpawnContributor` (in a file spelled `TestSawnContributor.cs`), and the two
+  `IWorkspace` implementations `Modules/SpawnWorkspace.cs` and
+  `Modules/CrucibleJournal/JournalWorkspace.cs`. The only implementer was the
+  empty `TestSpawnContributor`, deleted with them; no other class implemented
+  these interfaces and no code read them, so the panel behaves the same.
+- The empty modules `PageModule`, `NodeModule`, `WorkspaceModule`,
+  `WebHostModule` and `JournalModule` **stay**. `Crucible.Initialize` finds every
+  `IModule` in the assembly at startup, so they are constructed and print a
+  `Found module type [...]` line even though `Register()` does nothing.
 
 ## Verification
 

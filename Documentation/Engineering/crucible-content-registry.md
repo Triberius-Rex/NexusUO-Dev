@@ -449,4 +449,5 @@ that an event slays or places, or that a quest targets, for the same reason.
 - Live entities that carry `PrototypeAttachment`/`JsonSpawnerAttachment` are not
   indexed as dependants; the graph covers authored definitions and spawn nodes,
   not the world.
-- `IKestrelRegistry` remains unimplemented; node pages are still a hardcoded switch.
+- `IKestrelRegistry` was deleted on 2026-12-09: it never had an implementer, and
+  nothing read it. Node pages are still a hardcoded switch in `KestrelHost`.
