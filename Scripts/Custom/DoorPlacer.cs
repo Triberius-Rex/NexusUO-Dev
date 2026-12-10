@@ -49,12 +49,19 @@ namespace Server.Custom
             DoorFacing.WestSN
         };
 
-        private static readonly List<Type> _types = BuildTypes();
+        //
+        // Rebuilt rather than baked in at class load: a door compiled after
+        // startup (a script recompile while the shard runs) is in the list
+        // the next time the command opens, not after a restart.
+        //
+        private static List<Type> _types = BuildTypes();
 
         public static IReadOnlyList<Type> Types => _types;
 
         public static void Initialize()
         {
+            _types = BuildTypes();
+
             CommandSystem.Register(
                 "PlaceDoor",
                 AccessLevel.GameMaster,
@@ -79,6 +86,8 @@ namespace Server.Custom
                 from.SendMessage("You cannot place doors from here.");
                 return;
             }
+
+            _types = BuildTypes();
 
             from.SendGump(new DoorTypeGump());
         }
@@ -265,10 +274,19 @@ namespace Server.Custom
     //
     public sealed class DoorTypeGump : Gump
     {
+        //
+        // The list this page rendered. The reply is matched against it, not
+        // against the live list, so a refresh that lands while the gump is
+        // open cannot make a click land on a different door.
+        //
+        private readonly IReadOnlyList<Type> _types;
+
         public DoorTypeGump()
             : base(60, 40)
         {
             IReadOnlyList<Type> types = DoorPlacer.Types;
+
+            _types = types;
 
             int rows = (types.Count + 1) / 2;
             int height = 100 + (rows * 20);
@@ -323,12 +341,12 @@ namespace Server.Custom
 
             int index = info.ButtonID - 1;
 
-            if (index < 0 || index >= DoorPlacer.Types.Count)
+            if (index < 0 || index >= _types.Count)
             {
                 return;
             }
 
-            Type type = DoorPlacer.Types[index];
+            Type type = _types[index];
 
             //
             // A door with no constructor parameters (the portcullises) has

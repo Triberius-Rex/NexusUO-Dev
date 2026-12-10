@@ -9,7 +9,8 @@ Four web builders write content: the Prototyping Lab, Quest Engine, Event Engine
 Tribe Tools. They edit `Encyclopedia/` documents and `Data/Tribes.json`. Each save
 through them now leaves a trail:
 
-- one line appended to `Saves/Crucible/content-audit.jsonl`,
+- one line appended to `Saves/Crucible/content-audit.jsonl` (the current month's
+  file; past months sit beside it, see below),
 - a copy of the previous version under `Saves/Crucible/history/`,
 - and a refusal instead of a silent overwrite when the tab you are saving from is
   older than the file on disk.
@@ -39,10 +40,15 @@ Each row shows:
 
 The page draws **the four most recent changes** and nothing else. When there are
 more, the status reads `Latest 4 changes` and the list ends with a line telling you
-the full log is in `Saves/Crucible/content-audit.jsonl`. That file is the
-authoritative record: one JSON object per line with `at`, `kind`, `id`, `action`,
-`actor`, `oldRevision`, `newRevision` and `summary`. It is plain text, so it can be
-read with any editor or searched with `findstr` / `grep`.
+the full log is in `Saves/Crucible/`. That folder is the authoritative record: one
+JSON object per line with `at`, `kind`, `id`, `action`, `actor`, `oldRevision`,
+`newRevision` and `summary`. It is plain text, so it can be read with any editor or
+searched with `findstr` / `grep`.
+
+The log is split by month. `content-audit.jsonl` holds the current month, and each
+finished month is a file beside it named `content-audit-YYYY-MM.jsonl`. The table on
+the page reads the current month first and then the older files, so a change made
+late last month still appears when the page loads early this month.
 
 Deleting a document is recorded too. A delete snapshots the file first, so it is
 recoverable even though the Journal has no restore button.
@@ -73,7 +79,8 @@ refused until it reloads. Reloading is the whole point of the guard.
 
 ```
 Saves/Crucible/
-  content-audit.jsonl                      one line per create/save/delete
+  content-audit.jsonl                      this month: one line per create/save/delete
+  content-audit-2026-11.jsonl              a finished month, same format
   history/
     definition/<id>/<utc>-<revision>.json
     quest/<id>/<utc>-<revision>.json
@@ -113,8 +120,8 @@ will be refused until reloaded.
   this log.
 - No restore endpoint, no browsable history list, and no filtered view: history is
   read from disk.
-- The audit file is never rotated. It grows one line per save, which is slow, but
-  nothing trims it.
+- The log is split by month but nothing deletes old months. Every month's file is
+  kept for good; removing one by hand is safe, it only removes that history line.
 - A save made in the instant an automatic backup is moving `Saves/` aside can be
   lost from the trail. The window is small; avoid saving while the shard announces a
   backup.

@@ -120,6 +120,10 @@ command and the gump are both staff-only.
   changed to `1153` (the plain-white hue `CommunicationCrystal`, `Justice` and
   `BodyGuard` use) and the columns became readable. The list and hint lines are
   the parts confirmed by eye.
+- **Rebuild on command, built only (2026-12-10):** `dotnet build NexusUO.sln`
+  → 0 warnings, 0 errors. Not run: no door has been compiled while the shard
+  was up, so the "appears without a restart" path has not been seen; the gump
+  copy has not been exercised by a refresh either.
 - Not individually recorded: whether a stone door on `West CW` swings the way
   its label says, whether a sliding door shows the sliding frame range, and
   whether `Portcullis NS` skips the facing page and returns to the type list
@@ -128,8 +132,13 @@ command and the gump are both staff-only.
 
 ## Known gaps and the next step
 
-- **The list is built once per process.** Doors compiled after startup (a
-  script recompile while the shard runs) appear after a restart.
+- ~~The list is built once per process.~~ **Closed 2026-12-10:**
+  `DoorPlacer.BuildTypes()` now runs in `Initialize` and again at the start of
+  every `[PlaceDoor`, so a door compiled after startup appears the next time the
+  command opens. `DoorTypeGump` keeps the list it rendered and answers replies
+  against that copy, so a refresh in the middle of an open gump cannot make a
+  click land on a different door. The refresh is a whole `GetTypes()` walk per
+  command: a few milliseconds, and only when a builder asks for the list.
 - **One door per target.** `[Tile` still exists for a run of doors in a box;
   this tool places at a point.
 - **No link, lock or key.** `[Link` and `[ChainLink` already handle double and

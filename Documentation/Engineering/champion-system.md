@@ -76,10 +76,22 @@ is not `None` and the map is Felucca, and `GetArtifact` picks from
   `Server.Mobiles.LordSoth`.
 - **Not verified in game:** no altar was placed, advanced or popped, and no
   skull was dropped.
+- **Guard added 2026-12-10, built only:** `ChampionSpawnInfo.Validate()` checks
+  that the table has one row per enum value, that each enum value equals its
+  index, and that no row is missing a name, champion, level name or spawn level.
+  `ChampionSpawnInfo.Initialize()` calls it, which `ScriptCompiler.Invoke` runs
+  at startup, so a drift stops the shard with a message naming the row instead
+  of quietly answering with the wrong champion. The table held 14 rows for 14
+  enum values when the guard was added. The guard has not been seen rejecting a
+  bad row, because no bad row exists to try it with.
 
 ## Known gaps
 
 - Skull labels for the six shipped types are unchanged; only Lust needed the
   fallback, and it is the only custom type so far.
-- `ChampionSpawnInfo` has no validation that the enum and table stay aligned;
-  appending is a convention, not a check.
+- Skull labels, the missing brazier and the `Layer.Earrings` lenses are carried
+  in `../Engineering/death-knight.md`; this page does not repeat them.
+- **Closed 2026-12-10:** the enum and table are now checked at startup (see
+  Verification). `GetInfo` still clamps an out-of-range value to row 0, so a
+  wrong enum value from a save file answers with the Abyss champion rather than
+  throwing; the new guard catches a table that drifted, not a corrupt save.

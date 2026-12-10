@@ -91,8 +91,9 @@ This tool only places. To undo:
 
 ## Limits worth knowing
 
-- **The list is built once per process.** A door compiled after the shard has
-  started appears in the gump only after a restart.
+- **The list is current, not cached across restarts.** It is rebuilt each time
+  you open `[PlaceDoor`, so a door added to the scripts shows up the next time
+  you open the gump. A gump you left open keeps the list it was drawn with.
 - **One door per target.** To fill a run of tiles, place them one at a time or
   use `[Tile`.
 - **House and craftable doors are absent.** `MetalHouseDoor` and

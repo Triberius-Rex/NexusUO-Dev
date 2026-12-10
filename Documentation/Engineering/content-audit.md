@@ -252,16 +252,23 @@ real today.
   `GET /api/journal/history?kind=&id=` plus a `GET ...&revision=` download, and a
   "copy this version" action that writes through the same save path (so the
   restore itself is audited).
-- **The audit file is never rotated.** It is one line per save, so growth is
-  slow, but a busy shard should rotate by month and keep the last N months.
+- ~~The audit file is never rotated.~~ **Closed 2026-12-10:** `Record` calls
+  `RotateIfNeeded()` under the same lock. When the live file's last write is in
+  an earlier month, it is renamed to `content-audit-YYYY-MM.jsonl` (with `-2`,
+  `-3` on a name clash) before the new line is appended, so no file outgrows a
+  month. `Recent(n)` reads the live file first, then the rotated months newest
+  first, until it has `n` entries; the Journal therefore spans the turn of the
+  month. Months are never deleted — a retention count is still open.
 - **A save during the `Backup` hold/restore window can be lost.** `Backup` copies
   the trail out, moves `Saves/`, then copies it back; an audit line written in
   between lands in the newly created `Saves/Crucible` and is overwritten by the
   restored copy, and it never reached the backup either. The window is short and
   a content save at that instant is unlikely, but a lock shared with
   `ContentAudit` is the real fix.
-- **`Recent(500)` reads the whole file.** Fine at current volume; rotation is
-  the fix if it ever grows into the hundreds of thousands.
+- **`Recent(500)` reads whole files.** It reads each file completely because a
+  text file cannot be read backwards, and stops once it has enough entries. The
+  monthly rotation is what keeps one file bounded; a month of heavy editing is
+  still read whole for the first request of the month.
 - **History is capped per document, not per shard.** Twenty-five copies of a
   2 MB definition is 50 MB; a global budget is a later concern.
 - **The hash changes on formatting.** A save rewrites canonical JSON, so the
@@ -278,3 +285,10 @@ real today.
   a link to the history copy belong with the restore endpoint.
 - **No CSRF token on the save routes.** The guard prevents silent overwrite,
   not a forged request; `SameSite=Lax` is the only current protection.
+- **Rotation added 2026-12-10, built only.** `dotnet build NexusUO.sln` → 0
+  warnings, 0 errors. Not run: no month has turned with saves in it, so no file
+  has been rotated and no Journal request has read across two files. To check on
+  a scratch shard: save one definition, set the audit file's modified time to
+  the previous month (`(Get-Item ...).LastWriteTime = ...`), save again, then
+  confirm `content-audit-<last month>.jsonl` holds the first line, the live file
+  holds the second, and the Journal lists both.

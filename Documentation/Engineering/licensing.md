@@ -192,8 +192,10 @@ it has: re-export the spawn data and update the numbers here.
 - **`Scripts/Services/UltimaStore/*`.** ServUO-lineage store system; `ReadMe.txt` is operational
   documentation with no license statement. No header, so it inherits the repository license, but
   the original author should be credited.
-- **`Scripts/Services/UltimaStore/minijsonparser.cs`.** NexusUO's own code, written for the
-  UltimaStore service — no third-party notice is owed. The `MiniJson` class name echoes a
+- **`Scripts/Services/UltimaStore/minijsonparser.cs` (deleted 2026-12-10).** It was NexusUO's
+  own code, written for the UltimaStore service, so no third-party notice was owed. Nothing
+  referenced it, so it is gone; the record stays because the mis-attribution below is worth
+  remembering. The `MiniJson` class name echoes a
   well-known MIT-licensed library of that name, which is why an earlier version of this document
   flagged it as stripped attribution. That inference was wrong: a similar file name is not
   provenance. The file is a 116-line recursive-descent reader over `_json`/`_index` and shares no
@@ -233,6 +235,10 @@ it has: re-export the spawn data and update the numbers here.
 - **Bumped to v3, 2026-12-09:** `LICENSE` replaced with the FSF v3 text (674 lines, downloaded
   from gnu.org), appendix filled in with "NexusUO Repository / Copyright (C) 2026 NexusUO" and the
   v3-or-later notice. No file header was edited. The reason is stated in `README.md` and above.
+- **Dead files removed, 2026-12-10:** `Scripts/Services/UltimaStore/UltimaStoreGump.cs.bk`
+  (955 lines, tracked since `6cb4e8e`) and `Scripts/Services/UltimaStore/minijsonparser.cs`
+  (`MiniJson`, no caller) were deleted. `grep -rn --include=*.cs MiniJson` returned the file's own
+  declaration only. Build: 0 warnings, 0 errors. No license consequence: both were NexusUO's work.
 - **No legal review.** This is an engineering inventory, not advice.
 
 ## Gaps and next step
@@ -244,10 +250,9 @@ it has: re-export the spawn data and update the numbers here.
    drift check: it tells you whether the file changed since this record.
 3. Credit the UltimaStore author if it also came from ServUO resources.
 4. Optionally add SPDX identifiers to new files so the next inventory is a grep.
-5. `Scripts/Services/UltimaStore/UltimaStoreGump.cs.bk` is a committed backup file — 955 lines of
-   dead code, no license problem.
-6. `minijsonparser.cs` is referenced by nothing in the tree. Wire it back into the loader or delete
-   it. If it is wired back in, note what it does not do: strings are read to the next `"` with no
-   `\` escapes or `\uXXXX`, numbers accept only digits, `.` and `-` (no exponent) and are parsed
-   with `double.Parse` on the current culture, and truncated input throws
+5. ~~`UltimaStoreGump.cs.bk`~~ and ~~`minijsonparser.cs`~~ — **done 2026-12-10.** Both were
+   deleted: the `.bk` was 955 lines of committed backup, and `MiniJson` had no caller anywhere
+   in the tree. If the parser is ever wanted again, note what it does not do: strings are read to
+   the next `"` with no `\` escapes or `\uXXXX`, numbers accept only digits, `.` and `-` (no
+   exponent) and are parsed with `double.Parse` on the current culture, and truncated input throws
    `IndexOutOfRangeException`.

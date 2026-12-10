@@ -146,6 +146,66 @@ namespace Server.Engines.CannedEvil
             } )
         };
 
+        //
+        // The enum value is the table index, so a row added to the wrong place
+        // answers with the wrong champion and level list and nothing else would
+        // notice. This check runs at startup through ScriptCompiler.Invoke.
+        //
+        public static void Initialize()
+        {
+            Validate();
+        }
+
+        public static void Validate()
+        {
+            var types = Enum.GetValues(typeof(ChampionSpawnType));
+
+            if (m_Table.Length != types.Length)
+            {
+                throw new InvalidOperationException(
+                    $"ChampionSpawnInfo has {m_Table.Length} rows but " +
+                    $"ChampionSpawnType has {types.Length} values. Add the missing row " +
+                    "at the end of m_Table, in the same order as the enum.");
+            }
+
+            for (var i = 0; i < types.Length; i++)
+            {
+                var type = (ChampionSpawnType)types.GetValue(i);
+
+                if ((int)type != i)
+                {
+                    throw new InvalidOperationException(
+                        $"ChampionSpawnType.{type} has value {(int)type} but sits at " +
+                        $"index {i}. The enum must be sequential because its value is " +
+                        "the table index.");
+                }
+
+                var info = m_Table[i];
+
+                if (info == null || string.IsNullOrWhiteSpace(info.Name) || info.Champion == null)
+                {
+                    throw new InvalidOperationException(
+                        $"ChampionSpawnInfo row {i} ({type}) is missing its name or champion.");
+                }
+
+                if (info.LevelNames == null || info.LevelNames.Length == 0 ||
+                    info.SpawnTypes == null || info.SpawnTypes.Length == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"ChampionSpawnInfo row {i} for {type} has no level names or spawn types.");
+                }
+
+                foreach (var level in info.SpawnTypes)
+                {
+                    if (level == null || level.Length == 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"ChampionSpawnInfo row {i} for {type} has an empty spawn level.");
+                    }
+                }
+            }
+        }
+
         public static ChampionSpawnInfo GetInfo(ChampionSpawnType type)
         {
             int v = (int)type;

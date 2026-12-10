@@ -251,6 +251,8 @@ namespace Server.Crucible
             {
                 Directory.CreateDirectory(RootDirectory);
 
+                RotateIfNeeded();
+
                 File.AppendAllText(
                     AuditPath,
                     line + "\n",
@@ -259,61 +261,153 @@ namespace Server.Crucible
         }
 
         //
-        // Newest first. The file is one line per save, so reading the
-        // tail is cheap enough for the journal page; if the log ever
-        // grows into the hundreds of thousands it should be rotated by
-        // month instead of read whole.
+        // The current file is one month; when the month turns, the file is
+        // renamed to content-audit-YYYY-MM.jsonl and a new one starts, so no
+        // single file grows without bound and every month stays readable with
+        // a text editor.
+        //
+        private static void RotateIfNeeded()
+        {
+            if (!File.Exists(AuditPath))
+            {
+                return;
+            }
+
+            DateTime last = File.GetLastWriteTimeUtc(AuditPath);
+            DateTime now = DateTime.UtcNow;
+
+            if (last.Year == now.Year && last.Month == now.Month)
+            {
+                return;
+            }
+
+            string month = last.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            string target = Path.Combine(RootDirectory, "content-audit-" + month + ".jsonl");
+
+            var suffix = 2;
+
+            while (File.Exists(target))
+            {
+                target = Path.Combine(
+                    RootDirectory,
+                    "content-audit-" + month + "-" + suffix + ".jsonl");
+
+                suffix++;
+            }
+
+            try
+            {
+                File.Move(AuditPath, target);
+            }
+            catch (IOException)
+            {
+                // A reader holding the file is not a reason to fail the save
+                // that just happened; the next save tries again.
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        //
+        // The live file first, then the rotated months newest first.
+        //
+        private static List<string> NewestFirst()
+        {
+            var files = new List<string>();
+
+            if (File.Exists(AuditPath))
+            {
+                files.Add(AuditPath);
+            }
+
+            if (!Directory.Exists(RootDirectory))
+            {
+                return files;
+            }
+
+            var rotated = new List<string>(
+                Directory.GetFiles(RootDirectory, "content-audit-*.jsonl"));
+
+            rotated.Sort(
+                (a, b) => string.Compare(
+                    Path.GetFileName(b),
+                    Path.GetFileName(a),
+                    StringComparison.Ordinal));
+
+            files.AddRange(rotated);
+
+            return files;
+        }
+
+        //
+        // Newest first, across the live file and the rotated months. One month
+        // is read whole because reading a file backwards is not possible; the
+        // rotation is what keeps that file bounded.
         //
         public static IReadOnlyList<ContentAuditEntry> Recent(int count)
         {
             count = Math.Clamp(count, 1, 500);
 
-            var entries = new Queue<ContentAuditEntry>(count);
+            var result = new List<ContentAuditEntry>(count);
 
             lock (Sync)
             {
-                if (!File.Exists(AuditPath))
+                foreach (string path in NewestFirst())
                 {
-                    return Array.Empty<ContentAuditEntry>();
-                }
-
-                foreach (string line in File.ReadLines(AuditPath))
-                {
-                    if (string.IsNullOrWhiteSpace(line))
-                    {
-                        continue;
-                    }
-
-                    ContentAuditEntry entry;
+                    string[] lines;
 
                     try
                     {
-                        entry = JsonSerializer.Deserialize<ContentAuditEntry>(
-                            line,
-                            JsonOptions);
+                        lines = File.ReadAllLines(path);
                     }
-                    catch (JsonException)
+                    catch (IOException)
+                    {
+                        continue;
+                    }
+                    catch (UnauthorizedAccessException)
                     {
                         continue;
                     }
 
-                    if (entry == null)
+                    for (int index = lines.Length - 1;
+                         index >= 0 && result.Count < count;
+                         index--)
                     {
-                        continue;
+                        string line = lines[index];
+
+                        if (string.IsNullOrWhiteSpace(line))
+                        {
+                            continue;
+                        }
+
+                        ContentAuditEntry entry;
+
+                        try
+                        {
+                            entry = JsonSerializer.Deserialize<ContentAuditEntry>(
+                                line,
+                                JsonOptions);
+                        }
+                        catch (JsonException)
+                        {
+                            continue;
+                        }
+
+                        if (entry == null)
+                        {
+                            continue;
+                        }
+
+                        result.Add(entry);
                     }
 
-                    entries.Enqueue(entry);
-
-                    if (entries.Count > count)
+                    if (result.Count >= count)
                     {
-                        entries.Dequeue();
+                        break;
                     }
                 }
             }
-
-            var result = new List<ContentAuditEntry>(entries);
-
-            result.Reverse();
 
             return result;
         }
