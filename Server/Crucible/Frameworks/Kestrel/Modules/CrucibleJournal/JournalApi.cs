@@ -58,6 +58,7 @@ namespace Server.Crucible.Frameworks.Kestrel.JournalModule
                         count = entries.Count,
                         entries,
                         auditFile = ContentAudit.AuditPath,
+                        auditDirectory = ContentAudit.RootDirectory,
                         historyDirectory = ContentAudit.HistoryDirectory
                     });
                 return;

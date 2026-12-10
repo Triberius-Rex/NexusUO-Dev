@@ -24,7 +24,8 @@ editors without a schema migration.
 
 | Path | Role |
 | --- | --- |
-| `Server/Crucible/Core/ContentAudit.cs` | Revision hash, revision match, previous-version snapshot, append-only audit record, recent-entry query |
+| `Server/Crucible/Core/ContentAudit.cs` | Revision hash, revision match, previous-version snapshot, append-only audit record, month rotation, recent-entry query |
+| `Server.Tests/ContentAuditTests.cs` | The rotation and the cross-file read, against a scratch folder |
 | `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/JournalApi.cs` | Read-only `/api/journal/entries` |
 | `Server/Crucible/Pages/journal.html` | The Journal page's content-change table |
 | `Server/Crucible/Pages/css/site.css` | Journal layout |
@@ -40,7 +41,8 @@ Everything is under `Saves/`:
 
 ```
 Saves/Crucible/
-  content-audit.jsonl                  one line per create/save/delete
+  content-audit.jsonl                  this month: one line per create/save/delete
+  content-audit-YYYY-MM.jsonl          a finished month, same format
   history/
     definition/<id>/<utc>-<revision>.json
     quest/<id>/<utc>-<revision>.json
@@ -64,7 +66,9 @@ recreates `Saves/` from world state, which does not include `Crucible` — so
 without help the live trail was relocated on every autosave and the log restarted
 from the first save afterwards. `Backup` now copies `Saves/Crucible` aside before
 the move and copies it back immediately after, keeping it in both places; see
-`Documentation/Engineering/content-backups.md`.
+`Documentation/Engineering/content-backups.md`. Both copies run inside
+`ContentAudit.WithLock`, the same lock `Record` appends under, so a save cannot
+land between the copy out and the copy back and be overwritten by it.
 
 ## Revision protocol
 
@@ -259,12 +263,20 @@ real today.
   month. `Recent(n)` reads the live file first, then the rotated months newest
   first, until it has `n` entries; the Journal therefore spans the turn of the
   month. Months are never deleted — a retention count is still open.
-- **A save during the `Backup` hold/restore window can be lost.** `Backup` copies
-  the trail out, moves `Saves/`, then copies it back; an audit line written in
-  between lands in the newly created `Saves/Crucible` and is overwritten by the
-  restored copy, and it never reached the backup either. The window is short and
-  a content save at that instant is unlikely, but a lock shared with
-  `ContentAudit` is the real fix.
+- ~~A save during the `Backup` hold/restore window can be lost.~~ **Closed
+  2026-12-10:** `ContentAudit.WithLock` takes the same object `Record`,
+  `Snapshot` and `Recent` lock, and `AutoSave.HoldAndRestoreTrail` wraps the copy
+  out and the copy back in it, so an append cannot land between them. The
+  critical section is two tree copies of a few megabytes. Two limits remain: the
+  lock is per process, so two shards on one `Saves/` are still unprotected, and
+  the delete of the held copy now runs only when the restore succeeded — a failed
+  restore leaves the copy in `Backups/Temp/`, which the next backup moves to
+  `Recovered/` instead of deleting.
+- **The read order follows the file's write time, not its name.** A month can
+  hold `content-audit-2026-11.jsonl` and `content-audit-2026-11-2.jsonl` after a
+  backup put `Crucible` back; by name the `-2` file sorts first, which would
+  read the newer duplicate as the older. `NewestFirst` sorts by
+  `File.GetLastWriteTimeUtc` and uses the name only as a tie-break.
 - **`Recent(500)` reads whole files.** It reads each file completely because a
   text file cannot be read backwards, and stops once it has enough entries. The
   monthly rotation is what keeps one file bounded; a month of heavy editing is
@@ -285,10 +297,19 @@ real today.
   a link to the history copy belong with the restore endpoint.
 - **No CSRF token on the save routes.** The guard prevents silent overwrite,
   not a forged request; `SameSite=Lax` is the only current protection.
-- **Rotation added 2026-12-10, built only.** `dotnet build NexusUO.sln` → 0
-  warnings, 0 errors. Not run: no month has turned with saves in it, so no file
-  has been rotated and no Journal request has read across two files. To check on
-  a scratch shard: save one definition, set the audit file's modified time to
-  the previous month (`(Get-Item ...).LastWriteTime = ...`), save again, then
-  confirm `content-audit-<last month>.jsonl` holds the first line, the live file
-  holds the second, and the Journal lists both.
+- **Rotation added 2026-12-10; unit tested, not seen at runtime.** The rotation
+  and the read are split out as `internal` helpers (`RotateIfNeeded`,
+  `ReadNewest`) so they can be driven against a temporary folder;
+  `[assembly: InternalsVisibleTo("Server.Tests")]` in `Server/AssemblyInfo.cs` is
+  what lets the test project see them. Eight tests in
+  `Server.Tests/ContentAuditTests.cs` pass: an earlier month is renamed, a file
+  from the current month is left alone, an existing month file is never
+  overwritten (the name gains `-2`), a missing file returns `null`, the read
+  returns the live file's newest line before the older month's, the files are
+  ordered by write time so a `-2` duplicate reads before its base name, it stops
+  at the count asked for, and it skips a line that is not JSON. What is still unseen:
+  a real `Record` turning a month, and the Journal page reading two files. To
+  check on a scratch shard: save one definition, set the audit file's modified
+  time to the previous month (`(Get-Item ...).LastWriteTime = ...`), save again,
+  then confirm `content-audit-<last month>.jsonl` holds the first line, the live
+  file holds the second, and the Journal lists both.

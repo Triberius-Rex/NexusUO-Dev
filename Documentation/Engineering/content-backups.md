@@ -71,6 +71,15 @@ continuous on disk *and* present in every backup. Only a *move* needs the hold:
 a `Crucible` that was copied never left the live tree, so nothing is copied back
 over whatever the shard appended while the copy ran.
 
+The hold and the copy back run inside `ContentAudit.WithLock`, the lock
+`ContentAudit.Record` appends under. Before that, a content save that landed
+between the two copies wrote its line into the fresh `Saves/Crucible` and the
+copy back overwrote it: the line was in neither the log nor the backup. The
+critical section is two tree copies of a few megabytes, so a save waits
+milliseconds instead of losing a line. The delete of the held copy now runs only
+when the copy back succeeded: a failed restore leaves it in `Temp/`, and the next
+backup moves it to `Recovered/` rather than deleting the only copy.
+
 A held copy that is still in `Temp/` at the start of the next backup means the
 copy back threw, so `Backup` does not simply clear `Temp/`: `Preserve` moves it
 to `<rootFolder>/Recovered/<label>-<utc>` first. Without that, the next run's
@@ -170,6 +179,15 @@ to the shard root.
   cleared on every run, but a held copy surviving into the next run is evidence
   that the copy back failed. It is moved to `Recovered/Crucible-<utc>` and
   announced on the console instead of being deleted with the rest of `Temp/`.
+  The cleanup at the end of the same run is skipped when the restore threw, so
+  the copy survives to be preserved instead of being deleted moments after the
+  warning that says it is needed.
+- **One lock, shared with the audit log.** The hold and the copy back are the only
+  moment the live trail is removed and rewritten, so they run under
+  `ContentAudit.WithLock`, the same object `Record` appends under. Rejected:
+  holding the lock for the whole rotation, which would block content saves for the
+  duration of three folder renames and a 63 MB copy when only two small tree
+  copies are the risk.
 - **`Data/` is copied too, not just the documents.** A definition can name a
   region, and an event's collection scope is a list of region names; a backup of
   the documents without `Regions.xml` restores documents that no longer resolve.
@@ -369,6 +387,12 @@ to the shard root.
   share one `try`, so a held copy that could not be deleted was reported as
   "`Saves\Crucible` was not restored" while the live tree was already complete,
   and the leftover was then preserved a run later under `Recovered/`.
+- **A lost audit line during a backup is closed (2026-12-10).** `Backup` copied
+  the trail out, moved `Saves/`, then copied it back; a save in between was
+  overwritten and reached neither place. `HoldAndRestoreTrail` now holds the lock
+  for both copies. Built only: `dotnet build NexusUO.sln` gave 0 warnings and 0
+  errors, and no save has been timed against the new critical section. The lock
+  is per process, so two shards sharing one `Saves/` remain unprotected.
 - **Cost is a full copy per save.** Fine at 2.5 MB; if `Data/` or the definition
   set grows into hundreds of megabytes, the copy becomes the slowest part of the
   save pipeline and would want either a hard-link copy or a delta against the

@@ -1,8 +1,16 @@
 #region References
 using System.Reflection;
 using System.Resources;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 #endregion
+
+//
+// The audit rotation and its reader are internal so the shard's public surface
+// stays small; the tests need them to cover a month turning over without a live
+// Saves folder.
+//
+[assembly: InternalsVisibleTo("Server.Tests")]
 
 //
 // General Information about an assembly is controlled through the following 

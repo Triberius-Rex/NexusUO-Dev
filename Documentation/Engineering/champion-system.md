@@ -83,7 +83,12 @@ is not `None` and the map is Felucca, and `GetArtifact` picks from
   at startup, so a drift stops the shard with a message naming the row instead
   of quietly answering with the wrong champion. The table held 14 rows for 14
   enum values when the guard was added. The guard has not been seen rejecting a
-  bad row, because no bad row exists to try it with.
+  bad row, because no bad row exists to try it with, but it has been seen
+  **passing at startup**: the shard was started once on 2026-12-10 with the
+  current build, booted through script initialisation (where the guard runs) and
+  reached `Listening: 127.0.0.1:2593`, the Kestrel hosts on 5000 and 5001, and
+  `Initialized 751 Teleporter Regions.` with no exception in 278 log lines. A
+  failing guard would have thrown there and stopped the boot.
 
 ## Known gaps
 

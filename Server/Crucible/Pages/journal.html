@@ -164,8 +164,9 @@
                 and Tribe Tools records who changed which document and which
                 revision replaced which. The previous file is copied under
                 <code>Saves/Crucible/history/</code> before the new one is
-                written; the log itself is
-                <code>Saves/Crucible/content-audit.jsonl</code>.
+                written; the log itself is in <code>Saves/Crucible/</code>, one
+                file per month, with <code>content-audit.jsonl</code> holding the
+                current month.
             </p>
 
             <div id="journalEntries" class="journal-entries">
@@ -377,7 +378,7 @@ Manual Modification
             }).join("") + (more
                 ? '<p class="journal-more">Showing the ' + MAX_ENTRIES +
                   ' most recent changes. Older entries are in ' +
-                  '<code>Saves/Crucible/content-audit.jsonl</code>.</p>'
+                  '<code>Saves/Crucible/</code>, one file per month.</p>'
                 : "");
         }
 

@@ -251,7 +251,7 @@ namespace Server.Crucible
             {
                 Directory.CreateDirectory(RootDirectory);
 
-                RotateIfNeeded();
+                RotateIfNeeded(RootDirectory, AuditPath, DateTime.UtcNow);
 
                 File.AppendAllText(
                     AuditPath,
@@ -266,30 +266,32 @@ namespace Server.Crucible
         // single file grows without bound and every month stays readable with
         // a text editor.
         //
-        private static void RotateIfNeeded()
+        internal static string RotateIfNeeded(
+            string directory,
+            string path,
+            DateTime now)
         {
-            if (!File.Exists(AuditPath))
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
-                return;
+                return null;
             }
 
-            DateTime last = File.GetLastWriteTimeUtc(AuditPath);
-            DateTime now = DateTime.UtcNow;
+            DateTime last = File.GetLastWriteTimeUtc(path);
 
             if (last.Year == now.Year && last.Month == now.Month)
             {
-                return;
+                return null;
             }
 
             string month = last.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-            string target = Path.Combine(RootDirectory, "content-audit-" + month + ".jsonl");
+            string target = Path.Combine(directory, "content-audit-" + month + ".jsonl");
 
             var suffix = 2;
 
             while (File.Exists(target))
             {
                 target = Path.Combine(
-                    RootDirectory,
+                    directory,
                     "content-audit-" + month + "-" + suffix + ".jsonl");
 
                 suffix++;
@@ -297,43 +299,80 @@ namespace Server.Crucible
 
             try
             {
-                File.Move(AuditPath, target);
+                File.Move(path, target);
             }
             catch (IOException)
             {
                 // A reader holding the file is not a reason to fail the save
                 // that just happened; the next save tries again.
+
+                return null;
             }
             catch (UnauthorizedAccessException)
             {
+                return null;
+            }
+
+            return target;
+        }
+
+        //
+        // The lock ContentAudit itself takes. AutoSave.Backup holds it around the
+        // copy out and the copy back of Saves/Crucible: a save that appends
+        // between the two would be overwritten by the copy and never reach the
+        // log. The section is two tree copies, so the wait is short.
+        //
+        public static void WithLock(Action action)
+        {
+            if (action == null)
+            {
+                return;
+            }
+
+            lock (Sync)
+            {
+                action();
             }
         }
 
         //
-        // The live file first, then the rotated months newest first.
+        // The live file first, then the rotated months newest first, ordered by
+        // last write time rather than by name. One month can hold more than one
+        // file - a backup that put Crucible back can recreate the live file after
+        // its month was already archived - and "content-audit-2026-11-2" sorts
+        // before "content-audit-2026-11" by name, which would read the newer
+        // duplicate as the older one.
         //
-        private static List<string> NewestFirst()
+        internal static List<string> NewestFirst(string directory, string livePath)
         {
             var files = new List<string>();
 
-            if (File.Exists(AuditPath))
+            if (File.Exists(livePath))
             {
-                files.Add(AuditPath);
+                files.Add(livePath);
             }
 
-            if (!Directory.Exists(RootDirectory))
+            if (!Directory.Exists(directory))
             {
                 return files;
             }
 
             var rotated = new List<string>(
-                Directory.GetFiles(RootDirectory, "content-audit-*.jsonl"));
+                Directory.GetFiles(directory, "content-audit-*.jsonl"));
 
             rotated.Sort(
-                (a, b) => string.Compare(
-                    Path.GetFileName(b),
-                    Path.GetFileName(a),
-                    StringComparison.Ordinal));
+                (a, b) =>
+                {
+                    int byTime = File.GetLastWriteTimeUtc(b)
+                        .CompareTo(File.GetLastWriteTimeUtc(a));
+
+                    return byTime != 0
+                        ? byTime
+                        : string.Compare(
+                            Path.GetFileName(b),
+                            Path.GetFileName(a),
+                            StringComparison.Ordinal);
+                });
 
             files.AddRange(rotated);
 
@@ -349,63 +388,76 @@ namespace Server.Crucible
         {
             count = Math.Clamp(count, 1, 500);
 
-            var result = new List<ContentAuditEntry>(count);
-
             lock (Sync)
             {
-                foreach (string path in NewestFirst())
+                return ReadNewest(NewestFirst(RootDirectory, AuditPath), count);
+            }
+        }
+
+        //
+        // The read behind Recent, split out so a test can hand it two files
+        // without a live Saves folder.
+        //
+        internal static List<ContentAuditEntry> ReadNewest(
+            IEnumerable<string> files,
+            int count)
+        {
+            count = Math.Clamp(count, 1, 500);
+
+            var result = new List<ContentAuditEntry>(count);
+
+            foreach (string path in files)
+            {
+                string[] lines;
+
+                try
                 {
-                    string[] lines;
+                    lines = File.ReadAllLines(path);
+                }
+                catch (IOException)
+                {
+                    continue;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                for (int index = lines.Length - 1;
+                     index >= 0 && result.Count < count;
+                     index--)
+                {
+                    string line = lines[index];
+
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    ContentAuditEntry entry;
 
                     try
                     {
-                        lines = File.ReadAllLines(path);
+                        entry = JsonSerializer.Deserialize<ContentAuditEntry>(
+                            line,
+                            JsonOptions);
                     }
-                    catch (IOException)
+                    catch (JsonException)
                     {
                         continue;
                     }
-                    catch (UnauthorizedAccessException)
+
+                    if (entry == null)
                     {
                         continue;
                     }
 
-                    for (int index = lines.Length - 1;
-                         index >= 0 && result.Count < count;
-                         index--)
-                    {
-                        string line = lines[index];
+                    result.Add(entry);
+                }
 
-                        if (string.IsNullOrWhiteSpace(line))
-                        {
-                            continue;
-                        }
-
-                        ContentAuditEntry entry;
-
-                        try
-                        {
-                            entry = JsonSerializer.Deserialize<ContentAuditEntry>(
-                                line,
-                                JsonOptions);
-                        }
-                        catch (JsonException)
-                        {
-                            continue;
-                        }
-
-                        if (entry == null)
-                        {
-                            continue;
-                        }
-
-                        result.Add(entry);
-                    }
-
-                    if (result.Count >= count)
-                    {
-                        break;
-                    }
+                if (result.Count >= count)
+                {
+                    break;
                 }
             }
 

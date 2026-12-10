@@ -122,9 +122,6 @@ will be refused until reloaded.
   read from disk.
 - The log is split by month but nothing deletes old months. Every month's file is
   kept for good; removing one by hand is safe, it only removes that history line.
-- A save made in the instant an automatic backup is moving `Saves/` aside can be
-  lost from the trail. The window is small; avoid saving while the shard announces a
-  backup.
 - Two shards sharing the same `Encyclopedia/` folder can still interleave a read and
   a write. The log records both saves, so the loss is visible rather than silent.
 

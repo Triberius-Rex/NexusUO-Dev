@@ -1,4 +1,5 @@
 using Server.Commands;
+using Server.Crucible;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -343,38 +344,15 @@ namespace Server.Misc
             bool holdCrucible =
                 movedCrucible && Directory.Exists(Path.Combine(pending, "Crucible"));
 
+            bool trailRestored = false;
+
             if (holdCrucible)
             {
-                try
-                {
-                    CopyTree(Path.Combine(pending, "Crucible"), heldCrucible);
-                }
-                catch (Exception e)
-                {
-                    holdCrucible = false;
-
-                    Console.WriteLine($"WARNING: could not hold {Trail} for the backup: {e.Message}");
-                    Diagnostics.ExceptionLogging.LogException(e);
-                }
-            }
-
-            //
-            // Put the trail back before the rotation, not after it. The rotation
-            // can throw (it moves folders around the same tree), and restoring
-            // afterwards meant a failed rotation also left the live log missing
-            // until the next run.
-            //
-            if (holdCrucible)
-            {
-                try
-                {
-                    CopyTree(heldCrucible, crucible);
-                }
-                catch (Exception e)
-                {
-                    Console.WriteLine($"WARNING: {Trail} was not restored after the backup: {e.Message}");
-                    Diagnostics.ExceptionLogging.LogException(e);
-                }
+                holdCrucible = HoldAndRestoreTrail(
+                    Path.Combine(pending, "Crucible"),
+                    heldCrucible,
+                    crucible,
+                    out trailRestored);
             }
 
             string[] existing = Directory.GetDirectories(root);
@@ -434,7 +412,7 @@ namespace Server.Misc
             if (Directory.Exists(pending))
                 MoveOrCopyTree(pending, mostRecent);
 
-            if (holdCrucible)
+            if (holdCrucible && trailRestored)
             {
                 //
                 // Cleaning up is not part of restoring it (that happens above,
@@ -442,6 +420,10 @@ namespace Server.Misc
                 // could not be deleted - a scanner or watcher holding one of its
                 // files - was reported as "not restored" while the live tree was
                 // already complete.
+                //
+                // The delete only runs when the copy back succeeded. A failed
+                // restore keeps the held copy in Temp/, which the next run moves
+                // to Recovered/ instead of deleting it with the rest of Temp/.
                 //
                 try
                 {
@@ -739,6 +721,67 @@ namespace Server.Misc
         // backup's Temp cleanup take it: the audit trail is the record of what
         // changed, and the live tree no longer has it.
         //
+        //
+        // Hold the trail and put it straight back, under the audit log's own
+        // lock. A save that appends between the copy out and the copy back would
+        // be overwritten by the copy and never reach the log, so the two copies
+        // are one critical section, shared with ContentAudit.Record. The section
+        // is two tree copies of a few megabytes, so the wait is short.
+        //
+        // Returns false when the hold itself failed, which means there is nothing
+        // held to put back; trailRestored reports whether the live copy is whole
+        // again.
+        //
+        private static bool HoldAndRestoreTrail(
+            string source,
+            string held,
+            string live,
+            out bool trailRestored)
+        {
+            bool heldOk = false;
+            bool restoredOk = false;
+
+            ContentAudit.WithLock(
+                () =>
+                {
+                    try
+                    {
+                        CopyTree(source, held);
+
+                        heldOk = true;
+                    }
+                    catch (Exception e)
+                    {
+                        Console.WriteLine($"WARNING: could not hold {Trail} for the backup: {e.Message}");
+                        Diagnostics.ExceptionLogging.LogException(e);
+
+                        return;
+                    }
+
+                    //
+                    // Put the trail back before the rotation, not after it. The
+                    // rotation can throw (it moves folders around the same tree),
+                    // and restoring afterwards left the live log missing until
+                    // the next run.
+                    //
+                    try
+                    {
+                        CopyTree(held, live);
+
+                        restoredOk = true;
+                    }
+                    catch (Exception e)
+                    {
+                        Console.WriteLine($"WARNING: {Trail} was not restored after the backup: {e.Message}");
+                        Diagnostics.ExceptionLogging.LogException(e);
+                    }
+                });
+
+            trailRestored = restoredOk;
+
+            return heldOk;
+        }
+
         private static void Preserve(string source, string rootFolder, string label)
         {
             try
