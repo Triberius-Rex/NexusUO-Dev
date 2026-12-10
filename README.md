@@ -19,12 +19,12 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: **12 files in `Server/` differ
-from upstream** — eleven modified and one new, a login throttle — which is 0.2 % of upstream's C#
-files. The changes are the Linux portability layer, four event hooks, a region-path fix, one
-config-backed constant and the throttle. Everything else is new work sitting *beside* the core
-rather than inside it, which is what keeps a future upstream merge a merge and not an archaeology
-project.
+**This is not a technological fork.** The engine is still TrueUO's: **14 C# files in `Server/`
+differ from upstream** — thirteen modified, +412/−26, and one new, a 168-line login throttle —
+which is 0.23 % of upstream's C# files. The changes are the Linux portability layer, four event
+hooks, a region-path fix, one config-backed constant and the throttle. Everything else is new
+work sitting *beside* the core rather than inside it, which is what keeps a future upstream merge
+a merge and not an archaeology project.
 
 **It is a philosophical fork, and it amounts to a reformation of how content creation is thought
 of.** In a conventional shard, content is code: a creature, a spawn point, a quest step is a
@@ -56,9 +56,9 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 | | |
 | --- | --- |
-| Engine divergence | 12 C# files against upstream, +305/−21, plus a new 168-line file — **0.2 %** of upstream's C# files |
-| Crucible (server side) | 67 files: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 81 files, 37,809 lines: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Engine divergence | 14 C# files against upstream, +412/−26, plus a new 168-line file — **0.23 %** of upstream's C# files |
+| Crucible (server side) | 56 files, 28,708 lines: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 82 files, 38,229 lines: spawn engine, prototyping, events, quests, tribes, character profiles |
 | Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
 | Documentation | 30 engineering documents, one per distributed system |
 | Tests | 22 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
@@ -191,7 +191,7 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 12 files diverged from upstream
+Server/              engine core (TrueUO), 14 files diverged from upstream
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
