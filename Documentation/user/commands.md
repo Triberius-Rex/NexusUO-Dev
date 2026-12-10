@@ -108,7 +108,7 @@ Quest documents live in `Encyclopedia/<id>.json`.
 | Command | Access | What it does |
 | --- | --- | --- |
 | `[PrototypeSpawn <definition id> [x y [z]] [facet]` | GameMaster | Spawns a creature or item from `Encyclopedia/<id>.json`. With no coordinates it targets like `[add`; with coordinates it spawns there directly. |
-| `[PrototypeInfo <template>` | GameMaster | Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is. |
+| `[PrototypeInfo <template>` | GameMaster | Reports whether a name resolves to a compiled class or an encyclopedia definition, which kind it is, and which opposition group the creature fights in. |
 | `[VendorStock add <itemType> <price> [amount] [stack]` | GameMaster | Adds a line to what the vendor sells (`amount` defaults to 10), then target the vendor. |
 | `[VendorStock sell <itemType\|*> <price>` | GameMaster | Adds a line to what the vendor buys (`*` means any item), then target the vendor. |
 | `[VendorStock remove <n>` | GameMaster | Removes line `n` (its index in `[VendorStock list`) from the vendor you target. |

@@ -14,6 +14,8 @@ authored without touching C#.
 | `Data/Tribes.json` | The groupings: name, notes, enemies. Loaded and hot-reloaded |
 | `Scripts/Crucible/Frameworks/Tribes/TribeRegistry.cs` | Parse, symmetry, lookup, legacy fallback |
 | `Scripts/Crucible/Frameworks/Tribes/TribeCommands.cs` | `[TribeList`, `[TribeSet` |
+| `Scripts/Crucible/Frameworks/Tribes/TribeDeclaration.cs` | The group a saved definition names, read from the document for `[PrototypeInfo` |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeCommands.cs` | `[PrototypeInfo` reports the resolved group |
 | `Scripts/Crucible/Frameworks/Tribes/TribesFramework.cs` | Framework registration (`Id = "tribes"`) |
 | `Scripts/Crucible/Frameworks/Tribes/TribeToolsModule.cs` | Loads the registry at startup |
 | `Scripts/Crucible/Frameworks/Tribes/TribeEditor.cs` | Document model, validation, the only writer of the file |
@@ -61,6 +63,14 @@ authored without touching C#.
    read back when version >= 33, so a spawned creature keeps its allegiance
    across a restart. `BaseCreature` is now serialised as version 33; older saves
    read normally.
+
+`[PrototypeInfo` reports the group a creature ends up in, so a spawn entry can be
+checked without spawning it. For a definition the answer is the document's
+`overrides.TribeOverride`, then any `creature.tribe` node's `group` in document
+order - an empty group clears the override, as `PrototypeGraph.RunTribe` does -
+and otherwise the base class's own `Tribe`. For a compiled class the class is the
+base. `TribeDeclaration` reads the document; the instance read lives in
+`PrototypeCommands`, because `Tribe` is virtual and needs an object.
 
 `BaseCreature.TribeName` is the resolved string: the override when present,
 otherwise `Tribe.ToString()`, otherwise `null` for `TribeType.None`. That is
@@ -117,6 +127,13 @@ the built-in pairs.`).
   savage fighting, a definition-built creature honouring `TribeOverride`, and
   the version 33 round-trip. `shutdown nosave`, `dotnet build NexusUO.sln` and a
   restart are needed before those can be checked.
+- 2026-12-10: `dotnet build NexusUO.sln` - Build succeeded, 0 warnings, 0
+  errors, with `TribeDeclaration` and the `[PrototypeInfo` group report.
+  `dotnet test Server.Tests/Server.Tests.csproj` - `TribeDeclarationTests`, 8
+  tests, all pass.
+- Not run on 2026-12-10: no client typed `[PrototypeInfo`, so no group line has
+  been read in game, and the temporary instance path has not been watched in a
+  live shard.
 
 ## Gaps
 
@@ -126,7 +143,13 @@ the built-in pairs.`).
   definitions only.
 - `TribeType` still exists and its 60-plus overrides are untouched; a group can
   shadow an enum name (same string) but nothing validates that.
-- `PrototypeInfo` does not report the resolved tribe yet.
+- ~~`PrototypeInfo` does not report the resolved tribe.~~ **Closed 2026-12-10:**
+  the command prints the group for a definition or a compiled class, with its
+  source (definition, graph node or base class). The document read lives in
+  `TribeDeclaration`.
+- `TribeDeclaration` follows the spawner's order but not its reach: a definition
+  whose `baseType` is another definition is reported as "not a compiled class"
+  rather than followed to the inner document.
 - `[TribeList` does not list which creatures belong to a group; membership is
   computed per class/per instance, not stored.
 - A class with `TribeType.None` needs a code change to join a group (see above);
@@ -134,7 +157,9 @@ the built-in pairs.`).
 
 ## Next step
 
-Give `TribeOverride` a mention in the Lab's property list (it is already
-reachable through `overrides`) and report the resolved tribe in `PrototypeInfo`,
-so a group authored in Tribe Tools can be attached and inspected in the same
-pass.
+`[PrototypeInfo` now reports the resolved tribe, and the Lab's inherited
+property list already carries a `TribeOverride` row - it is a public property on
+`BaseCreature` - so the attachment can be read in the same place as the group.
+The next step is the type-to-group listing the WebUX editor still cannot show:
+an instance per class answers it, and `TribeOf` in `PrototypeCommands` is one
+working way to build one on demand.

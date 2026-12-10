@@ -240,7 +240,7 @@ vendors only. An existing one keeps its old copy until `[VendorStock reload`.
 | --- | --- | --- |
 | `[PrototypeSpawn <id> [x y [z]] [facet]` | GameMaster | Spawns the definition; no coordinates targets like `[add` |
 | `[JAddMob <template>` | GameMaster | Spawns at your feet; accepts a class name or a definition id |
-| `[PrototypeInfo <template>` | GameMaster | Tells you whether a name is a definition or a compiled class |
+| `[PrototypeInfo <template>` | GameMaster | Tells you whether a name is a definition or a compiled class, and which group the creature fights in |
 
 A spawn node's template can be a definition id too, so the Lab and the spawn database can
 both place the same creature.
@@ -268,7 +268,9 @@ spawn, so it needs a new instance.
 
 - **A definition that fails to resolve.** A base type that is abstract, takes constructor
   arguments, is internal, or was deleted after the definition was saved. `[PrototypeInfo`
-  answers this before a spawn node fails at runtime.
+  answers this before a spawn node fails at runtime. It also prints the group the
+  creature ends up in and where that group came from, so a definition that names a
+  group you did not mean shows it before you spawn.
 - **An id that collides with a class.** Prefer ids that are clearly content, not type
   names. One compiled simple name is already ambiguous (`DawnsMusicBox` exists twice), so a
   definition built on it may pick either.

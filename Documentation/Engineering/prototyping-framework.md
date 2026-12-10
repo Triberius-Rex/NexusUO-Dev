@@ -238,7 +238,12 @@ spawn node has no command user to show a message to.
 counterpart to the spawn route; both go through `DefinitionSpawner`.
 `[PrototypeInfo <template>` answers the other half of the question - whether a
 spawn template resolves to an encyclopedia definition or to a compiled class -
-so a spawner entry can be checked without looking in `Encyclopedia/`.
+so a spawner entry can be checked without looking in `Encyclopedia/`. It also
+prints the opposition group the creature ends up in: the document's
+`overrides.TribeOverride`, a `creature.tribe` node's `group` in document order,
+or the base class's own `Tribe`, read from one temporary instance that is deleted
+at once. `TribeDeclaration` reads the document; `tribes.md` owns the group
+model.
 
 The catalogues are built from every loaded assembly and list a type when it is
 concrete, assignable to `BaseCreature` / `Item`, and has a public parameterless
@@ -585,7 +590,9 @@ high-count spawns.
   raw text, which can still report a false reference if the id appears as an
   unrelated value and the graph has no entry.
 - Property reads instantiate types; classes with side-effecting constructors may
-  create transient objects.
+  create transient objects. `[PrototypeInfo` builds one temporary creature to
+  report a tribe and deletes it in a `finally`, so a heavy constructor is
+  reported as an unknown group rather than taking the command down.
 - `*.json` is git-ignored (`.gitignore:56`), so `Encyclopedia/*.json` is
   unversioned until an ignore exception is added.
 - `PrototypeVendor` stock is instance data applied at spawn: editing a

@@ -42,6 +42,16 @@
 
 # Personal systems, kept out of the repository on purpose. The files stay on this
 # machine only, so a fresh clone builds without them.
+/Scripts/Custom/AnkhOfDevotion.cs
+/Scripts/Custom/ConclaveBoxStand.cs
+/Scripts/Custom/ConclaveLotteryBox.cs
+/Scripts/Custom/ConclaveLotteryTIcket.cs
+/Scripts/Custom/ConclaveTicketMachine.cs
+/Scripts/Custom/FounderGiftBox.cs
+/Scripts/Custom/FounderTitleDeed.cs
+/Scripts/Custom/idocdetector.cs
+/Scripts/Custom/Lokitty.cs
+/Scripts/Custom/RegentofBritanniaTitle.cs
 /Scripts/Services/EchoOfMondain/
 /Scripts/Commands/MovingFireWall.cs
 /Scripts/Commands/ExpandingFireCircle.cs

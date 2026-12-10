@@ -72,6 +72,10 @@ The override survives a restart, so a creature keeps its allegiance. A handful o
 classes declare no group at all (rabbits, chickens, the wolves); those cannot be
 given one from the data file and need a per-creature override.
 
+To see where one creature ends up, run `[PrototypeInfo <definition id>` or
+`[PrototypeInfo <class name>`. It prints the group the creature will fight in and
+where that group came from: the definition, a graph node, or the class.
+
 ## Editing safely
 
 1. Read what is there first: run `[TribeList`, which re-reads the file and prints
@@ -118,8 +122,8 @@ group, and the pair you meant to make stops fighting: hostility looks off rather
 - Opposition is mutual only. There is no way to say "hunts, but is not hated" - a
   one-way predatory relationship cannot be expressed in this format.
 - `[TribeList` lists groups, not members; no tool lists the creature classes in a
-  group, because a class declares its tribe in code. Only encyclopedia definitions
-  can be reported.
+  group, because a class declares its tribe in code. `[PrototypeInfo` answers the
+  question for one creature at a time.
 
 Need the internals - the registry, the loader, the fallback pairs and the
 rejected predator/prey design? See `../Engineering/tribes.md`.

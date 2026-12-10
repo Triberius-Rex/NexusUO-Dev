@@ -414,7 +414,7 @@
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[PrototypeSpawn &lt;definition id&gt; [x y [z]] [facet]</code></td><td>GameMaster</td><td>Spawns a creature or item from <code>Encyclopedia/&lt;id&gt;.json</code>. With no coordinates it targets like <code>[add</code>; with coordinates it spawns there directly.</td></tr>
-<tr><td><code>[PrototypeInfo &lt;template&gt;</code></td><td>GameMaster</td><td>Reports whether a name resolves to a compiled class or an encyclopedia definition, and which kind it is.</td></tr>
+<tr><td><code>[PrototypeInfo &lt;template&gt;</code></td><td>GameMaster</td><td>Reports whether a name resolves to a compiled class or an encyclopedia definition, which kind it is, and which opposition group the creature fights in.</td></tr>
 <tr><td><code>[VendorStock add &lt;itemType&gt; &lt;price&gt; [amount] [stack]</code></td><td>GameMaster</td><td>Adds a line to what the vendor sells (<code>amount</code> defaults to 10), then target the vendor.</td></tr>
 <tr><td><code>[VendorStock sell &lt;itemType|*&gt; &lt;price&gt;</code></td><td>GameMaster</td><td>Adds a line to what the vendor buys (<code>*</code> means any item), then target the vendor.</td></tr>
 <tr><td><code>[VendorStock remove &lt;n&gt;</code></td><td>GameMaster</td><td>Removes line <code>n</code> (its index in <code>[VendorStock list</code>) from the vendor you target.</td></tr>

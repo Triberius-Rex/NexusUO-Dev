@@ -184,7 +184,9 @@ Runtime checklist for the next start:
 
 ## Next step
 
-Give `PrototypeInfo` the resolved tribe so the Lab's inspector shows what a
-creature actually is, and add a "tribe" field to the definitions' overrides
-picker that writes `TribeOverride` from the list this tool owns. That closes the
-loop: a group authored here, attached there, visible in game.
+Half closed 2026-12-10: `[PrototypeInfo` now reports the resolved tribe for a
+definition and for a compiled class (see `tribes.md`), so a group authored here
+can be checked in game without spawning. Remaining: a "tribe" field in the
+definitions' overrides picker that offers the group list this page owns and
+writes `TribeOverride`. That closes the loop: a group authored here, attached
+there, visible in game.

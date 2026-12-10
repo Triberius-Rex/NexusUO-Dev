@@ -3,6 +3,8 @@ using System.IO;
 
 using Server;
 using Server.Commands;
+using Server.Crucible.Frameworks.Tribes;
+using Server.Mobiles;
 using Server.Targeting;
 
 namespace Server.Crucible.Frameworks.Prototyping
@@ -233,7 +235,8 @@ namespace Server.Crucible.Frameworks.Prototyping
         [Usage("PrototypeInfo <template>")]
         [Description(
             "Reports whether a spawn template resolves to an encyclopedia " +
-            "definition or to a compiled class.")]
+            "definition or to a compiled class, and the opposition group the " +
+            "creature fights in.")]
         private static void PrototypeInfo_OnCommand(CommandEventArgs e)
         {
             Mobile from = e.Mobile;
@@ -260,6 +263,11 @@ namespace Server.Crucible.Frameworks.Prototyping
                     $"'{template}' -> definition {Path.GetFileName(path)} " +
                     $"'{(isItem ? "item" : "creature")}'.");
 
+                if (!isItem)
+                {
+                    ReportTribe(from, path);
+                }
+
                 return;
             }
 
@@ -282,6 +290,140 @@ namespace Server.Crucible.Frameworks.Prototyping
             from.SendMessage(
                 1152,
                 $"'{template}' -> compiled type {type.Name} '{kind}'.");
+
+            if (kind == "mobile")
+            {
+                ReportTribe(from, type);
+            }
+        }
+
+        //
+        // The group the creature will actually fight in - the question the
+        // tribe tools page cannot answer for a class, because Tribe is a
+        // virtual property and needs an instance.
+        //
+        // A definition names a group in overrides.TribeOverride or in a
+        // creature.tribe node; otherwise the base class decides. One temporary
+        // creature is built and deleted to read that, the same way the Lab's
+        // property endpoint reads a type's inherited values. Nothing is added
+        // to the world, and a class that cannot be built is reported as such
+        // rather than failing the command.
+        //
+        private static void ReportTribe(Mobile from, string path)
+        {
+            string json;
+
+            try
+            {
+                json = File.ReadAllText(path);
+            }
+            catch (Exception e) when (
+                e is IOException || e is UnauthorizedAccessException)
+            {
+                from.SendMessage(33, $"The definition could not be read: {e.Message}");
+                return;
+            }
+
+            string declared = TribeDeclaration.Group(json);
+
+            if (declared != null)
+            {
+                from.SendMessage(
+                    1152,
+                    $"Tribe '{declared}' (from the definition).");
+
+                return;
+            }
+
+            string baseType = TribeDeclaration.BaseType(json);
+            Type type = baseType == null
+                ? null
+                : ScriptCompiler.FindTypeByName(baseType);
+
+            ReportTribe(from, type, $"from the base class {baseType}");
+        }
+
+        private static void ReportTribe(Mobile from, Type type)
+        {
+            ReportTribe(from, type, "from the class");
+        }
+
+        private static void ReportTribe(Mobile from, Type type, string source)
+        {
+            if (type == null)
+            {
+                from.SendMessage(
+                    33,
+                    $"Tribe unknown: {source} is not a compiled class.");
+                return;
+            }
+
+            if (!typeof(BaseCreature).IsAssignableFrom(type))
+            {
+                from.SendMessage(
+                    1152,
+                    $"Tribe none: {type.Name} is not a creature, so it joins no group.");
+                return;
+            }
+
+            string tribe = TribeOf(type, out bool buildable);
+
+            if (tribe != null)
+            {
+                from.SendMessage(1152, $"Tribe '{tribe}' ({source}).");
+                return;
+            }
+
+            from.SendMessage(
+                buildable ? 1152 : 33,
+                buildable
+                    ? $"Tribe none: {type.Name} declares no group."
+                    : $"Tribe unknown: {type.Name} cannot be built here " +
+                      "(abstract, or needs constructor arguments).");
+        }
+
+        private static string TribeOf(Type type, out bool buildable)
+        {
+            buildable = false;
+
+            if (type == null ||
+                type.IsAbstract ||
+                !typeof(BaseCreature).IsAssignableFrom(type) ||
+                type.GetConstructor(Type.EmptyTypes) == null)
+            {
+                return null;
+            }
+
+            buildable = true;
+
+            BaseCreature creature = null;
+
+            try
+            {
+                creature = Activator.CreateInstance(type) as BaseCreature;
+
+                return creature?.TribeName;
+            }
+            catch (Exception)
+            {
+                // A heavy constructor is reported, not thrown: the command
+                // answers "unknown" and the caller carries on.
+                buildable = false;
+
+                return null;
+            }
+            finally
+            {
+                try
+                {
+                    creature?.Delete();
+                }
+                catch (Exception)
+                {
+                    // The temporary creature was never added to the world,
+                    // so a failed delete leaks nothing that a save would hold.
+                }
+            }
         }
 
         private static bool TryResolveMap(string name, out Map map)
