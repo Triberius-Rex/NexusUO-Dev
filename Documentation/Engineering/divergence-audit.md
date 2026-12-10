@@ -1,0 +1,223 @@
+# Divergence audit
+
+*Last measured 2026-12-10 at `e6a8145`. The dated passes and the per-area tables are in the
+chat report "NexusUO vs TrueUO: core code divergence report" (revision 21), which is not in the
+repository. This page is the method that produced them.*
+
+## Purpose and the problem it solves
+
+The README says the engine is "14 C# files against upstream, +412/−26, 0.23 %". The licence page
+says about 6,250 files carry no header. Both statements are measurements, and both are easy to
+repeat wrongly, because the answer depends on what you compare against, whether you count files
+or lines, and whether untracked work is included.
+
+This page fixes the method so a later pass can produce numbers that are comparable with these:
+
+- the two baselines, and why both are kept,
+- the exact commands,
+- how each published number is counted, including what is deliberately left out,
+- what was verified and what was not.
+
+It also answers the question a file count cannot: is the difference ours, or has upstream moved?
+
+## File map
+
+| Path | Role |
+| --- | --- |
+| `Documentation/Engineering/divergence-audit.md` | This page: the method, the rules, the constants |
+| Chat report "NexusUO vs TrueUO: core code divergence report" | The dated passes: sections 1–9 as measured, section 10 current. Not in the repository |
+| `README.md` | Quotes the audit in three places: the engine sentence, the "Status at a glance" table, the repository layout line |
+| `.freebuff/divergence.ps1` | Local helper for the upstream comparison. Ignored by git, so a clone does not have it |
+| `Server/`, `Scripts/`, `Documentation/`, `Spawns/`, `Encyclopedia/` | The trees being counted; nothing here is changed by the audit |
+
+There is no product code behind this page. The audit reads files and runs `git`; it does not build,
+start or change the shard.
+
+## The two baselines
+
+| Baseline | What it is | Why it is used |
+| --- | --- | --- |
+| Import, `edebd10` | "Initial NexusUO import", 2026-11-10. 6,178 `.cs` files | It is in this repository, so the measurement needs no network and can be repeated at any time |
+| Upstream, `TrueUO/TrueUO` `master` | `7827f45`, 2026-12-06. 6,436 paths, 6,097 `.cs` | It answers what a merge would cost, and whether a difference is ours |
+
+The two are not the same tree. The import carries 89 files that upstream does not have — the
+`Scripts/Custom` shard pack, the first 35 `Server/Crucible` files and 16 spawn-engine files — so a
+measurement against the import understates the distance to upstream. That is the reason both are
+kept: the import baseline shows what this fork did, the upstream baseline shows where it now
+stands.
+
+Since the import, upstream has taken two commits that touch one file
+(`Scripts/Services/Pathing/Movement.cs`, one character), so in the 2026-12-10 pass every
+difference was ours and none of it was upstream drift. Check that again before quoting a number:
+if upstream has moved, the new pass must say so.
+
+## How it is counted
+
+### 1. Two path lists
+
+```bash
+git ls-files -co --exclude-standard     # ours: tracked plus untracked, ignored files left out
+git ls-files                            # in the upstream clone
+```
+
+Untracked work must be in the list. The first pass had no untracked half at all in its method, and
+most of the Crucible layer and all of the documentation were still in the working tree, so its
+counts described an older tree than the one that existed.
+
+### 2. Three buckets, then a byte compare
+
+Each path lands in exactly one bucket: **new here** (in our list, not upstream's), **removed here**
+(upstream's, not ours), or **shared**. Every shared path is then compared byte for byte after
+normalising CRLF to LF, and read as Latin-1 so a non-UTF-8 file does not fail to load. A path that
+differs only by line endings is identical, not modified.
+
+`identical` is the number of shared paths that compare equal. `paths that differ` is new plus
+removed plus modified, and is the headline.
+
+### 3. Areas, not folders
+
+Paths are grouped by prefix in one pass, and the groups add up to the total:
+
+`Spawns/`, `Scripts/Crucible/`, `Server/Crucible/`, `Scripts/Services/Factions/`,
+`Documentation/`, `Scripts/` (the rest), `Server/` (the rest), `Server.Tests/`, `Encyclopedia/`,
+`Data/`, then root files and `Config/`. The first match wins, so `Scripts/Crucible/...` is never
+also counted in `Scripts/`.
+
+The **engine core** is `Server/` with `Server/Crucible/` excluded. It is reported as `.cs` files
+plus `Server.csproj`, and as a share of upstream's 6,097 `.cs` files.
+
+### 4. Lines
+
+Two different numbers, which is why both are stated:
+
+- **Lines in new files** — the number of LF bytes in each new file, summed. Binaries are not
+  special-cased, so `Server/Crucible/Pages/favicon.ico` adds 6,751 to that area's total. Say so
+  when quoting an area that holds one.
+- **Churn** — `git diff --numstat` against the import, which reports added and deleted lines and
+  prints `-` for a binary, so binaries contribute nothing.
+
+`Spawns/AccurateSpawn.xml` is measured both ways: 72.9 % of every line the tracked diff has added,
+and 70.3 % of the lines in new files. The two percentages differ because the denominators do.
+
+### 5. Percentages
+
+"0.23 % of upstream" means counted engine `.cs` files divided by 6,097. Percentages of "the import"
+use 6,178 `.cs`. A percentage without its baseline is meaningless, so write the baseline or leave
+the percentage out.
+
+## The commands
+
+The 2026-12-10 pass ran these, in this order, on a clean tree:
+
+```bash
+git status --porcelain                                   # must print nothing before measuring
+git rev-list --count HEAD                                # 29 commits
+git diff --numstat edebd10 -- Server/ ':(exclude)Server/Crucible'   # engine core
+git diff --numstat edebd10 -- Scripts/                   # script layer, Crucible included
+git diff --name-only edebd10 | grep -c '\.cs$'           # .cs touched against the import
+git diff --numstat edebd10 | awk -F'\t' '$1!="-" {n++; a+=$1; d+=$2} END {print n, a, d}'
+awk 'END {print NR}' Spawns/AccurateSpawn.xml            # 261,018
+```
+
+Two traps in that list:
+
+- **Always pass `-F'\t'` to `awk` on `--numstat`.** The default field separator is whitespace, so
+  any path with a space (`Scripts/Services/New Magincia/...`) is split and silently dropped. That
+  one mistake turned 252 `Scripts/` paths into 231 on the first attempt.
+- **Binaries print `-`.** Sum them as zero or skip them, but say which you did.
+
+The upstream side needs the clone:
+
+```powershell
+git clone https://github.com/TrueUO/TrueUO $env:TEMP/trueuo
+powershell -NoProfile -ExecutionPolicy Bypass -File .freebuff/divergence.ps1
+```
+
+The script writes `new.txt`, `removed.txt` and `modified.txt` to `$env:TEMP/div` and prints the
+counts. It reads every shared file in full, so it is the slow half of the pass, and it needs both trees on
+the same machine.
+
+## Measure names
+
+| Name in the report | Means |
+| --- | --- |
+| Paths that differ | New plus modified plus removed, against upstream |
+| Identical paths | Shared paths whose bytes match after CRLF normalisation |
+| `.cs` paths that differ | The same three buckets, filtered to `.cs` |
+| Engine core | `Server/` minus `Server/Crucible/`: modified `.cs` plus `LoginThrottle.cs` and `Server.csproj` |
+| Lines in new files | LF bytes summed over new files, binaries included |
+| Lines changed in shared files | `numstat` added and deleted over modified paths |
+| `.cs` touched against the import | Modified, new and deleted `.cs` in `git diff edebd10` |
+
+## Decisions
+
+- **Two baselines, both reported.** The import is reproducible offline and shows this fork's own
+  work; upstream is the tree a merge would reconcile against. Reporting only one of them is what
+  made the second pass look better than it was.
+- **Byte compare for upstream, `git diff` for the import.** Upstream is not a remote of this
+  repository, so there is no commit to diff against; the import is a commit, so `git diff` is exact
+  and fast.
+- **Normalise line endings before comparing.** The tree is CRLF on disk and upstream is CRLF in the
+  clone, but a checkout on another machine may not be; without normalisation a settings change
+  looks like 6,000 changed files.
+- **Group by area in one pass.** Every published table sums to the total, so a reader can check the
+  arithmetic instead of trusting it.
+- **Leave the dated passes in place.** The report keeps sections 1–9 as measured and restates only
+  where a number moved, so a reader can see what changed and why rather than a number with no
+  history.
+- **Do not count the ten ignored `Scripts/Custom` scripts.** They are personal shard content,
+  deliberately outside version control (see section 10.4 of the report). A clone does not have
+  them, so counting them would describe a tree nobody else can check out.
+- **State the commit when quoting a number.** A measurement belongs to a tree. The 2026-12-10 pass
+  measured `040d0d0` and the tree moved one README commit to `e6a8145` with no change to any count.
+
+## Rejected alternatives
+
+- **`git remote add upstream` + `git fetch` + `git diff`.** Fast and incremental, but it puts a
+  second history inside `.git` and mixes two histories a reader then has to untangle. A temporary
+  clone leaves the repository untouched and is thrown away with `$TEMP`.
+- **Comparing only tracked files.** Misses uncommitted work, which was most of the Crucible layer
+  and the documentation when the first pass was written.
+- **Hashes instead of a byte compare.** A hash says whether two files differ; it does not say by
+  how much, and the per-area line tables need the size of the change.
+- **Counting files only.** `Spawns/AccurateSpawn.xml` is one file and 261,018 lines; a file count
+  would call it noise.
+- **Counting lines with `wc -l` on Windows.** Line endings differ between checkouts; counting LF
+  bytes in the file is stable and needs no text decoding.
+- **A single "divergence score".** A weighted score hides which decision it moves. The audit
+  reports the counts and lets the reader weigh them.
+
+## Verification status
+
+- **Run, 2026-12-10, against the import baseline.** The commands above ran on a clean tree at
+  `e6a8145`, 29 commits: 428 paths differ from `edebd10`, +357,909/−6,824; 312 `.cs` touched; engine
+  core 14 paths, +574/−19; `Documentation/` 57 files, +13,870.
+- **Run, 2026-12-10, against upstream.** The clone was `7827f45`; `.freebuff/divergence.ps1`
+  produced 472 differing paths (366 new, 86 modified, 20 removed), 6,330 identical, 335 `.cs`
+  differing, and the engine at 14 `.cs`, +412/−26, 0.23 %.
+- **Nothing was built or started for the audit.** It reads files and `git` only, so no claim here
+  depends on the shard running.
+- **Not verified:**
+  - binary and data assets (`Ultima.dll`, maps, `Saves/`, the client data) were not compared, only
+    source and project files;
+  - the upstream comparison is case-sensitive path matching on Windows, so a case-only rename
+    would be missed;
+  - `.gitignore` hides `*.json`, so `Spawns/all_spawns.json` and any other authored JSON outside
+    `Encyclopedia/` and the three tracked `Data/*.json` files are invisible to the audit;
+  - the ten ignored `Scripts/Custom` scripts are on disk and in no list;
+  - the PowerShell helper was run for the upstream side only; the import figures on this page were
+    checked with `git` commands, not with that script.
+
+## Known gaps and next step
+
+- **The method is a page and an ignored script, not a tool.** A committed script would make the pass
+  one command, but the upstream clone stays a manual step either way, and a script in the repo
+  would be a fourth copy of rules that already live here. Left open deliberately.
+- **The report is outside the repository.** A clone can read this page but not the numbers it
+  points at. If the report is ever lost, the method still reproduces them.
+- **Quoted numbers rot.** Three places in `README.md` carry them. The next step for any pass is to
+  update, in one change: a new section in the report, the "Last measured" line here, and the README
+  rows.
+- **The audit counts size, not meaning.** One XML file dominates every percentage, and a 200-line
+  page weighs less than a 261,000-line data file in every table here. Read the names, not only the
+  totals.

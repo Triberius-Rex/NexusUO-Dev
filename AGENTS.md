@@ -51,6 +51,7 @@ Systems documented so far:
 - `Documentation/Engineering/factions.md`
 - `Documentation/Engineering/discord-status.md`
 - `Documentation/Engineering/my-characters.md`
+- `Documentation/Engineering/divergence-audit.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

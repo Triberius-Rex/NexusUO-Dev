@@ -60,7 +60,7 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 | Crucible (server side) | 56 files, 28,708 lines: framework host, content registry, Discord status, Kestrel web layer |
 | Crucible (script side) | 82 files, 38,229 lines: spawn engine, prototyping, events, quests, tribes, character profiles |
 | Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 30 engineering documents, one per distributed system |
+| Documentation | 33 engineering documents, one per distributed system |
 | Tests | 22 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
 
 ## What this adds
@@ -246,6 +246,7 @@ One file name per system, in two trees:
 | [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
 | [licensing.md](Documentation/Engineering/licensing.md) | What is under which license, and why |
 | [my-characters.md](Documentation/Engineering/my-characters.md) | Character profiles built from the live world, replacing the MySQL copy |
+| [divergence-audit.md](Documentation/Engineering/divergence-audit.md) | How far the tree is from TrueUO, how that is measured, and how to repeat it |
 
 Two systems are personal work rather than part of the shared shard: the **Echo of Mondain**
 encounter (`Scripts/Services/EchoOfMondain/`) and the staff fire tools (`[MovingFireWall`,
