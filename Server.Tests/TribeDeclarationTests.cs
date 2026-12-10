@@ -6,9 +6,10 @@ namespace Server.Tests
 {
     //
     // [PrototypeInfo reads a definition's group from the document rather than
-    // from a built creature, so the reader must agree with DefinitionSpawner
-    // and PrototypeGraph: overrides first, then every creature.tribe node in
-    // array order, with an empty group clearing the override.
+    // from a built creature, so the reader has to agree with the two readers
+    // that already exist: DefinitionSpawner.Overrides (overrides first, any
+    // value stringified) and PrototypeGraph (a node needs an id, the first
+    // node with an id wins, and an empty group clears the override).
     //
     public sealed class TribeDeclarationTests
     {
@@ -45,7 +46,8 @@ namespace Server.Tests
                 "Undead",
                 TribeDeclaration.Group(
                     "{\"overrides\":{\"TribeOverride\":\"Barrab\"}," +
-                    "\"nodes\":[{\"type\":\"creature.tribe\",\"props\":{\"group\":\"Undead\"}}]}"));
+                    "\"nodes\":[{\"id\":\"n1\",\"type\":\"creature.tribe\"," +
+                    "\"props\":{\"group\":\"Undead\"}}]}"));
         }
 
         [Fact]
@@ -54,7 +56,8 @@ namespace Server.Tests
             Assert.Null(
                 TribeDeclaration.Group(
                     "{\"overrides\":{\"TribeOverride\":\"Barrab\"}," +
-                    "\"nodes\":[{\"type\":\"creature.tribe\",\"props\":{\"group\":\"\"}}]}"));
+                    "\"nodes\":[{\"id\":\"n1\",\"type\":\"creature.tribe\"," +
+                    "\"props\":{\"group\":\"\"}}]}"));
         }
 
         [Fact]
@@ -63,7 +66,49 @@ namespace Server.Tests
             Assert.Null(
                 TribeDeclaration.Group(
                     "{\"overrides\":{\"TribeOverride\":\"Barrab\"}," +
-                    "\"nodes\":[{\"type\":\"creature.tribe\",\"props\":{}}]}"));
+                    "\"nodes\":[{\"id\":\"n1\",\"type\":\"creature.tribe\"," +
+                    "\"props\":{}}]}"));
+        }
+
+        [Fact]
+        public void Node_without_an_id_is_ignored()
+        {
+            Assert.Equal(
+                "Barrab",
+                TribeDeclaration.Group(
+                    "{\"overrides\":{\"TribeOverride\":\"Barrab\"}," +
+                    "\"nodes\":[{\"type\":\"creature.tribe\"," +
+                    "\"props\":{\"group\":\"Undead\"}}]}"));
+        }
+
+        [Fact]
+        public void Duplicate_node_id_keeps_the_first()
+        {
+            Assert.Equal(
+                "Undead",
+                TribeDeclaration.Group(
+                    "{\"nodes\":[" +
+                    "{\"id\":\"n1\",\"type\":\"creature.tribe\",\"props\":{\"group\":\"Undead\"}}," +
+                    "{\"id\":\"n1\",\"type\":\"creature.tribe\",\"props\":{\"group\":\"Orc\"}}]}"));
+        }
+
+        [Fact]
+        public void Numeric_group_is_read()
+        {
+            Assert.Equal(
+                "7",
+                TribeDeclaration.Group(
+                    "{\"nodes\":[{\"id\":\"n1\",\"type\":\"creature.tribe\"," +
+                    "\"props\":{\"group\":7}}]}"));
+        }
+
+        [Fact]
+        public void Numeric_override_is_read()
+        {
+            Assert.Equal(
+                "123",
+                TribeDeclaration.Group(
+                    "{\"overrides\":{\"TribeOverride\":123}}"));
         }
 
         [Fact]

@@ -293,7 +293,7 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             if (kind == "mobile")
             {
-                ReportTribe(from, type);
+                ReportTribe(from, null, type.Name, "the class");
             }
         }
 
@@ -304,10 +304,11 @@ namespace Server.Crucible.Frameworks.Prototyping
         //
         // A definition names a group in overrides.TribeOverride or in a
         // creature.tribe node; otherwise the base class decides. One temporary
-        // creature is built and deleted to read that, the same way the Lab's
-        // property endpoint reads a type's inherited values. Nothing is added
-        // to the world, and a class that cannot be built is reported as such
-        // rather than failing the command.
+        // creature is built to read that and deleted at once, the same way the
+        // Lab's property endpoint reads a type's inherited values. The Mobile
+        // constructor registers it with World and Delete() removes it, so a
+        // report that lands during a save queues behind the save instead of
+        // joining the world.
         //
         private static void ReportTribe(Mobile from, string path)
         {
@@ -324,8 +325,21 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            string declared = TribeDeclaration.Group(json);
+            string baseType = TribeDeclaration.BaseType(json);
 
+            ReportTribe(
+                from,
+                TribeDeclaration.Group(json),
+                baseType,
+                baseType == null ? "the base class" : $"the base class {baseType}");
+        }
+
+        private static void ReportTribe(
+            Mobile from,
+            string declared,
+            string baseTypeName,
+            string source)
+        {
             if (declared != null)
             {
                 from.SendMessage(
@@ -335,26 +349,18 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            string baseType = TribeDeclaration.BaseType(json);
-            Type type = baseType == null
+            Type type = string.IsNullOrEmpty(baseTypeName)
                 ? null
-                : ScriptCompiler.FindTypeByName(baseType);
+                : ScriptCompiler.FindTypeByName(baseTypeName);
 
-            ReportTribe(from, type, $"from the base class {baseType}");
-        }
-
-        private static void ReportTribe(Mobile from, Type type)
-        {
-            ReportTribe(from, type, "from the class");
-        }
-
-        private static void ReportTribe(Mobile from, Type type, string source)
-        {
             if (type == null)
             {
                 from.SendMessage(
                     33,
-                    $"Tribe unknown: {source} is not a compiled class.");
+                    baseTypeName == null
+                        ? "Tribe unknown: the document names no base type."
+                        : $"Tribe unknown: '{baseTypeName}' is not a compiled class.");
+
                 return;
             }
 
@@ -363,6 +369,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 from.SendMessage(
                     1152,
                     $"Tribe none: {type.Name} is not a creature, so it joins no group.");
+
                 return;
             }
 
@@ -418,10 +425,11 @@ namespace Server.Crucible.Frameworks.Prototyping
                 {
                     creature?.Delete();
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
-                    // The temporary creature was never added to the world,
-                    // so a failed delete leaks nothing that a save would hold.
+                    // Not worth failing the report over, but not silent either.
+                    // global:: because this namespace has its own Server.* child.
+                    global::Server.Diagnostics.ExceptionLogging.LogException(e);
                 }
             }
         }

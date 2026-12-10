@@ -518,7 +518,9 @@
 <tr><td><code>[where</code></td><td>Counselor</td><td>Prints your position and map.</td></tr>
 <tr><td><code>[help</code></td><td>Player</td><td>Lists the commands your access level allows.</td></tr>
 <tr><td><code>[save</code></td><td>Administrator</td><td>Saves the world.</td></tr>
-<tr><td><code>[shutdown [nosave]</code></td><td>Administrator</td><td>Stops the shard. <code>nosave</code> skips the final world save; both forms must be run before rebuilding the binaries.</td></tr>
+<tr><td><code>[shutdown [nosave]</code></td><td>Administrator</td><td>Stops the shard. If the save fails, the shard stays up and prints a warning; <code>nosave</code> skips the final world save; both forms must be run before rebuilding the binaries.</td></tr>
+<tr><td><code>[Shutdown</code></td><td>Administrator</td><td>Announces, saves, then stops the shard about ten seconds later. It stops even if the save fails.</td></tr>
+<tr><td><code>[Restart [true]</code></td><td>Administrator</td><td>Announces, saves, then restarts the shard about ten seconds later; <code>true</code> runs the Windows rebuild script first. It restarts even if the save fails.</td></tr>
 <tr><td><code>[createworld [nogump]</code></td><td>Administrator</td><td>Generates the standard world content. <code>nogump</code> skips the confirmation gump, which is how <code>[BuildWorld</code> calls it.</td></tr>
 <tr><td><code>[decorate</code></td><td>Administrator</td><td>Applies the decoration data.</td></tr>
 <tr><td><code>[xmlload &lt;file&gt;</code></td><td>Administrator</td><td>Loads an XmlSpawner file, for example <code>[XmlLoad Spawns/Destard.xml</code>. The command's own name is <code>XmlLoad</code>; the file path is the argument.</td></tr>

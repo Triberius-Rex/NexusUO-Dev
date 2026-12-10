@@ -167,7 +167,15 @@ namespace Server.Misc
                     break;
                 case "shutdown":
                     {
-                        AutoSave.Save();
+                        //
+                        // The same rule as shutdown.request: no save, no stop.
+                        //
+                        if (!AutoSave.TrySave())
+                        {
+                            Console.WriteLine("Shutdown cancelled; the shard is still running.");
+                            break;
+                        }
+
                         Core.Kill(false);
                     }
                     break;
@@ -178,7 +186,12 @@ namespace Server.Misc
                     break;
                 case "restart":
                     {
-                        AutoSave.Save();
+                        if (!AutoSave.TrySave())
+                        {
+                            Console.WriteLine("Restart cancelled; the shard is still running.");
+                            break;
+                        }
+
                         Core.Kill(true);
                     }
                     break;
@@ -235,10 +248,11 @@ namespace Server.Misc
             Console.WriteLine("crash           - Forces an exception to be thrown.");
             Console.WriteLine("save            - Performs a forced save.");
             Console.WriteLine("shutdown        - Performs a forced save then shuts down the server.");
+            Console.WriteLine("                  If the save fails, the shard stays up.");
             Console.WriteLine("shutdown nosave - Shuts down the server without saving.");
             Console.WriteLine("restart         - Sends a message to players informing them that the server is");
             Console.WriteLine("                  restarting, performs a forced save, then shuts down and");
-            Console.WriteLine("                  restarts the server.");
+            Console.WriteLine("                  restarts the server. If the save fails, it stays up.");
             Console.WriteLine("restart nosave  - Restarts the server without saving.");
             Console.WriteLine("online          - Shows a list of every person online:");
             Console.WriteLine("                  Account, Char Name, IP.");

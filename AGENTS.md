@@ -43,6 +43,8 @@ Systems documented so far:
 - `Documentation/Engineering/fillable-containers.md`
 - `Documentation/Engineering/script-index.md`
 - `Documentation/Engineering/content-audit.md`
+- `Documentation/Engineering/shutdown-request.md`
+- `Documentation/Engineering/auto-restart.md`
 - `Documentation/Engineering/config.md`
 - `Documentation/Engineering/accounts.md`
 - `Documentation/Engineering/licensing.md`

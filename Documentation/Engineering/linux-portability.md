@@ -79,6 +79,17 @@ were cleared so that a full (non-incremental) rebuild is quiet:
 solution") appears only when the solution is built out of tree with `-o <dir>`
 to avoid file locks. It belongs to that build command, not to the project.
 
+## Restart
+
+`Core.Kill(true)` used to start `Core.ExePath`, which on Linux is
+`NexusUO.dll`. The kernel does not run a `.dll` as a program, so the start threw
+and the process exited anyway: `AutoRestart`, `[Restart` and the console's
+`restart` left the shard down on Linux while working on Windows. `Core.StartSelf()`
+now starts `Environment.ProcessPath` - the apphost, or `dotnet` with the
+assembly as its first argument - with `Core.BaseDirectory` as the working
+directory and the flags the shard was started with. `auto-restart.md` has the
+table, the decisions and the verification.
+
 ## Verification status
 
 - `dotnet build NexusUO.sln`: 0 errors, 0 warnings (the baseline set above is

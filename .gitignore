@@ -40,6 +40,10 @@
 /TotalAccountGold.txt
 /NexusUO
 
+# A save-and-stop request, created by an operator or a build script and
+# deleted by the shard as soon as it is read.
+/shutdown.request
+
 # Personal systems, kept out of the repository on purpose. The files stay on this
 # machine only, so a fresh clone builds without them.
 /Scripts/Custom/AnkhOfDevotion.cs

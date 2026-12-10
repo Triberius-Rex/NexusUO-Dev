@@ -152,6 +152,78 @@ namespace Server.Crucible.Frameworks.ScriptIndex
                         .IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
+        //
+        // Names the shard declares more than once. Find() answers with the
+        // first, so two classes sharing a name are a build problem that only
+        // the index can show: the search lists both rows and nothing said
+        // which one a definition would actually get.
+        //
+        public static List<ScriptEntry> Duplicates()
+        {
+            EnsureBuilt();
+
+            return Duplicates(_entries);
+        }
+
+        //
+        // The grouping behind Duplicates, split out so a test can hand it a
+        // list without a live ScriptCompiler. Every entry of a shared name is
+        // returned, ordered by name then assembly, so the caller can show both
+        // declarations. The name comparison matches the `_byName` table, which
+        // is ordinal-ignore-case, so a difference in case counts as a clash.
+        //
+        public static List<ScriptEntry> Duplicates(IEnumerable<ScriptEntry> entries)
+        {
+            var result = new List<ScriptEntry>();
+
+            if (entries == null)
+            {
+                return result;
+            }
+
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (ScriptEntry entry in entries)
+            {
+                if (entry == null || string.IsNullOrEmpty(entry.Name))
+                {
+                    continue;
+                }
+
+                counts.TryGetValue(entry.Name, out int count);
+
+                counts[entry.Name] = count + 1;
+            }
+
+            foreach (ScriptEntry entry in entries)
+            {
+                if (entry != null &&
+                    !string.IsNullOrEmpty(entry.Name) &&
+                    counts[entry.Name] > 1)
+                {
+                    result.Add(entry);
+                }
+            }
+
+            result.Sort(
+                (a, b) =>
+                {
+                    int byName = string.Compare(
+                        a.Name,
+                        b.Name,
+                        StringComparison.OrdinalIgnoreCase);
+
+                    return byName != 0
+                        ? byName
+                        : string.Compare(
+                            a.Assembly,
+                            b.Assembly,
+                            StringComparison.OrdinalIgnoreCase);
+                });
+
+            return result;
+        }
+
         private static void EnsureBuilt()
         {
             if (_entries != null)

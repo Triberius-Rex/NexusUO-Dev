@@ -68,7 +68,9 @@ authored without touching C#.
 checked without spawning it. For a definition the answer is the document's
 `overrides.TribeOverride`, then any `creature.tribe` node's `group` in document
 order - an empty group clears the override, as `PrototypeGraph.RunTribe` does -
-and otherwise the base class's own `Tribe`. For a compiled class the class is the
+and otherwise the base class's own `Tribe`. It skips what the graph skips: a node
+without an `id`, and a second node that reuses one, never run and are not read
+here either. For a compiled class the class is the
 base. `TribeDeclaration` reads the document; the instance read lives in
 `PrototypeCommands`, because `Tribe` is virtual and needs an object.
 
@@ -129,11 +131,16 @@ the built-in pairs.`).
   restart are needed before those can be checked.
 - 2026-12-10: `dotnet build NexusUO.sln` - Build succeeded, 0 warnings, 0
   errors, with `TribeDeclaration` and the `[PrototypeInfo` group report.
-  `dotnet test Server.Tests/Server.Tests.csproj` - `TribeDeclarationTests`, 8
+  `dotnet test Server.Tests/Server.Tests.csproj` - `TribeDeclarationTests`, 12
   tests, all pass.
-- Not run on 2026-12-10: no client typed `[PrototypeInfo`, so no group line has
-  been read in game, and the temporary instance path has not been watched in a
-  live shard.
+- Observed on 2026-12-10 in a running shard (repo-root build, GameMaster client):
+  `[PrototypeInfo orcishnecromancer` printed
+  `'orcishnecromancer' -> definition orcishnecromancer.json 'creature'.` and then
+  `Tribe 'Orc' (from the definition).` The group is named by a `creature.tribe`
+  node in that document, so this exercises the graph-node path.
+- Not observed: the compiled-class path (`[PrototypeInfo Orc`), the base-class
+  fallback, a class that cannot be built, and the temporary instance's delete in
+  a live shard.
 
 ## Gaps
 
@@ -158,8 +165,10 @@ the built-in pairs.`).
 ## Next step
 
 `[PrototypeInfo` now reports the resolved tribe, and the Lab's inherited
-property list already carries a `TribeOverride` row - it is a public property on
-`BaseCreature` - so the attachment can be read in the same place as the group.
+property list should carry a `TribeOverride` row - it is a public property on
+`BaseCreature`, which the properties route lists - so the attachment could be
+read in the same place as the group. No browser has shown that row yet, so it
+counts as inferred, not verified.
 The next step is the type-to-group listing the WebUX editor still cannot show:
 an instance per class answers it, and `TribeOf` in `PrototypeCommands` is one
 working way to build one on demand.

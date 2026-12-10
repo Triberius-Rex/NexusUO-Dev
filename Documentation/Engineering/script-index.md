@@ -48,6 +48,12 @@ compiler-generated names (they contain `<`). When two assemblies declare the
 same type name the first wins and both are still listed — a duplicate name is a
 shard problem the index should not conceal.
 
+`ScriptIndex.Duplicates()` collects every row whose name is declared more than
+once, grouped ordinal-ignore-case because `_byName` is, and ordered by name then
+assembly. `list` returns it, `stats` counts it, and the panel prints one line
+above the results. `Find`, `Details` and `Use as base` still resolve to the first
+row, and the line says so.
+
 **Search order** is exact name, then prefix, then anywhere, then shortest name,
 so `Orc` outranks `OrcBomber`. The needle matches the type name or its base type,
 which is how "everything that extends BaseVendor" works.
@@ -68,9 +74,9 @@ list are authoring information.
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/scripts/list?q=&kind=&limit=` | `{ ok, total, count, scripts[] }` — light rows: `name, ns, assembly, kind, baseType, abstract, properties, commands` |
+| `GET /api/scripts/list?q=&kind=&limit=` | `{ ok, total, count, duplicates[], scripts[] }` — light rows: `name, ns, assembly, kind, baseType, abstract, properties, commands`; `duplicates[]` carries `name, ns, assembly` |
 | `GET /api/scripts/type?name=LordSoth` | `{ ok, script }` — the row plus `properties[]` (`name, type, declaring, canWrite`) and `commands[]` (`name, access, usage, description`) |
-| `GET /api/scripts/stats` | `{ ok, total, creatures, items, tools, commands }` |
+| `GET /api/scripts/stats` | `{ ok, total, creatures, items, tools, commands, duplicates }` |
 
 `limit` is clamped to 1–200, default 25. `kind` accepts `creature`, `item`,
 `tool`, `all` or empty.
@@ -132,6 +138,13 @@ Search results render straight into `#protoScriptResults` instead of calling
   `ScriptCompiler.Assemblies`, and the panel has not been opened in a browser.
   The Seer 403 path, the `Use as base` hand-off into `loadFields()` and the
   debounce are unverified.
+- **Duplicate warning, 2026-12-10.** `ScriptIndex.Duplicates`, the `duplicates`
+  field on `list` and the count on `stats`, plus the panel line. Built to a temp
+  output path (a shard was running): 0 warnings, 0 errors;
+  `dotnet test --filter ScriptIndexDuplicatesTests` - 5 tests pass. **Not
+  verified in a browser:** no request has reached `/api/scripts/list` since the
+  change, so the warning line has not been seen, and the shard that is running
+  was built before it.
 
 ## Known gaps and next step
 
@@ -147,9 +160,12 @@ Search results render straight into `#protoScriptResults` instead of calling
   capability profile means driving it under a harness and recording the result
   (loot, effects, timers) — the tracer described in the design discussion, not
   built.
-- **Duplicate type names** are listed twice and the first wins in `Find`. A shard
-  with two `LordSoth` classes deserves a warning, and the index is the natural
-  place to raise it.
+- ~~**Duplicate type names** are listed twice and the first wins in `Find`.~~
+  **Closed 2026-12-10:** `ScriptIndex.Duplicates()` returns every row whose name
+  is declared more than once (ordinal-ignore-case, the same rule as `_byName`),
+  `list` and `stats` carry it, and the Lab shows one line above the results:
+  "N compiled name(s) are declared more than once: LordSoth (Scripts), …".
+  `Details` and `Use as base` still take the first row; the warning says so.
 - **Removal**: delete `Scripts/Crucible/Frameworks/ScriptIndex/`, the
   "Script index" block and its helpers in `prototyping-lab.html`, the
   `Documentation/Engineering/script-index.md` entry in `AGENTS.md`, and this file. Nothing

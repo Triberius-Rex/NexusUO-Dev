@@ -34,6 +34,8 @@ engineering page.
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
+| stop the shard safely before a rebuild, without its console | [shutdown-request.md](shutdown-request.md) |
+| restart the shard on a schedule, or by hand | [auto-restart.md](auto-restart.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
 
 `commands.md` is the master command list and the copy served at `/commands`. The other pages
@@ -75,7 +77,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/licensing.md` | License inventory and provenance; no in-game or web surface |
 | `../Engineering/sector-activation.md` | World wake-up behaviour; nothing to configure at the keyboard |
 | `../Engineering/loot-fidelity.md` | How loot totals were matched to upstream data; no user action |
-| `../Engineering/script-index.md` | Script load order and disabling files; a repository matter |
+| `../Engineering/script-index.md` | A read-only search over compiled script types inside the Lab, plus the duplicate-name warning there; nothing to set up or run |
 | `../Engineering/hello-world-webux.md` | How to add a web page or API; developer work |
 | `../Engineering/crucible-content-registry.md` | How definitions are discovered and resolved |
 | `../Engineering/node-survey.md` | Inventory of the behaviour graph; planning material |

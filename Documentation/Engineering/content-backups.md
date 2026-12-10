@@ -33,6 +33,12 @@ files (2.4 MB), so a snapshot is roughly 2.5 MB and three rotations hold about
 3. `World.Save(true, new ThreadedSaveStrategy())`
 4. on failure, `RunBackup("FailedSaves")` and a blocking save
 
+It returns whether the last of those writes reached the disk. `AutoSave.TrySave()`
+wraps it for the stop paths: it reports a failed or thrown save once and returns
+`false`, and the console's `shutdown`/`restart` and `shutdown.request` stop only
+on `true`, so a failed save keeps the shard up instead of closing over unsaved
+state (see `shutdown-request.md`).
+
 The wait belongs **before** the backup, not after it. `Backup` moves `Saves/`,
 and a save that is still writing keeps handles open inside that tree, which is
 exactly what produces `IOException: Access to the path '...\Saves' is denied`.

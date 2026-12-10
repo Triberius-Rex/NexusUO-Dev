@@ -414,10 +414,76 @@ namespace Server
 
             if (restart)
             {
-                Process.Start(ExePath, Arguments);
+                StartSelf();
             }
 
             Process.Kill();
+        }
+
+        //
+        // Start the shard again the way it was started: the apphost, or dotnet
+        // with the assembly as its first argument. Process.Start on ExePath put
+        // the .dll on Linux, which the kernel will not run, so the shard stayed
+        // down there.
+        //
+        private static void StartSelf()
+        {
+            string host = Environment.ProcessPath;
+
+            if (string.IsNullOrEmpty(host))
+            {
+                //
+                // No host name is a host that predates the property. On Windows
+                // the program is the .exe beside the assembly; on Unix the
+                // assembly is a .dll, so dotnet is the only program that can run
+                // it - falling back to ExePath there is the bug this fixes.
+                //
+                host = IsWindows ? ExePath : "dotnet";
+            }
+
+            var info = new ProcessStartInfo
+            {
+                FileName = host,
+                UseShellExecute = false,
+                WorkingDirectory = BaseDirectory
+            };
+
+            //
+            // Asked of the host name on every OS: "dotnet NexusUO.dll" is a
+            // valid way to start the shard on Windows too, and restarting dotnet
+            // without its assembly would open a host with nothing to run.
+            //
+            bool viaHost = string.Equals(
+                Path.GetFileNameWithoutExtension(host),
+                "dotnet",
+                StringComparison.OrdinalIgnoreCase);
+
+            if (viaHost)
+            {
+                info.ArgumentList.Add(Assembly.Location);
+            }
+
+            foreach (string argument in Arguments.Split(
+                         ' ',
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            try
+            {
+                System.Diagnostics.Process.Start(info);
+            }
+            catch (Exception e)
+            {
+                //
+                // This process stops either way, so this line is the only record
+                // that the replacement never started.
+                //
+                Console.WriteLine($"WARNING: the restart could not be started: {e.Message}");
+
+                Diagnostics.ExceptionLogging.LogException(e);
+            }
         }
 
         private static void HandleClosed()

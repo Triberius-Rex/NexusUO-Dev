@@ -105,6 +105,7 @@ namespace Server.Crucible.Frameworks.ScriptIndex
             limit = Math.Max(1, Math.Min(200, limit));
 
             List<ScriptEntry> matches = ScriptIndex.Search(query, kind, limit);
+            List<ScriptEntry> duplicates = ScriptIndex.Duplicates();
 
             var scripts = matches
                 .Select(
@@ -126,6 +127,15 @@ namespace Server.Crucible.Frameworks.ScriptIndex
                 ok = true,
                 total = ScriptIndex.CountMatching(query, kind),
                 count = scripts.Count,
+                duplicates = duplicates
+                    .Select(
+                        entry => new
+                        {
+                            name = entry.Name,
+                            ns = entry.Namespace,
+                            assembly = entry.Assembly
+                        })
+                    .ToList(),
                 scripts
             };
         }
@@ -175,7 +185,8 @@ namespace Server.Crucible.Frameworks.ScriptIndex
                 creatures = all.Count(entry => entry.Kind == "creature"),
                 items = all.Count(entry => entry.Kind == "item"),
                 tools = all.Count(entry => entry.Kind == "tool"),
-                commands = all.Sum(entry => entry.Commands.Count)
+                commands = all.Sum(entry => entry.Commands.Count),
+                duplicates = ScriptIndex.Duplicates().Count
             };
         }
 

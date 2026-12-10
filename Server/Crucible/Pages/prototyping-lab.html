@@ -2222,6 +2222,18 @@
             " match(es)</p>"
         );
 
+        if (state.scriptDuplicates && state.scriptDuplicates.length) {
+            rows.push(
+                '<p class="proto-empty">' + state.scriptDuplicates.length +
+                " compiled name(s) are declared more than once: " +
+                esc(state.scriptDuplicates.slice(0, 6).map(function (item) {
+                    return item.name + " (" + item.assembly + ")";
+                }).join(", ")) +
+                (state.scriptDuplicates.length > 6 ? ", ..." : "") +
+                ". Details and 'Use as base' take the first one.</p>"
+            );
+        }
+
         state.scriptResults.forEach(function (item) {
             rows.push('<div class="proto-index-row">');
 
@@ -2327,6 +2339,7 @@
             }
 
             state.scriptResults = data.scripts || [];
+            state.scriptDuplicates = data.duplicates || [];
             paintScriptIndex();
         }).catch(function (error) {
             setStatus("Script index unavailable: " + error.message, "error");

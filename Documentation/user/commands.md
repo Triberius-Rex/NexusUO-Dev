@@ -224,7 +224,9 @@ directory of every player character on the shard, with its full skills. See
 | `[help` | Player | Lists the commands your access level allows. |
 | `[save` | Administrator | Saves the world. |
 | `[SetSaves <true\|false>` | Administrator | Turns automatic saving on or off for the running shard. It does not save; use `[save` for that. |
-| `[shutdown [nosave]` | Administrator | Stops the shard. `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
+| `[shutdown [nosave]` | Administrator | Stops the shard. If the save fails, the shard stays up and prints a warning; `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
+| `[Shutdown` | Administrator | Announces, saves, then stops the shard about ten seconds later. It stops even if the save fails. |
+| `[Restart [true]` | Administrator | Announces, saves, then restarts the shard about ten seconds later; `true` runs the Windows rebuild script first. It restarts even if the save fails. |
 | `[createworld [nogump]` | Administrator | Generates the standard world content. `nogump` skips the confirmation gump, which is how `[BuildWorld` calls it. |
 | `[decorate` | Administrator | Applies the decoration data. |
 | `[xmlload <file>` | Administrator | Loads an XmlSpawner file, for example `[XmlLoad Spawns/Destard.xml`. The command's own name is `XmlLoad`; the file path is the argument. |

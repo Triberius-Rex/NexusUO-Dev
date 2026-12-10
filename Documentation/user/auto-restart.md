@@ -1,0 +1,66 @@
+# Restarting the shard on a schedule
+
+**Who this is for:** shard operators who want the server to restart itself
+nightly, or who need to restart it by hand without losing the world.
+
+## Turning it on
+
+Edit `Config/AutoRestart.cfg`:
+
+```
+Enabled=True
+Hour=12
+Minute=0
+Frequency=24
+LegacySaveBackup=True
+```
+
+- `Hour` and `Minute` are the first restart of the day, in 24 hour time.
+- `Frequency` is how many hours between restarts. `24` means once a day at that
+  time.
+- `LegacySaveBackup` also writes the old single-file backup at each save.
+
+Restart the shard once after the edit; the file is read at startup only.
+
+## What players see
+
+One minute before the restart, everyone is told the server is going down in
+about a minute. Ten seconds before, they are told again. Then the world is
+saved, the shard closes, and a new copy starts on its own. Players reconnect
+after the new copy is listening.
+
+## Restarting by hand
+
+From the shard window:
+
+- `restart` saves, closes and starts again.
+- `restart nosave` does the same without saving.
+- `shutdown` saves and closes.
+- `shutdown nosave` closes without saving.
+
+`shutdown.request` in the shard folder also saves and closes, and is the way to
+do it from a script; see `shutdown-request.md`.
+
+If one of those cannot save, the shard stays up and prints a warning. Fix the
+cause and run the command again.
+
+In game, an administrator can use `[Restart` or `[Shutdown`. These two are the
+exception to the rule above: they stop after about ten seconds even when the
+save failed. Use the console commands or `shutdown.request` when the save
+matters.
+
+## Limits worth knowing
+
+- **The new copy needs the same files.** A restart starts the shard again from
+  its folder; it does not rebuild the code. On Windows you can run
+  `[Restart true` to launch the rebuild script first. That script is a Windows
+  `.bat`, so on Linux the rebuild is the publish step and this option does not
+  work - restart after you have published.
+- **A failed start leaves the shard down.** The old copy exits whether or not
+  the new one started. Read the shard window for
+  `WARNING: the restart could not be started` and start the shard yourself.
+- **Nothing restarts the shard if it cannot start at all.** That is the job of
+  a supervisor such as a `systemd` service with `Restart=always`.
+
+Need the internals? `../Engineering/auto-restart.md` covers how the process
+starts itself again, why that used to fail on Linux, and the verification.

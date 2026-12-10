@@ -1,20 +1,22 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 
 namespace Server.Crucible.Frameworks.Tribes
 {
     //
     // The group a saved definition names, read from the document alone.
-    // [PrototypeInfo uses it so a builder can see where a creature ends
-    // up without building it, and so the answer matches what
-    // DefinitionSpawner will do.
     //
-    // The order is the spawner's: ApplyOverrides runs first, then the
-    // graph build pass, so a creature.tribe node overrides the overrides
-    // map - including with an empty group, which clears it back to the
-    // compiled class (PrototypeGraph.RunTribe writes null for an empty
-    // group). A node that follows the last one, or none at all, leaves
-    // the override as it stands.
+    // Two readers already exist for the same bytes, and this one has to agree
+    // with both, so the rules below are theirs rather than new ones:
+    //
+    // - DefinitionSpawner.Overrides: the overrides map matches by name
+    //   ignoring case, and a value that is not a string is stringified.
+    // - PrototypeGraph.Parse: a node needs a non-empty string id and type,
+    //   and the first node with an id wins.
+    // - PrototypeGraph.RunTribe: props.group is read ignoring case and may
+    //   be a number, and an empty group clears the override, so a node that
+    //   follows the override map decides the answer.
     //
     public static class TribeDeclaration
     {
@@ -29,15 +31,12 @@ namespace Server.Crucible.Frameworks.Tribes
                 return null;
             }
 
-            string value = String(root, "baseType");
-
-            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            return Clean(Str(root, "baseType"));
         }
 
         //
         // The group the document places the creature in, or null when it
-        // leaves that to the base class. Case-insensitive on every key, so
-        // a hand-edited document is read the same way the spawner reads it.
+        // leaves that to the base class.
         //
         public static string Group(string json)
         {
@@ -51,12 +50,20 @@ namespace Server.Crucible.Frameworks.Tribes
             if (root.TryGetProperty("overrides", out JsonElement overrides) &&
                 overrides.ValueKind == JsonValueKind.Object)
             {
-                declared = Clean(String(overrides, "TribeOverride"));
+                foreach (JsonProperty property in overrides.EnumerateObject())
+                {
+                    if (Same(property.Name, "TribeOverride"))
+                    {
+                        declared = Clean(Text(property.Value));
+                    }
+                }
             }
 
             if (root.TryGetProperty("nodes", out JsonElement nodes) &&
                 nodes.ValueKind == JsonValueKind.Array)
             {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+
                 foreach (JsonElement node in nodes.EnumerateArray())
                 {
                     if (node.ValueKind != JsonValueKind.Object)
@@ -64,29 +71,54 @@ namespace Server.Crucible.Frameworks.Tribes
                         continue;
                     }
 
-                    if (!string.Equals(
-                            String(node, "type")?.Trim(),
-                            "creature.tribe",
-                            StringComparison.OrdinalIgnoreCase))
+                    string id = Str(node, "id");
+                    string type = Str(node, "type");
+
+                    //
+                    // The same three refusals PrototypeGraph.Parse makes,
+                    // in the same order: a node the graph drops never runs,
+                    // so it must not be reported either.
+                    //
+                    if (id.Length == 0 ||
+                        type.Length == 0 ||
+                        !seen.Add(id))
                     {
                         continue;
                     }
 
-                    //
-                    // A node with no group key still runs at spawn: the
-                    // graph reads a missing property as an empty string,
-                    // and RunTribe clears the override for that. Reading
-                    // it as "no declaration" would report the override
-                    // the runtime has already dropped.
-                    //
-                    declared = node.TryGetProperty("props", out JsonElement props) &&
-                               props.ValueKind == JsonValueKind.Object
-                        ? Clean(String(props, "group"))
-                        : null;
+                    if (!Same(type, "creature.tribe"))
+                    {
+                        continue;
+                    }
+
+                    declared = Clean(GroupOf(node));
                 }
             }
 
             return declared;
+        }
+
+        //
+        // props.group, read the way PrototypeGraph.GetString reads it: any
+        // key case, string or number, and nothing when the node has no props.
+        //
+        private static string GroupOf(JsonElement node)
+        {
+            if (!node.TryGetProperty("props", out JsonElement props) ||
+                props.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (JsonProperty property in props.EnumerateObject())
+            {
+                if (Same(property.Name, "group"))
+                {
+                    return Text(property.Value);
+                }
+            }
+
+            return null;
         }
 
         private static bool TryParse(string json, out JsonElement root)
@@ -113,29 +145,33 @@ namespace Server.Crucible.Frameworks.Tribes
         }
 
         //
-        // A property by name, ignoring case, without materialising a
-        // dictionary. Empty for a missing key or a non-string value.
+        // A string value by name. The property name is case-sensitive here
+        // because PrototypeGraph.Str is: "Nodes" or "Id" is a document the
+        // graph does not read.
         //
-        private static string String(JsonElement element, string name)
+        private static string Str(JsonElement element, string name)
         {
-            if (element.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
+            return element.TryGetProperty(name, out JsonElement value) &&
+                   value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? string.Empty
+                : string.Empty;
+        }
 
-            foreach (JsonProperty property in element.EnumerateObject())
-            {
-                if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
+        //
+        // A value as the spawner would apply it: a string as written, and
+        // anything else the way JsonElement renders it, so a numeric
+        // TribeOverride becomes "123" rather than nothing.
+        //
+        private static string Text(JsonElement value)
+        {
+            return value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : value.ToString();
+        }
 
-                return property.Value.ValueKind == JsonValueKind.String
-                    ? property.Value.GetString()
-                    : null;
-            }
-
-            return null;
+        private static bool Same(string left, string right)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Clean(string value)

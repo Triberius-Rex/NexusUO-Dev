@@ -558,6 +558,14 @@ high-count spawns.
   built and shown on an item since, and the editor's new rows have not been
   opened in a browser.
 
+- **`[PrototypeInfo` tribe line, 2026-12-10.** The command now reports the
+  opposition group through `TribeDeclaration` plus one temporary instance for the
+  base class. Built to the repo root: 0 warnings, 0 errors;
+  `TribeDeclarationTests` 12 pass. Observed in a running shard:
+  `[PrototypeInfo orcishnecromancer` printed the definition line and
+  `Tribe 'Orc' (from the definition).` The compiled-class path, the base-class
+  fallback and the temporary instance's delete have not been observed.
+
 ## Known gaps
 
 - Runtime consumption is the proof-of-concept spawn path (`DefinitionSpawner`
@@ -592,7 +600,9 @@ high-count spawns.
 - Property reads instantiate types; classes with side-effecting constructors may
   create transient objects. `[PrototypeInfo` builds one temporary creature to
   report a tribe and deletes it in a `finally`, so a heavy constructor is
-  reported as an unknown group rather than taking the command down.
+  reported as an unknown group rather than taking the command down. The `Mobile`
+  constructor registers that instance with `World` and `Delete()` removes it, so
+  a report that lands during a save queues behind the save.
 - `*.json` is git-ignored (`.gitignore:56`), so `Encyclopedia/*.json` is
   unversioned until an ignore exception is added.
 - `PrototypeVendor` stock is instance data applied at spawn: editing a

@@ -69,10 +69,15 @@ namespace Server.Misc
                 e.Mobile.SendMessage("Format: SetSaves <true | false>");
         }
 
-        public static void Save(bool saveLegacyBackup = false)
+        //
+        // Returns false when no save reached the disk: the world was in a state
+        // that refuses saving, or the save failed. A stop path reads this through
+        // TrySave, which reports the failure and lets the caller stay up.
+        //
+        public static bool Save(bool saveLegacyBackup = false)
         {
             if (AutoRestart.Restarting || CreateWorld.WorldCreating)
-                return;
+                return false;
 
             //
             // Wait before the backup, not after. Backup moves Saves/ into the
@@ -97,8 +102,63 @@ namespace Server.Misc
             if (!saveSuccessful)
             {
                 RunBackup("FailedSaves");
-                World.Save(true, new BackupStrategy());
+                saveSuccessful = World.Save(true, new BackupStrategy());
             }
+
+            return saveSuccessful;
+        }
+
+        //
+        // The save a stop path runs before it ends the process: save, report a
+        // failure or a throw once, and let the caller stop only on true. The
+        // console's "shutdown"/"restart" and a shutdown.request file share it,
+        // so no save means no stop there. AutoRestart still stops regardless -
+        // see the gaps in Documentation/Engineering/shutdown-request.md.
+        //
+        public static bool TrySave()
+        {
+            //
+            // The states Save refuses are not failures: nothing was attempted,
+            // so the failed-save warning would name a copy that is not there.
+            //
+            if (CreateWorld.WorldCreating)
+            {
+                Console.WriteLine(
+                    "WARNING: the world is still being created; nothing was saved " +
+                    "and the shard stays up.");
+
+                return false;
+            }
+
+            if (AutoRestart.Restarting)
+            {
+                Console.WriteLine(
+                    "WARNING: a restart is already in progress; nothing was saved again.");
+
+                return false;
+            }
+
+            try
+            {
+                if (Save())
+                {
+                    return true;
+                }
+
+                Console.WriteLine(
+                    "WARNING: the world save failed; the shard stays up. " +
+                    $"The last good copy is under Backups{Path.DirectorySeparatorChar}" +
+                    $"Automatic{Path.DirectorySeparatorChar}Most Recent.");
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(
+                    $"WARNING: the world save threw ({e.Message}); the shard stays up.");
+
+                Diagnostics.ExceptionLogging.LogException(e);
+            }
+
+            return false;
         }
 
         private static void RunBackup(string folder)
