@@ -270,7 +270,8 @@ over a world that already has the chests leaves a second chest on each spot.
   shard was running and holds the root binaries locked. The root build has not
   been run. The earlier fallback and tier work built on 2026-12-08. The 4
   warnings are the existing CA2022 pair in `Server/ArtData.cs` and
-  `Server/FileIndex.cs`.
+  `Server/FileIndex.cs`; both were fixed on 2026-12-10, so a build now reports 0
+  warnings.
 - **Not run:** nothing here has been seen at runtime. No chest has been
   watched filling from the fallback, no loose loot pack has been taken item by
   item, the load-time fill has not been observed, no refill timer has been seen

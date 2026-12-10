@@ -180,6 +180,9 @@ real today.
   notes (`NETSDK1194` only appears when `-o` is passed). The root `Server.dll`
   and `Server/bin/Debug/Server.dll` are byte-identical and `NexusUO.exe` was
   rebuilt in the same minute, so the shard that ran held this code.
+- **2026-12-10:** those four notes are fixed, so a build now reports **0
+  warnings** (see `map-rendering.md` for the read-loop change). The dated entries
+  above stay as the record of the earlier builds.
 - All inline `<script>` blocks in the five touched pages parse under Bun
   (`new Function`): `prototyping-lab.html`, `quest-engine.html`,
   `event-engine.html`, `tribe-tools.html`, `journal.html`.

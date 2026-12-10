@@ -214,7 +214,8 @@ security guard, not a campaign setting.
 
 - `dotnet build NexusUO.sln --no-incremental -v q` completed with **0 errors**
   and 4 warnings: CS8632 twice in `Server/HashUtility.cs`, CA2022 in
-  `Server/ArtData.cs` and `Server/FileIndex.cs`. All four are pre-existing.
+  `Server/ArtData.cs` and `Server/FileIndex.cs`. All four are pre-existing and
+  were fixed on 2026-12-10; a build now reports 0 warnings.
 - The regenerated catalog was checked programmatically: 239 entries, 152 unique
   types, all six categories, zero empty `NameNumbers`, 94 entries with named
   constructors and zero unknown constructor names.

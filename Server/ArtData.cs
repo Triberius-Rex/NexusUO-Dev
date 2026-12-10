@@ -256,7 +256,21 @@ namespace Server
 				m_StreamBuffer = new byte[length];
 			}
 
-			stream.Read(m_StreamBuffer, 0, length);
+			var offset = 0;
+
+			while (offset < length)
+			{
+				var read = stream.Read(m_StreamBuffer, offset, length - offset);
+
+				if (read <= 0)
+				{
+					stream.Close();
+
+					return null;
+				}
+
+				offset += read;
+			}
 
 			stream.Close();
 

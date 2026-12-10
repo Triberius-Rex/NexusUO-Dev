@@ -106,7 +106,19 @@ namespace Server
 					Index = new Entry3D[count];
 					var gc = GCHandle.Alloc(Index, GCHandleType.Pinned);
 					var buffer = new byte[index.Length];
-					index.Read(buffer, 0, (int)index.Length);
+					var offset = 0;
+
+					while (offset < buffer.Length)
+					{
+						var read = index.Read(buffer, offset, buffer.Length - offset);
+
+						if (read <= 0)
+						{
+							break;
+						}
+
+						offset += read;
+					}
 					Marshal.Copy(buffer, 0, gc.AddrOfPinnedObject(), (int)index.Length);
 					gc.Free();
 				}

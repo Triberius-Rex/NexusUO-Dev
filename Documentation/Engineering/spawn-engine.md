@@ -828,7 +828,7 @@ Decisions:
 **Verification.** Built: `dotnet build NexusUO.sln --no-incremental` wrote
 the shard root at 18:43 on 2026-12-08 with 0 errors and 4 warnings, all of
 them the existing CA2022 pair in `Server/ArtData.cs` and
-`Server/FileIndex.cs`. The assemblies hold the route, the engine method and
+`Server/FileIndex.cs` (fixed 2026-12-10, so a build is now warning-free). The assemblies hold the route, the engine method and
 the page, so the feature loads with the next shard start. Not run: no copy
 has been made from the page, so the endpoint, the button, the end of copy
 mode and the cloned fields are unverified. To check: open a node with two
@@ -1073,7 +1073,8 @@ Not retroactive: creatures spawned by a progressive node and tamed before this c
 
 - **Built:** 2026-12-08, `dotnet build Scripts/Scripts.csproj -v q -o <temp>` — succeeded, 0
 errors, 0 warnings in `Scripts`. The first run also reported four pre-existing `Server/` warnings
-(`HashUtility.cs` CS8632 ×2, `ArtData.cs` and `FileIndex.cs` CA2022); this change adds none.
+(`HashUtility.cs` CS8632 ×2, `ArtData.cs` and `FileIndex.cs` CA2022); this change adds none. Those
+four were fixed on 2026-12-10.
 - **Not run:** neither rule has been exercised on the shard. What would confirm them:
   tame a standard-node creature and watch `CurrentCount` drop and a respawn queue on the node's
   delay; `[props` the creature to confirm the `JsonSpawnerAttachment` is gone; restart and confirm

@@ -77,3 +77,10 @@ and replicating the block rule fixed it.
   rendered from, and no date — so this cannot be re-run from this document alone.
   The art renderer is Windows-only by construction (`ArtData` returns "no art"
   elsewhere), so it has never been exercised on Linux and never will be.
+- **Changed 2026-12-10:** both art readers now loop on the read result instead of
+  trusting one `Stream.Read`. `ArtData.LoadStatic` closes the stream and returns
+  `null` when the entry is shorter than its index length says, which the caller
+  already treats as "no art". `FileIndex` stops at end of file and leaves the
+  rest of the index zeroed, as before; it does not throw. This removed the two
+  `CA2022` warnings. Built, not rendered: no truncated `.mul` has been fed to the
+  renderer to see the `null` path, so that branch is untested at runtime.

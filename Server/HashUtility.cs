@@ -13,6 +13,8 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>. *
 *************************************************************************/
 
+#nullable enable
+
 using System;
 using System.IO.Hashing;
 
@@ -27,10 +29,10 @@ public static class HashUtility
     private const uint xxHash1Seed = 665738807u; // Randomly generated 32-bit prime number
 
     [ThreadStatic]
-    private static XxHash3 _xxHash3;
+    private static XxHash3? _xxHash3;
 
     [ThreadStatic]
-    private static XxHash32 _xxHash32;
+    private static XxHash32? _xxHash32;
 
     public static unsafe ulong ComputeHash64(string? str)
     {
