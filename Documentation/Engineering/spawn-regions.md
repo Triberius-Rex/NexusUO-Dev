@@ -63,6 +63,41 @@ in `Register()` - filtered by `region.Map == map`. That is the same set a map's 
 filled for the facet. The registry is then filtered again by empty area and by
 `IsDefault`, and node counts are assigned with `Region.Find`.
 
+### The per-map cache
+
+`Describe` walks `Region.Regions` - the shard-wide registry, a few thousand
+entries once houses, quest regions and event regions register - and builds a
+bounding box per region. That walk does not depend on the spawn database, and the
+page asks again on every map select and page load, so the result is cached per
+map in `SpawnRegions.Cache`.
+
+A cached snapshot is served only when both of its inputs still match:
+
+- `Region.Regions.Count` at build time. A house, a quest region or an event
+  region registering or leaving changes the count, which retires the entry
+  without a hook in each of those systems.
+- a signature of the map's node positions (`Signature`): the node's `x` and `y`,
+  which is all `Describe` reads off a definition to file it. A save, move, create
+  or delete changes it, so a node moved across a boundary cannot leave a stale
+  count behind.
+
+The cache holds the whole `Snapshot`, node counts included, so a hit does no
+`Region.Find` per node either. `Snapshot.Cached` marks a hit; it drives the
+console line only and is not part of the response. The handler prints its
+`[SpawnWebApi] Regions ...` line on a build and stays quiet on a hit, so a page
+left open does not fill the console.
+
+The page does **not** poll this endpoint. Its four second `window.setInterval`
+(`spawn-manager.html:2579`) refreshes the character and player markers only;
+`loadRegions` runs from `loadMap`, so picking a facet or reloading the page is
+what asks the shard again. The **Regions** button redraws from `state.regions`
+and never sends a request, so clicking it is not a way to see a new line.
+
+A region that changes shape without changing the registry size is not seen, which
+is the one case the two keys cannot cover: no such path exists in the tree today -
+`Region.Load` runs during `Core.Setup` and `Register`/`Unregister` are the only
+writers - and a restart clears the cache anyway.
+
 ### `/api/spawn/regions?map=<name>`
 
 Answers a `Snapshot` for one map:
@@ -96,6 +131,8 @@ Answers a `Snapshot` for one map:
 - The handler logs one line per request,
   `[SpawnWebApi] Regions <map>: N shapes, W unregioned nodes, default '<name>'`,
   so an empty overlay can be told apart from a failed request without a debugger.
+  The line is printed when the snapshot is built and not on a cached answer; see
+  "The per-map cache" above.
   An exception inside `SpawnRegions.Describe` is caught, logged with its stack and
   returned as `{ error }` rather than a bare 500, and the page shows that message.
 
@@ -205,6 +242,41 @@ picker asks per facet, because a region belongs to exactly one map. See
   fix). **Still unverified:** no label's `x,y` has been walked in game, **Export
   Regions** has not been run, and the 29 unnamed regions are confirmed only by the
   endpoint's `unnamed` count, not by looking at the places they cover.
+- **Run on 2026-12-10, after the per-map cache.** The shard was rebuilt to the
+  root (0 errors, 0 warnings), restarted, and the owner signed in with the spawn
+  manager open on Trammel with **Regions** on. It printed
+  `[SpawnWebApi] Regions Trammel: 389 shapes, 31 unnamed regions skipped, 1085
+  unregioned nodes, default '(none)'` and one line for Malas, then nothing for
+  twenty-one minutes while the page polled `/api/spawn/regions` every four
+  seconds - every one of those requests was a cache hit. `[GameThread]` read
+  26 crossings and 45.1 ms for the first minute (the cold build of both facets)
+  and `30 crossings, 0.2 ms` for five of the refresh minutes, with one
+  `24 crossings, 5.3 ms` and one `12 crossings, 1.4 ms` in between.
+  **Not verified:** no per-request timing exists, so the 0.2 ms is the whole
+  minute of crossings - `/status` tokens, regions, nodes, character and player
+  polls - not the regions request alone; and no node was moved or saved during
+  the run, so the signature check that retires the cache on a node change never
+  took its miss path.
+- **Run on 2026-12-10, the invalidation path.** The page does not poll this
+  endpoint: `loadRegions` runs from `loadMap` only, and the **Regions** button
+  redraws from `state.regions` without a request. So the owner moved pins and
+  then picked the facet again. Four pins moved on Trammel, and the next line read
+  `Regions Trammel: 389 shapes, 31 unnamed regions skipped, 1085 unregioned
+  nodes` - the same counts, because all four landed in the open map, but a fresh
+  line, so the cache had retired the old answer and rebuilt. One more pin was
+  dropped inside a named region on Tokuno and the facet was picked again, and the
+  handler printed `Regions Tokuno: 7 shapes, 2 unnamed regions skipped, 426
+  unregioned nodes` against 427 for the same map before the move: one node left
+  the wilderness and now counts under its region, and the cache served the new
+  numbers. That is the miss path taking both of its keys. `[GameThread]` read
+  48.5 ms over 48 crossings for the minute that held the moves and the rebuild;
+  each move also respawns its node and queues a spawn database save, so that
+  minute is not the region walk alone. The Tokuno pin was moved back afterwards
+  (`Moved node '1a377508-e6d1-44c3-a0ab-41f037c6795f' to (295, 476, 32)`) and the
+  four Trammel pins were kept. The Tokuno entry in the cache still holds 426
+  until the next Tokuno request, which is how the cache is built: invalidation is
+  a comparison on read, not a push on write, so nothing is rebuilt until someone
+  asks. That next request was not made, so the return to 427 has not been seen.
 - Two mistakes were made and repaired during the build and are recorded here
   because they shaped the file: an editing pass ran twice and duplicated every
   inserted block in `spawn-manager.html` and the `REGIONS` section of

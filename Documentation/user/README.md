@@ -81,6 +81,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/hello-world-webux.md` | How to add a web page or API; developer work |
 | `../Engineering/crucible-content-registry.md` | How definitions are discovered and resolved |
 | `../Engineering/node-survey.md` | Inventory of the behaviour graph; planning material |
+| `../Engineering/game-loop.md` | The loop's inside: one pass, its pacing and its CPU cost; nothing an operator sets or runs |
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |

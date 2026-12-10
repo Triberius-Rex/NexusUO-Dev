@@ -71,6 +71,12 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             // real geometry, but nothing to label it with and nothing to
             // file a node under.
             public int Unnamed { get; set; }
+
+            // True when this snapshot came from the per-map cache instead of
+            // a fresh walk of Region.Regions. Serialized by nothing - the
+            // handler builds its own response - so it only drives the console
+            // line.
+            public bool Cached { get; set; }
         }
 
         public sealed class ExportFile
@@ -94,12 +100,95 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         }
 
         //
+        // The cached answer for one map: the shapes it drew last time and the
+        // inputs those shapes were built from. Region.Regions is the
+        // shard-wide registry - a few thousand entries once houses, quest
+        // regions and event regions register - so a fresh walk per request is
+        // milliseconds of game-thread time for geometry that only changes when
+        // a region registers.
+        //
+        private sealed class CacheEntry
+        {
+            public Snapshot Snapshot { get; set; }
+
+            // Region.Regions.Count when the shapes were built. A house, a
+            // quest region or an event region registering changes it, which
+            // retires the entry without needing a hook in each of them.
+            public int RegistryCount { get; set; }
+
+            // Signature of the map's node positions when the counts were
+            // assigned (see Signature). A save, move, create or delete changes
+            // it, so a node that moved to another region cannot leave a stale
+            // count behind.
+            public int Signature { get; set; }
+        }
+
+        private static readonly Dictionary<string, CacheEntry> Cache =
+            new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly object CacheLock = new object();
+
+        //
         // Region outlines for the map, with each region's node count. The
         // map's default region is reported separately: its area covers the
         // whole facet, so drawing it as a boundary would only put a border
         // around the map.
         //
+        // The answer is cached per map, because the page asks again on every map
+        // select and page load, and the event editor asks per facet, while the
+        // geometry only changes when a region registers or unregisters. The
+        // cache is only read when both inputs still match: the registry size and
+        // the node signature.
+        //
         public static Snapshot Describe(
+            Map map,
+            IEnumerable<SpawnDefinition> definitions)
+        {
+            if (map == null)
+            {
+                return new Snapshot();
+            }
+
+            int registryCount = Region.Regions.Count;
+            int signature = Signature(map, definitions);
+
+            lock (CacheLock)
+            {
+                if (Cache.TryGetValue(map.Name, out CacheEntry cached) &&
+                    cached.RegistryCount == registryCount &&
+                    cached.Signature == signature)
+                {
+                    cached.Snapshot.Cached = true;
+
+                    return cached.Snapshot;
+                }
+            }
+
+            Snapshot built = Build(map, definitions);
+
+            //
+            // A build that ran while a region was registering can be one
+            // entry short; the registry count above retires it on the next
+            // call instead of serving it again.
+            //
+            lock (CacheLock)
+            {
+                Cache[map.Name] = new CacheEntry
+                {
+                    Snapshot = built,
+                    RegistryCount = registryCount,
+                    Signature = signature
+                };
+            }
+
+            return built;
+        }
+
+        //
+        // Walks the registry and assigns the node counts. Only called on a
+        // cache miss.
+        //
+        private static Snapshot Build(
             Map map,
             IEnumerable<SpawnDefinition> definitions)
         {
@@ -316,6 +405,44 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 JsonSerializer.Serialize(manifest, options));
 
             return result;
+        }
+
+        //
+        // The only fields Describe reads off a node are the map it belongs to
+        // and its x,y - Region.Find is asked for the centre, and the map is
+        // matched by name. Hashing those is a pass over the database with no
+        // lookups, which is cheap enough to run on every request and keeps the
+        // cached counts honest without a hook in every write path.
+        //
+        private static int Signature(
+            Map map,
+            IEnumerable<SpawnDefinition> definitions)
+        {
+            const int seed = 17;
+            const int factor = 31;
+
+            if (definitions == null)
+            {
+                return seed;
+            }
+
+            unchecked
+            {
+                int hash = seed;
+
+                foreach (SpawnDefinition definition in definitions)
+                {
+                    if (!BelongsTo(definition, map))
+                    {
+                        continue;
+                    }
+
+                    hash = (hash * factor) + definition.Location.X;
+                    hash = (hash * factor) + definition.Location.Y;
+                }
+
+                return hash;
+            }
         }
 
         private static bool BelongsTo(SpawnDefinition definition, Map map)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,6 +38,22 @@ namespace Server.Crucible
 
         private static int _threadId;
         private static bool _hooked;
+
+        //
+        // What the web layer costs the game loop, so the budget below can be
+        // judged with numbers. Crossings and drained items are counted from
+        // both sides; the ticks are only added on the game thread.
+        //
+        private const int ReportIntervalMilliseconds = 60_000;
+
+        private static long _crossings;
+        private static long _drained;
+        private static long _drainTicks;
+
+        private static long _reportedAt = Environment.TickCount64;
+        private static long _reportedCrossings;
+        private static long _reportedDrained;
+        private static long _reportedTicks;
 
         //
         // Runs during the shard's Initialize pass on the game thread,
@@ -97,6 +114,8 @@ namespace Server.Crucible
                 completion,
                 Environment.TickCount64 + DefaultTimeoutSeconds * 1000L);
 
+            Interlocked.Increment(ref _crossings);
+
             lock (Sync)
             {
                 Pending.Enqueue(item);
@@ -108,6 +127,7 @@ namespace Server.Crucible
         private static void Drain()
         {
             long started = Environment.TickCount64;
+            long startedTicks = Stopwatch.GetTimestamp();
             int handled = 0;
 
             while (handled < DrainBudgetItems)
@@ -118,7 +138,7 @@ namespace Server.Crucible
                 {
                     if (Pending.Count == 0)
                     {
-                        return;
+                        break;
                     }
 
                     item = Pending.Dequeue();
@@ -130,9 +150,71 @@ namespace Server.Crucible
 
                 if (Environment.TickCount64 - started >= DrainBudgetMilliseconds)
                 {
-                    return;
+                    break;
                 }
             }
+
+            if (handled > 0)
+            {
+                Interlocked.Add(ref _drained, handled);
+                Interlocked.Add(
+                    ref _drainTicks,
+                    Stopwatch.GetTimestamp() - startedTicks);
+            }
+
+            Report();
+        }
+
+        //
+        // One line a minute, and only for a minute that did some work, so an
+        // idle shard stays quiet. The line is what says whether the web layer
+        // costs the loop anything at all.
+        //
+        private static void Report()
+        {
+            long now = Environment.TickCount64;
+
+            if (now - _reportedAt < ReportIntervalMilliseconds)
+            {
+                return;
+            }
+
+            _reportedAt = now;
+
+            long crossings = Interlocked.Read(ref _crossings);
+            long drained = Interlocked.Read(ref _drained);
+            long ticks = Interlocked.Read(ref _drainTicks);
+
+            long windowCrossings = crossings - _reportedCrossings;
+            long windowDrained = drained - _reportedDrained;
+            long windowTicks = ticks - _reportedTicks;
+
+            _reportedCrossings = crossings;
+            _reportedDrained = drained;
+            _reportedTicks = ticks;
+
+            if (windowCrossings == 0 && windowDrained == 0)
+            {
+                return;
+            }
+
+            double milliseconds =
+                windowTicks * 1000.0 / Stopwatch.Frequency;
+
+            string crossingsText = windowCrossings == 1
+                ? "1 crossing"
+                : windowCrossings + " crossings";
+
+            string drainedText = windowDrained == 1
+                ? "1 item drained"
+                : windowDrained + " items drained";
+
+            Console.WriteLine(
+                "[GameThread] " + crossingsText + ", " + drainedText + ", " +
+                milliseconds.ToString(
+                    "0.0",
+                    System.Globalization.CultureInfo.InvariantCulture) +
+                " ms in the last minute.");
         }
 
         private abstract class WorkItem

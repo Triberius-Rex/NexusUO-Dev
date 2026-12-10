@@ -157,11 +157,18 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     // broken one: zero shapes here means the shard has no
                     // region geometry to draw, not that the browser failed.
                     //
-                    Console.WriteLine(
-                        $"[SpawnWebApi] Regions {mapName}: {snapshot.Regions.Count} shapes, " +
-                        $"{snapshot.Unnamed} unnamed regions skipped, " +
-                        $"{snapshot.Wilderness} unregioned nodes, default " +
-                        $"'{(string.IsNullOrEmpty(snapshot.DefaultRegion) ? "(none)" : snapshot.DefaultRegion)}'");
+                    // A cached answer is one the geometry has not changed for,
+                    // so it prints nothing and a page left open on a four
+                    // second refresh does not fill the console.
+                    //
+                    if (!snapshot.Cached)
+                    {
+                        Console.WriteLine(
+                            $"[SpawnWebApi] Regions {mapName}: {snapshot.Regions.Count} shapes, " +
+                            $"{snapshot.Unnamed} unnamed regions skipped, " +
+                            $"{snapshot.Wilderness} unregioned nodes, default " +
+                            $"'{(string.IsNullOrEmpty(snapshot.DefaultRegion) ? "(none)" : snapshot.DefaultRegion)}'");
+                    }
 
                     return new
                     {

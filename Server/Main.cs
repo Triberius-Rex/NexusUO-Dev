@@ -733,17 +733,204 @@ namespace Server
             NetState.Initialize();
         }
 
-        private static void WaitForInterval(double durationMilliSeconds)
-        {
-            double durationTicks = Math.Round(durationMilliSeconds * Stopwatch.Frequency / 1000.0); 
-            Stopwatch sw = Stopwatch.StartNew();
+        //
+        // What a pass costs, so the loop's health is a console line instead of
+        // a trace. The work half of a pass is what matters: the wait is pacing,
+        // not work. A histogram keeps this free of allocation and of a sort on
+        // the game thread. Five hundred and twelve buckets of 0.1 ms cover 0 to
+        // 51.2 ms, which is five passes; a pass beyond that is counted in the
+        // overflow and still shows in the exact worst figure.
+        //
+        private const int PassReportMilliseconds = 60_000;
+        private const int PassBucketCount = 512;
+        private const double PassBucketMilliseconds = 0.1;
 
-            while (sw.ElapsedTicks < durationTicks)
+        private static readonly int[] _PassBuckets = new int[PassBucketCount];
+
+        private static int _PassOverflow;
+        private static int _PassCount;
+        private static double _PassWorst;
+        private static long _PassWindowStart = Environment.TickCount64;
+
+        private static long _DeltaTicks;
+        private static long _TimerTicks;
+        private static long _PumpTicks;
+        private static long _FlushTicks;
+        private static long _WebTicks;
+
+        private static int _Gc0 = GC.CollectionCount(0);
+        private static int _Gc2 = GC.CollectionCount(2);
+
+        private static void RecordPass(
+            long deltaTicks,
+            long timerTicks,
+            long pumpTicks,
+            long flushTicks,
+            long webTicks)
+        {
+            _DeltaTicks += deltaTicks;
+            _TimerTicks += timerTicks;
+            _PumpTicks += pumpTicks;
+            _FlushTicks += flushTicks;
+            _WebTicks += webTicks;
+
+            long workTicks = deltaTicks + timerTicks + pumpTicks + flushTicks + webTicks;
+            double milliseconds = workTicks * 1000.0 / Stopwatch.Frequency;
+
+            _PassCount++;
+
+            if (milliseconds > _PassWorst)
             {
-                if (durationMilliSeconds > 20)
+                _PassWorst = milliseconds;
+            }
+
+            int bucket = (int)(milliseconds / PassBucketMilliseconds);
+
+            if (bucket < PassBucketCount)
+            {
+                _PassBuckets[bucket]++;
+            }
+            else
+            {
+                _PassOverflow++;
+            }
+
+            long now = Environment.TickCount64;
+
+            if (now - _PassWindowStart >= PassReportMilliseconds)
+            {
+                ReportPasses(now);
+            }
+        }
+
+        //
+        // One line a minute. Unlike the web line this prints even for a quiet
+        // minute, because the pass rate is the reading that says whether the
+        // loop still keeps its target.
+        //
+        private static void ReportPasses(long now)
+        {
+            int passes = _PassCount;
+            double seconds = (now - _PassWindowStart) / 1000.0;
+            double worst = _PassWorst;
+            long deltaTicks = _DeltaTicks;
+            long timerTicks = _TimerTicks;
+            long pumpTicks = _PumpTicks;
+            long flushTicks = _FlushTicks;
+            long webTicks = _WebTicks;
+            double median = Percentile(_PassBuckets, _PassOverflow, passes, 0.50);
+            double p95 = Percentile(_PassBuckets, _PassOverflow, passes, 0.95);
+            int gc0 = GC.CollectionCount(0) - _Gc0;
+            int gc2 = GC.CollectionCount(2) - _Gc2;
+
+            _PassWindowStart = now;
+            _PassCount = 0;
+            _PassWorst = 0;
+            _DeltaTicks = 0;
+            _TimerTicks = 0;
+            _PumpTicks = 0;
+            _FlushTicks = 0;
+            _WebTicks = 0;
+            _PassOverflow = 0;
+            _Gc0 = GC.CollectionCount(0);
+            _Gc2 = GC.CollectionCount(2);
+
+            Array.Clear(_PassBuckets, 0, _PassBuckets.Length);
+
+            if (passes == 0 || seconds <= 0)
+            {
+                return;
+            }
+
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+            Console.WriteLine(
+                "[Core] " + passes + " passes in " + seconds.ToString("0.0", invariant) +
+                " s (" + (passes / seconds).ToString("0.0", invariant) +
+                "/s); work median " + median.ToString("0.00", invariant) +
+                " ms, p95 " + p95.ToString("0.00", invariant) +
+                " ms, worst " + worst.ToString("0.00", invariant) +
+                " ms; delta " + PerPass(deltaTicks, passes) +
+                ", timer " + PerPass(timerTicks, passes) +
+                ", pump " + PerPass(pumpTicks, passes) +
+                ", flush " + PerPass(flushTicks, passes) +
+                ", web " + PerPass(webTicks, passes) +
+                " ms/pass; gc " + gc0 + "/" + gc2 + ".");
+        }
+
+        private static string PerPass(long ticks, int passes)
+        {
+            if (passes <= 0)
+            {
+                return "0.00";
+            }
+
+            double milliseconds = ticks * 1000.0 / Stopwatch.Frequency / passes;
+
+            return milliseconds.ToString(
+                "0.00",
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        //
+        // Bucket midpoints, so the reading is within a bucket width of the real
+        // value and nothing is sorted on the game thread.
+        //
+        private static double Percentile(
+            int[] buckets,
+            int overflow,
+            int passes,
+            double fraction)
+        {
+            int target = (int)Math.Ceiling(passes * fraction);
+            int seen = 0;
+
+            for (int i = 0; i < buckets.Length; i++)
+            {
+                seen += buckets[i];
+
+                if (seen >= target)
                 {
-                    _Signal.WaitOne((int)durationMilliSeconds);
+                    return (i + 0.5) * PassBucketMilliseconds;
                 }
+            }
+
+            return overflow > 0 ? buckets.Length * PassBucketMilliseconds : 0.0;
+        }
+
+        //
+        // Waits until an absolute timestamp.
+        //
+        // This used to spin on a Stopwatch for the whole remainder of every
+        // pass, which held one core at 100% for the life of the shard: a five
+        // minute trace put 93% of the game thread in that loop and 6.6% in
+        // timer work.
+        //
+        // The wait is on the event the network pump sets when a packet arrives
+        // and the listener sets when a client connects. Its result is ignored
+        // on purpose: the wait holds its deadline, so the rate does not follow
+        // traffic. A wake that lands early costs one more wait, not a pass.
+        //
+        private static void WaitUntil(long target)
+        {
+            while (!Closing)
+            {
+                long remaining = target - Stopwatch.GetTimestamp();
+
+                if (remaining <= 0)
+                {
+                    return;
+                }
+
+                //
+                // Whole milliseconds, rounded down. Rounding up would push
+                // every wait past its pass and give the rate back to the
+                // clock. A remainder under a millisecond waits one anyway,
+                // because a zero wait would turn this into a spin.
+                //
+                long milliseconds = remaining * 1000 / Stopwatch.Frequency;
+
+                _Signal.WaitOne((int)(milliseconds > 0 ? milliseconds : 1));
             }
         }
 
@@ -755,9 +942,15 @@ namespace Server
                 const double intervalDurationMs = 1000.0 / interval;
                 const int calculationIntervalMilliseconds = 1000;
 
+                long intervalTicks = (long)Math.Round(
+                    intervalDurationMs * Stopwatch.Frequency / 1000.0);
+                long resyncThresholdTicks = intervalTicks * 10;
+
                 int loopCount = 0;
 
                 Stopwatch stopwatch = Stopwatch.StartNew();
+
+                long nextPass = Stopwatch.GetTimestamp();
 
                 while (!Closing)
                 {
@@ -766,20 +959,56 @@ namespace Server
                     Mobile.ProcessDeltaQueue();
                     Item.ProcessDeltaQueue();
 
+                    long afterDelta = Stopwatch.GetTimestamp();
+
                     Timer.Slice(TickCount);
 
+                    long afterTimer = Stopwatch.GetTimestamp();
+
                     MessagePump.Slice();
+
+                    long afterPump = Stopwatch.GetTimestamp();
 
                     NetState.FlushAll();
                     NetState.ProcessDisposedQueue();
 
+                    long afterFlush = Stopwatch.GetTimestamp();
+
                     Slice?.Invoke();
 
-                    double currentThreadDuration = (Stopwatch.GetTimestamp() - last) * (1000.0 / Stopwatch.Frequency);
+                    long afterWeb = Stopwatch.GetTimestamp();
 
-                    if (currentThreadDuration < intervalDurationMs && (intervalDurationMs - currentThreadDuration) > 0)
+                    RecordPass(
+                        afterDelta - last,
+                        afterTimer - afterDelta,
+                        afterPump - afterTimer,
+                        afterFlush - afterPump,
+                        afterWeb - afterFlush);
+
+                    nextPass += intervalTicks;
+
+                    long now = Stopwatch.GetTimestamp();
+
+                    //
+                    // A fixed schedule, not "wait 10 ms from the end of this
+                    // pass". Windows can hold a short wait until its next clock,
+                    // about 15.6 ms, so a per-pass wait settles near 60 passes a
+                    // second. On a fixed schedule a late pass is followed by
+                    // passes that do not wait, which brings the average back to
+                    // the 100 a second the rest of the tree is sized against,
+                    // without spinning.
+                    //
+                    if (now < nextPass)
                     {
-                        WaitForInterval(intervalDurationMs - currentThreadDuration);
+                        WaitUntil(nextPass);
+                    }
+                    else if (now - nextPass > resyncThresholdTicks)
+                    {
+                        //
+                        // A save, a world load or one long content pass is not
+                        // replayed as a burst of passes afterwards.
+                        //
+                        nextPass = now;
                     }
 
                     loopCount++;

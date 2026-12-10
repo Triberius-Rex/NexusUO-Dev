@@ -368,13 +368,13 @@ namespace Server.Crucible.Frameworks.Kestrel
                     : $"<h1>Missing Page</h1><p>{fullPath}</p>";
 
             //
-            // The status tokens read the live world: NetState.Instances
-            // and Core.StartTime. They come from the game thread like any
-            // other world read, so a page render crosses the queue once.
+            // The status tokens come from the snapshot GlobalTokens
+            // publishes on the game thread once a second, so a page
+            // render does not cross the queue at all.
             //
             html = TokenRenderer.Render(
                 html,
-                await GameThread.Run(GlobalTokens.Get));
+                GlobalTokens.Get());
 
             //
             // Roadmap and Community read their address from Config/Links.cfg.

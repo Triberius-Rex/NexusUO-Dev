@@ -27,7 +27,9 @@ server process that serves server-rendered HTML pages and JSON APIs.
    instantiated once and asked `CanHandle(path)`.
 4. `/css/*` is served from `Server/Crucible/Pages/css`.
 5. Otherwise the path is mapped to a page file, rendered through
-   `TokenRenderer.Render(html, GlobalTokens.Get())`, and returned as `text/html`.
+   `TokenRenderer.Render(html, GlobalTokens.Get())` from the token snapshot the
+   game thread publishes, and returned as `text/html`. A page load does not
+   cross the queue.
 
 ## The game thread rule
 
@@ -54,6 +56,12 @@ The hand-off lives in one file, `Server/Crucible/Core/GameThread.cs`:
 - `GameThread.Initialize` records the thread id and hooks `Core.Slice` during the
   shard's `Initialize` pass, at `CallPriority(-1000)`, before the Kestrel host
   starts at 2000.
+- `Drain` counts what the web layer costs the loop: `_crossings` (queued from a
+  request thread), `_drained` (items executed) and `_drainTicks` (time spent
+  inside `Drain`, which is inside the timed part of `Core.Run`). `Report` prints
+  one line a minute, and only for a minute that had work, so an idle shard stays
+  quiet. These numbers are what a change to `DrainBudgetItems` or
+  `DrainBudgetMilliseconds` is judged on.
 
 What the web thread still owns: request parsing, the revision check against a
 file, and writing the response. What must cross the hand-off: `World.Mobiles`,
@@ -61,11 +69,14 @@ file, and writing the response. What must cross the hand-off: `World.Mobiles`,
 `EventDefinitions` and `QuestDefinitions` reloads, `TribeRegistry`,
 `ContentRegistry` and `ContentDependencies`.
 
-Page tokens follow the same rule. `GlobalTokens.Get()` reads
-`NetState.Instances` and `Core.StartTime`, so `KestrelHost.HandleRequestAsync`
-awaits `GameThread.Run(GlobalTokens.Get)` before `TokenRenderer.Render`. A page
-load crosses the queue once, and no page render touches world state off the
-game thread.
+Page tokens do not cross the queue any more. `GlobalTokens.Initialize` publishes
+the first snapshot on the game thread at startup (`CallPriority(1990)`, before
+the host starts at 2000) and refreshes it once a second from `Core.Slice`, so
+`KestrelHost.HandleRequestAsync` calls `TokenRenderer.Render(html,
+GlobalTokens.Get())` directly. `NetState.Instances` and `Core.StartTime` are
+still read only on the game thread. The cost is that `{{OnlinePlayers}}` and
+`{{Uptime}}` can be up to one second old, below the four second refresh the
+spawn manager already uses.
 
 Build the reply object on the game thread and serialise it afterwards. An
 anonymous object is a copy; a reference into a live collection is not.
@@ -245,6 +256,11 @@ framework's own logging to `Warning`: `ClearProviders()`, `AddConsole()` and
 and "Request finished" for every call at information level, and the spawn manager
 polls `/api/spawn/character` and `/api/spawn/players` twice a second, which was
 the bulk of the shard console. Warnings and errors still print.
+
+`GameThread.Report` adds a separate line, one a minute, and only for a minute
+that queued or drained something: `[GameThread] <n> crossings, <n> drained,
+<ms> ms in the last minute.` It is the measurement behind
+the drain budget, not a per-request log.
 
 `application never completed` is Kestrel's critical line for a response that
 was never finished, and it fires when a request handler waits on something that
@@ -571,6 +587,75 @@ rotate names to escape it.
   `https://127.0.0.1:5001/login` -> `200`, and the owner confirmed the panel
   works in the browser. **Not verified**: the `Secure` flag on a real browser
   sign-in with this certificate, which `curl` cannot show for a session cookie.
+
+- Web layer counters and a token snapshot added 2026-12-10:
+  `Server/Crucible/Core/GameThread.cs` now counts `_crossings`, `_drained` and
+  `_drainTicks`, and `Report` prints `[GameThread] <n> crossings, <n> drained,
+  <ms> ms in the last minute.` once a minute when that minute had work.
+  `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` gained
+  `Initialize` (`CallPriority(1990)`), `Refresh` (`Core.Slice`, one second),
+  `Publish` and `Build`; `Get` reads the published dictionary with
+  `Volatile.Read` instead of reading the world. `KestrelHost.HandleRequestAsync`
+  now calls `TokenRenderer.Render(html, GlobalTokens.Get())` with no
+  `GameThread.Run`, so a page load no longer crosses the queue. Build:
+  `dotnet build NexusUO.sln -c Debug -v q -p:OutputPath=$TEMP/nbg/` -> 0 errors,
+  0 warnings.
+- **Run on 2026-12-10** on a shard restarted on this build (root build, 0 errors,
+  0 warnings). Without a session `GET https://127.0.0.1:5001/status` and `/spawn`
+  answered `302` to `/login`, and `http://127.0.0.1:5000/status` answered `308` to
+  `https://127.0.0.1:5001/status`. Two `POST /api/auth/login` calls with a wrong
+  password answered `401 {"ok":false,"error":"Invalid account or password."}`,
+  and the first window printed
+  `[GameThread] 2 crossings, 2 drained, 0.5 ms in the last minute.` - one crossing
+  per sign-in and nothing else. A second window held 20 `GET /login` page renders
+  and one bad sign-in and printed
+  `[GameThread] 1 crossings, 1 drained, 0.0 ms in the last minute.`, so twenty
+  page renders crossed the queue zero times.
+- **Run on 2026-12-10, after the pluralised line**: the shard was stopped with
+  `shutdown.request` (save finished in 0.35 s), rebuilt to the root and started
+  again; it listened after 8 s. The first window printed
+  `[GameThread] 21 crossings, 21 items drained, 48.7 ms in the last minute.` -
+  one sign-in plus the spawn manager's first load, 2.3 ms per crossing on
+  average, with four `[SpawnWebApi] Regions` lines from two map requests. Every
+  window after that printed nothing, so the restart had ended the browser
+  session and no page was polling. A later bad sign-in printed
+  `[GameThread] 1 crossing, 1 item drained, 0.2 ms in the last minute.`, which is
+  the singular form the pluralised line needed.
+- **Run on 2026-12-10, signed in with the pages open**: the owner signed in and
+  kept `/status` and the spawn manager open in the browser, and the shard printed
+  `[GameThread] 18 crossings, 18 items drained, 38.1 ms in the last minute.` for
+  the first minute and
+  `[GameThread] 8 crossings, 8 items drained, 0.1 ms in the last minute.` for the
+  next one. The first minute is the sign-in and the spawn manager's first load,
+  about 2.1 ms per crossing; the second is the character and player polls alone,
+  about 12 microseconds per crossing, or a tenth of a millisecond for the minute.
+  `/status` crosses zero times. The map image already renders in `Task.Run`
+  (`SendMapImageAsync`), so the first-load cost is the world reads behind it
+  (`GetRegionsAsync`, `GetNodesAsync`, `GetMapsAsync`), not the picture.
+- **Run on 2026-12-10, after the per-map region cache**: the shard was stopped
+  with `shutdown.request` (gone in 2 s), rebuilt to the root (0 errors,
+  0 warnings) and started detached; it listened after 5 s. The owner signed in
+  with the spawn manager open on Trammel with **Regions** on. The first minute
+  printed `[GameThread] 26 crossings, 26 items drained, 45.1 ms in the last
+  minute.` - the cold cache, which built Trammel (389 shapes) and Malas
+  (63 shapes) once each. The next minutes printed `30 crossings, 0.2 ms`,
+  `24 crossings, 5.3 ms`, `12 crossings, 1.4 ms`, then five minutes of
+  `30 crossings, 30 items drained, 0.2 ms`. In those twenty-one minutes the page
+  polled `/api/spawn/regions` every four seconds and the handler printed two
+  `[SpawnWebApi] Regions` lines in total, so every request after the first was a
+  cache hit; a refresh-only minute of 30 crossings now costs 0.2 ms, about
+  7 microseconds per crossing, against 2.1 ms per crossing for the first load
+  before the cache. No per-request timing exists, so the 0.2 ms covers every
+  crossing in that minute, not the regions request alone. A later minute that
+  carried five node moves and one rebuilt region answer read
+  `[GameThread] 48 crossings, 48 items drained, 48.5 ms`; each move respawns its
+  node and queues a spawn database save, so that minute is a content-write
+  minute, not a web-layer one.
+- **Not run**: `/status` was rendered by the owner in a browser, not by me, so the
+  substituted `{{OnlinePlayers}}` and `{{Uptime}}` values were seen on screen but
+  never compared against `NetState.Instances`. The drain budget was not reached,
+  so `DrainBudgetMilliseconds` and the `DrainBudgetItems` stop still have no
+  reading.
 
 ## Known issue (not changed here)
 

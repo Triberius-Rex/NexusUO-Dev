@@ -16,6 +16,7 @@ so hosting does not require Windows.
 | Area | File | Behaviour |
 | --- | --- | --- |
 | Shutdown signals | `Server/Main.cs` | `PosixSignalRegistration` for SIGINT, SIGTERM, SIGQUIT and SIGHUP; Windows keeps its console control handler. No libc call needed. |
+| Game loop pacing | `Server/Main.cs` | Managed only: `Stopwatch` and `AutoResetEvent.WaitOne` on a fixed schedule. The loop used to hold `timeBeginPeriod(1)`, a `winmm.dll` call that Linux skipped; it is removed, so the loop now has no platform branch and no P/Invoke. `game-loop.md` has the schedule and the readings. |
 | Data directory discovery | `Scripts/Misc/DataPath.cs` | Windows drives vs. Unix path probing (`GetUnixPath`), then `Core.DataDirectories`. |
 | Art / item images | `Server/ArtData.cs`, `Server/Item.cs` | GDI+ guarded; non-Windows returns no bitmap instead of throwing. |
 | Bounds generation | `Scripts/Commands/GenBounds.cs` | Guarded off Windows. |
@@ -95,7 +96,12 @@ table, the decisions and the verification.
 - `dotnet build NexusUO.sln`: 0 errors, 0 warnings (the baseline set above is
   cleared; an out-of-tree `-o` build additionally reports `NETSDK1194`).
 - `dotnet publish -r linux-x64`: succeeds.
-- Static checks: no unguarded Windows-only calls reported by the analyzer.
+- Static checks: no unguarded Windows-only calls reported by the analyzer. The
+  game loop no longer makes any Windows call at all.
+- The loop pacing change was built and run on Windows only. It uses managed
+  types, and the `timeBeginPeriod` call it removes was skipped on `*nix` anyway,
+  so Linux takes the same schedule; that is an argument from the code path, not a
+  run.
 - **Linux runtime was exercised, but not by this build.** An earlier Linux host
   was in use during the spawn-map work, and it is where the wrong-colour problem
   appeared: the old renderer tinted tiles by height, which does not reproduce

@@ -2542,8 +2542,11 @@ namespace Server.Network
 
 		public void OnSend()
 		{
-			Core.Set();
-
+			//
+			// This used to call Core.Set(). Every packet the shard sent woke
+			// the game thread's pace wait, and the wait holds its deadline, so
+			// the wake bought nothing and cost one more wait per packet.
+			//
 			lock (this)
 			{
 				if ((m_State & (PacketState.Acquired | PacketState.Static)) == 0)
