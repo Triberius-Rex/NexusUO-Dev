@@ -93,7 +93,7 @@ month and the same merge is dearer.
 
 Two things count against the tidy number. `Scripts/Crucible/`, `Server/Crucible/` and the faction
 port all landed inside commits whose subjects name something else, so a review that goes by subject
-reads less than the commit holds. And ten shard-pack scripts are deliberately outside version
+reads less than the commit holds. And eight shard-pack scripts are deliberately outside version
 control, so a backup that trusts git does not carry them.
 
 ## What this adds
@@ -285,11 +285,6 @@ One file name per system, in two trees:
 | [my-characters.md](Documentation/Engineering/my-characters.md) | Character profiles built from the live world, replacing the MySQL copy |
 | [divergence-audit.md](Documentation/Engineering/divergence-audit.md) | How far the tree is from TrueUO, how that is measured, and how to repeat it |
 | [game-loop.md](Documentation/Engineering/game-loop.md) | One pass of the loop, how it paces itself, and what the spin cost |
-
-Two systems are personal work rather than part of the shared shard: the **Echo of Mondain**
-encounter (`Scripts/Services/EchoOfMondain/`) and the staff fire tools (`[MovingFireWall`,
-`[FireCircle`). Their code and their documentation are git-ignored on purpose, so a clone builds
-without them and this repository does not describe them.
 
 In-game operator commands are listed in [Documentation/user/commands.md](Documentation/user/commands.md).
 

@@ -250,6 +250,35 @@ Anything that runs the migration regenerates the duplicates that were pruned, an
 restores the original delay values. `[JsonReload` is the only safe way to pick up
 hand-edited definitions on a running shard.
 
+`[BuildWorld` is the long one, and it holds the game thread for its whole duration.
+The command prints a report when it finishes:
+
+| Stage | Raspberry Pi 5 (16 GB), 2026-12-11 |
+| --- | --- |
+| XML migration | 1.763 s |
+| JSON reload | 7.601 s |
+| `[CreateWorld nogump` | 63.550 s |
+| Ownership rebuild | 0.049 ms |
+| Population validation | 0.032 ms |
+| **Total** | **72.915 s** |
+
+The world build is 87 % of the time. The `[Core]` minute that held the run read
+`95 passes in 73.9 s (1.3/s); work median 0.05 ms, p95 0.05 ms, worst 72918.73 ms;
+cpu 111.14%; delta 0.00, timer 0.00, pump 767.57, flush 0.00, web 0.00 ms/pass;
+gc 15/5`. A worst pass of 72,918.73 ms beside a total of 72.915 s says the pipeline
+ran inside one pass: `pump` carries the time because a command typed in the game is
+handled in `MessagePump.Slice`. The other 94 passes in that window are the loop
+getting control before and after the command. The process read 111.14 % of one core
+over the window, so GC and the world work used other threads as well.
+
+**Two stages are stubs.** `Ownership Rebuild` and `Population Validation` call an
+empty action in `BuildWorld.cs`, so their figures are the wrapper's own overhead and
+not a rebuild. A 0.049 ms reading is not a fast rebuild.
+
+No stage is architecture-specific, and the pipeline takes no shortcuts on ARM64; the
+stages are the same code. No x64 timing exists for comparison, so "slower" is an
+impression on the board for now, not a measured ratio.
+
 ## Population audit
 
 `[SpawnAudit [nodeId]` (Administrator, read-only) answers why a world can hold far

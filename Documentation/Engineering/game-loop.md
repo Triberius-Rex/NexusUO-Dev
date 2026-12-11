@@ -110,6 +110,50 @@ ms/pass; gc 154/1.
   checked against an external `TotalProcessorTime` delta over the same 59.97 s
   window, which read `9.2%`; the two agree to the printed precision.
 
+### CPU per pass
+
+The `cpu` field and the pass count cover the same window, so they divide into a
+per-pass cost: `cpu% × 60 s ÷ passes`. That figure is the cleanest comparison
+between hosts, because it does not care how many passes a host managed, only what
+one pass cost the process.
+
+| Host and minute | Rate | `cpu` | CPU a pass |
+| --- | --- | --- | --- |
+| Windows, idle with no client | 100.0/s | 9.19% | 0.92 ms |
+| Windows, one client in world | 100.0/s | 10.3% | 1.03 ms |
+| Windows, 1,000 creatures | 93.7/s | 25.4% | 2.71 ms |
+| Windows, 1,000 creatures, second window | 93.7/s | 30.0% | 3.20 ms |
+| x64 Linux, 1,000 creatures | 92.8/s | 13.9% | 1.49 ms |
+| x64 Linux, 1,000 creatures, other minute | not recorded | 16.0% | 1.6 to 1.7 ms |
+| ARM64, idle, typical minute | 100.0/s | 2.3% | 0.23 ms |
+| ARM64, idle, quietest minute | 100.0/s | 1.30% | 0.13 ms |
+| ARM64, 1,000 creatures | 90.5/s | 15.74% | 1.74 ms |
+| ARM64, 1,000 creatures, next minute | 88.1/s | 17.72% | 2.01 ms |
+
+- **Idle, the fanless-class host is four times cheaper a pass, seven on its best
+  minute.** 0.23 ms at 2.3% as the steady state, against 0.92 on the Windows
+  desktop at the same 100.0/s, and 0.13 ms in one minute that collected nothing
+  (`gc 0/0`). Pass work is median 0.05 to 0.25 ms on both, so the difference is the
+  wait and the wake-up: Windows rounds to the 15.6 ms clock, the Pi waits on the
+  event. This is the strongest evidence in the page that the idle cost is the
+  wait, not the loop.
+- **Loaded, the order is Windows, ARM64, x64 Linux.** 2.71 to 3.20 ms a pass on
+  Windows for 1,000 creatures, 1.74 and 2.01 on the Pi, 1.49 and 1.6 to 1.7 on the
+  x64 VPS. Windows spends about one and a half times the Pi's cost a pass at the same
+  rate, so the gap is not the schedule; it is what each host spends per pass.
+- **The Pi pays more per pass than the x64 VPS and still keeps the lower rate.**
+  14.4 and 16.4 points of one core bought 90.5/s and 88.1/s on ARM64, against
+  13.9 points buying 92.8/s on x64. Work costs more on the board, which is the
+  honest price of the board and not a fault in the port.
+
+**Limits.** The four Windows idle and loaded rows come from external 30 s windows
+inside the minute, so they are ratios and not exact same-window readings; the
+`cpu` rows (Windows idle minutes, ARM64) are same-window and exact. The x64 Linux
+minutes carry the operator's heartbeat file, so their per-pass cost includes work
+this tree does not have. All rows are one shard, one command and one population
+of 1,000, so the comparison is closer than any before it, and it is still three
+different machines.
+
 ### `[CoreLoad` for measured runs
 
 `[CoreLoad <count>` spawns that many orcs on random walkable tiles within 40 tiles
@@ -328,8 +372,8 @@ their AI timers and they are saved with the world if the shard saves mid-run.
     loaded minute one second inside this window, so this is the CPU of the
     92.8/s minute. It does settle the order:
     13.9% and 16.0% are within a point and a half of each other, which leaves the
-    4.5% lifetime average as the outlier rather than either minute. Per pass the
-    two are 1.5 and 1.6 ms of CPU if the rate was about 92 a second.
+    4.5% lifetime average as the outlier rather than either minute.     Per pass the
+    two are 1.5 and 1.7 ms of CPU if the rate was about 92 a second.
   - **That 16.0% minute is a burst, not the norm.** Averages over the process's life
     keep falling as it ages: `ps -o etimes=,time= -p 428229` read `5342` s of
     life against `00:03:58` of CPU, which is 4.5%, where an earlier read of
@@ -344,18 +388,104 @@ their AI timers and they are saved with the world if the shard saves mid-run.
     web: GC, thread wake-ups, and the pass work those five span do not cover.
     Cutting the stage times further therefore has a ceiling; the untimed part is
     the bigger cost.
+- **First Linux `cpu` reading, and the first ARM64 run, 2026-12-11.** A Raspberry
+  Pi 5 (16 GB) built this tree unchanged and ran it. Three minutes, in order:
+  `[Core] 95 passes in 73.9 s (1.3/s); work median 0.05 ms, p95 0.05 ms, worst
+  72918.73 ms; cpu 111.14%; delta 0.00, timer 0.00, pump 767.57, flush 0.00, web
+  0.00 ms/pass; gc 15/5`, then `5913 passes in 60.0 s (98.6/s); worst 739.92 ms;
+  cpu 4.88%; timer 0.17; gc 1/0`, then `6000 passes in 60.0 s (100.0/s); work
+  median 0.05 ms, p95 0.35 ms, worst 5.97 ms; cpu 1.30%; delta 0.07, timer 0.17,
+  gc 0/0`.
+  - **The first minute is `[BuildWorld`.** `pump 767.57 ms/pass` over 95 passes is
+    72.9 s, and the worst pass of 72,918.73 ms is the command itself, so the whole
+    pipeline ran inside one pass and the 1.3/s is that stall. `spawn-engine.md` has
+    the stage times. The command's handler runs in `MessagePump.Slice` because it
+    was typed in the game, which is why the time appears in `pump`.
+  - **1.30% of one core at 100.0/s is the lowest idle reading in this page**, against
+    6.4% on the Windows desktop with no client, with timer 0.17 ms a pass against
+    0.72–0.92. It was one minute that collected nothing (`gc 0/0`); the ten-minute
+    series below settles the typical figure at 2.2 to 2.4%. Same rate, a different
+    host and kernel, so this is the first evidence for what the Linux paragraph
+    below only suspected: the wait itself costs less off Windows.
+  - **Ten idle minutes in a row, then a save.** From 04:13 to 04:23 the board held
+    `6000` passes in 60.0 s (100.0/s) every minute at `cpu 2.15` to `2.43%`, timer
+    0.18 to 0.21 ms, p95 0.55 to 0.95 ms, worst 6.10 to 8.62 ms and `gc 55` to
+    `166`, with `[GameThread]` at 30 crossings and 0.2 ms a minute. So the board
+    lives at 2.2 to 2.4% when it allocates a little, and it still costs less than
+    half the Windows idle figure.
+    - **The save minute is the exception:** `5967` passes (99.4/s), `cpu 3.89%` and
+      a 341.88 ms worst pass, while the console printed `Save finished in 0.27
+      seconds` for a world of 133,587 items. The printed time is a floor, not the
+      stall; `content-backups.md` carries the gap.
+  - **The tail is the lowest too.** p95 0.35 ms and a 5.97 ms worst pass, against
+    4.35–5.35 ms and 22–35 ms on Windows. The Windows tail was put down to the
+    15.6 ms clock, and this agrees with that.
+  - **Architecture does not change the pass.** Median 0.05 ms and timer 0.17 repeat
+    the x64 Linux idle numbers (0.05 and 0.17–0.19), so ARM64 behaves as x64 Linux.
+  - **The 739.92 ms pass is unnamed.** It falls in the minute after the build and is
+    not the build itself; nothing in the line says what it was.
+  - **Loaded, 1,000 creatures, the same procedure, two minutes.** `[CoreLoad 1000`
+    at 03:42:08 put 1,000 orcs on Trammel around (3710, 2100, 5) and the probe held
+    all 1,000. The two minutes after it read:
+    - `[Core] 5429 passes in 60.0 s (90.5/s); work median 0.05 ms, p95 0.45 ms,
+      worst 1805.31 ms; cpu 15.74%; delta 0.01, timer 1.27, pump 0.03, flush 0.00,
+      web 0.00 ms/pass; gc 179/0`.
+    - `[Core] 5286 passes in 60.0 s (88.1/s); work median 0.05 ms, p95 0.35 ms,
+      worst 358.69 ms; cpu 17.72%; delta 0.01, timer 1.62, pump 0.00, flush 0.00,
+      web 0.00 ms/pass; gc 584/0`.
+    - **The creature cost matches the other hosts, and it grows.** Timer work rose
+      0.17 to 1.27 to 1.62 ms a pass, +1.10 then +1.45 ms, which is 11.0% and
+      14.3% of one core. Windows read +1.17 (11.0%) and x64 Linux +1.03 (10.3%).
+    - **These are the first loaded minutes the shard measured the CPU of itself:**
+      15.74% and 17.72%, against 13.9% read externally on x64 Linux and 25.4% and
+      30.0% externally on Windows, so the method still differs; the ARM64 numbers
+      needed no outside tool.
+    - **The tail is the lowest yet, and it shrinks while the rate falls.** p95 0.45
+      then 0.35 ms, against 0.75 to 0.85 on x64 Linux and 7.25 on Windows, and a
+      358.69 ms worst pass in the second minute against 872 to 1234 on x64 Linux.
+    - **The rate is the lowest yet and it drops:** 90.5/s then 88.1/s, against 91.2
+      and 92.8 on x64 Linux and 93.7 on Windows. The 1805.31 ms pass is the
+      `[CoreLoad` command itself, the longest of the three hosts for the same 1,000
+      `MoveToWorld` calls (1234.56 and 809.78 ms).
+    - **Lost passes: 571 then 714 of 6,000.** The second minute is the worst in this
+      page, and its tail is the smallest, so the shortfall is not a few long passes.
+      Its 358.69 ms worst accounts for 36 passes of the schedule; the other 678 are
+      unnamed.
+    - **GC does not explain the loss.** The two minutes collected 179 and 584 gen0
+      with no gen2, and lost 571 and 714 passes, so three times the collections
+      bought a third more loss, not a proportional one. The x64 loaded minutes lost
+      525 and 430 on 116 to 290 gen0, an even weaker relation. What remains is the
+      wait and the wake-up on this board.
+    - **The CPU delta closes as on the other hosts.** Against the 1.30% idle
+      minute, 1,000 creatures cost 14.4 and 16.4 points of one core, of which the
+      timer stage is 11.0 and 14.3. The rest is collections, wake-ups and work
+      outside the five stages: the "timed stages are a lower bound" reading above,
+      on a third host.
+    - **Nothing says how many were alive in the second minute.** The probe held all
+      1,000 when it spawned them; deaths are not logged, so the population of the
+      later minute is unrecorded, and a rise in timer work is the only sign that
+      the count did not drop.
 
 ## Known gaps
 
-- **What the two hosts already agree on.** Same command, same 1,000 creatures,
-  same one-minute lines:
-  - **Rate:** 93.7/s on Windows against 91.2/s and 92.8/s on Linux, within 3%.
-  - **Cost of the creatures:** timer work rose 1.17 ms a pass on Windows and
-    1.03 ms on Linux, which is 11.0% and 10.3% of one core.
-  - **Median pass under load:** 0.55 ms on Windows, 0.15 ms on Linux. Same
-    order, both far under the 10 ms budget.
-  - **Lost passes:** 378 on Windows against 525 and 430 on Linux. Comparable,
-    and neither host keeps the 100.0/s it holds when idle.
+- **What the three hosts already agree on.** Same command, same 1,000 creatures,
+  same one-minute lines, on a Windows desktop, an x64 Linux VPS and an ARM64
+  Raspberry Pi 5:
+  - **Rate:** 93.7/s on Windows, 91.2/s and 92.8/s on x64 Linux, 90.5/s and
+    88.1/s on ARM64, within 6%.
+  - **Cost of the creatures:** timer work rose 1.17 ms a pass on Windows, 1.03 ms
+    on x64 Linux, and 1.10 then 1.45 ms on ARM64, which is 11.0%, 10.3%, and 11.0%
+    then 14.3% of one core.
+  - **Median pass under load:** 0.55 ms on Windows, 0.15 ms on x64 Linux, 0.05
+    on ARM64. Same order, and all three far under the 10 ms budget.
+  - **Lost passes:** 378 on Windows, 525 and 430 on x64 Linux, 571 and 714 on ARM64.
+    No host keeps the 100.0/s it holds when idle.
+  - **CPU of a loaded minute:** 25.4% and 30.0% on Windows and 13.9% on x64 Linux,
+    both read externally, and 15.74% and 17.72% on ARM64 read by the shard itself.
+    Both Linux hosts sit near 15% against Windows near 27%, but the methods and the
+    hardware still differ. Divided by the pass count, the same readings give 2.71
+    to 3.20 ms a pass on Windows, 1.74 and 2.01 on ARM64 and 1.49 and 1.7 on x64
+    Linux; the "CPU per pass" table above has the full set.
 - **Where the two hosts do not agree.** Three readings separate them, and none
   is explained yet:
   - **The tail.** p95 is 7.25 ms on Windows under load and 0.75 to 0.85 ms on
@@ -373,7 +503,11 @@ their AI timers and they are saved with the world if the shard saves mid-run.
     differ, the Linux binary carries the operator's heartbeat file, and one host
     runs 8 vCores of server GC against a desktop. The CPU is lower on that
     Linux host in this pair, but the pair is not controlled and the gap is not
-    attributed to the kernel.
+    attributed to the kernel. **The ARM64 minute agrees from the other side:**
+    15.74% and 17.72% on the shard's own `cpu` field, a different board, kernel and
+    core count, and the lower two of the three hosts' loaded rates. Two independent Linux hosts near 15% against Windows near 27% is the
+    strongest version of this reading so far, and it still is not a controlled
+    test: the Windows minutes were read externally over 30 s, not through `cpu`.
 - **The controlled comparison is still missing, and neither sign is
   established.** The Windows 10.3% is a 60 s `TotalProcessorTime` delta with one
   player stood still on that desktop; this tree alone read 8.5–9.2% in later
@@ -385,8 +519,8 @@ their AI timers and they are saved with the world if the shard saves mid-run.
   the heartbeat file (Linux only), the population of that world at each read, 8
   vCores with server GC, and a VPS against a desktop. A comparison needs the
   same world, the same player and the same window on each platform. The `cpu`
-  field in `[Core]` is the reading that makes this possible; Windows has been
-  read through it, Linux has not.
+  field in `[Core]` is the reading that makes this possible; Windows and the ARM64
+  board have been read through it, the x64 Linux host has not.
   - **The 3.9-point gap it used to explain no longer exists.** That gap was 10.3
     minus 6.4, and the 6.4 came from a `ps` average over the whole process life.
     Later reads on that host gave 4.5% over its life and 16.0% for one minute. The heartbeat file is

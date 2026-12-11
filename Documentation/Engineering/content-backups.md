@@ -290,6 +290,14 @@ to the shard root.
   "Third Backup" carried the 12:22 and 12:07 snapshots, so the rotation shifted.
   The copy is 63 MB per snapshot (`Most Recent` 63 MB, `Backups/` 315 MB). Not
   seen: the cleanup of a half-written copy.
+- **A save on the ARM64 host, and what the printed time leaves out.** 2026-12-11 on
+  a Raspberry Pi 5 (16 GB): `World: Saving...`, `totalItemCount: 133587
+  original: 133587`, then `Save finished in 0.27 seconds`. The `[Core]` minute that
+  held it read `5967 passes in 60.0 s (99.4/s); work median 0.05 ms, p95 0.75 ms,
+  worst 341.88 ms; cpu 3.89%`, against 100.0/s and `cpu 2.15` to `2.43%` in the ten
+  idle minutes around it. So the pass stalled 341.88 ms while the save reported
+  0.27 s. The printed figure covers the write; the pass that holds it also counts
+  the world and moves the rotation. Read it as a floor, not as what a player feels.
 - **The refusal came and went, then came back.** The machine restarted at 16:16
   and the shard was stopped at 16:24: with nothing running, the rename of
   `Saves/` succeeded in 0 ms — the call that had been refused for hours before

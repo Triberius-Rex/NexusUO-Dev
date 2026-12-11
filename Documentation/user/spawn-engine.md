@@ -206,6 +206,9 @@ pressing Save twice in a hurry is harmless.
 - `[MigrateSpawns` and `[BuildWorld` replace the database with the XML migration's
   output. Everything hand-authored since the last migration - entry counts,
   added nodes, tuned delays - is lost.
+- `[BuildWorld` stops the world while it works. The shard does not tick until the
+  command ends, so nothing moves and no timer fires. On a Raspberry Pi 5 it took
+  73 s, and 64 s of that was the world build. Run it when nobody is playing.
 - If somebody edits the file while the shard is running, saving is blocked rather than silently overwriting it. Read the file and
   decide which copy wins.
 - `[SpawnRespawnAll confirm` resets tier progression, so a dungeon halfway up its

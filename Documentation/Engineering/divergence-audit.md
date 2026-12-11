@@ -166,9 +166,12 @@ the same machine.
 - **Leave the dated passes in place.** The report keeps sections 1–9 as measured and restates only
   where a number moved, so a reader can see what changed and why rather than a number with no
   history.
-- **Do not count the ten ignored `Scripts/Custom` scripts.** They are personal shard content,
+- **Do not count the eight ignored `Scripts/Custom` scripts.** They are personal shard content,
   deliberately outside version control (see section 10.4 of the report). A clone does not have
-  them, so counting them would describe a tree nobody else can check out.
+  them, so counting them would describe a tree nobody else can check out. The set was ten until
+  2026-12-11, when `FounderGiftBox.cs` and `FounderTitleDeed.cs` were tracked: `PromoCodeSystem`
+  constructs `FounderPromoBox`, so an ignored definition made a clone fail to compile. A tracked
+  file may not reference an ignored type; check that before removing another definition.
 - **State the commit when quoting a number.** A measurement belongs to a tree. The 2026-12-10 pass
   measured `040d0d0` and the tree moved one README commit to `e6a8145` with no change to any count.
 
@@ -205,7 +208,7 @@ the same machine.
     would be missed;
   - `.gitignore` hides `*.json`, so `Spawns/all_spawns.json` and any other authored JSON outside
     `Encyclopedia/` and the three tracked `Data/*.json` files are invisible to the audit;
-  - the ten ignored `Scripts/Custom` scripts are on disk and in no list;
+  - the eight ignored `Scripts/Custom` scripts are on disk and in no list;
   - the PowerShell helper was run for the upstream side only; the import figures on this page were
     checked with `git` commands, not with that script.
 
