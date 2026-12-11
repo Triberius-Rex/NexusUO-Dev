@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Server;
+using Server.Crucible.Frameworks.Diagnostics;
 using Server.Engines.XmlSpawner2;
 using Server.Items;
 using Server.Mobiles;
@@ -23,6 +24,13 @@ namespace Server.Crucible.Frameworks.Prototyping
     public class PrototypeGraphAttachment : XmlAttachment
     {
         private GraphThinkTimer _think;
+
+        //
+        // The mobile this graph was attached to, kept because AttachedTo
+        // is cleared when the attachment goes and the registry needs the
+        // key to unregister.
+        //
+        private Mobile _subject;
 
         private readonly Dictionary<Mobile, DateTime> _proximity =
             new Dictionary<Mobile, DateTime>();
@@ -58,12 +66,21 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             base.OnAttach();
 
+            _subject = AttachedTo as Mobile;
+
+            PrototypeGraphEvents.Register(_subject, this);
             PrototypeGraphEvents.EnsureHooked();
             StartThinking();
         }
 
         public override void OnDelete()
         {
+            CrucibleLog.Detail(
+                $"[Graph] {DefinitionId}: attachment deleted at " +
+                $"{DateTime.UtcNow:HH:mm:ss}.");
+
+            PrototypeGraphEvents.Unregister(_subject, this);
+
             StopThinking();
             _proximity.Clear();
             _cooldowns.Clear();
@@ -239,12 +256,24 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             if (graph == null || !graph.HasEvent(eventType))
             {
+                CrucibleLog.Detail(
+                    $"[Graph] {DefinitionId}: no {eventType} node to run.");
+
                 return;
             }
 
-            Mobile subject = AttachedTo as Mobile;
+            CrucibleLog.Detail(
+                $"[Graph] {DefinitionId}: running {eventType}.");
 
-            if (subject == null || subject.Deleted)
+            Mobile subject = _subject ?? AttachedTo as Mobile;
+
+            //
+            // Death reaches us after the creature is deleted, and the
+            // corpse is the proof that this is that one case: a chain
+            // that drops loot must still run. Any other event for a
+            // deleted creature has nothing to act on.
+            //
+            if (subject == null || (subject.Deleted && corpse == null))
             {
                 StopThinking();
                 return;
@@ -343,6 +372,67 @@ namespace Server.Crucible.Frameworks.Prototyping
     {
         private static bool _hooked;
 
+        //
+        // The graphs in the world, keyed by the mobile they belong to.
+        //
+        // XmlAttach keeps its own table, but its FindAttachments refuses
+        // a Mobile that is already deleted - and death reaches us after
+        // the creature is deleted, so that table returned nothing and no
+        // death node ever ran. This registry is read instead, and it is
+        // filled in OnAttach, so attachments restored from a save are in
+        // it too. XmlAttach still owns storage and serialisation.
+        //
+        private static readonly Dictionary<Mobile, PrototypeGraphAttachment> _graphs =
+            new Dictionary<Mobile, PrototypeGraphAttachment>();
+
+        public static void Register(
+            Mobile mobile,
+            PrototypeGraphAttachment attachment)
+        {
+            if (mobile == null || attachment == null)
+            {
+                return;
+            }
+
+            if (_graphs.Count > 256)
+            {
+                Prune();
+            }
+
+            _graphs[mobile] = attachment;
+        }
+
+        public static void Unregister(
+            Mobile mobile,
+            PrototypeGraphAttachment attachment)
+        {
+            if (mobile == null)
+            {
+                return;
+            }
+
+            if (_graphs.TryGetValue(mobile, out PrototypeGraphAttachment current) &&
+                current == attachment)
+            {
+                _graphs.Remove(mobile);
+            }
+        }
+
+        private static void Prune()
+        {
+            foreach (KeyValuePair<Mobile, PrototypeGraphAttachment> pair in
+                     new List<KeyValuePair<Mobile, PrototypeGraphAttachment>>(_graphs))
+            {
+                if (pair.Key == null ||
+                    pair.Key.Deleted ||
+                    pair.Value == null ||
+                    pair.Value.Deleted)
+                {
+                    _graphs.Remove(pair.Key);
+                }
+            }
+        }
+
         public static void EnsureHooked()
         {
             if (_hooked)
@@ -364,7 +454,13 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            foreach (PrototypeGraphAttachment attachment in AttachmentsOf(m))
+            List<PrototypeGraphAttachment> graphs = AttachmentsOf(m);
+
+            CrucibleLog.Detail(
+                $"[Graph] death on {m.Serial} ('{m.Name}'): " +
+                $"{graphs.Count} graph attachment(s), deleted={m.Deleted}.");
+
+            foreach (PrototypeGraphAttachment attachment in graphs)
             {
                 attachment.RunDeath(m.LastKiller, corpse);
             }
@@ -395,9 +491,9 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             //
             // This fires for every mobile in view of every step, so the
-            // attachment list is only built when the observer has any.
+            // registry is only consulted when the observer is known.
             //
-            if (!XmlAttach.HasAttachments(observer))
+            if (!_graphs.ContainsKey(observer))
             {
                 return;
             }
@@ -412,6 +508,19 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             var found = new List<PrototypeGraphAttachment>();
 
+            if (m != null &&
+                _graphs.TryGetValue(m, out PrototypeGraphAttachment ours) &&
+                ours != null &&
+                !ours.Deleted)
+            {
+                found.Add(ours);
+            }
+
+            //
+            // Only attachments the registry does not hold. FindAttachments
+            // returns null for a deleted mobile, which is the usual case
+            // on death, so this never replaces the registry.
+            //
             List<XmlAttachment> attached = XmlAttach.FindAttachments(m);
 
             if (attached == null)

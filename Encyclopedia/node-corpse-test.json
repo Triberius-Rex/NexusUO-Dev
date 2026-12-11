@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "id": "node-corpse-test",
+  "name": "Corpse Drop Test",
+  "kind": "creature",
+  "baseType": "Orc",
+  "overrides": {},
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n3",
+      "type": "event.onDeath",
+      "title": "On Death",
+      "x": 80,
+      "y": 360,
+      "props": {}
+    },
+    {
+      "id": "n4",
+      "type": "item.create",
+      "title": "Create Item",
+      "x": 420,
+      "y": 360,
+      "props": {
+        "type": "Longsword",
+        "amount": 1,
+        "hue": 33,
+        "name": "Corpse Blade",
+        "place": "corpse"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n3",
+        "pin": 0
+      },
+      "to": {
+        "node": "n4",
+        "pin": 0
+      }
+    }
+  ],
+  "meta": {
+    "updated": "2026-12-11T00:00:00.000Z"
+  }
+}

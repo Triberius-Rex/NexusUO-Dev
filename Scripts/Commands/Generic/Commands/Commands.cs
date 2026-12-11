@@ -1,5 +1,6 @@
 #region References
 using Server.Accounting;
+using Server.Crucible.Frameworks.Prototyping;
 using Server.Engines.Help;
 using Server.Gumps;
 using Server.Items;
@@ -479,6 +480,17 @@ namespace Server.Commands.Generic
 
                 if (t == null)
                 {
+                    //
+                    // An encyclopedia definition is a valid name too, and
+                    // this gate runs before Add.Invoke, so it has to let one
+                    // through or the command never reaches it. TryFind only
+                    // names the file; nothing is built here.
+                    //
+                    if (DefinitionSpawner.TryFind(e.GetString(0), out _))
+                    {
+                        return true;
+                    }
+
                     e.Mobile.SendMessage("No type with that name was found.");
 
                     string match = e.GetString(0).Trim();

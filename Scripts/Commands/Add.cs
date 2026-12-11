@@ -1,3 +1,4 @@
+using Server.Crucible.Frameworks.Prototyping;
 using Server.Items;
 using Server.Targeting;
 using System;
@@ -118,6 +119,23 @@ namespace Server.Commands
 
             if (!IsEntity(type))
             {
+                //
+                // A compiled class wins; an encyclopedia definition is the
+                // fallback, the same order the spawn engine and [JAddMob use.
+                //
+                if (AddDefinition(
+                        from,
+                        name,
+                        start,
+                        end,
+                        props,
+                        packs,
+                        outline,
+                        mapAvg))
+                {
+                    return;
+                }
+
                 from.SendMessage("No type with that name was found.");
                 return;
             }
@@ -130,6 +148,92 @@ namespace Server.Commands
                 from.SendMessage("{0} object{1} generated in {2:F1} seconds.", built, built != 1 ? "s" : "", (DateTime.UtcNow - time).TotalSeconds);
             else
                 SendUsage(type, from);
+        }
+
+        //
+        // Builds entities from an encyclopedia definition and places them
+        // through the same Walk the compiled-type path uses. Returns false
+        // when the name is not a definition, so the caller can report the
+        // missing type as before.
+        //
+        private static bool AddDefinition(
+            Mobile from,
+            string name,
+            Point3D start,
+            Point3D end,
+            string[,] props,
+            List<Container> packs,
+            bool outline,
+            bool mapAvg)
+        {
+            if (!DefinitionSpawner.TryFind(name, out _))
+            {
+                return false;
+            }
+
+            if (from.Map == null || from.Map == Map.Internal)
+            {
+                from.SendMessage("You are not on a facet where an object can be placed.");
+                return true;
+            }
+
+            if (props != null)
+            {
+                from.SendMessage(
+                    "A definition ignores 'set': its nodes and overrides already " +
+                    "set the properties.");
+            }
+
+            bool reported = false;
+
+            DateTime time = DateTime.UtcNow;
+
+            int built = Walk(
+                from,
+                start,
+                end,
+                packs,
+                outline,
+                mapAvg,
+                () => BuildDefinition(name, from, ref reported));
+
+            if (built > 0)
+            {
+                from.SendMessage(
+                    "{0} object{1} generated from definition '{2}' in {3:F1} seconds.",
+                    built,
+                    built != 1 ? "s" : string.Empty,
+                    name,
+                    (DateTime.UtcNow - time).TotalSeconds);
+            }
+            else if (!reported)
+            {
+                from.SendMessage("That box has no point an object can be placed on.");
+            }
+
+            return true;
+        }
+
+        private static object BuildDefinition(
+            string name,
+            Mobile from,
+            ref bool reported)
+        {
+            DefinitionSpawner.TryCreateDefinitionEntity(
+                name,
+                out object entity,
+                out string error);
+
+            if (entity == null && !reported)
+            {
+                from.SendMessage(
+                    "Definition '{0}' could not be built: {1}",
+                    name,
+                    error ?? "unknown error");
+                reported = true;
+            }
+
+            return entity;
         }
 
         public static void FixSetString(ref string[] args, int index)
@@ -326,89 +430,121 @@ namespace Server.Commands
         {
             try
             {
-                Map map = from.Map;
-
-                int width = end.X - start.X + 1;
-                int height = end.Y - start.Y + 1;
-
-                if (outline && (width < 3 || height < 3))
-                    outline = false;
-
-                int objectCount;
-
-                if (packs != null)
-                    objectCount = packs.Count;
-                else if (outline)
-                    objectCount = (width + height - 2) * 2;
-                else
-                    objectCount = width * height;
-
-                if (objectCount >= 20)
-                    from.SendMessage("Constructing {0} objects, please wait.", objectCount);
-
                 bool sendError = true;
 
-                StringBuilder sb = new StringBuilder();
-                sb.Append("Serials: ");
-
-                if (packs != null)
-                {
-                    for (int i = 0; i < packs.Count; ++i)
-                    {
-                        IEntity built = Build(from, ctor, values, props, realProps, ref sendError);
-
-                        sb.Append($"0x{built.Serial.Value:X}; ");
-
-                        if (built is Item item)
-                        {
-                            Container pack = packs[i];
-                            pack.DropItem(item);
-                        }
-                        else if (built is Mobile m)
-                        {
-                            m.MoveToWorld(new Point3D(start.X, start.Y, start.Z), map);
-                        }
-                    }
-                }
-                else
-                {
-                    int z = start.Z;
-
-                    for (int x = start.X; x <= end.X; ++x)
-                    {
-                        for (int y = start.Y; y <= end.Y; ++y)
-                        {
-                            if (outline && x != start.X && x != end.X && y != start.Y && y != end.Y)
-                                continue;
-
-                            if (mapAvg)
-                                z = map.GetAverageZ(x, y);
-
-                            IEntity built = Build(from, ctor, values, props, realProps, ref sendError);
-
-                            sb.Append($"0x{built.Serial.Value:X}; ");
-
-                            if (built is Item item)
-                            {
-                                item.MoveToWorld(new Point3D(x, y, z), map);
-                            }
-                            else if (built is Mobile m)
-                            {
-                                m.MoveToWorld(new Point3D(x, y, z), map);
-                            }
-                        }
-                    }
-                }
-
-                CommandLogging.WriteLine(from, sb.ToString());
-
-                return objectCount;
+                return Walk(
+                    from,
+                    start,
+                    end,
+                    packs,
+                    outline,
+                    mapAvg,
+                    () => Build(from, ctor, values, props, realProps, ref sendError));
             }
             catch (Exception e)
             {
                 Diagnostics.ExceptionLogging.LogException(e);
                 return 0;
             }
+        }
+
+        //
+        // The one walker behind every builder in this file: a compiled class
+        // and an encyclopedia definition both hand it a factory, and it owns
+        // the box, the border, the map-average Z, packs and placement. A
+        // change to any of those is one edit here.
+        //
+        private static int Walk(
+            Mobile from,
+            Point3D start,
+            Point3D end,
+            List<Container> packs,
+            bool outline,
+            bool mapAvg,
+            Func<object> build)
+        {
+            Map map = from.Map;
+
+            Utility.FixPoints(ref start, ref end);
+
+            int width = end.X - start.X + 1;
+            int height = end.Y - start.Y + 1;
+
+            if (outline && (width < 3 || height < 3))
+                outline = false;
+
+            int objectCount;
+
+            if (packs != null)
+                objectCount = packs.Count;
+            else if (outline)
+                objectCount = (width + height - 2) * 2;
+            else
+                objectCount = width * height;
+
+            if (objectCount >= 20)
+                from.SendMessage("Constructing {0} objects, please wait.", objectCount);
+
+            StringBuilder sb = new StringBuilder();
+            sb.Append("Serials: ");
+
+            int built = 0;
+
+            if (packs != null)
+            {
+                for (int i = 0; i < packs.Count; ++i)
+                    built += Place(build(), start, packs[i], map, sb);
+            }
+            else
+            {
+                int z = start.Z;
+
+                for (int x = start.X; x <= end.X; ++x)
+                {
+                    for (int y = start.Y; y <= end.Y; ++y)
+                    {
+                        if (outline && x != start.X && x != end.X && y != start.Y && y != end.Y)
+                            continue;
+
+                        if (mapAvg)
+                            z = map.GetAverageZ(x, y);
+
+                        built += Place(build(), new Point3D(x, y, z), null, map, sb);
+                    }
+                }
+            }
+
+            if (built > 0)
+                CommandLogging.WriteLine(from, sb.ToString());
+
+            return built;
+        }
+
+        //
+        // The one placement rule: an item goes into its pack when there is
+        // one, otherwise onto the ground; a mobile goes onto the ground.
+        //
+        private static int Place(object entity, Point3D at, Container pack, Map map, StringBuilder sb)
+        {
+            if (entity is Item item)
+            {
+                if (pack != null)
+                    pack.DropItem(item);
+                else
+                    item.MoveToWorld(at, map);
+            }
+            else if (entity is Mobile mobile)
+            {
+                mobile.MoveToWorld(at, map);
+            }
+            else
+            {
+                return 0;
+            }
+
+            sb.Append($"0x{((IEntity)entity).Serial.Value:X}; ");
+
+            return 1;
         }
 
         public static void SendUsage(Type type, Mobile from)

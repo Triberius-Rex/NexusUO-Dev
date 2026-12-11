@@ -359,13 +359,16 @@ that an event slays or places, or that a quest targets, for the same reason.
   switch ids are in the catalog; `value.random` and `value.constant` are added
   because they are evaluated in `ReadValue`, outside the switch.
 - Editor palette checked against the catalog: 37 of 37 palette ids are registered.
+  Since 2026-12-11 the palette is built from the catalog itself, so the two
+  cannot diverge; see `prototyping-framework.md`.
 - Every node type used by the existing `Encyclopedia/*.json` files is registered.
 - Every `LoadDatabaseStreaming()` call site (`Initialize`,
   `ReconcileChangedNodes`, `Reload`) now also refreshes the spawn slice.
 - The editor palette in `Server/Crucible/Pages/prototyping-lab.html` was compared
   against the node catalog: all 37 palette ids are registered, and the registry's
-  only extra id is the `ability.summonundead` alias that is intentionally not
-  offered. A save can therefore not be rejected for a palette-authored node type.
+  only extra id was the `ability.summonundead` alias, which was not offered. A
+  save could therefore not be rejected for a palette-authored node type. The page
+  now reads the catalog, and the alias is offered as "Summon Undead (alias)".
 - `dotnet build NexusUO.sln -o %LOCALAPPDATA%/Temp/nexusuo-registry-build2`:
   **0 errors, 36 warnings** (the baseline) with the three sources, the dependant
   lookup, the `ref.kind` severity change and the save/delete wiring.

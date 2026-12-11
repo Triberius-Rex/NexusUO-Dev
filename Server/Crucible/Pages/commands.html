@@ -511,7 +511,10 @@
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>[add &lt;type&gt;</code></td><td>GameMaster</td><td>Adds an item or creature by class name.</td></tr>
+<tr><td><code>[add &lt;type or definition id&gt;</code></td><td>GameMaster</td><td>Adds an item or creature by class name, or by an encyclopedia definition id when no class has that name, then target a spot. A container target does not fill the container; see <code>[AddToPack</code>.</td></tr>
+<tr><td><code>[Tile &lt;type or definition id&gt;</code> / <code>[Outline &lt;type or definition id&gt;</code></td><td>GameMaster</td><td>Then pick a box: <code>[Tile</code> puts one copy on every tile, <code>[Outline</code> only on the border.</td></tr>
+<tr><td><code>[TileRXYZ &lt;x&gt; &lt;y&gt; &lt;w&gt; &lt;h&gt; &lt;z&gt; &lt;name&gt;</code> / <code>[TileXYZ ...</code> / <code>[TileZ &lt;z&gt; &lt;name&gt;</code> / <code>[TileAvg &lt;name&gt;</code></td><td>GameMaster</td><td>The same without the box picker. <code>RXYZ</code> counts from your position, <code>XYZ</code> is absolute, <code>Z</code> fixes the height, <code>Avg</code> uses the map's average height at each tile. <code>[Outline</code> has the same four forms.</td></tr>
+<tr><td><code>[AddToPack &lt;type or definition id&gt;</code> / <code>[AddToCont &lt;type or definition id&gt;</code></td><td>GameMaster</td><td>Then target a container or a creature you can access: an item goes inside its backpack. This is the only command that fills a container; <code>[Add</code> at a container leaves the object on the ground. A creature always lands on the ground beside you.</td></tr>
 <tr><td><code>[props</code></td><td>Counselor</td><td>Opens the property list on the object you target.</td></tr>
 <tr><td><code>[go [x y [z]]</code> / <code>[go &lt;serial&gt;</code></td><td>Counselor</td><td>With no argument it opens a destination gump; with three arguments it teleports you to those coordinates on your current map; with one argument it treats it as an entity serial and goes there.</td></tr>
 <tr><td><code>[move</code></td><td>GameMaster</td><td>Then target a location: moves you there.</td></tr>

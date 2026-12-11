@@ -3,6 +3,8 @@ using System.IO;
 
 using Server;
 using Server.Commands;
+using Server.Crucible.Definitions;
+using Server.Crucible.Frameworks.Diagnostics;
 using Server.Crucible.Frameworks.Tribes;
 using Server.Mobiles;
 using Server.Targeting;
@@ -29,6 +31,20 @@ namespace Server.Crucible.Frameworks.Prototyping
                 "PrototypeInfo",
                 AccessLevel.GameMaster,
                 PrototypeInfo_OnCommand);
+
+            //
+            // The node ledger and the executor must agree. The registry is
+            // built once the content sources have contributed, so an empty
+            // set means this ran too early; the same check runs on every
+            // /api/proto/nodes request and reports there.
+            //
+            if (NodeRegistry.Current.Count > 0)
+            {
+                foreach (string problem in PrototypeGraph.VerifyRegistry())
+                {
+                    CrucibleLog.Warn("[NodeRegistry] " + problem);
+                }
+            }
         }
 
         [Usage("PrototypeSpawn <definition id> [x y [z]] [facet]")]

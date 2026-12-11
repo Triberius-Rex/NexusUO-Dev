@@ -18,7 +18,9 @@ working.
 | `Server/Crucible/Pages/prototyping-lab.html` | The editor: definition panel + behaviour graph |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeApi.cs` | `/api/proto/*`, storage, validation, catalogues |
 | `Scripts/Crucible/Frameworks/Prototyping/DefinitionSpawner.cs` | Builds a definition into a live creature/item |
-| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | Graph parse, build pass and event interpreter |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | Graph parse, build pass and event interpreter; `NodeIds` and `VerifyRegistry` compare that id list with the ledger |
+| `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs` | The node ledger: every node's id, title, pins, properties, labels and defaults |
+| `Server/Crucible/Frameworks/Definitions/NodeModel.cs` | `NodeDescriptor`, `NodePinDescriptor`, `NodePropertyDescriptor` and their types |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraphAttachment.cs` | Binds `onDeath`/`onThink`/`onDoubleClick`/`onProximity`; owns the think timer |
 | `Scripts/Crucible/Frameworks/Prototyping/UniqueSpawns.cs` | Keeps one instance of a `unique` definition alive: spawned at world load, replaced after death |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendor.cs` | Data-driven vendor: buy/sell catalogue lives on the instance and is serialized |
@@ -92,9 +94,12 @@ working.
   with an add picker, inherited-ability chips that toggle suppression, and a
   **World presence** group for creatures: unique, facets, respawn delay (see
   **Unique definitions**).
-- **Behaviour graph**: the 37-node palette across Events / Creatures / Items /
-  Abilities / Stats / Equipment / Loot / World / Flow / Values, with pan, wheel zoom,
-  draggable nodes, exec/data pins, drag-to-wire and node delete.
+- **Behaviour graph**: the palette is read from `/api/proto/nodes` when the page
+  opens, so it lists exactly the nodes the shard can execute - 38 ids across
+  Events / Creatures / Items / Abilities / Stats / Equipment / Loot / Vendors /
+  World / Flow / Values - with pan, wheel zoom, draggable nodes, exec/data pins,
+  drag-to-wire and node delete. The page holds no node table of its own; see
+  **Node registry**.
 - **Typed data pins**: refs carry a kind (`corpse`, `mobile`, `creature`) and
   `connect()` refuses a mismatch, e.g. corpse into a creature input. Pins
   without a kind stay wildcards. `event.onDeath` exposes Exec, Corpse, Killer
@@ -104,6 +109,45 @@ working.
   definition.
 - **Toolbar**: kind, name, New, Save, Export JSON, and a list of saved
   definitions to load.
+
+### Node registry
+
+One C# ledger describes every node; nothing else does.
+
+- `NodeContentSource.Contribute` registers one `NodeDescriptor` per id with
+  `.WithTitle`, `.In` / `.Out` pins, `.Field`, `.Choice`, `.ChoiceFrom` and
+  `.Table`. A descriptor carries the category, a one-line description, the
+  build-pass flag (`declarative`), every pin (side, index, kind) and every
+  property (name, label, type, default, required, options or a shared
+  vocabulary name).
+- Pin side is explicit: `NodePinDirection.Input` / `Output`, with `Kind`
+  carrying `exec`, `ref`, `corpse`, `mobile`, `creature`, `number` or `bool`.
+  The enum used to hold `Exec`/`Data` instead, which conflated what a pin
+  carries with which side of the node it sits on, so the API could not tell
+  the editor where to draw it.
+- `GET /api/proto/nodes` returns the ledger: `title`, `category`,
+  `description`, `declarative`, `pins[]`, `properties[]` with `label`,
+  `type`, `required`, `defaultValue`, `source`, `options` and `columns`, and a
+  `coverage` block. `type` names the widget - `text`, `number`, `bool`,
+  `select`, `rows`, `textarea`, `creature`, `item` - so the page maps a type to
+  a control and never to a node id.
+- The page turns each descriptor into a palette entry, a node header and the
+  inspector rows. `value.constant` and every future node need no page change.
+- `PrototypeApi.Validate` checks a saved node against its descriptor: an unknown
+  property, a missing required value and a value of the wrong shape are save
+  errors. A node whose descriptor declares no properties is not checked, so a
+  half-written family does not block authors.
+- Six choices read a vocabulary the page owns - `SKILLS`, `SLAYERS`,
+  `AI_TYPES`, `FIGHT_MODES`, `LOOT_PACKS` and `RESISTANCES` - through `source`.
+  Several nodes share each list, so it is not node metadata. The server checks
+  only that such a value is text.
+- `PrototypeGraph.NodeIds` is the executor's list. `VerifyRegistry()` compares
+  it with the ledger in both directions - "Implementation exists without a
+  descriptor" and "Descriptor exists without an implementation" - and runs
+  from `PrototypeCommands.Initialize` once the registry is built and on every
+  `/api/proto/nodes` request. Its result is the `coverage` block the page
+  shows. It reports instead of throwing, because a palette mismatch must not
+  stop a live world.
 
 ## Behaviour graph
 
@@ -135,7 +179,7 @@ an exec chain when the event fires. Every node works in a chain:
 | Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity` | Seed Corpse/Killer/Creature, Self, User/Mover, then follow exec pin 0; `onProximity` also says one of its own lines |
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition id and place it near the subject; the creature(s) become the output ref and `Current` |
 | | `creature.identity`, `creature.taming`, `creature.tribe` | Same as the build pass, but on the wired target |
-| Items | `item.create`, `item.resource` | Type, amount, hue, name, placed nearby |
+| Items | `item.create`, `item.resource` | Type, amount, hue, name; `item.create` also chooses where it lands, within three tiles or in the corpse |
 | | `item.container`, `item.fill` | Container creation and chance/min-max content |
 | | `item.give`, `item.equip` | Backpack/bank, or `EquipItem` |
 | | `item.artifact` | Sets `ArtifactRarity` (or `Rarity`) when the item has one, warns otherwise |
@@ -236,6 +280,12 @@ spawn node has no command user to show a message to.
 
 `[PrototypeSpawn <id> [x y [z]] [map]` (GameMaster) is the client-side
 counterpart to the spawn route; both go through `DefinitionSpawner`.
+
+The spawn route needs a place. It stands the creature beside the online
+character of the signed-in account, or at `x` / `y` / `z` / `map` when the query
+gives them. With neither it answers **400** and says so. It used to fall back to
+Felucca 0,0, where the creature was invisible and unreachable and the spawn
+looked like a silent failure.
 `[PrototypeInfo <template>` answers the other half of the question - whether a
 spawn template resolves to an encyclopedia definition or to a compiled class -
 so a spawner entry can be checked without looking in `Encyclopedia/`. It also
@@ -244,6 +294,31 @@ prints the opposition group the creature ends up in: the document's
 or the base class's own `Tribe`, read from one temporary instance that is deleted
 at once. `TribeDeclaration` reads the document; `tribes.md` owns the group
 model.
+
+`[Add`, `[Tile`, `[Outline` and their `RXYZ` / `XYZ` / `Z` / `Avg` forms share
+one walker, `Add.Walk`, and one placement rule, `Add.Place`. `Add.Build` hands
+`Walk` a factory that builds a compiled class; `AddDefinition` hands it a factory
+that builds from a definition. `Walk` owns the box, the border (`outline`), the
+map average Z, the pack list and the serial log; `Place` owns "into the pack when
+there is one, otherwise on the ground". A change to any of those is one edit, in
+one method, and `Tile` needed no second command.
+Only `[AddToPack` and `[AddToCont` pass a pack list: `AddToPackCommand` collects
+a `List<Container>` and calls `Add.Invoke` with it. `[Add` cannot, because
+`Add.AddTarget` turns the target into a bare point and calls `Invoke` with
+`packs` null - aimed at a container it places the object on the ground where the
+container stands, for an item and a mobile alike. That is also why `Place` sends
+a mobile to the ground even when a pack list exists: a mobile has no container
+placement here.
+`Add.Invoke` falls through to the encyclopedia only when
+`ScriptCompiler.FindTypeByName` finds no entity, so a compiled class always wins.
+`AddDefinition` asks `DefinitionSpawner.TryFind` first, which only checks that the
+file exists, so a name that is neither class nor definition builds nothing and
+`Invoke` reports "No type with that name was found." The count in the message is
+the number of objects actually placed, not the size of the box.
+`AddCommand.ValidateArgs` had its own type gate and answered "No type with that
+name was found." before `Invoke` ran; it now also accepts a name that
+`DefinitionSpawner.TryFind` resolves, so a rejected request builds nothing.
+`set ...` does not apply to a definition and is refused with a note.
 
 The catalogues are built from every loaded assembly and list a type when it is
 concrete, assignable to `BaseCreature` / `Item`, and has a public parameterless
@@ -443,6 +518,29 @@ exceptional quality and weapon/armour durability bonuses.
 
 ## Design decisions
 
+### One ledger, not three
+
+Node metadata used to live in three places: the `Execute` switch in
+`PrototypeGraph`, the `NodeContentSource` ledger and a `NODE_SPECS` table inside
+`prototyping-lab.html`. Adding one node was a three-file edit. A property the
+executor ignored was saved in silence, the page could offer a node the executor
+did not run, and only six nodes declared enough for a check.
+
+The descriptor now owns the title, category, pins, properties, labels, defaults
+and options. The API serves it and the page renders from it.
+
+Rejected alternatives:
+
+- **Keep the page table and test the two lists against each other.** That treats
+  duplication as a test instead of removing it, and still costs two edits per
+  node.
+- **Generate the page table at build time.** A generated file in the page is a
+  second copy that goes stale whenever the shard is not rebuilt.
+- **Fail the build on a mismatch.** The executor and the ledger sit in
+  different assemblies, so the comparison can only run at startup. Startup
+  reports the mismatch and keeps running; a live world is not worth stopping
+  over a palette entry.
+
 ### Definitions inherit compiled types; they never replace them
 
 The engine keeps `Orc.cs`, `Dragon.cs` and the other ~460 classes. A definition
@@ -506,8 +604,102 @@ store, or the two will drift as XML and JSON did.
 time, so the spawner owns them. Bind per definition, not per instance, for
 high-count spawns.
 
+### Death arrives after the creature is deleted
+
+`EventSink.MobileDeath` fires at the end of `Mobile.Kill`, after `OnDeath` and
+after the corpse exists - and by then the creature is flagged `Deleted`.
+`XmlAttach.FindAttachments` returns `null` for a deleted object, so a graph
+looked up through it found nothing at the one moment it mattered: the death
+chain of a spawned creature never ran, silently, while the attachment was still
+in XmlAttach's table (`HasAttachments` confirmed it).
+
+`PrototypeGraphEvents` now keeps its own `Dictionary<Mobile,
+PrototypeGraphAttachment>`, filled in `PrototypeGraphAttachment.OnAttach` and
+emptied in `OnDelete`, so an attachment restored from a save is in it too.
+XmlAttach still owns storage and serialisation; the registry is only the lookup.
+`Run` also allows a deleted subject when a corpse is present, and `Place`
+anchors on `context.Corpse`, because a deleted creature has no map - without
+that the item was moved to Felucca 0,0.
+
+Rejected: attaching the graph to the corpse instead. The corpse is an `Item`
+made by the kill, and item graphs have no event binding.
+
 ## Verification
 
+- **Node registry unification, 2026-12-11.** `NodeModel.cs` gained the node
+  title and the property label, help, options, vocabulary source and table
+  columns; `NodeContentSource.cs` now declares all 38 ids with pins and
+  properties; `/api/proto/nodes` emits the full schema and a `coverage` block;
+  `prototyping-lab.html` lost its 411-line `NODE_SPECS` table and builds the
+  palette from that route. Built with the shard stopped, to the repository
+  root: **0 errors, 0 warnings**.
+- The same change was checked against the table it replaced. A harness called
+  `NodeContentSource.Contribute` against the built `Server.dll` and
+  `Scripts.dll`, then mapped the descriptors through the page's own conversion
+  and compared them with the old `NODE_SPECS` table: all 37 old entries match in
+  title, category, input and output count, pin type and kind, field keys, field
+  types, labels and defaults. The one addition is `ability.summonUndead`, which
+  the page now offers as "Summon Undead (alias)".
+- The page's inline script passed a Bun parse (`bun build`) after the table was
+  removed.
+- **Node registry in a running shard, 2026-12-11.** Started `NexusUO.exe` from
+  the repository root and read the console:
+  `[ContentRegistry] 6967 descriptor(s), 25887 reference(s), 38 node(s), 0 error(s),
+  0 warning(s) from 7 source(s).`, with no `[NodeRegistry]` line after it, so
+  `VerifyRegistry` found no mismatch at startup.
+- `GET /api/proto/nodes` without a session answered `401 {"ok":false,"error":
+  "Not signed in.","login":"/login"}`, and `http://127.0.0.1:5000` answered
+  `308` to HTTPS. Signed in as a Seer through `/api/auth/login` (200) and called
+  the route again: **200, 27,995 bytes, `count` 38**, `coverage`
+  `{"ok":true,"problems":[]}`, every node has a title, and the payload carries
+  the shapes the page needs - `creature.spawn` pins `In` (input, exec), `Out`
+  (output, exec) and `Creature` (output, `creature`), its four properties with
+  `type` required and `count` defaulting to `1`; `creature.skills` table column
+  `skill` carrying `source: "SKILLS"`; `ability.powerWordKill` `targets` with
+  `options: ["players","all"]`.
+- The page's own mapping functions were run against that live payload outside
+  the browser: 38 specs built, with the pins, field widgets, resolved
+  vocabularies and two-table vendor rows shown above.
+- Save path, against the running shard:
+  - a `creature.spawn` node with a misspelled `copunt` property was refused
+    **400** with `Node 'n1' (creature.spawn) does not declare a property named
+    'copunt'.`, and no file was written;
+  - the same node without its required `type` was refused **400** with
+    `needs a value for 'type'`;
+  - a valid two-node definition saved **200** with a revision token;
+  - deleting it without the token was refused **409** (stale revision), and
+    with `X-Content-Revision` it returned **200** and removed the file.
+  The test definition was `node-api-test`; it is gone, and its save left the
+  usual `Saves/Crucible/history/definition/` snapshot and audit line.
+- **The Lab in a browser, 2026-12-11.** The Local browser refuses the
+  self-signed `Config/crucible.pfx` (`ERR_CERT_AUTHORITY_INVALID`), so the page
+  was tested over plain HTTP on loopback: `HttpsPort` was set to `0` in
+  `Config/Kestrel.cfg` for the test and restored afterwards, and the shard was
+  restarted both times. `git status Config/Kestrel.cfg` is clean, so the file
+  matches HEAD. Observed, signed in as a Seer:
+  - the network log shows `GET /api/proto/nodes -> 200` and no console error;
+  - the palette drew **38 buttons in 11 groups**, with the descriptors' titles
+    (`Power Word Kill`, `Summon Undead (alias)`, `Spawn Creature`);
+  - **Spawn Creature** drew its three pins - `In` (input, exec), `Out` (output,
+    exec) and `Creature` (output, ref) - and an inspector with Creature type
+    (text, bound to the creature datalist), Count `1` (number), Name override
+    (text) and Hue `0` (number);
+  - **Power Word Kill** drew all eight rows, `Targets` as a select of
+    `players` / `all`, and the message default;
+  - saving was refused with `NOT SAVED - A creature definition must inherit a
+    base type.` until a base type was set, then saved.
+- That first successful save showed a real bug: the toast printed
+  `undefined nodes, undefined connections`, because the page read counts the
+  save reply does not carry. The page now counts `state.nodes` and
+  `state.connections`; re-tested, it prints `Saved "Node API UI Test" - 1 nodes,
+  0 connections.`
+- The two test documents (`node-api-test`, `node-api-ui-test`) were deleted
+  through the API with their revision tokens; no test content remains in
+  `Encyclopedia/`. Their history snapshots stay under
+  `Saves/Crucible/history/definition/`.
+- **Still not verified at that point:** a spawned creature or item from one of
+  these definitions, and a graph event in the world. Both were exercised later
+  the same day; see the graph death chain below.
 - The corpse-label fix (`Corpse.ComposeCorpseName` and the authored-name path in
   `DefinitionSpawner.BuildCreature`) was built on 2026-12-06: **0 errors, 36
   warnings**. **Nothing was run:** no definition was spawned and killed, so the
@@ -566,8 +758,103 @@ high-count spawns.
   `Tribe 'Orc' (from the definition).` The compiled-class path, the base-class
   fallback and the temporary instance's delete have not been observed.
 
+- **Graph death chain, live shard, 2026-12-11.** The definition
+  `node-spawn-test` (base `Orc`) carried `creature.identity`,
+  `creature.stats` (`hits 70-90`), `loot.pack` (`Average`), `loot.gold` and
+  `event.onDeath -> item.create` (`Longsword`, name "Lab Bounty Blade"). It was
+  spawned with `POST /api/proto/spawn` and killed by a Seer character:
+  - the corpse, its authored name, its stock loot and the gold node appeared;
+    the sword did not, and nothing was printed;
+  - with `[CrucibleVerbose on`, the spawn printed
+    `[Graph] node-spawn-test: events bound to Orc` and the death printed
+    `[Graph] death on 0x00002D32 ('Buffy Test Orc'): 0 graph attachment(s),
+    deleted=True` - the attachment was there and the lookup refused the deleted
+    creature;
+  - after the registry, the `Run` guard and the corpse anchor, the same
+    definition dropped a "Lab Bounty Blade" on the ground beside the corpse.
+    The player saw it in the client.
+- **`item.create` into a corpse, live shard, 2026-12-11.** `item.create` gained
+  a `place` choice (`ground` or `corpse`, default `ground`), declared in
+  `NodeContentSource` and read in `RunItemCreate`. When the value is `corpse`
+  and `context.Corpse` is a live `Container`, the item is
+  `DropItem`-ed into it; when the chain has no corpse, `Warn` reports the
+  fallback and the item goes on the ground instead of being lost. Built with the
+  shard stopped: **0 errors, 0 warnings**.
+- The definition `node-corpse-test` (base `Orc`, `event.onDeath -> item.create`,
+  `Longsword`, name "Corpse Blade", hue 33, `place: corpse`) saved **200**
+  through `POST /api/proto/entry`, so the new property passes save validation.
+  It spawned as serial 11589 at 3503,2571 Trammel and a Seer character killed
+  it. Opening the corpse showed **Corpse Blade** inside it - "Weight: 7 Stones,
+  Weapon Damage 14 - 18" - with nothing on the ground beside the body.
+  `node-corpse-test` is kept in `Encyclopedia/` on the author's request as a
+  working example of a corpse drop.
+- The earlier test definition `node-spawn-test` was deleted through the API with
+  its revision token, and the orcs it spawned were killed and their corpses left
+  to decay.
+- **Definitions through `[Add` and `[Tile`, 2026-12-11.** Built with the shard
+  stopped: **0 errors, 0 warnings**. In the live shard a Seer typed
+  `[add node-corpse-test` and got the definition's orc at the target, and
+  `[tile node-corpse-test` over a 2x2 box and got a copy at each point. Before
+  the `ValidateArgs` change, the same `[add` answered "No type with that name
+  was found." and the definition path never ran.
+- **The shared walker, live shard, 2026-12-11.** `Add.Walk` and `Add.Place`
+  replaced the two copies of the box walk; the shard was rebuilt (**0 errors, 0
+  warnings**) and restarted, and the command log recorded five runs by Cron949:
+  `[add node-corpse-test` placed **1** object (`0x2D35`); `[tile` over a 1x10 box
+  placed **10** (`0x2D36` to `0x2D7B`); `[outline` over a 34x19 box placed
+  **102**, the whole border, which is `(34 + 19 - 2) * 2`, with every serial in
+  the log; `[add Orc` placed **1** through the compiled-class path; and
+  `[add zzznotathing` wrote its command line but no "building" line and no
+  serials, so `ValidateArgs` refused it before `Invoke` ran. No exception log
+  was written that day.
+- **Small box, `RXYZ` form and a pack target, live shard, 2026-12-11.** Three
+  more runs by Cron949, minutes after the five above:
+  `[outline node-corpse-test` over a 2x2 box - the case where the border falls
+  back to the whole box - placed **4** (`0x2DFA` to `0x2DFD`);
+  `[OutlineRXYZ 2 0 2 2 0 node-corpse-test`, the relative-coordinate form with
+  no target, placed **4** in the box it computed (`0x2DF6` to `0x2DF9`); and
+  `[AddToPack ringofthecircle`, targeted at a container, put **one item** in it
+  (`0x400F2BFC`), so `Place`'s pack branch also runs for a definition. The
+  serial range says which branch ran: `0x2D..` is a mobile, `0x400F..` an item.
+  `[AddToPack` is the only command in this family that reaches the pack branch.
+- **`XYZ`, `Z` and `Avg` with a definition, live shard, 2026-12-11.** Cron949
+  ran the three remaining forms straight after the runs above:
+  `[TileXYZ 5450 1115 2 2 0 node-corpse-test` built a 2x2 box at fixed Z 0 and
+  placed **4** (`0x2DFE` to `0x2E01`); `[TileZ 10 node-corpse-test` built a
+  picked 2x2 box at fixed Z 10 and placed **4** (`0x2E02` to `0x2E05`), with the
+  Z 10 shown in the "building" line; and `[TileAvg ringofthecircle`, after a
+  `[M Tele` to a hill, built the box (4585, 1289, 0) to (4593, 1291, 8) - the
+  corners differ by 8 Z, so it is a slope - and placed **27** rings, one for
+  each tile of the 9x3 box (`0x40121CA7` to `0x40121CC1`). The Z of each point is
+  not in the log, so the player looked at the result: the rings **followed the Z
+  contour of the land**, which is `map.GetAverageZ` at work and not a flat Z.
+- **A mobile in the pack list, live shard, 2026-12-11.** `[addtopack orc`
+  logged a "building at (4597, 1284, 0)" line and one mobile serial (`0x2E07`),
+  and the author saw the orc on the ground beside the character, not in a
+  container. A mobile has no container placement, so `Place` uses the ground
+  even when a pack list was passed.
+- **Refusal for a name that is neither, 2026-12-11.** The author read the
+  screen after `[add zzznotathing`: **"No type with that name was found."** It
+  is the same sentence `AddCommand.ValidateArgs` sent before the definition
+  fallback existed, and the log has no "building" line and no serials after the
+  command, so nothing was built.
+- **`[Add` aimed at a container, observed by the author, 2026-12-11.** The
+  object lands on the ground at the container's spot, for an item and a mobile
+  alike; only `[AddToPack` puts an item inside. This matches `AddTarget`'s
+  `packs` argument being null; the check was not repeated after `Walk` was
+  extracted.
+- **Not verified:** double-click, think and proximity chains after the registry
+  change (they read the same table, but no run has exercised them), and the
+  no-corpse fallback warning, which needs a chain that asks for a corpse outside
+  a death event.
+
 ## Known gaps
 
+- Only `item.create` offers `place`. `item.resource` and `item.container` always
+  land on the ground, and no node can target an arbitrary container yet.
+- `POST /api/proto/spawn` has no place fields of its own: the Lab's spawn button
+  only works while a character of the signed-in account is online, because the
+  route refuses a spawn with no character and no coordinates.
 - Runtime consumption is the proof-of-concept spawn path (`DefinitionSpawner`
   behind the Lab button, `[PrototypeSpawn` and `[JAddMob`) plus `JsonSpawnerEngine`,
   where a spawn node template may now be a definition id for creatures and items.
@@ -591,9 +878,9 @@ high-count spawns.
 - Reference checks run on save and on registry load, but a class deleted after a
   definition was saved is only reported by `[ContentRegistry validate`; spawning
   still fails at resolution time.
-- Node property schemas are declared only for `creature.spawn`, `flow.branch`,
-  `flow.chance`, `flow.delay`, `value.random` and `value.constant`, so an unknown
-  property on any other node is not reported.
+- Every node declares its properties, so an unknown property is now a save
+  error. The six vocabulary choices (`SKILLS` and the rest) are still checked
+  only as text, because their lists live in the page.
 - `FindDependants` prefers the content graph and falls back to matching the id as
   raw text, which can still report a false reference if the id appears as an
   unrelated value and the graph has no entry.
@@ -654,3 +941,6 @@ high-count spawns.
   real content.
 5. A name and hue field per vendor line, and a catalogue summary in the Lab so
   an author can read the stock without spawning the merchant.
+6. Exercise the remaining event chains in a live shard: double-click, think and
+  proximity. The palette, the inspector, the save path and the property
+  refusals were seen on 2026-12-11, and the first death chain ran the same day.

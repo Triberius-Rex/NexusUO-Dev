@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Text.Json;
 
 using Server;
+using Server.Crucible.Definitions;
 using Server.Crucible.Frameworks.Diagnostics;
 using Server.Engines.XmlSpawner2;
 using Server.Items;
@@ -264,6 +265,94 @@ namespace Server.Crucible.Frameworks.Prototyping
                 "loot.gold",
                 "vendor.catalogue"
             };
+
+        //
+        // Every node type Execute accepts. NodeContentSource declares the
+        // matching descriptors; VerifyRegistry compares the two lists so
+        // a node cannot be implemented without a palette entry, or
+        // declared without an implementation, in silence. Adding a node
+        // means adding its id here and its descriptor there.
+        //
+        public static readonly string[] NodeIds =
+        {
+            "event.onDeath",
+            "event.onDoubleClick",
+            "event.onThink",
+            "event.onProximity",
+            "creature.spawn",
+            "creature.group",
+            "creature.identity",
+            "creature.taming",
+            "creature.tribe",
+            "item.create",
+            "item.resource",
+            "item.container",
+            "item.fill",
+            "item.give",
+            "item.equip",
+            "item.artifact",
+            "ability.powerWordKill",
+            "ability.summonAdds",
+            "ability.summonUndead",
+            "creature.stats",
+            "creature.skills",
+            "creature.resist",
+            "creature.ai",
+            "weapon.config",
+            "armor.config",
+            "loot.pack",
+            "loot.item",
+            "loot.gold",
+            "vendor.catalogue",
+            "world.door",
+            "world.trap",
+            "world.sign",
+            "flow.branch",
+            "flow.chance",
+            "flow.delay",
+            "flow.foreach",
+            "value.random",
+            "value.constant"
+        };
+
+        //
+        // The drift check. Returns one line per mismatch, empty when the
+        // executor and the descriptor ledger agree. It never throws: a
+        // mismatch is reported at startup and in /api/proto/nodes, and
+        // the shard keeps running, because taking a live world down over
+        // a palette entry is worse than a loud line.
+        //
+        public static List<string> VerifyRegistry()
+        {
+            var problems = new List<string>();
+            var implemented = new HashSet<string>(
+                NodeIds,
+                StringComparer.OrdinalIgnoreCase);
+            var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (NodeDescriptor descriptor in NodeRegistry.Current.All())
+            {
+                declared.Add(descriptor.Id);
+
+                if (!implemented.Contains(descriptor.Id))
+                {
+                    problems.Add(
+                        "Descriptor exists without an implementation: " +
+                        descriptor.Id);
+                }
+            }
+
+            foreach (string id in NodeIds)
+            {
+                if (!declared.Contains(id))
+                {
+                    problems.Add(
+                        "Implementation exists without a descriptor: " + id);
+                }
+            }
+
+            return problems;
+        }
 
         public void ApplyCreature(BaseCreature creature, SpawnResult result)
         {
@@ -902,7 +991,40 @@ namespace Server.Crucible.Frameworks.Prototyping
                     item.Name = name;
                 }
 
-                Place(item, context);
+                string place = GetString(node, "place");
+
+                if (Same(place, "corpse") &&
+                    context.Corpse is Container corpse &&
+                    !corpse.Deleted)
+                {
+                    corpse.DropItem(item);
+
+                    CrucibleLog.Detail(
+                        $"[Graph] item.create '{type}' -> " +
+                        $"{item.GetType().Name} '{item.Name}' inside the corpse.");
+                }
+                else
+                {
+                    if (Same(place, "corpse"))
+                    {
+                        Warn(
+                            context,
+                            "This chain has no corpse, so the item was " +
+                            "dropped on the ground.");
+                    }
+
+                    Place(item, context);
+
+                    CrucibleLog.Detail(
+                        $"[Graph] item.create '{type}' -> " +
+                        $"{item.GetType().Name} '{item.Name}' at " +
+                        $"{item.X},{item.Y} {item.Map}.");
+                }
+            }
+            else
+            {
+                CrucibleLog.Detail(
+                    $"[Graph] item.create '{type}' made nothing.");
             }
 
             Set(context, node, 1, item);
@@ -1923,8 +2045,16 @@ namespace Server.Crucible.Frameworks.Prototyping
                              context.Subject ??
                              context.Current as Mobile;
 
-            Map map = origin?.Map ?? Map.Felucca;
-            Point3D center = origin?.Location ?? new Point3D(0, 0, 0);
+            //
+            // On death the creature is already deleted, so it has no map
+            // and its old location says nothing. The corpse does, and it
+            // is where a death drop belongs.
+            //
+            Map map = context.Corpse?.Map ?? origin?.Map ?? Map.Felucca;
+
+            Point3D center = context.Corpse?.Location ??
+                             origin?.Location ??
+                             new Point3D(0, 0, 0);
 
             if (map == null)
             {

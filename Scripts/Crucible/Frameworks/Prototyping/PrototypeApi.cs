@@ -877,11 +877,33 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             NodeRegistry nodes = NodeRegistry.Current;
 
+            List<string> problems = PrototypeGraph.VerifyRegistry();
+
+            //
+            // One line per mismatch, logged once per build of the set
+            // rather than per request. The page shows the same list, so a
+            // maintainer sees it without opening the console.
+            //
+            if (problems.Count > 0 && _coverageReported != problems.Count)
+            {
+                _coverageReported = problems.Count;
+
+                foreach (string problem in problems)
+                {
+                    CrucibleLog.Warn("[NodeRegistry] " + problem);
+                }
+            }
+
             return new
             {
                 ok = true,
                 count = nodes.Count,
                 categories = nodes.Categories(),
+                coverage = new
+                {
+                    ok = problems.Count == 0,
+                    problems = problems.ToArray()
+                },
                 nodes = nodes.All()
                     .OrderBy(
                         node => node.Id,
@@ -890,36 +912,87 @@ namespace Server.Crucible.Frameworks.Prototyping
                         node => new
                         {
                             id = node.Id,
+                            title = node.Title,
                             category = node.Category,
                             description = node.Description,
                             declarative = node.Declarative,
                             pins = node.Pins
+                                .OrderBy(pin => pin.Direction)
+                                .ThenBy(pin => pin.Index)
                                 .Select(
                                     pin => new
                                     {
                                         name = pin.Name,
                                         index = pin.Index,
-                                        direction = pin.Direction
-                                            .ToString()
-                                            .ToLowerInvariant(),
+                                        direction = pin.Direction ==
+                                            NodePinDirection.Input
+                                                ? "input"
+                                                : "output",
                                         kind = pin.Kind
                                     })
                                 .ToArray(),
                             properties = node.Properties
-                                .Select(
-                                    property => new
-                                    {
-                                        name = property.Name,
-                                        type = property.Type
-                                            .ToString()
-                                            .ToLowerInvariant(),
-                                        required = property.Required,
-                                        defaultValue = property.DefaultValue
-                                    })
+                                .Select(PropertyJson)
                                 .ToArray()
                         })
                     .ToArray()
             };
+        }
+
+        private static int _coverageReported = -1;
+
+        //
+        // The editor draws a widget from this and nothing else. `type`
+        // names the widget, `source` names a shared vocabulary the page
+        // owns (SKILLS, SLAYERS and so on), and `columns` describes a
+        // table.
+        //
+        private static object PropertyJson(NodePropertyDescriptor property)
+        {
+            return new
+            {
+                name = property.Name,
+                label = property.Label.Length > 0
+                    ? property.Label
+                    : property.Name,
+                type = PropertyTypeName(property.Type),
+                required = property.Required,
+                defaultValue = property.DefaultValue,
+                help = property.Help,
+                source = property.Source,
+                options = property.Options.ToArray(),
+                columns = property.Columns.Select(PropertyJson).ToArray()
+            };
+        }
+
+        private static string PropertyTypeName(NodePropertyType type)
+        {
+            switch (type)
+            {
+                case NodePropertyType.Number:
+                    return "number";
+
+                case NodePropertyType.Boolean:
+                    return "bool";
+
+                case NodePropertyType.Choice:
+                    return "select";
+
+                case NodePropertyType.Table:
+                    return "rows";
+
+                case NodePropertyType.TextList:
+                    return "textarea";
+
+                case NodePropertyType.Creature:
+                    return "creature";
+
+                case NodePropertyType.Item:
+                    return "item";
+
+                default:
+                    return "text";
+            }
         }
 
         private static object GetDependencies(HttpContext context)
@@ -1753,6 +1826,12 @@ namespace Server.Crucible.Frameworks.Prototyping
                             $"Node '{nodeId}' has unknown type " +
                             $"'{nodeType}'.");
                     }
+                    else if (NodeRegistry.Current.TryGet(
+                                 nodeType,
+                                 out NodeDescriptor descriptor))
+                    {
+                        ValidateNodeProperties(nodeId, node, descriptor, errors);
+                    }
                 }
 
                 if (root.TryGetProperty("connections", out JsonElement links) &&
@@ -1792,6 +1871,170 @@ namespace Server.Crucible.Frameworks.Prototyping
             }
 
             return errors;
+        }
+
+        //
+        // Checks one node's props against its descriptor: an unknown name,
+        // a missing required value and a value of the wrong shape. Only a
+        // node whose descriptor declares properties is checked, so a node
+        // the ledger has not described yet is not silently rejected.
+        //
+        private static void ValidateNodeProperties(
+            string nodeId,
+            JsonElement node,
+            NodeDescriptor descriptor,
+            List<string> errors)
+        {
+            if (descriptor.Properties.Count == 0)
+            {
+                return;
+            }
+
+            bool hasProps = node.TryGetProperty(
+                                "props",
+                                out JsonElement props) &&
+                            props.ValueKind == JsonValueKind.Object;
+
+            var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (NodePropertyDescriptor property in descriptor.Properties)
+            {
+                declared.Add(property.Name);
+            }
+
+            if (hasProps)
+            {
+                foreach (JsonProperty entry in props.EnumerateObject())
+                {
+                    if (!declared.Contains(entry.Name))
+                    {
+                        errors.Add(
+                            $"Node '{nodeId}' ({descriptor.Id}) does not " +
+                            $"declare a property named '{entry.Name}'.");
+                    }
+                }
+            }
+
+            foreach (NodePropertyDescriptor property in descriptor.Properties)
+            {
+                JsonElement value = default;
+                bool present = hasProps &&
+                               props.TryGetProperty(property.Name, out value);
+
+                if (!present)
+                {
+                    if (property.Required)
+                    {
+                        errors.Add(
+                            $"Node '{nodeId}' ({descriptor.Id}) needs a " +
+                            $"value for '{property.Name}'.");
+                    }
+
+                    continue;
+                }
+
+                string problem = PropertyProblem(property, value);
+
+                if (problem != null)
+                {
+                    errors.Add(
+                        $"Node '{nodeId}' ({descriptor.Id}) property " +
+                        $"'{property.Name}' {problem}");
+                }
+            }
+        }
+
+        private static string PropertyProblem(
+            NodePropertyDescriptor property,
+            JsonElement value)
+        {
+            switch (property.Type)
+            {
+                case NodePropertyType.Number:
+
+                    if (value.ValueKind == JsonValueKind.Number)
+                    {
+                        return null;
+                    }
+
+                    if (value.ValueKind == JsonValueKind.String &&
+                        (value.GetString() ?? string.Empty).Length == 0)
+                    {
+                        return property.Required ? "must not be empty." : null;
+                    }
+
+                    return value.ValueKind == JsonValueKind.String &&
+                           double.TryParse(
+                               value.GetString(),
+                               NumberStyles.Float,
+                               CultureInfo.InvariantCulture,
+                               out _)
+                        ? null
+                        : "must be a number.";
+
+                case NodePropertyType.Boolean:
+
+                    if (value.ValueKind == JsonValueKind.True ||
+                        value.ValueKind == JsonValueKind.False)
+                    {
+                        return null;
+                    }
+
+                    string flag = value.ValueKind == JsonValueKind.String
+                        ? (value.GetString() ?? string.Empty).Trim().ToLowerInvariant()
+                        : string.Empty;
+
+                    return flag == "true" || flag == "false" ||
+                           flag == "yes" || flag == "no" ||
+                           flag == "1" || flag == "0"
+                        ? null
+                        : "must be true or false.";
+
+                case NodePropertyType.Choice:
+
+                    if (value.ValueKind != JsonValueKind.String)
+                    {
+                        return "must be one of the listed values.";
+                    }
+
+                    string choice = value.GetString() ?? string.Empty;
+
+                    // A vocabulary the page owns has no list here.
+                    if (property.Options.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    foreach (string option in property.Options)
+                    {
+                        if (string.Equals(
+                                option,
+                                choice,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            return null;
+                        }
+                    }
+
+                    return "must be one of: " +
+                           string.Join(", ", property.Options) + ".";
+
+                case NodePropertyType.Table:
+
+                    return value.ValueKind == JsonValueKind.Array
+                        ? null
+                        : "must be a list of rows.";
+
+                case NodePropertyType.TextList:
+
+                    return value.ValueKind == JsonValueKind.Array ||
+                           value.ValueKind == JsonValueKind.String
+                        ? null
+                        : "must be text or a list of lines.";
+
+                default:
+                    return null;
+            }
         }
 
         private static string CapabilityIdOf(JsonElement capability)
@@ -2318,6 +2561,18 @@ namespace Server.Crucible.Frameworks.Prototyping
                 {
                     Mobile character = FindOnlineCharacter(username);
 
+                    //
+                    // No character and no coordinates used to land the
+                    // creature at Felucca 0,0 - the middle of nothing -
+                    // which read as a silent failure in game. Refuse
+                    // instead, so the author knows to log a character in
+                    // or give a place.
+                    //
+                    if (character == null && !x.HasValue)
+                    {
+                        return null;
+                    }
+
                     return DefinitionSpawner.Spawn(
                         file,
                         character,
@@ -2334,6 +2589,21 @@ namespace Server.Crucible.Frameworks.Prototyping
                     context,
                     new { ok = false, error = "Spawn failed: " + ex.Message },
                     500);
+                return;
+            }
+
+            if (result == null)
+            {
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "No character of this account is in the " +
+                                "world, so the spawn has no place to land. " +
+                                "Log a character in, or give x, y and map."
+                    },
+                    400);
                 return;
             }
 

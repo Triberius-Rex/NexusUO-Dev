@@ -91,8 +91,11 @@ Two consequences follow, and they are the spine of this survey:
 
 ## Where the graph stands today
 
-35 palette nodes in `Server/Crucible/Pages/prototyping-lab.html`, dispatched in
-`PrototypeGraph.Execute`. Of those, the "ability" category has two entries:
+38 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
+dispatched in `PrototypeGraph.Execute`. The count is 38 rather than 37 because
+`ability.summonUndead` is a legacy alias of `ability.summonAdds` that the palette
+now lists as an alias; the survey counts real mechanisms, so 37 is the working
+number. Of those, the "ability" category has two entries:
 `ability.powerWordKill` and `ability.summonAdds`. Everything else is build-time
 (`creature.*`, `item.*`, `loot.*`, `vendor.*`), world placement (`world.door`,
 `world.trap`, `world.sign`) or flow (`flow.branch`, `flow.delay`,

@@ -216,7 +216,10 @@ directory of every player character on the shard, with its full skills. See
 
 | Command | Access | What it does |
 | --- | --- | --- |
-| `[add <type>` | GameMaster | Adds an item or creature by class name. |
+| `[add <type or definition id>` | GameMaster | Adds an item or creature by class name, or by an encyclopedia definition id when no class has that name, then target a spot. A container target does not fill the container; see `[AddToPack`. |
+| `[Tile <type or definition id>` / `[Outline <type or definition id>` | GameMaster | Then pick a box: `[Tile` puts one copy on every tile, `[Outline` only on the border. |
+| `[TileRXYZ <x> <y> <w> <h> <z> <name>` / `[TileXYZ ...` / `[TileZ <z> <name>` / `[TileAvg <name>` | GameMaster | The same without the box picker. `RXYZ` counts from your position, `XYZ` is absolute, `Z` fixes the height, `Avg` uses the map's average height at each tile. `[Outline` has the same four forms. |
+| `[AddToPack <type or definition id>` / `[AddToCont <type or definition id>` | GameMaster | Then target a container or a creature you can access: an item goes inside its backpack. This is the only command that fills a container; `[Add` at a container leaves the object on the ground. A creature always lands on the ground beside you. |
 | `[props` | Counselor | Opens the property list on the object you target. |
 | `[go [x y [z]]` / `[go <serial>` | Counselor | With no argument it opens a destination gump; with three arguments it teleports you to those coordinates on your current map; with one argument it treats it as an entity serial and goes there. |
 | `[move` | GameMaster | Then target a location: moves you there. |

@@ -824,6 +824,13 @@ namespace Server.Crucible.Frameworks.Prototyping
             try
             {
                 XmlAttach.AttachTo(target, new PrototypeGraphAttachment(id));
+
+                List<XmlAttachment> attached =
+                    XmlAttach.FindAttachments(target);
+
+                CrucibleLog.Detail(
+                    $"[Graph] {id}: events bound to {target.GetType().Name}; " +
+                    $"{attached?.Count ?? 0} attachment(s) listed right after.");
             }
             catch (Exception ex)
             {

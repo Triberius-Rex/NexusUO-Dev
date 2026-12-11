@@ -852,417 +852,161 @@
 
     var LOOT_PACKS = ["Meager", "Average", "Rich", "FilthyRich", "UltraRich"];
 
-    var NODE_SPECS = {
+    //
+    // The node palette is data, not a table in this file.
+    //
+    // Every node's title, category, pins and property widgets come from
+    // /api/proto/nodes, which reads them from NodeContentSource. Adding a
+    // node is one C# edit; this page needs no change. A descriptor the
+    // page has not seen renders with the widgets its property types name.
+    //
+    var NODE_SPECS = {};
 
-        /* ---------------- events ---------------- */
-
-        "event.onDeath": {
-            cat: "Events", title: "On Death",
-            inputs: [],
-            outputs: [
-                { type: "exec" },
-                { label: "Corpse", type: "ref", of: "corpse" },
-                { label: "Killer", type: "ref", of: "mobile" },
-                { label: "Creature", type: "ref", of: "creature" }
-            ],
-            fields: []
-        },
-        "event.onDoubleClick": {
-            cat: "Events", title: "On Double Click",
-            inputs: [],
-            outputs: [{ type: "exec" }, { label: "User", type: "ref" }],
-            fields: []
-        },
-        "event.onThink": {
-            cat: "Events", title: "On Think",
-            inputs: [],
-            outputs: [{ type: "exec" }, { label: "Self", type: "ref" }],
-            fields: [{ key: "interval", label: "Interval (seconds)", type: "number", def: 1 }]
-        },
-        "event.onProximity": {
-            cat: "Events", title: "On Proximity",
-            inputs: [],
-            outputs: [
-                { type: "exec" },
-                { label: "Mover", type: "ref", of: "mobile" }
-            ],
-            fields: [
-                { key: "lines", label: "Lines (one per line)", type: "textarea", def: "" },
-                { key: "radius", label: "Radius (tiles)", type: "number", def: 3 },
-                { key: "cooldown", label: "Cooldown (seconds, per player)", type: "number", def: 10 },
-                { key: "hue", label: "Hue (0x.. or number)", type: "text", def: "0x35" }
-            ]
-        },
-
-        /* ---------------- creation ---------------- */
-
-        "creature.spawn": {
-            cat: "Creatures", title: "Spawn Creature",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
-            fields: [
-                { key: "type", label: "Creature type", type: "creature" },
-                { key: "count", label: "Count", type: "number", def: 1 },
-                { key: "name", label: "Name override", type: "text" },
-                { key: "hue", label: "Hue", type: "number", def: 0 }
-            ]
-        },
-        "creature.group": {
-            cat: "Creatures", title: "Spawn Group",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Creatures", type: "ref" }],
-            fields: [
-                { key: "type", label: "Creature type", type: "creature" },
-                { key: "count", label: "Count", type: "number", def: 3 },
-                { key: "radius", label: "Radius", type: "number", def: 6 }
-            ]
-        },
-        "creature.identity": {
-            cat: "Creatures", title: "Set Identity",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "name", label: "Name", type: "text" },
-                { key: "title", label: "Title", type: "text" },
-                { key: "body", label: "Body id", type: "number", def: 0 },
-                { key: "hue", label: "Hue", type: "number", def: 0 }
-            ]
-        },
-        "creature.taming": {
-            cat: "Creatures", title: "Set Taming",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "tamable", label: "Tamable", type: "bool", def: true },
-                { key: "slots", label: "Control slots", type: "number", def: 1 }
-            ]
-        },
-        "creature.tribe": {
-            cat: "Creatures", title: "Set Tribe",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "group", label: "Tribe group", type: "text" }
-            ]
-        },
-        "item.create": {
-            cat: "Items", title: "Create Item",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
-            fields: [
-                { key: "type", label: "Item type", type: "item" },
-                { key: "amount", label: "Amount", type: "number", def: 1 },
-                { key: "hue", label: "Hue", type: "number", def: 0 },
-                { key: "name", label: "Name override", type: "text" }
-            ]
-        },
-        "item.resource": {
-            cat: "Items", title: "Add Resource",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
-            fields: [
-                { key: "type", label: "Resource type", type: "item" },
-                { key: "amount", label: "Amount", type: "number", def: 10 }
-            ]
-        },
-        "item.container": {
-            cat: "Items", title: "Create Container",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Container", type: "ref" }],
-            fields: [
-                { key: "type", label: "Container type", type: "item" },
-                { key: "name", label: "Name", type: "text" }
-            ]
-        },
-        "item.fill": {
-            cat: "Items", title: "Fill Container",
-            inputs: [{ type: "exec" }, { label: "Container", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "type", label: "Item type", type: "item" },
-                { key: "chance", label: "Chance %", type: "number", def: 100 },
-                { key: "min", label: "Min", type: "number", def: 1 },
-                { key: "max", label: "Max", type: "number", def: 1 }
-            ]
-        },
-        "item.give": {
-            cat: "Items", title: "Give To Mobile",
-            inputs: [{ type: "exec" }, { label: "Mobile", type: "ref" }, { label: "Item", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "to", label: "Destination", type: "select", options: ["pack", "bank"], def: "pack" }
-            ]
-        },
-        "item.equip": {
-            cat: "Items", title: "Equip Item",
-            inputs: [{ type: "exec" }, { label: "Mobile", type: "ref" }, { label: "Item", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: []
-        },
-        "item.artifact": {
-            cat: "Items", title: "Make Artifact",
-            inputs: [{ type: "exec" }, { label: "Item", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "rarity", label: "Rarity (1-11)", type: "number", def: 8 }
-            ]
-        },
-
-        /* ---------------- abilities ---------------- */
-
-        "ability.powerWordKill": {
-            cat: "Abilities", title: "Power Word Kill",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "radius", label: "Radius (tiles)", type: "number", def: 1 },
-                { key: "damageMin", label: "Damage min", type: "number", def: 50000 },
-                { key: "damageMax", label: "Damage max", type: "number", def: 60000 },
-                { key: "cooldown", label: "Cooldown (seconds)", type: "number", def: 900 },
-                { key: "hitsPercent", label: "Only below % of hits (0 = always)", type: "number", def: 0 },
-                { key: "targets", label: "Targets", type: "select", options: ["players", "all"], def: "players" },
-                { key: "hue", label: "Effect hue (0x.. or number)", type: "text", def: "0x43" },
-                { key: "message", label: "Message", type: "text", def: "The Death Knight has a remarkable power over death... too bad you were listening!" }
-            ]
-        },
-        "ability.summonAdds": {
-            cat: "Abilities", title: "Summon Adds",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Creatures", type: "ref" }],
-            fields: [
-                { key: "types", label: "Types (class name or definition id, comma list)", type: "text", def: "Skeleton,Wraith" },
-                { key: "min", label: "Min", type: "number", def: 1 },
-                { key: "max", label: "Max", type: "number", def: 3 },
-                { key: "radius", label: "Spawn radius", type: "number", def: 2 },
-                { key: "cap", label: "Stop at N nearby (0 = no cap)", type: "number", def: 1 },
-                { key: "cooldown", label: "Cooldown (seconds)", type: "number", def: 30 },
-                { key: "hitsPercent", label: "Only below % of hits (0 = always)", type: "number", def: 0 },
-                { key: "sound", label: "Sound id (0x.. or number)", type: "text", def: "0x567" }
-            ]
-        },
-
-        /* ---------------- stats ---------------- */
-
-        "creature.stats": {
-            cat: "Stats", title: "Set Stats",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "damageMin", label: "Damage min", type: "number", def: 1 },
-                { key: "damageMax", label: "Damage max", type: "number", def: 5 },
-                { key: "hitsMin", label: "Hits min", type: "number", def: 10 },
-                { key: "hitsMax", label: "Hits max", type: "number", def: 20 },
-                { key: "stamMin", label: "Stam min", type: "number", def: 10 },
-                { key: "stamMax", label: "Stam max", type: "number", def: 20 },
-                { key: "manaMin", label: "Mana min", type: "number", def: 0 },
-                { key: "manaMax", label: "Mana max", type: "number", def: 0 }
-            ]
-        },
-        "creature.skills": {
-            cat: "Stats", title: "Set Skills",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                {
-                    key: "skills", label: "Skills", type: "rows",
-                    columns: [
-                        { key: "skill", type: "select", options: SKILLS },
-                        { key: "min", type: "number", def: 60 },
-                        { key: "max", type: "number", def: 80 }
-                    ]
-                }
-            ]
-        },
-        "creature.resist": {
-            cat: "Stats", title: "Set Resistances",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                {
-                    key: "resistances", label: "Resistances", type: "rows",
-                    columns: [
-                        { key: "type", type: "select", options: RESISTANCES },
-                        { key: "value", type: "number", def: 25 }
-                    ]
-                }
-            ]
-        },
-        "creature.ai": {
-            cat: "Stats", title: "Set AI",
-            inputs: [{ type: "exec" }, { label: "Target", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "aiType", label: "AI type", type: "select", options: AI_TYPES, def: "AI_Melee" },
-                { key: "fightMode", label: "Fight mode", type: "select", options: FIGHT_MODES, def: "Aggressive" },
-                { key: "perception", label: "Perception range", type: "number", def: 10 }
-            ]
-        },
-
-        /* ---------------- equipment ---------------- */
-
-        "weapon.config": {
-            cat: "Equipment", title: "Configure Weapon",
-            inputs: [{ type: "exec" }, { label: "Weapon", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "minDamage", label: "Min damage", type: "number", def: 5 },
-                { key: "maxDamage", label: "Max damage", type: "number", def: 15 },
-                { key: "skill", label: "Skill", type: "select", options: SKILLS, def: "Swords" },
-                { key: "slayer", label: "Slayer", type: "select", options: SLAYERS, def: "None" }
-            ]
-        },
-        "armor.config": {
-            cat: "Equipment", title: "Configure Armor",
-            inputs: [{ type: "exec" }, { label: "Armor", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "rating", label: "Armor rating", type: "number", def: 10 },
-                { key: "hitsMin", label: "Durability min", type: "number", def: 20 },
-                { key: "hitsMax", label: "Durability max", type: "number", def: 40 }
-            ]
-        },
-
-        /* ---------------- loot ---------------- */
-
-        "loot.pack": {
-            cat: "Loot", title: "Add Loot Pack",
-            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "pack", label: "Pack", type: "select", options: LOOT_PACKS, def: "Average" },
-                { key: "amount", label: "Amount", type: "number", def: 1 },
-                { key: "chance", label: "Chance %", type: "number", def: 100 }
-            ]
-        },
-        "loot.item": {
-            cat: "Loot", title: "Add Loot Item",
-            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "type", label: "Item type", type: "item" },
-                { key: "chance", label: "Chance %", type: "number", def: 100 },
-                { key: "min", label: "Min", type: "number", def: 1 },
-                { key: "max", label: "Max", type: "number", def: 1 }
-            ]
-        },
-        "loot.gold": {
-            cat: "Loot", title: "Pack Gold",
-            inputs: [{ type: "exec" }, { label: "Creature", type: "ref", of: "creature" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "min", label: "Min", type: "number", def: 50 },
-                { key: "max", label: "Max", type: "number", def: 150 }
-            ]
-        },
-
-        /* ---------------- world ---------------- */
-
-        "world.door": {
-            cat: "World", title: "Place Door",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Door", type: "ref" }],
-            fields: [
-                { key: "type", label: "Door type", type: "item" },
-                { key: "locked", label: "Locked", type: "bool", def: false },
-                { key: "keyValue", label: "Key value", type: "number", def: 0 }
-            ]
-        },
-        "world.trap": {
-            cat: "World", title: "Place Trap",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Trap", type: "ref" }],
-            fields: [
-                { key: "type", label: "Trap type", type: "item" },
-                { key: "damage", label: "Damage", type: "number", def: 20 },
-                { key: "passive", label: "Passive trigger", type: "bool", def: false },
-                { key: "reset", label: "Reset (seconds)", type: "number", def: 0 }
-            ]
-        },
-        "world.sign": {
-            cat: "World", title: "Place Sign",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }, { label: "Sign", type: "ref" }],
-            fields: [
-                { key: "text", label: "Text", type: "textarea" }
-            ]
-        },
-
-        /* ---------------- flow ---------------- */
-
-        "flow.branch": {
-            cat: "Flow", title: "Branch",
-            inputs: [{ type: "exec" }, { label: "Condition", type: "bool" }],
-            outputs: [{ label: "True", type: "exec" }, { label: "False", type: "exec" }],
-            fields: [
-                { key: "condition", label: "Default", type: "bool", def: true }
-            ]
-        },
-        "flow.delay": {
-            cat: "Flow", title: "Delay",
-            inputs: [{ type: "exec" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                { key: "seconds", label: "Seconds", type: "number", def: 1 }
-            ]
-        },
-        "flow.chance": {
-            cat: "Flow", title: "Chance Gate",
-            inputs: [{ type: "exec" }],
-            outputs: [{ label: "Hit", type: "exec" }, { label: "Miss", type: "exec" }],
-            fields: [
-                { key: "percent", label: "Chance %", type: "number", def: 50 }
-            ]
-        },
-        "flow.foreach": {
-            cat: "Flow", title: "For Each",
-            inputs: [{ type: "exec" }, { label: "List", type: "ref" }],
-            outputs: [{ label: "Body", type: "exec" }, { label: "Done", type: "exec" }],
-            fields: []
-        },
-
-        /* ---------------- values ---------------- */
-
-        "value.random": {
-            cat: "Values", title: "Random Int",
-            inputs: [],
-            outputs: [{ label: "Value", type: "number" }],
-            fields: [
-                { key: "min", label: "Min", type: "number", def: 0 },
-                { key: "max", label: "Max", type: "number", def: 10 }
-            ]
-        },
-        "vendor.catalogue": {
-            cat: "Vendors", title: "Vendor Catalogue",
-            inputs: [{ type: "exec" }, { label: "Vendor", type: "ref" }],
-            outputs: [{ type: "exec" }],
-            fields: [
-                {
-                    key: "buy", label: "Sells", type: "rows",
-                    columns: [
-                        { key: "type", label: "Item type", type: "item" },
-                        { key: "price", label: "Price", type: "number", def: 10 },
-                        { key: "amount", label: "Restock", type: "number", def: 10 },
-                        { key: "stack", label: "Stack", type: "text" }
-                    ]
-                },
-                {
-                    key: "sell", label: "Buys", type: "rows",
-                    columns: [
-                        { key: "type", label: "Item type (or *)", type: "item" },
-                        { key: "price", label: "Price paid", type: "number", def: 3 }
-                    ]
-                }
-            ]
-        },
-        "value.constant": {
-            cat: "Values", title: "Constant",
-            inputs: [],
-            outputs: [{ label: "Value", type: "number" }],
-            fields: [
-                { key: "value", label: "Value", type: "number", def: 0 }
-            ]
-        }
+    var NODE_VOCAB = {
+        SKILLS: SKILLS,
+        SLAYERS: SLAYERS,
+        AI_TYPES: AI_TYPES,
+        FIGHT_MODES: FIGHT_MODES,
+        LOOT_PACKS: LOOT_PACKS,
+        RESISTANCES: RESISTANCES
     };
+
+    function pinSpec(pin) {
+        var kind = String(pin.kind || "").toLowerCase();
+
+        if (!kind || kind === "exec") {
+            return { type: "exec", label: pin.name };
+        }
+
+        if (kind === "number" || kind === "bool") {
+            return { type: kind, label: pin.name };
+        }
+
+        if (kind === "ref") {
+            return { type: "ref", label: pin.name };
+        }
+
+        return { type: "ref", of: kind, label: pin.name };
+    }
+
+    function optionsFor(node) {
+        if (node.options && node.options.length) {
+            return node.options.slice();
+        }
+
+        return NODE_VOCAB[node.source] ? NODE_VOCAB[node.source].slice() : null;
+    }
+
+    function columnFromDescriptor(column) {
+        var spec = {
+            key: column.name,
+            label: column.label || column.name,
+            type: column.type || "text"
+        };
+
+        if (column.defaultValue !== undefined && column.defaultValue !== "") {
+            spec.def = column.defaultValue;
+        }
+
+        var options = optionsFor(column);
+
+        if (options) {
+            spec.options = options;
+        }
+
+        return spec;
+    }
+
+    function fieldFromDescriptor(property) {
+        var field = {
+            key: property.name,
+            label: property.label || property.name,
+            type: property.type || "text"
+        };
+
+        if (property.defaultValue !== undefined) {
+            field.def = property.defaultValue;
+        }
+
+        var options = optionsFor(property);
+
+        if (options) {
+            field.options = options;
+        }
+
+        if (property.columns && property.columns.length) {
+            field.columns = property.columns.map(columnFromDescriptor);
+        }
+
+        return field;
+    }
+
+    function specFromDescriptor(node) {
+        var inputs = [];
+        var outputs = [];
+
+        (node.pins || []).forEach(function (pin) {
+            (pin.direction === "output" ? outputs : inputs).push(pinSpec(pin));
+        });
+
+        return {
+            cat: node.category || "Nodes",
+            title: node.title || node.id,
+            description: node.description || "",
+            inputs: inputs,
+            outputs: outputs,
+            fields: (node.properties || []).map(fieldFromDescriptor)
+        };
+    }
+
+    //
+    // Runs once before the palette is used. A failure is loud: an empty
+    // palette with no message looks like a broken page.
+    //
+    function loadNodeSpecs() {
+        return fetch(API + "nodes", { credentials: "same-origin" })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error("HTTP " + response.status);
+                }
+
+                return response.json();
+            })
+            .then(function (data) {
+                var specs = {};
+
+                (data.nodes || []).forEach(function (node) {
+                    specs[node.id] = specFromDescriptor(node);
+                });
+
+                NODE_SPECS = specs;
+                renderPalette();
+
+                //
+                // A definition can be loaded from the saved list while the
+                // palette is still in flight; render again so its nodes get
+                // their header, pins and inspector now that specs exist.
+                //
+                if (state.nodes.length) {
+                    render();
+                }
+
+                if (data.coverage && data.coverage.ok === false) {
+                    setStatus(
+                        "Node registry: " + data.coverage.problems.length +
+                        " mismatch(es) between the ledger and the executor.",
+                        "error");
+                }
+
+                return data;
+            })
+            .catch(function (error) {
+                dom.palette.innerHTML =
+                    '<p class="proto-empty">The node palette could not load (' +
+                    esc(error && error.message ? error.message : "no answer") +
+                    "). Reload the page.</p>";
+            });
+    }
 
     var state = {
         id: "",
@@ -3007,9 +2751,17 @@
                 return;
             }
 
+            //
+            // The save reply carries the id and the revision, not a count:
+            // the counts are the graph the page just sent. Reading them from
+            // the reply printed "undefined nodes, undefined connections".
+            //
+            var nodeCount = state.nodes.length;
+            var linkCount = state.connections.length;
+
             notify(
-                "Saved \"" + state.name + "\" - " + data.nodes +
-                " nodes, " + data.connections + " connections.",
+                "Saved \"" + state.name + "\" - " + nodeCount +
+                " nodes, " + linkCount + " connections.",
                 "ok"
             );
 
@@ -3017,7 +2769,7 @@
             state.revision = data.revision || "";
             setStatus(
                 "Saved \"" + state.name + "\" to the encyclopedia (" +
-                data.nodes + " nodes, " + data.connections + " connections).",
+                nodeCount + " nodes, " + linkCount + " connections).",
                 "ok"
             );
 
@@ -3150,7 +2902,7 @@
         }
     });
 
-    renderPalette();
+    loadNodeSpecs();
     loadCatalog();
     loadCapabilities();
     loadEntries();

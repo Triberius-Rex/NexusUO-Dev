@@ -131,8 +131,10 @@ the instance as it is created. Dropping them in is the whole step.
 
 ## The behaviour graph
 
-The palette holds 37 nodes in eleven families. There are two ways a node can run, and the
-difference is the whole authoring model.
+The palette holds 38 entries in eleven families (one of them, Summon Undead, is an old name
+for Summon Adds). It is read from the shard when the page opens, so it always lists the nodes
+that shard can actually run. There are two ways a node can run, and the difference is the
+whole authoring model.
 
 **Build pass** - these describe the instance and run in graph order with no wiring at all:
 `creature.stats`, `creature.skills`, `creature.resist`, `creature.identity`,
@@ -241,9 +243,24 @@ vendors only. An existing one keeps its old copy until `[VendorStock reload`.
 | `[PrototypeSpawn <id> [x y [z]] [facet]` | GameMaster | Spawns the definition; no coordinates targets like `[add` |
 | `[JAddMob <template>` | GameMaster | Spawns at your feet; accepts a class name or a definition id |
 | `[PrototypeInfo <template>` | GameMaster | Tells you whether a name is a definition or a compiled class, and which group the creature fights in |
+| `[Add <id>` | GameMaster | Builds the definition when no compiled type has that name, then target a spot |
+| `[Tile <id>` / `[Outline <id>` | GameMaster | The same fallback, for a box or its border; every point gets its own copy |
 
 A spawn node's template can be a definition id too, so the Lab and the spawn database can
 both place the same creature.
+
+`[Add`, `[Tile` and `[Outline` accept a definition id in place of a type name. A compiled
+type with that name still wins. Every point of the box gets its own copy; `Outline` keeps
+the border and `Avg` uses the map average Z, the same as for a type name. The `set ...`
+list does not apply to a definition and is refused with a note, because the definition
+sets its own properties.
+
+`[Add` aimed at a container does not fill it: the object lands on the ground where the
+container stands. To put an item inside, use `[AddToPack <id>` and target the container.
+A creature always lands on the ground, because a creature cannot go in a pack.
+
+The Spawn button in the Lab puts the creature beside the character you are playing. Log a
+character in first, or the button refuses and says so.
 
 ## Checking your work
 
@@ -278,6 +295,14 @@ spawn, so it needs a new instance.
   `Item` types; validation refuses the mismatch.
 - **Editing files under a running shard** is safe for the graph and for saves, and unsafe
   for anything already spawned: those keep the values they were built with.
-
+- **A slot with nothing in it does nothing.** An event node with no connection after its
+  `Out` pin passes silently. If a death chain does nothing, check that the event's `Out`
+  pin is wired to the first node of the chain.
+- **Where a created item goes.** An `item.create` node has a `Drops into` field. `ground`
+  (the default) puts the item within a few tiles, so look at the floor around the spot.
+  `corpse` puts it inside the body, with the stock loot. On a chain that has no corpse,
+  `corpse` falls back to the ground and reports a warning rather than losing the item.
+  `node-corpse-test` in the encyclopedia is a working example: `onDeath` to `item.create`
+  with `Drops into` set to `corpse`.
 Need the internals? `../Engineering/prototyping-framework.md` covers the document
 version, every node's implementation, the API routes and the save-protection protocol.
