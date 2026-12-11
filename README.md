@@ -9,7 +9,7 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
-![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2012%20files-orange)
+![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2014%20files-orange)
 
 </div>
 
@@ -57,11 +57,44 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 | | |
 | --- | --- |
 | Engine divergence | 14 C# files against upstream, +412/−26, plus a new 168-line file — **0.23 %** of upstream's C# files |
-| Crucible (server side) | 56 files, 28,708 lines: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 82 files, 38,229 lines: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Crucible (server side) | 55 files, 28,401 lines: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 84 files — 83 source at 38,501 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
 | Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 34 engineering documents, one per distributed system |
-| Tests | 22 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, profile rules |
+| Documentation | 35 engineering documents, one per distributed system, plus 25 end-user guides |
+| Tests | 47 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates |
+
+## The distance to TrueUO
+
+Measured 2026-12-10 at `e6a8145` against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06). Upstream
+had not moved since the November import, so every difference below is this tree's work and none of
+it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
+[divergence-audit.md](Documentation/Engineering/divergence-audit.md).
+
+| Measure | Value |
+| --- | --- |
+| Upstream files | 6,436 (6,097 `.cs`) |
+| Our tree | 6,782 files (6,356 `.cs`) |
+| Identical paths | 6,330 |
+| Paths that differ | **472** = 7.3 %: 366 new, 86 modified, 20 removed |
+| `.cs` paths that differ | **335** of 6,097 = 5.5 % |
+| Engine core (`Server/`) | **14 `.cs`**: 13 modified (+412/−26) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.23 %** |
+| Lines in new files | +371,282 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **70.3 %** of every new line |
+
+Read the last row first. Strip the spawn XML and the fork is about 110,000 lines of code, tools and
+documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths
+are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
+CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
+
+**What a merge would cost:** 366 new paths land beside upstream untouched, so the work is the 86
+modified paths — 14 of them engine files, every hunk additive or guarded. Upstream moved two commits
+and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
+month and the same merge is dearer.
+
+Two things count against the tidy number. `Scripts/Crucible/`, `Server/Crucible/` and the faction
+port all landed inside commits whose subjects name something else, so a review that goes by subject
+reads less than the commit holds. And ten shard-pack scripts are deliberately outside version
+control, so a backup that trusts git does not carry them.
 
 ## What this adds
 
@@ -123,8 +156,9 @@ document for each.
   and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
 - **Config reference** — 32 files and 162 keys, with the two ways a setting is silently ignored
   ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 22 unit tests in `Server.Tests` cover the rules that break quietly: hashing, the
-  sign-in limit, sessions, the faction switch, the Discord token and the profile skill rules.
+- **Tests** — 47 unit tests in `Server.Tests` cover the rules that break quietly: password
+  hashing, the sign-in limit, session cookies, the faction switch, the Discord token, content
+  revisions, tribe declarations, script-index duplicates and the profile skill rules.
 
 ## Requirements
 
@@ -242,6 +276,7 @@ One file name per system, in two trees:
 | [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
 | [map-rendering.md](Documentation/Engineering/map-rendering.md) | The world map and the density overlay |
 | [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
+| [web-access.md](Documentation/Engineering/web-access.md) | Seer access to the web console: route gates, session rules, what a guest may open |
 | [discord-status.md](Documentation/Engineering/discord-status.md) | The token-guarded status address a Discord bot polls |
 | [linux-portability.md](Documentation/Engineering/linux-portability.md) | Signals, native library resolution, GDI+ fallbacks |
 | [auto-restart.md](Documentation/Engineering/auto-restart.md) | The scheduled restart, and why the Linux relaunch did nothing |

@@ -1,8 +1,8 @@
 # Divergence audit
 
-*Last measured 2026-12-10 at `e6a8145`. The dated passes and the per-area tables are in the
-chat report "NexusUO vs TrueUO: core code divergence report" (revision 21), which is not in the
-repository. This page is the method that produced them.*
+*Last measured 2026-12-10 at `e6a8145`. The dated passes and the per-area tables were kept in a
+working note outside the repository. This page is the method that produced them, and it is what a
+later pass follows.*
 
 ## Purpose and the problem it solves
 
@@ -25,8 +25,9 @@ It also answers the question a file count cannot: is the difference ours, or has
 | Path | Role |
 | --- | --- |
 | `Documentation/Engineering/divergence-audit.md` | This page: the method, the rules, the constants |
-| Chat report "NexusUO vs TrueUO: core code divergence report" | The dated passes: sections 1–9 as measured, section 10 current. Not in the repository |
-| `README.md` | Quotes the audit in three places: the engine sentence, the "Status at a glance" table, the repository layout line |
+| Working note, outside the repository | The dated passes: sections 1–9 as measured, section 10 current. A clone has the method and the figures in `README.md`, not the pass-by-pass history |
+| `README.md` | Quotes the audit in four places: the engine sentence, the "Status at a glance" table,
+  the "The distance to TrueUO" section, the repository layout line |
 | `.freebuff/divergence.ps1` | Local helper for the upstream comparison. Ignored by git, so a clone does not have it |
 | `Server/`, `Scripts/`, `Documentation/`, `Spawns/`, `Encyclopedia/` | The trees being counted; nothing here is changed by the audit |
 
@@ -213,9 +214,10 @@ the same machine.
 - **The method is a page and an ignored script, not a tool.** A committed script would make the pass
   one command, but the upstream clone stays a manual step either way, and a script in the repo
   would be a fourth copy of rules that already live here. Left open deliberately.
-- **The report is outside the repository.** A clone can read this page but not the numbers it
-  points at. If the report is ever lost, the method still reproduces them.
-- **Quoted numbers rot.** Three places in `README.md` carry them. The next step for any pass is to
+- **The dated passes are outside the repository.** A clone can read this page and the summary in
+  `README.md`, but not the pass-by-pass tables. If they are lost, the method still reproduces the
+  current numbers.
+- **Quoted numbers rot.** Four places in `README.md` carry them. The next step for any pass is to
   update, in one change: a new section in the report, the "Last measured" line here, and the README
   rows.
 - **The audit counts size, not meaning.** One XML file dominates every percentage, and a 200-line
