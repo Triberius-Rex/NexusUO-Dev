@@ -48,7 +48,8 @@ additions were merged.
   the 15-bit hue range and renders wrongly, and his colour already comes from the
   Black Rose armour.
 - **Damage types.** `SetDamageType(Physical, 75, 85)` plus `Cold, 60` (135-145%)
-  was replaced with an 80/20 split, so the percentages add up.
+  was replaced with a 50/50 split of physical and energy, so the percentages add
+  up.
 - **Naming.** `UndeadKnight` drew from a namelist the shard did not have, and
   `NameList.RandomName` returns `""` for a missing list, which would have left
   every knight nameless. The `Undead Knights` list from the pack's `names.xml`

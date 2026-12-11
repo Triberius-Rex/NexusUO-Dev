@@ -40,7 +40,8 @@ because the pathfinding and the in-game surface are a system of their own.
 - `ForceSaveDatabase()` queues a rewrite with `WriteIndented = true`; see
   [Saving](#saving) for how the write reaches disk.
 
-Current state after pruning (2026-12-05):
+State after the 2026-12-05 pruning and the 2026-12-08 reconciliation (a dated
+snapshot, not the file today):
 
 | Metric | Value |
 | --- | --- |
@@ -49,7 +50,12 @@ Current state after pruning (2026-12-05):
 | Total ceiling | 45,745 spawn units (after the 2026-12-08 reconciliation; it was 24,371) |
 | Duplicate ids | 0 |
 | Exact duplicate records | 0 |
-| Respawn delays | min `00:00:30`, max `00:02:00` (all records, rewritten 2026-12-05) |
+
+Measured 2026-12-11, `Spawns/all_spawns.json` holds **6,552 nodes** and **25,208
+entries**, an entry ceiling of **127,690**, and **6,546 node totals summing
+64,471**; 1,882 of those totals sit below the sum of their entries' maxima, so
+they are pools. Respawn delays run from `00:00:00` to `40.00:00:00`. The 2026-12-05
+delay rewrite no longer describes the file.
 
 The four proximity nodes added on 2026-12-08 are included; five nodes were
 corrected in place rather than added, so the count moved by four, not nine.
@@ -214,9 +220,9 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
 
 ### Known gaps and next step
 
-- **No node in the data carries a cap.** Every node still has `TotalCap 0`, so
-  the world ceiling stays 45,745 and the three nodes above their XML total stay
-  above it until someone authors their cap.
+- **Node totals are authored, not migrated.** 6,546 of the 6,552 nodes carry a
+  `TotalCap`, and 1,882 of those are pools. A node with a total of 0 keeps the old
+  independent fill, so the entry ceiling still describes those nodes.
 - **The matrix layout is checked by arithmetic, not by eye.** A scratch script
   parsed every `Add*` call out of `JsonSpawnerControlGump.cs`, treated each
   label's width as 6 pixels per character, and compared the 35 boxes against
@@ -733,8 +739,8 @@ the tick too. A definition repointed at a different base type keeps its cached a
 
 ## Saving
 
-The database is one 9.8 MB indented array (6,415 nodes). A full rewrite measured
-**36-66 ms** for the indented serialize plus write, and a bare 10 MB copy 24-57 ms,
+The database is one 11.1 MB indented array (6,552 nodes). A full rewrite measured
+**36-66 ms** at the earlier 9.8 MB size for the indented serialize plus write, and a bare 10 MB copy 24-57 ms,
 so any save is a world-thread stall. Three guards wrap it:
 
 - **Atomic swap.** `WriteAtomically()` serializes to
@@ -758,7 +764,7 @@ so any save is a world-thread stall. Three guards wrap it:
   window. A newer mtime is not enough on its own — this tree lives in OneDrive,
   and a sync client touches the file without changing a byte — so the check then
   hashes the file (`_lastKnownHash`, SHA-256) and treats an identical hash as our
-  own file. That 9.8 MB read happens only when the mtime moved. While the guard is up, writes are refused (`DatabaseWriteBlocked`)
+  own file. That full-file read happens only when the mtime moved. While the guard is up, writes are refused (`DatabaseWriteBlocked`)
   instead of overwriting the other editor. Two exits: `[JsonReload` adopts the
   file, `[JsonSave` replaces it with the in-memory set.
 
@@ -1153,8 +1159,9 @@ file is missing.
    `all_spawns.json` from nothing. Guard migration on a file count before the
    folder is deleted.
 4. **Converter losses need an inventory first.** `ParseObjects2` drops entries
-   whose template does not resolve, and it ignores `MX`, `PR`, `KL` and embedded
-   `/warmode/true`-style arguments. Diff XML point names against JSON `Id`s and
+   whose template does not resolve and still ignores `KL` and embedded
+   `/warmode/true`-style arguments; `MX` and `PR` now become `MaxCount` and
+   `Weight`. Diff XML point names against JSON `Id`s and
    resolve every template before deleting the only remaining copy.
 5. **`CreateWorld` category 116 counts spawner items.** It treats more than 1,000
    `XmlSpawner`/`Spawner`/`JsonSpawnerProxy` items as "already built". That still
@@ -1253,6 +1260,35 @@ four were fixed on 2026-12-10.
   the count does not come back; delete a node a pet was tamed from and confirm the pet survives;
   attempt to tame a progressive node's creature and be refused at the skill check.
 
+## A consumer in game: the Moonglow Zoo
+
+The community collections system is the one shipped feature whose content is
+spawn data. Its own page is
+`Documentation/Engineering/community-collections.md`; the interface is short:
+
+- **No code link.** `Scripts/Services/CommunityCollections/` names no spawner,
+  node or definition type. The zoo's donation list is C# (`CollectionItem`) and
+  its tier animals are `new` plus `MoveToWorld`.
+- **The cages are nodes.** Nineteen Trammel nodes sit inside the zoo footprint
+  and carry the converted XML contents unchanged, with `TotalCap` holding the
+  XML `<MaxCount>`: the ice cage keeps 6 of 6, the bear cage 5 of 10.
+- **The donated pets must exist as spawns.** All 12 donation types are in the
+  database (measured 2026-12-11: 1,022 dire wolves, 315 white wolves, 14 kirin,
+  5 fire steeds, 29 swamp dragons, 4 fire beetles, 8 reptalons), and only one
+  slime entry of 61 sits in a progressive node, so every donation type stays
+  tameable.
+- **Taming and donating cost one respawn delay, not one creature.**
+  `ReleaseTamedCreature` frees the slot when the pet is tamed, so the cage
+  refills even if the pet is then destroyed at the donation box.
+- **Tier animals appear in `[SpawnAudit` as unattached.** They have no
+  `JsonSpawnerAttachment`, so nothing owns them and nothing deletes them. That
+  is expected and is not a leak.
+
+One gap belongs to that page and to this one: five zoo nodes (and six Malas
+vendor nodes) store `Radius` 0 where the XML `<Range>` is 10 or 15, so their
+creatures start on the node's centre tile and only spread out by walking. See
+"Gap: five zoo nodes have `Radius` 0" in `community-collections.md`.
+
 ## Known limitations
 
 - The external-change guard blocks writes but cannot merge: an operator has to
@@ -1280,12 +1316,16 @@ four were fixed on 2026-12-10.
 - Migration and hand edits are not idempotent against each other; re-run the
   pruning after any migration. The five nodes corrected on 2026-12-08 are an
   example: `[MigrateSpawns` would flatten their counts back to 1.
-- **`ParseObjects2` ignores `MX`.** Every migrated entry is built as
-  `new SpawnEntry(template, 1, 1, 0)`, so an XML point that stored `MX=7` becomes a
-  node with one entry of max 1. The stock tables use 2, 3, 5 and 7 heavily (1,608
-  `MX=7` in `felucca.xml` alone), so a world seeded under the old numbers sits above
-  the migrated ceiling until it is rebuilt, and `[SpawnAudit` reports those nodes as
-  `OVER` with `counted` equal to `alive`.
+- **The converter carries `MX` and `PR`, not `KL`.** An XML point that stored
+  `MX=7` becomes an entry with max 7, and `PR` becomes `Weight`, so a migrated pool
+  keeps the authors' odds. `KL` and embedded `/warmode/true`-style arguments are
+  still dropped.
+- **Eleven nodes have `Radius` 0 against an XML range of 4–15** (five in the
+  Moonglow Zoo, six Malas vendor nodes). `HomeRange` is right, so the creatures
+  wander normally once placed; only the initial spread is lost. `[MigrateSpawns`
+  would restore them and rewrite everything else, so set the radius per node in
+  the spawn manager instead. Listed in
+  `Documentation/Engineering/community-collections.md`.
 - `[SpawnAudit` reports accumulate in `Logs/SpawnAudit/` one file per run and
   nothing prunes them; a full report is 3.1 MB at the current population.
 - The `TileValidator` probe leak is fixed for new spawns. `[SpawnPurge` removed

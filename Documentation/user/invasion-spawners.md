@@ -11,7 +11,8 @@ the ordinary spawn engine, so an invasion node appears in the spawn manager and 
 ## Before you start
 
 - You must be standing in the world, on the map the invasion belongs to.
-- The node id is 2-64 characters of `a-z`, `0-9`, `-` and `_`, for example
+- The node id is 2-64 characters of `a-z`, `0-9`, `-` and `_`, starting with a
+  letter or a digit, for example
   `britain-orc-invasion`. It must not already exist.
 - Entries are templates: a compiled creature class (`Orc`) or an Encyclopedia
   definition id.

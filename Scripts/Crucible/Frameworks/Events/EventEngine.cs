@@ -1025,6 +1025,16 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            //
+            // A donation event hands its items in; it does not put them on
+            // corpses. The collector still reads the same list, so the only
+            // difference is where the item comes from.
+            //
+            if (collection.DonationOnly)
+            {
+                return;
+            }
+
             foreach (EventCollectionDrop drop in collection.Drops)
             {
                 if (drop == null || !drop.IsConfigured)

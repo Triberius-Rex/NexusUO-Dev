@@ -144,8 +144,8 @@ client framework) and talks to the shard only through `/api/tribes/`.
 
 Runtime checklist for the next start:
 
-1. Sign in as Seer or above, open **Creation → Tribe Tools**: the eight shipped
-   groups, 8 hostile pairs, no warnings.
+1. Sign in as Seer or above, open **Creation → Tribe Tools**: the eleven shipped
+   groups, 6 hostile pairs, no warnings.
 2. **New group** → name it `TestTribes` → add enemy `Orc` → Save. Expect the
    file to gain `TestTribes` with `["Orc"]` and `Orc` to gain `TestTribes`.
 3. `[TribeList` in game lists it; `[TribeSet TestTribes` on an orc makes it
@@ -172,9 +172,11 @@ Runtime checklist for the next start:
 - **No concurrency guard.** Save overwrites the file; a hand edit made between
   the page loading and Save is lost. The file's mtime is not compared.
 - **Warnings re-run on every `state`.** `DefinitionUsage` reads every file in
-  `Encyclopedia/` per request (13 today). Fine at that size, not a pattern to
+  `Encyclopedia/` per request (14 today). Fine at that size, not a pattern to
   copy at a thousand.
-- **No history.** Reload is the only undo; there is no journal entry for a save.
+- **No in-page history.** A save is recorded in the journal and as a snapshot under
+  `Saves/Crucible/history/tribe/tribes/`, but the page cannot show or restore
+  one.
 - **Nothing improves `TribeType`.** The compiled enum still has eight values, so
   a brand-new group is reachable only through an override or `[TribeSet`; the
   page explains this, it cannot lift it.

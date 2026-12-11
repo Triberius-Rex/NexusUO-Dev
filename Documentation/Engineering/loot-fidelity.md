@@ -215,7 +215,7 @@ Caveats that make this a worklist rather than a defect list:
   relative to the record.
 - **Retune the shared ladder by percentile, not by the ratio.** Each tier's dice were
   fitted to p25(record `GoldMin`) .. p75(record `GoldMax`) of its own consumers
-  (`LootPack.cs:484`, `:493`, `:503`, `:514`, `:525`, `:536`, `:550`). Accepted because
+  (`LootPack.cs:492`, `:501`, `:511`, `:522`, `:535`, `:549`, `:570`). Accepted because
   a flat multiplier would have kept each tier's spread wrong and pushed `Poor` below
   the creatures that use it. Rejected: scaling every tier by its measured ratio
   (preserves the wrong shape); adding an eighth tier (scope, and the bimodal group is
@@ -229,7 +229,7 @@ Caveats that make this a worklist rather than a defect list:
 - **`SuperBoss` moved on inference only.** No matched creature uses it, so its dice
   (`10d100+2000`) were chosen to remain above `UltraRich` and to bracket the record's
   2000–3000 top band. This one number rests on ordering, not measurement.
-- **`LootGold(int)` / `LootGold(int, int)` (`LootPack.cs:706`, `:711`) is the escape
+- **`LootGold(int)` / `LootGold(int, int)` (`LootPack.cs:735`, `:740`) is the escape
   hatch** for creatures whose record does not fit a tier; 21 call sites already use it
   (e.g. `BlackSolenWorker` `LootGold(100, 180)`).
 - **Reports go to `Logs/LootAudit/`** alongside the spawn audits, with the dump hash

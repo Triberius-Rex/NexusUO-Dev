@@ -1,13 +1,15 @@
 # Divergence audit
 
-*Last measured 2026-12-11 at `53ab3f0`. The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-11 on the tree at `a1f5262` plus the staged spawn-test and documentation
+files. The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
 ## Purpose and the problem it solves
 
-The README says the engine is "15 C# files against upstream, +678/−38, 0.25 %". The licence page
-says about 6,250 files carry no header. Both statements are measurements, and both are easy to
+The README says the engine is "14 C# files against upstream, +667/−29, plus a new
+168-line throttle, 0.25 %". The licence page
+says about 6,350 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
 
@@ -98,8 +100,8 @@ Two different numbers, which is why both are stated:
 - **Churn** — `git diff --numstat` against the import, which reports added and deleted lines and
   prints `-` for a binary, so binaries contribute nothing.
 
-`Spawns/AccurateSpawn.xml` is measured both ways: 72.2 % of every line the tracked diff has added,
-and 68.7 % of the lines in new files. The two percentages differ because the denominators do.
+`Spawns/AccurateSpawn.xml` is measured both ways: 72.2 % of every line the tracked diff has added
+at the 2026-12-10 pass, and 67.4 % of the lines in new files today. The two percentages differ because the denominators do.
 
 ### 5. Percentages
 
@@ -209,9 +211,21 @@ the same machine.
   at 15 `.cs`, +678/−38, 0.25 %. Our tree: 6,793 files, 6,360 `.cs`. New files: 379,829 lines, of
   which `Spawns/AccurateSpawn.xml` is 261,017 (68.7 %). New `.cs` outside Crucible, factions and
   tests: 44. Modified `.cs` outside `Server/`: 59.
+- **Run again, 2026-12-11, on `a1f5262` plus this change**, with a fresh clone of upstream that was
+  still `7827f45`. 489 paths differ (380 new, 89 modified, 20 removed), 6,327 identical, 343 `.cs`
+  differing, our tree 6,796 files and 6,361 `.cs`. New files: 387,032 lines; `Spawns/AccurateSpawn.xml`
+  is 261,017 of them (67.4 %). The three paths added since the earlier pass are
+  `Spawns/AccurateSpawn.rar`, `Spawns/OverlandRegs.xml` and `Server.Tests/XmlConverterTests.cs`.
+- **The 15-file engine figure did not reproduce.** `git diff --numstat edebd10 -- Server/
+  ':(exclude)Server/Crucible'` lists **14 `.cs`**: thirteen modified, +667/−29, and
+  `LoginThrottle.cs` at 168 lines, plus `Server.csproj`. That is 15 paths, which is where the
+  0.25 % comes from (15 / 6,097). `Server/` has not changed since `53ab3f0`: `git diff 53ab3f0 --
+  Server/` prints nothing, so the earlier "fourteen modified" wording counted a file the byte
+  compare now finds identical.
 - **What moved since 2026-12-10.** Paths that differ went 472 → 486, new 366 → 377, modified
   86 → 89, identical 6,330 → 6,327; `.cs` differing 335 → 342. The engine went from 14 files at
-  +412/−26 to 15 at +678/−38: the two "Core Thread Usage Optimizations" commits added +261/−10 to
+  +412/−26 to the 15 paths the earlier pass reported at +678/−38 (the `.cs` half of that does not
+  reproduce, see the note above): the two "Core Thread Usage Optimizations" commits added +261/−10 to
   `Server/Main.cs` and +5/−2 to `Server/Network/Packets.cs`, and the fifteenth file is
   `Server/Timer/Timer.TimerWheel.cs` (one line), which the earlier pass did not list.
 - **The old engine churn figure does not reproduce.** Re-measuring `e6a8145` file by file today

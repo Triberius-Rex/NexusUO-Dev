@@ -31,8 +31,9 @@ be before the world goes quiet" needed a source change and a rebuild.
 1. A player enters a sector that held no players. `Sector.OnEnter` calls
    `Map.ActivateSectors(x, y)`.
 2. `ActivateSectors` walks the `(2r+1)²` block of sectors centred on that sector
-   and calls `Sector.Activate()` on each. With the default `r = 3` that is a
-   112x112 tile box, 49 sectors.
+   and calls `Sector.Activate()` on each. With `r = 3` that is a
+   112x112 tile box, 49 sectors; the shipped `Config/Server.cfg` sets 2, which is
+   80x80 and 25.
 3. `Sector.Activate()` sets `m_Active` and calls `OnSectorActivate` on every
    mobile and item it holds. `BaseCreature.OnSectorActivate` calls
    `m_AI.Activate()`, which starts the `AITimer` with **zero delay** — the first
@@ -42,8 +43,7 @@ be before the world goes quiet" needed a source change and a rebuild.
    own.
 5. When the last player leaves the block, `Sector.OnLeave` →
    `Map.DeactivateSectors` → `Sector.Deactivate()` → `OnSectorDeactivate`, and
-   the AI timers stop. Spawner-bound creatures that drifted out of
-   `HomeRange + 5` queue a `GoHome_Callback` instead.
+   the AI timers stop. Spawner-bound creatures that drifted out of `RangeHome + 5` queue a `GoHome_Callback` instead.
 
 Activation and deactivation use the *same* range through `PlayersInRange`, so the
 two cannot drift apart and oscillate.

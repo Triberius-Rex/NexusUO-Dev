@@ -102,15 +102,47 @@ kills drop tokens, and a **Place a collector** step puts the NPC that trades the
 
 - **Facet (Any = the whole shard)** scopes the season; **Regions** (none selected
   = the whole facet) narrows it to those places.
-- **Tokens per reward**, 1-100, is how many turn-in drops buy one reward.
+- **Items per reward** is the flat ratio of this shape: this many counted items
+  buy one reward. Ten is the usual number.
 - **Allow crafted items** decides whether a player-crafted item counts as a token
   named by class; a token named by definition has no crafted form, so the flag
   only bites on class names.
 - **Drops** are up to ten entries of item, chance per kill (0.1%-100%, default 5%)
   and a **counts** tick. Ticked, the drop is currency the collector takes; clear,
-  it is loot the player keeps. Each drop rolls separately on every kill.
-- **Rewards** is up to ten items the collector offers, by definition id or item
-  class, comma separated.
+  it is loot the player keeps. Each drop rolls separately on every kill. There is
+  no price here: every counted item is worth one.
+- **Rewards** is up to ten item or class names, comma separated, for example
+  `tot-major-robe, Robe`. A price written after a name is ignored, because this
+  shape has no prices.
+
+A stack counts once for each item in it, so 10 gold coins count as 10 and a pile
+of boards counts once per board. Points are counted per character, per event,
+and the collector shows your balance and the reward list as soon as you can
+afford the cheapest reward.
+
+## Run a donation event
+
+This is the same collection panel, set up so that nothing falls from kills and
+players hand goods in for points.
+
+1. Fill the document as usual: a name, a start, a duration, and a **Place a
+   collector** step at minute 0.
+2. Tick **Collection**, then tick **Donation only (kills do not drop these
+   items)**. The panel changes to this shape: the number becomes **Default prize
+   price (points)**, each drop row gets a **points** box, and the field becomes
+   **Prizes**. Leave the chance at 0.1% on every row; it no longer matters.
+3. In **Drops**, list what you accept and what one is worth, for example
+   `Gold` 1 point, `Board` 3 points, `Ingot` 5 points. A stack pays for each item
+   in it: 5,000 gold at 1 point is 5,000 points.
+4. In **Prizes**, list what players can buy and its price, for example
+   `tot-major-robe:500`. A name with no price takes the default price.
+5. Validate, then start. The collector appears at the location in the step.
+
+A player double-clicks the collector, picks the item, and gets its points. When
+their balance reaches a prize price they pick the prize and it goes to their
+backpack. Untick **Donation only** to go back to the flat ratio: the prices and
+the drop points go away. When the run ends, the collector is removed with the
+rest of the run's placements, and leftover points cannot be spent.
 
 A drop the player cannot carry goes to their bank box, then the ground at their
 feet. Turn-ins are counted per character, per event.

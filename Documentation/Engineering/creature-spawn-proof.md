@@ -88,7 +88,7 @@ directly; the HTTP route is the one that needs the thread hop.
 
 Definitions set *seeds*, not current values. `HitsMaxSeed` is a raw setter —
 `public int HitsMaxSeed { get => m_HitsMax; set => m_HitsMax = value; }`
-(`BaseCreature.cs:1789`) — so overriding it raises the cap while `Hits` keeps the
+(`BaseCreature.cs:1824`) — so overriding it raises the cap while `Hits` keeps the
 number the base constructor rolled (`SetHits(42, 50)` in `Squirrel`). The same
 holds for `StamMaxSeed` and `ManaMaxSeed`.
 

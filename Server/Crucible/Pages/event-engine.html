@@ -641,8 +641,8 @@
                         </label>
 
                         <label>
-                            Tokens per reward
-                            <input type="number" id="evCollectRequired" min="1" max="100" step="1" value="10">
+                            <span id="evRequiredLabel">Default prize price (points)</span>
+                            <input type="number" id="evCollectRequired" min="1" max="1000000" step="1" value="10">
                         </label>
 
                         <label>
@@ -654,6 +654,11 @@
                     <label class="ev-check">
                         <input type="checkbox" id="evCollectAllowCrafted" checked>
                         Allow crafted items
+                    </label>
+
+                    <label class="ev-check">
+                        <input type="checkbox" id="evCollectDonationOnly">
+                        Donation only (kills do not drop these items)
                     </label>
 
                     <p class="ev-hint">
@@ -676,8 +681,8 @@
                     <div id="evDrops" class="ev-drops"></div>
 
                     <label class="ev-full">
-                        Rewards (item definition ids or item class names, comma separated)
-                        <input type="text" id="evCollectRewards" placeholder="artifact-a, Robe">
+                        <span id="evPrizeLabel">Prizes (item or class name, then its price in points: item:points)</span>
+                        <input type="text" id="evCollectRewards" placeholder="artifact-a:500, Robe:100">
                     </label>
 
                     <p class="ev-hint">
@@ -686,8 +691,13 @@
                         kill a player makes of an unowned creature. A drop with
                         "counts" ticked is currency: the collector placed by a
                         "Place a collector" step takes it and trades the amount for
-                        one reward of the player's choice. An unticked drop is
-                        loot the player keeps, so a season can mix wearable finds
+                        one reward of the player's choice. A kill-drop season has
+                        one flat ratio - items per reward - with no price on a drop
+                        and no price on a reward. A donation event is the other
+                        shape: every drop carries points and every prize its price.
+                        The Donation only tick switches the panel between the two,
+                        and a document is saved in one shape or the other. An
+                        unticked drop is loot the player keeps, so a season can mix wearable finds
                         with turn-in pieces. A drop or a reward may name an item
                         definition id or a compiled item class, so a season can
                         mix authored treasures with plain items. A definition is
@@ -1365,6 +1375,19 @@
                     });
                     row.appendChild(chance);
 
+                    var points = document.createElement("input");
+                    points.type = "number";
+                    points.className = "ev-drop-points";
+                    points.min = "1";
+                    points.max = "1000000";
+                    points.step = "1";
+                    points.title = "Points for one of these when handed in";
+                    points.value = drop.points || 1;
+                    points.addEventListener("input", function () {
+                        drops[index].points = parseInt(points.value, 10) || 1;
+                    });
+                    row.appendChild(points);
+
                     var countsLabel = document.createElement("label");
                     countsLabel.className = "ev-drop-count";
                     countsLabel.title =
@@ -1506,6 +1529,17 @@
                 });
             }
 
+            //
+            // Which of the two collection shapes the panel is editing. A
+            // kill-drop season (the Treasures shape) has no prices: items
+            // count toward one flat ratio. A donation event prices each drop
+            // and each prize. The tick is the switch, and the document is
+            // written in the shape the tick selects.
+            //
+            function donationMode() {
+                return el("evCollectDonationOnly").checked;
+            }
+
             function applyCollectionView() {
                 var on = el("evCollectOn").checked;
                 var fields = [
@@ -1514,6 +1548,7 @@
                     "evCollectRequired",
                     "evCollectRewards",
                     "evCollectAllowCrafted",
+                    "evCollectDonationOnly",
                     "evAddDrop"
                 ];
 
@@ -1526,6 +1561,33 @@
                 for (var i = 0; i < rows.length; i++) {
                     rows[i].disabled = !on;
                 }
+
+                //
+                // The two shapes of a collection. A kill-drop season counts
+                // items toward one flat ratio and has no prices anywhere; a
+                // donation event prices each drop in points and each prize in
+                // points. Only the fields of the chosen shape are shown, so a
+                // price is never asked for where the server ignores it.
+                //
+                var donation = donationMode();
+
+                var pointsBoxes = el("evDrops").querySelectorAll(".ev-drop-points");
+
+                for (var j = 0; j < pointsBoxes.length; j++) {
+                    pointsBoxes[j].style.display = donation ? "" : "none";
+                }
+
+                el("evRequiredLabel").textContent = donation
+                    ? "Default prize price (points)"
+                    : "Items per reward";
+
+                el("evPrizeLabel").textContent = donation
+                    ? "Prizes (item or class name, then its price in points: item:points)"
+                    : "Rewards (item or class name, comma separated)";
+
+                el("evCollectRewards").placeholder = donation
+                    ? "artifact-a:500, Robe:100"
+                    : "tot-major-robe, Robe";
             }
 
             function fillCollection() {
@@ -1539,11 +1601,60 @@
                 loadRegionNames(el("evCollectMap").value).then(function () {
                     fillCollectionRegions(wanted);
                 });
-                el("evCollectRequired").value =
-                    on && collection.required ? collection.required : 10;
-                el("evCollectRewards").value = on
-                    ? (collection.rewards || []).join(", ")
-                    : "";
+                var requiredPoints = on && collection.required
+                    ? collection.required
+                    : 10;
+
+                el("evCollectRequired").value = requiredPoints;
+
+                var donation = on && collection.donationOnly === true;
+
+                el("evCollectDonationOnly").checked = donation;
+
+                if (!on) {
+                    el("evCollectRewards").value = "";
+                } else if (donation) {
+                    el("evCollectRewards").value =
+                        collection.prizes && collection.prizes.length
+                            ? collection.prizes.map(function (prize) {
+                                //
+                                // A prize can be a bare name, which costs the
+                                // turn-in price, or an object that carries its
+                                // own price. A document may hold either.
+                                //
+                                if (typeof prize === "string") {
+                                    return prize + ":" + requiredPoints;
+                                }
+
+                                return ((prize && prize.item) || "") + ":" +
+                                    ((prize && prize.points) || 1);
+                            }).join(", ")
+                            : (collection.rewards || []).join(", ");
+                } else {
+                    //
+                    // The kill-drop shape has one flat ratio, so its field
+                    // holds names only. A document that still carries prices
+                    // shows the names and loses the prices on the next save,
+                    // which is what choosing this shape means.
+                    //
+                    var names = collection.prizes && collection.prizes.length
+                        ? collection.prizes.map(function (prize) {
+                            return typeof prize === "string"
+                                ? prize
+                                : ((prize && prize.item) || "");
+                        })
+                        : (collection.rewards || []);
+
+                    el("evCollectRewards").value = names
+                        .map(function (name) {
+                            return (name || "").trim();
+                        })
+                        .filter(function (name) {
+                            return name.length > 0;
+                        })
+                        .join(", ");
+                }
+
                 el("evCollectAllowCrafted").checked =
                     on ? collection.allowCrafted !== false : true;
 
@@ -1560,35 +1671,98 @@
                     return null;
                 }
 
+                var required = parseInt(el("evCollectRequired").value, 10) || 10;
+                var donation = donationMode();
+
                 var items = collectionDrops()
                     .map(function (drop) {
-                        return {
+                        var entry = {
                             item: (drop.item || "").trim(),
                             chance: drop.chance || 0.05,
                             turnIn: drop.turnIn !== false
                         };
+
+                        //
+                        // A kill-drop season has no per-drop price: every
+                        // counted item is worth one, and `required` of them
+                        // buy one reward.
+                        //
+                        if (donation) {
+                            entry.points = parseInt(drop.points, 10) || 1;
+                        }
+
+                        return entry;
                     })
                     .filter(function (drop) {
                         return drop.item.length > 0;
                     });
 
-                var rewards = el("evCollectRewards").value
-                    .split(",")
-                    .map(function (id) {
-                        return id.trim();
-                    })
-                    .filter(function (id) {
-                        return id.length > 0;
-                    });
-
-                return {
+                var collectionDocument = {
                     items: items,
                     map: el("evCollectMap").value || "",
                     regions: selectedCollectionRegions(),
-                    required: parseInt(el("evCollectRequired").value, 10) || 10,
-                    allowCrafted: !!el("evCollectAllowCrafted").checked,
-                    rewards: rewards
+                    required: required,
+                    allowCrafted: !!el("evCollectAllowCrafted").checked
                 };
+
+                if (!donation) {
+                    //
+                    // The older shape: a list of names and one flat ratio. A
+                    // price typed by habit is dropped rather than becoming
+                    // part of the item name, because nothing here reads it.
+                    //
+                    collectionDocument.rewards = el("evCollectRewards").value
+                        .split(",")
+                        .map(function (entry) {
+                            return entry.trim();
+                        })
+                        .filter(function (entry) {
+                            return entry.length > 0;
+                        })
+                        .map(function (entry) {
+                            var colon = entry.lastIndexOf(":");
+
+                            return colon > 0
+                                ? entry.substring(0, colon).trim()
+                                : entry;
+                        })
+                        .filter(function (entry) {
+                            return entry.length > 0;
+                        });
+
+                    return collectionDocument;
+                }
+
+                //
+                // "item:price" per prize. A bare name costs the default
+                // price, which is what the older comma list meant.
+                //
+                collectionDocument.donationOnly = true;
+                collectionDocument.prizes = el("evCollectRewards").value
+                    .split(",")
+                    .map(function (entry) {
+                        return entry.trim();
+                    })
+                    .filter(function (entry) {
+                        return entry.length > 0;
+                    })
+                    .map(function (entry) {
+                        var colon = entry.lastIndexOf(":");
+                        var item = colon > 0 ? entry.substring(0, colon).trim() : entry;
+                        var price = colon > 0
+                            ? parseInt(entry.substring(colon + 1), 10)
+                            : required;
+
+                        return {
+                            item: item,
+                            points: price > 0 ? price : required
+                        };
+                    })
+                    .filter(function (prize) {
+                        return prize.item.length > 0;
+                    });
+
+                return collectionDocument;
             }
 
             function fillForm(document) {
@@ -1977,6 +2151,15 @@
             });
             el("evNew").addEventListener("click", reset);
             el("evCollectOn").addEventListener("change", applyCollectionView);
+
+            //
+            // The style tick swaps which fields the panel asks for, so the
+            // view is redrawn when it changes. `collection` keeps the draft
+            // the fields were read from, so nothing typed is lost.
+            //
+            el("evCollectDonationOnly").addEventListener(
+                "change",
+                applyCollectionView);
 
             el("evCollectMap").addEventListener("change", function () {
                 loadRegionNames(el("evCollectMap").value).then(function () {

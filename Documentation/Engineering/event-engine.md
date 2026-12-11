@@ -358,6 +358,76 @@ a season has winners, but no single moment that ends it.
   Without the step the validator only notes that the turn-in drops have
   nowhere to go; without a `collection` block the step is an error.
 
+#### Points, prizes and donation events
+
+A collection used to price everything the same way: one turned-in item was one
+token, and every reward cost `required`. That is enough for a Treasures season,
+where the currency is one kind of token, and wrong for a donation drive, where a
+pile of gold and a rare treasure cannot be worth the same. Two fields fix it
+without a new system:
+
+- `points` on an item is what one unit of it is worth when handed in
+(1-1,000,000, default 1). `EventCollection.PointsFor(item)` returns the
+best-paying matching row, so a class row and a definition row may name the same
+item without the cheaper one deciding the price. The turn-in reads it **before**
+deleting the item, because a definition token is recognised by its attachment.
+- A stack is one turn-in but pays for every unit in it: 5,000 gold at 1 point is
+5,000 points, and the whole pile goes because the turn-in deletes the item.
+`PointsFor` multiplies the row's price by `item.Amount` when `item.Stackable`.
+A non-stackable item counts as one unit whatever its `Amount` says, because
+`Amount` above 1 on such an item describes a pile the item does not have.
+- `prizes` replaces the flat `rewards` list: `[{ "item": "tot-major-robe",
+"points": 500 }]`. `EventCollection.RewardOptions` yields the priced prizes, or
+-for a document that predates the field - the old `rewards` list at `required`
+each. `CheapestPrize` is the floor the collector uses to decide whether the
+player can shop yet.
+
+A donation event is the same block with one more flag:
+
+```json
+"collection": {
+  "donationOnly": true,
+  "items": [
+    { "item": "Gold", "points": 1 },
+    { "item": "tot-minor-treasure", "points": 25 }
+  ],
+  "prizes": [
+    { "item": "tot-major-robe", "points": 500 },
+    { "item": "tot-major-blade", "points": 2000 }
+  ]
+}
+```
+
+- `donationOnly` (default `false`) skips `RollCollectionDrop` on a kill. The
+collector still reads the same `items` list, so a donation event reuses the
+matching, the crafted rule, the counters and the gump. The `chance` field stops
+mattering, and the editor note that a season needs a drop still applies; a
+donation event sets `chance` to `0.001`, the minimum the validator accepts.
+- `points` is written only when it is not 1, and `prizes` only when at least one
+is configured; a document that uses neither is written back exactly as before.
+A `prizes` element may also be a bare string, which costs `required`, so the
+three shapes load side by side.
+- The collector now speaks in points: "That is worth 25 points. You have 340."
+It opens the prize gump as soon as the balance reaches the cheapest prize, marks
+each button with its price, refuses a prize the player cannot afford, and
+charges that prize's price rather than `required`.
+- The panel keeps the two shapes apart, because the Treasures shape has no
+prices at all. With **Donation only** clear the number is **Items per reward**
+(the `required` count) and the field is **Rewards**, bare names. A drop row has
+no points box and `points` is not written, so every counted item is worth 1 and
+`required` of them buy one reward - the flat 10:1 ratio an older season used.
+With the tick set, the same panel shows **Default prize price (points)**, a
+points box per drop and **Prizes** holding `item:points`; a bare name takes the
+default. The page writes `rewards` in one case and `prizes` with
+`donationOnly: true` in the other, never both, so the document shape is the
+style. Switching the tick on an existing document drops the other shape's
+numbers: a priced prize list flattens to names in the kill-drop shape, and a
+classic list is priced at `required` in a donation event. That is deliberate -
+a price the server would ignore is not asked for and not written.
+
+Not in this step: a `pets` table and top-donor prizes. They are the next two
+steps of the same build, and the document shape above leaves room for both.
+
 The drops are rolled in the same `EventSink.MobileDeath` handler that counts
 objectives, but before the objective pass and independent of it: a run with no
 objectives still drops, which is what a season is. Every entry in `items` rolls
@@ -442,7 +512,7 @@ only at Seer (`WebSessions.LabMinimumAccess`).
 | `start?id=` / `stop?id=` | POST | Starts now / stops and cleans up |
 | `log?count=` | GET | Recent activity, newest first |
 
-`IS`/save accepts a document without the `kind` tag; the id is lowercased and
+A save accepts a document without the `kind` tag; the id is lowercased and
 must match `^[a-z0-9][a-z0-9_-]{1,63}$`.
 
 ### The content registry
@@ -512,7 +582,7 @@ what is already typed in the others, because a step keeps all four values.
   timeline or lose it. Deriving the occurrence from `startUtc` makes restarts,
   catch-up and the manual start the same code path.
 - **One vocabulary table, not a switch.** The behaviour graph
-  (`PrototypeGraph`'s 38-case switch), the quest objective kinds and the editor
+  (`PrototypeGraph`'s switch over node ids), the quest objective kinds and the editor
   palettes are three separate lists today; that is why adding a node touches
   several files. Events start with one table read by all three consumers.
 - **`Encyclopedia/events/`, not the flat root.** `QuestDefinitions.All` reads
@@ -561,6 +631,34 @@ what is already typed in the others, because a step keeps all four values.
   participation data the next slice needs, and it is not pretended here.
 
 ## Verification
+
+2026-12-11, points and prizes (step 1 of the donation-event build):
+
+- **Built:** `dotnet build Scripts/Scripts.csproj -v q -o <temp>` - succeeded, 0
+  warnings, 0 errors. The build wrote to a temporary folder, so the running
+  shard's binaries were not touched.
+- **Round trip checked:** the saved season `Encyclopedia/events/2026-12-09.json`
+  (flat `rewards` list, no prizes) was parsed and written again with the built
+  assemblies. It keeps its `rewards` array, introduces no `prizes` array, reloads
+  with no error, and each reward costs `required` (10). The shape the page sends
+  back - the same two prizes at 10 points each - saves and reloads with the same
+  prices. A bare-string prize element was dropped by the page's loader; it now
+  loads at `required`, the same price the server gives it. The editor's inline
+  script was extracted and bundled with `bun build`, so the Collection panel's
+  JavaScript parses.
+- **Stack total and style split (same build):** `EventCollection.PointsFor`
+  multiplies a stackable item by `item.Amount`, and the panel writes one
+  collection shape only. Built to a temporary folder: 0 warnings, 0 errors. The
+  inline script was extracted and bundled with `bun build`, so the new panel
+  code parses. **Not run:** no stack has been handed in and read back at the
+  collector, and neither view of the panel was opened in a browser.
+- **Not run:** no donation, no prize purchase, no save through the page in a
+  browser and no restart. The points flow, the cheapest-prize gate and the
+  `prizes` document shape are compiled and parsed, not exercised in play. What
+  would confirm them: author an event with `donationOnly`, hand in two different
+  items and read the two different point awards, buy a prize and read the balance
+  drop by exactly its price, and reload the document to confirm `points` and
+  `prizes` survive the page's save.
 
 - **Collections (Treasures-of-Tokuno shape), 2026-12-07.** Built with the shard
   running (`NexusUO.exe` held the binaries), to

@@ -5,8 +5,9 @@ towns, sigils and monoliths - running as an alternative to Vice vs Virtue. The
 switch keeps one of the two systems on at a time, because both own the same
 kill, skill-loss and reward rules.
 
-The code is a port of ServUO `pub57` `Scripts/Services/Factions` (89 files,
-about 680 KB) into this tree. It is not a reimplementation, and it is not an
+The code is a port of ServUO `pub57` `Scripts/Services/Factions` (89 upstream
+files, about 680 KB) into this tree; `Items/Equipment/FactionGargishArtifacts.cs`
+is the one file added on top, so the folder holds 90. It is not a reimplementation, and it is not an
 "era" mechanism: the shard is TrueUO based, so the toggle is one on/off pair of
 switches with a veto, and nothing else.
 

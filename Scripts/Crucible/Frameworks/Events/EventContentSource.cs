@@ -200,6 +200,25 @@ namespace Server.Crucible.Content
                         "collection.rewards[" + (i + 1) + "]",
                         true);
                 }
+
+                for (int i = 0; i < collection.Prizes.Count; i++)
+                {
+                    EventPrize prize = collection.Prizes[i];
+
+                    if (prize == null ||
+                        !prize.IsConfigured ||
+                        !EventCollection.IsDefinitionName(prize.Item))
+                    {
+                        continue;
+                    }
+
+                    Add(
+                        descriptor,
+                        Trim(prize.Item),
+                        ContentKind.Item,
+                        "collection.prizes[" + (i + 1) + "]",
+                        true);
+                }
             }
 
             return descriptor;

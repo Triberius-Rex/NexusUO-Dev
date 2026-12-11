@@ -16,7 +16,7 @@ cannot express. The genuinely missing pieces are few and specific.
 
 ## Method, and what "complete" means here
 
-`Scripts/` holds **6,075 `.cs` files**. This survey does not claim to have read
+`Scripts/` holds **6,213 `.cs` files**. This survey does not claim to have read
 them line by line. It enumerates by *mechanism* instead, which is what matters
 for node extraction:
 
@@ -37,15 +37,15 @@ tree, not as a census of features.
 | Area | Files | What it holds |
 | --- | ---: | --- |
 | `Scripts/Items/` | 2,827 | Weapons, armour, consumables, addons, decorative. `Item` appears in 910 files |
-| `Scripts/Services/` | 1,315 | Dungeons 311, Seasonal Events 204, quests, vendors, loot, point systems |
+| `Scripts/Services/` | 1,402 | Dungeons 311, Seasonal Events 204, quests, vendors, loot, point systems |
 | `Scripts/Mobiles/` | 952 | 563 files derive from `BaseCreature`; 16 from `BaseChampion`; 9 from `BasePeerless`; 37 from `BaseMount` |
 | `Scripts/Spells/` | 212 | Magery, necromancy, chivalry, spell fields, masteries |
 | `Scripts/Quests/` | 173 | Quest engine content |
 | `Scripts/Abilities/` | 40 | `WeaponAbility` subclasses plus slayer data |
-| `Scripts/Crucible/` | 37 | The framework itself: prototyping, spawn engine, tribes, web |
-| `Scripts/Custom/` | 46 | Shard content, DeathKnight among it |
+| `Scripts/Crucible/` | 83 | The framework itself: prototyping, spawn engine, tribes, web |
+| `Scripts/Custom/` | 47 | Shard content, DeathKnight among it |
 | `Scripts/Regions/` | 17 | `DamagingRegion`, `GuardedRegion`, `TeleportRegion`, `Jail`, spawning regions |
-| `Scripts/Gumps/`, `Commands/`, `Multis/` | 66 / 66 / 66 | UI, admin commands, house and boat multies |
+| `Scripts/Gumps/`, `Commands/`, `Multis/` | 66 / 69 / 66 | UI, admin commands, house and boat multies |
 
 Behaviour hooks, by number of files that override them:
 
@@ -67,7 +67,7 @@ explained under **State machines**.
 The most important finding: this fork did not leave boss abilities as
 hand-written code in each class. It moved them into registries, and
 `DefinitionSpawner` already exposes all three to definitions **by class name**
-(`ApplySpecial`, `ApplyWeapon`, `ApplyArea`, around `DefinitionSpawner.cs:765-800`).
+(`ApplySpecial`, `ApplyWeapon`, `ApplyArea`, around `DefinitionSpawner.cs:848-891`).
 
 | Registry | File | Contract | Count |
 | --- | --- | --- | --- |

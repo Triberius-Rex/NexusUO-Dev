@@ -73,8 +73,9 @@ Scripts (content contributors, beside the systems that own the content):
   prefixed `quest:`.
 - `RegionContentSource.cs` — the regions `Region.Load` created, prefixed
   `region:`.
-- `ContentDependencies.cs` — "what depends on this id", graph first and a
-  document scan as the fallback.
+- `ContentDependencies.cs` — "what depends on this id", from the graph alone.
+  A document scan was tried and removed: it cannot tell a reference from a
+  coincidence.
 
 Integration:
 
@@ -108,7 +109,8 @@ in Server could not see a Scripts contributor without that change.
 
 1. a registered descriptor (a definition id, `spawn:<id>`, `event:<id>`,
    `quest:<id>`, `region:<name>`),
-2. `ScriptCompiler.FindTypeByName` for a compiled type.
+2. `TypeCatalog` for a compiled `Mobile` or `Item` class,
+3. `ScriptCompiler.FindTypeByName` for any other compiled type.
 
 That is what makes a definition and a class interchangeable as a reference target:
 `lord-soth` and `LordSoth` both answer `Creature`.
@@ -401,16 +403,8 @@ that an event slays or places, or that a quest targets, for the same reason.
   solution builds with **0 errors, 40 warnings** (36 baseline plus the four `-o`
   lines). The shard has not been restarted since, so `0 warning(s)` has not been
   observed at startup.
-- The new code has not executed: no descriptor was contributed, no
-  `ref.missing`/`ref.kind` was reported, no delete was refused, the type catalog
-  was never built, and no impact or query call was made. A shard start
-  (`[ContentRegistry reload`) and a 409 from the event or quest page are the
-  first real checks.
-- **Not verified:** the shard was running (PID 17276), so the registry has not
-  executed. The boot summary line, `/api/proto/nodes`, `/api/proto/dependencies`,
-  `/api/proto/registry`, save warnings, delete blocking and the command output are
-  untested. An in-place build needs `shutdown nosave` first; the check above wrote
-  to a temporary output directory.
+- **Not verified:** a 409 from the event or quest page, and a refused delete, have
+  not been produced by hand since the last build.
 
 ## Known gaps
 
@@ -418,14 +412,12 @@ that an event slays or places, or that a quest targets, for the same reason.
   `flow.chance`, `flow.delay`, `value.random` and `value.constant`. Other nodes
   declare no properties, so a property typo there is not reported
   (`ValidateNode` only checks declared lists).
-- `Spawns/all_spawns.json` (9.4 MB, 6,417 nodes) is parsed at initialization.
+- `Spawns/all_spawns.json` (11.1 MB, 6,552 nodes) is parsed at initialization.
   Startup cost was not measured. There is no file watcher: hand edits need
   `[JsonReload` (or `[ContentRegistry reload`); in-game and web edits refresh the
   index themselves.
 - The capability view keys on `GetType().Name`, matching the existing capability
   API. Display names and descriptions still live in `PrototypeApi`.
-- `prototyping-lab.html` still uses its built-in palette; `/api/proto/nodes` is
-  available but not consumed yet.
 - Events do not reference events yet: there is no `run` step, so a season
   container contributes no edges and cannot be protected from a sub-event
   deletion.

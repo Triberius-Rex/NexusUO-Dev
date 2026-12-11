@@ -347,7 +347,7 @@ Discord channel during setup; it names the cause.
 
 - The endpoint reports only the shard total. There is no per-faction, per-tag or
   per-player list, and no player names.
-- The token is read once, at the first status request after start up. After changing the file or the environment variable, restart the shard.
+- The token is read once, at start up. After changing the file or the environment variable, restart the shard.
 - Nothing is posted to Discord by the shard. If you want a "shard is up" message
   in a channel, the bot sends it when its own poll succeeds.
 

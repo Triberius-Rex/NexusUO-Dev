@@ -36,6 +36,7 @@ Systems documented so far:
 - `Documentation/Engineering/invasion-spawners.md`
 - `Documentation/Engineering/door-placer.md`
 - `Documentation/Engineering/tribes.md`
+- `Documentation/Engineering/community-collections.md`
 - `Documentation/Engineering/tribe-tools.md`
 - `Documentation/Engineering/content-backups.md`
 - `Documentation/Engineering/sector-activation.md`

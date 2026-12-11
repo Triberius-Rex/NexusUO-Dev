@@ -59,7 +59,8 @@ The spawn database is `Spawns/all_spawns.json`, holding every spawn node. See
 
 An invasion is a spawn node whose creatures march a route. The panel is
 `[Invasion gump <id>`; the commands do the same things. Node ids are 2-64
-characters of `a-z`, `0-9`, `-` and `_`.
+characters of `a-z`, `0-9`, `-` and `_`, and the first character must be a letter or
+a digit.
 
 | Command | Access | What it does |
 | --- | --- | --- |
@@ -207,6 +208,8 @@ directory of every player character on the shard, with its full skills. See
 
 | Command | Access | What it does |
 | --- | --- | --- |
+| `[CoreLoad <count>` | Administrator | Spawns up to 5,000 creatures around you, spread over 40 tiles, and keeps the list, to load the core for a measurement. |
+| `[CoreLoadClear` | Administrator | Deletes the creatures `[CoreLoad` spawned and reports how many. |
 | `[CrucibleVerbose [on\|off]` | GameMaster | Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print. |
 | `[ContentRegistry list\|validate\|reload\|orphans` | Administrator | Prints what the registry found, or checks every definition's references. `reload` rebuilds the registry from disk, then validates. |
 | `[ContentRegistry nodes\|dependants <id>\|dependencies <id>\|impact <id> [depth>` | Administrator | Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes. |

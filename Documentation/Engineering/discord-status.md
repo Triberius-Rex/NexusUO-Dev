@@ -121,8 +121,9 @@ Discord: status endpoint at /api/discord/status.
   discovered like every other `IKestrelApi`, so the feature is one folder, one
   config file and one line in `IsPublic`. Deleting the folder and the config file
   removes it; the stale `IsPublic` line then matches nothing.
-- **`Enabled=False` in the shipped file.** A new install should not publish an
-  endpoint by accident. The operator sets two lines when they want it.
+- **`Enabled` defaults to `False`; this install sets `True`.** A new install
+  does not publish an endpoint by accident. The operator sets two lines when they
+  want it.
 
 ## Verification
 

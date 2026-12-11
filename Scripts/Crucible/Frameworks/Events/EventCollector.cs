@@ -103,9 +103,10 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
-            int turnedIn = EventCollectionState.Get(player, m_EventId);
+            int points = EventCollectionState.Get(player, m_EventId);
+            int cheapest = collection.CheapestPrize;
 
-            if (turnedIn >= collection.Required)
+            if (cheapest > 0 && points >= cheapest)
             {
                 player.SendGump(new CollectionRewardGump(this, collection));
                 return;
@@ -121,20 +122,27 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
-            if (turnedIn > 0)
+            if (points > 0)
             {
                 SayTo(
                     player,
-                    $"You have turned in {turnedIn} of {collection.Required}. " +
-                    $"Bring me {collection.Required - turnedIn} more " +
-                    $"{collection.ItemLabel}.");
+                    $"You have {points} point{(points == 1 ? string.Empty : "s")}. " +
+                    (cheapest > 0
+                        ? $"The cheapest prize is {cheapest}."
+                        : "There is nothing to claim yet."));
+            }
+            else if (cheapest > 0)
+            {
+                SayTo(
+                    player,
+                    $"Bring me {collection.ItemLabel} and I will give you points " +
+                    $"toward a prize. The cheapest is {cheapest}.");
             }
             else
             {
                 SayTo(
                     player,
-                    $"Bring me {collection.Required} {collection.ItemLabel} " +
-                    "and I will trade you a greater treasure.");
+                    $"Bring me {collection.ItemLabel} and I will take them.");
             }
         }
 
@@ -232,28 +240,33 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            //
+            // Read the value before the item goes: a definition token is
+            // recognised by the attachment on the item.
+            //
+            int worth = Math.Max(1, collection.PointsFor(item));
+
             item.Delete();
 
-            int turnedIn = EventCollectionState.Add(
+            int points = EventCollectionState.Add(
                 player,
                 m_Collector.EventId,
-                1);
+                worth);
 
-            if (turnedIn >= collection.Required)
+            int cheapest = collection.CheapestPrize;
+
+            m_Collector.SayTo(
+                player,
+                $"That is worth {worth} point{(worth == 1 ? string.Empty : "s")}. " +
+                $"You have {points}.");
+
+            if (cheapest > 0 && points >= cheapest)
             {
-                m_Collector.SayTo(player, "That is enough. Choose your reward.");
-
                 player.CloseGump(typeof(CollectionTurnInGump));
                 player.SendGump(new CollectionRewardGump(m_Collector, collection));
 
                 return;
             }
-
-            m_Collector.SayTo(
-                player,
-                $"You have turned in {turnedIn} of {collection.Required}. " +
-                $"Bring me {collection.Required - turnedIn} more " +
-                $"{collection.ItemLabel}.");
 
             ArrayList buttons = FindRedeemable(player, collection);
 
@@ -273,13 +286,13 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
-            int turnedIn = EventCollectionState.Get(
+            int points = EventCollectionState.Get(
                 player,
                 m_Collector.EventId);
 
             m_Collector.SayTo(
                 player,
-                $"You have turned in {turnedIn} of {m_Collection.Required}.");
+                $"You have {points} point{(points == 1 ? string.Empty : "s")}.");
         }
     }
 
@@ -291,14 +304,18 @@ namespace Server.Crucible.Frameworks.Events
     {
         public string DefinitionId { get; }
 
+        public int Points { get; }
+
         public CollectionRewardButton(
             string definitionId,
+            int points,
             int itemId,
             int hue,
             TextDefinition label)
             : base(itemId, hue, label)
         {
             DefinitionId = definitionId;
+            Points = Math.Max(1, points);
         }
     }
 
@@ -327,9 +344,9 @@ namespace Server.Crucible.Frameworks.Events
         {
             var buttons = new List<CollectionRewardButton>();
 
-            foreach (string reward in collection.Rewards)
+            foreach (EventPrize prize in collection.RewardOptions)
             {
-                string id = (reward ?? string.Empty).Trim();
+                string id = (prize.Item ?? string.Empty).Trim();
 
                 if (id.Length == 0)
                 {
@@ -353,12 +370,15 @@ namespace Server.Crucible.Frameworks.Events
                     preview.Delete();
                 }
 
+                string label = string.IsNullOrWhiteSpace(name) ? id : name;
+
                 buttons.Add(
                     new CollectionRewardButton(
                         id,
+                        prize.Points,
                         itemId,
                         hue,
-                        string.IsNullOrWhiteSpace(name) ? id : name));
+                        $"{label} ({prize.Points} pts)"));
             }
 
             return buttons.ToArray();
@@ -388,12 +408,17 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
-            int turnedIn = EventCollectionState.Get(
+            int points = EventCollectionState.Get(
                 player,
                 m_Collector.EventId);
 
-            if (turnedIn < collection.Required)
+            if (points < button.Points)
             {
+                m_Collector.SayTo(
+                    player,
+                    $"That prize costs {button.Points} points. " +
+                    $"You have {points}.");
+
                 return;
             }
 
@@ -423,7 +448,7 @@ namespace Server.Crucible.Frameworks.Events
             EventCollectionState.Spend(
                 player,
                 m_Collector.EventId,
-                collection.Required);
+                button.Points);
 
             m_Collector.SayTo(
                 player,
@@ -433,7 +458,8 @@ namespace Server.Crucible.Frameworks.Events
                 player,
                 m_Collector.EventId);
 
-            if (remaining >= collection.Required)
+            if (collection.CheapestPrize > 0 &&
+                remaining >= collection.CheapestPrize)
             {
                 player.SendGump(new CollectionRewardGump(m_Collector, collection));
             }
@@ -448,8 +474,8 @@ namespace Server.Crucible.Frameworks.Events
 
             m_Collector.SayTo(
                 player,
-                $"Come back when you have {m_Collection.Required} more " +
-                $"{m_Collection.ItemLabel}.");
+                $"Come back when you have more points. The cheapest prize " +
+                $"is {m_Collection.CheapestPrize}.");
         }
     }
 }

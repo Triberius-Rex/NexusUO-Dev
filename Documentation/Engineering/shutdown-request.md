@@ -19,7 +19,7 @@ This system adds a second, local way to ask for the same thing: a file.
 | `Scripts/Misc/ShutdownRequest.cs` | `ShutdownRequest.Initialize` (the 5 second timer), `Tick`, `FileName`, `FilePath` |
 | `Scripts/Misc/AutoSave.cs` | `AutoSave.Save()` - the save, including its backup, and `AutoSave.TrySave()` - the same save with the shared failure report; returns whether a save reached the disk |
 | `Scripts/Misc/ConsoleCommands.cs` | The console's `shutdown` and `restart`, which call `AutoSave.TrySave()` and stop only on `true` |
-| `Server/Main.cs:658` | `ScriptCompiler.Invoke("Initialize")`, which calls `ShutdownRequest.Initialize` by name |
+| `Server/Main.cs:724` | `ScriptCompiler.Invoke("Initialize")`, which calls `ShutdownRequest.Initialize` by name |
 | `shutdown.request` (shard root) | The request itself; ignored by `.gitignore` |
 
 ## How it works

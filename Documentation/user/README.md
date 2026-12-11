@@ -14,6 +14,7 @@ engineering page.
 | If you want to | Read |
 | --- | --- |
 | know every command added to the shard | [commands.md](commands.md) |
+| donate to the Moonglow Zoo or the Vesper Museum | [community-collections.md](community-collections.md) |
 | build, tune or audit spawn nodes | [spawn-engine.md](spawn-engine.md) |
 | make creatures march a route | [invasion-spawners.md](invasion-spawners.md) |
 | plan spawns by area and export regions | [spawn-regions.md](spawn-regions.md) |
@@ -25,6 +26,8 @@ engineering page.
 | place a door or gate exactly | [door-placer.md](door-placer.md) |
 | fight or staff a champion spawn | [champion-system.md](champion-system.md) |
 | know what the Death Knight does and drops | [death-knight.md](death-knight.md) |
+| fight the Echo of Mondain | [echo-of-mondain.md](echo-of-mondain.md) |
+| send a fire wall across the field | [moving-fire-wall.md](moving-fire-wall.md) |
 | price and stock the Ultima Store | [ultima-store.md](ultima-store.md) |
 | see who changed a definition and roll it back | [content-audit.md](content-audit.md) |
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |

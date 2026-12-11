@@ -577,6 +577,14 @@ namespace Server.Crucible.Frameworks.Events
                             $"error: collection chance for '{drop.Item}' must " +
                             $"be between {EventCollection.MinChance} and 1.");
                     }
+
+                    if (drop.Points < 1 ||
+                        drop.Points > EventCollection.MaxPrizePoints)
+                    {
+                        issues.Add(
+                            $"error: points for '{drop.Item}' must be between " +
+                            $"1 and {EventCollection.MaxPrizePoints}.");
+                    }
                 }
 
                 if (!turnInDrop)
@@ -624,26 +632,37 @@ namespace Server.Crucible.Frameworks.Events
                     }
                 }
 
-                if (collection.Rewards.Count == 0)
+                List<EventPrize> prizes = collection.RewardOptions.ToList();
+
+                if (prizes.Count == 0)
                 {
                     issues.Add(
                         "error: a collection needs at least one reward.");
                 }
-                else if (collection.Rewards.Count > EventCollection.MaxRewards)
+                else if (prizes.Count > EventCollection.MaxRewards)
                 {
                     issues.Add(
                         "error: a collection may have at most " +
                         $"{EventCollection.MaxRewards} rewards.");
                 }
 
-                foreach (string reward in collection.Rewards)
+                foreach (EventPrize prize in prizes)
                 {
                     if (!EventCollection.IsValidItem(
-                            reward,
+                            prize.Item,
                             out string rewardReason))
                     {
                         issues.Add(
-                            $"error: collection reward '{reward}' {rewardReason}");
+                            $"error: collection reward '{prize.Item}' {rewardReason}");
+                    }
+
+                    if (prize.Points < 1 ||
+                        prize.Points > EventCollection.MaxPrizePoints)
+                    {
+                        issues.Add(
+                            $"error: collection reward '{prize.Item}' must " +
+                            $"cost between 1 and {EventCollection.MaxPrizePoints} " +
+                            "points.");
                     }
                 }
 
@@ -802,6 +821,12 @@ namespace Server.Crucible.Frameworks.Events
                         writer.WriteString("item", drop.Item.Trim());
                         writer.WriteNumber("chance", Math.Round(drop.Chance, 4));
                         writer.WriteBoolean("turnIn", drop.TurnIn);
+
+                        if (drop.Points != 1)
+                        {
+                            writer.WriteNumber("points", drop.Points);
+                        }
+
                         writer.WriteEndObject();
                     }
 
@@ -834,14 +859,42 @@ namespace Server.Crucible.Frameworks.Events
                         writer.WriteBoolean("allowCrafted", false);
                     }
 
-                    writer.WriteStartArray("rewards");
-
-                    foreach (string reward in collection.Rewards)
+                    if (collection.DonationOnly)
                     {
-                        writer.WriteStringValue(reward.Trim());
+                        writer.WriteBoolean("donationOnly", true);
                     }
 
-                    writer.WriteEndArray();
+                    if (collection.Prizes.Any(prize => prize != null && prize.IsConfigured))
+                    {
+                        writer.WriteStartArray("prizes");
+
+                        foreach (EventPrize prize in collection.Prizes)
+                        {
+                            if (prize == null || !prize.IsConfigured)
+                            {
+                                continue;
+                            }
+
+                            writer.WriteStartObject();
+                            writer.WriteString("item", prize.Item.Trim());
+                            writer.WriteNumber("points", Math.Max(1, prize.Points));
+                            writer.WriteEndObject();
+                        }
+
+                        writer.WriteEndArray();
+                    }
+                    else
+                    {
+                        writer.WriteStartArray("rewards");
+
+                        foreach (string reward in collection.Rewards)
+                        {
+                            writer.WriteStringValue(reward.Trim());
+                        }
+
+                        writer.WriteEndArray();
+                    }
+
                     writer.WriteEndObject();
                 }
 
@@ -1076,7 +1129,8 @@ namespace Server.Crucible.Frameworks.Events
                 {
                     Map = StringOf(collection, "map"),
                     Required = IntOf(collection, "required", 10),
-                    AllowCrafted = BoolOf(collection, "allowCrafted", true)
+                    AllowCrafted = BoolOf(collection, "allowCrafted", true),
+                    DonationOnly = BoolOf(collection, "donationOnly", false)
                 };
 
                 //
@@ -1127,7 +1181,8 @@ namespace Server.Crucible.Frameworks.Events
                             {
                                 Item = StringOf(drop, "item"),
                                 Chance = DoubleOf(drop, "chance", 0.05),
-                                TurnIn = BoolOf(drop, "turnIn", true)
+                                TurnIn = BoolOf(drop, "turnIn", true),
+                                Points = IntOf(drop, "points", 1)
                             });
                     }
                 }
@@ -1168,6 +1223,46 @@ namespace Server.Crucible.Frameworks.Events
                         {
                             entry.Rewards.Add(rewardId);
                         }
+                    }
+                }
+
+                //
+                // "prizes" is the priced shape. An element may be an object
+                // { item, points } or a bare string, which costs `required`,
+                // so the two shapes and the older list can live side by side
+                // in documents without a migration.
+                //
+                if (collection.TryGetProperty("prizes", out JsonElement prizes) &&
+                    prizes.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement prize in prizes.EnumerateArray())
+                    {
+                        string prizeId = null;
+                        int prizePoints = Math.Max(1, entry.Required);
+
+                        if (prize.ValueKind == JsonValueKind.String)
+                        {
+                            prizeId = prize.GetString();
+                        }
+                        else if (prize.ValueKind == JsonValueKind.Object)
+                        {
+                            prizeId = StringOf(prize, "item");
+                            prizePoints = IntOf(prize, "points", entry.Required);
+                        }
+
+                        prizeId = (prizeId ?? string.Empty).Trim();
+
+                        if (prizeId.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        entry.Prizes.Add(
+                            new EventPrize
+                            {
+                                Item = prizeId,
+                                Points = Math.Max(1, prizePoints)
+                            });
                     }
                 }
 

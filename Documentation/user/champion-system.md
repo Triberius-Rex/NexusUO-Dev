@@ -14,8 +14,9 @@ An altar does not need starting: the shard switches on every altar that has no
 `GroupName` at load, and again on each rotation. It then runs continuously:
 
 1. The altar restarts after a pause (ten minutes by default, and configurable per
-   altar), lighting a random number of red skulls: none one start in four, one to
-   three for the middle half of starts, four one start in ten.
+   altar), lighting a random number of red skulls: none on half the starts, one or
+   two on a quarter each, three on three starts in twenty, four on one start in
+   ten.
 2. Monsters of the current rank spawn around the altar inside its spawn area.
 3. **Every creature of the current rank that dies counts**, whoever killed it.
 4. White skulls light as the count climbs - one per fifth of the quota.

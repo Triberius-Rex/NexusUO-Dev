@@ -105,7 +105,7 @@ objects and a total of three keeps three, and chooses which three from the
 nineteen.
 
 That total is a field in `Spawns/all_spawns.json` called `TotalCap`. Missing or
-`0` means "no total", which is what every node has today. A positive number is
+`0` means "no total": each entry fills on its own. A positive number is
 the most the node holds at once; each free slot is then filled from the node's own
 entries, and an entry with a bigger `Weight` turns up more often.
 

@@ -881,17 +881,15 @@ made by the kill, and item graphs have no event binding.
 - Every node declares its properties, so an unknown property is now a save
   error. The six vocabulary choices (`SKILLS` and the rest) are still checked
   only as text, because their lists live in the page.
-- `FindDependants` prefers the content graph and falls back to matching the id as
-  raw text, which can still report a false reference if the id appears as an
-  unrelated value and the graph has no entry.
 - Property reads instantiate types; classes with side-effecting constructors may
   create transient objects. `[PrototypeInfo` builds one temporary creature to
   report a tribe and deletes it in a `finally`, so a heavy constructor is
   reported as an unknown group rather than taking the command down. The `Mobile`
   constructor registers that instance with `World` and `Delete()` removes it, so
   a report that lands during a save queues behind the save.
-- `*.json` is git-ignored (`.gitignore:56`), so `Encyclopedia/*.json` is
-  unversioned until an ignore exception is added.
+- `*.json` is git-ignored (`.gitignore:78`) with an exception for
+  `Encyclopedia/**` (`.gitignore:91`), so authored definitions are tracked while
+  the spawn database is not.
 - `PrototypeVendor` stock is instance data applied at spawn: editing a
   definition only restocks *future* vendors, not the ones already standing in
   the world.

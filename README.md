@@ -9,7 +9,7 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
-![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2014%20files-orange)
+![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2015%20files-orange)
 
 </div>
 
@@ -19,10 +19,11 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: **15 C# files in `Server/`
-differ from upstream** — fourteen modified, +678/−38, and one new, a 168-line login throttle —
-which is 0.25 % of upstream's C# files. The changes are the Linux portability layer, four event
-hooks, a region-path fix, one config-backed constant and the throttle. Everything else is new
+**This is not a technological fork.** The engine is still TrueUO's: **14 C# files in `Server/`
+differ from upstream** — thirteen modified, +667/−29, and one new, a 168-line login throttle —
+which is 15 paths with `Server.csproj`, or 0.25 % of upstream's C# files. The changes are the
+Linux portability layer, four event hooks, a region-path fix, one config-backed constant and the
+throttle. Everything else is new
 work sitting *beside* the core rather than inside it, which is what keeps a future upstream merge
 a merge and not an archaeology project.
 
@@ -56,37 +57,38 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 | | |
 | --- | --- |
-| Engine divergence | 15 C# files against upstream, +678/−38, plus a new 168-line file — **0.25 %** of upstream's C# files |
-| Crucible (server side) | 55 files, 28,365 lines: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 84 files — 83 source at 39,480 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Engine divergence | 14 C# files against upstream — 13 modified (+667/−29) plus a new 168-line throttle — **0.25 %** of upstream's C# files |
+| Crucible (server side) | 55 files, 28,377 lines: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 84 files — 83 source at 39,899 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
 | Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 35 engineering documents, one per distributed system, plus 25 end-user guides |
-| Tests | 47 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates |
+| Documentation | 39 engineering documents, one per distributed system, plus 29 end-user guides |
+| Tests | 54 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion |
 
 ## The distance to TrueUO
 
-Measured 2026-12-11 at `53ab3f0` against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06). Upstream
-had not moved since the November import, so every difference below is this tree's work and none of
+Measured 2026-12-11 on the tree that carries this change, against `TrueUO/TrueUO` `master`
+`7827f45` (2026-12-06), checked again with a fresh clone that day. Upstream had not moved since
+the November import, so every difference below is this tree's work and none of
 it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
 [divergence-audit.md](Documentation/Engineering/divergence-audit.md).
 
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,793 files (6,360 `.cs`) |
+| Our tree | 6,796 files (6,361 `.cs`) |
 | Identical paths | 6,327 |
-| Paths that differ | **486** = 7.6 %: 377 new, 89 modified, 20 removed |
-| `.cs` paths that differ | **342** of 6,097 = 5.6 % |
-| Engine core (`Server/`) | **15 `.cs`**: 14 modified (+678/−38) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.25 %** |
-| Lines in new files | +379,829 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **68.7 %** of every new line |
+| Paths that differ | **489** = 7.6 %: 380 new, 89 modified, 20 removed |
+| `.cs` paths that differ | **343** of 6,097 = 5.6 % |
+| Engine core (`Server/`) | **14 `.cs`**: 13 modified (+667/−29) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.25 %** |
+| Lines in new files | +387,032 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **67.4 %** of every new line |
 
-Read the last row first. Strip the spawn XML and the favicon and the fork is about 112,000 lines of
+Read the last row first. Strip the spawn XML and the favicon and the fork is about 119,000 lines of
 code, tools and documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 377 new paths land beside upstream untouched, so the work is the 89
+**What a merge would cost:** 380 new paths land beside upstream untouched, so the work is the 89
 modified paths — 15 of them engine files, every hunk additive or guarded. Upstream moved two commits
 and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
@@ -119,6 +121,8 @@ document for each.
 - **Event engine and quest engine** — timed events with phases and rewards
   ([event-engine.md](Documentation/Engineering/event-engine.md)), and quests with objectives and a
   hand-off to a player ([quest-engine.md](Documentation/Engineering/quest-engine.md)).
+- **Community collections** — the Moonglow Zoo and Vesper Museum donation boxes, with
+  the cages fed by spawn nodes ([community-collections.md](Documentation/Engineering/community-collections.md)).
 - **Tribes and tribe tools** — opposition pairings ([tribes.md](Documentation/Engineering/tribes.md))
   and a browser editor for them ([tribe-tools.md](Documentation/Engineering/tribe-tools.md)).
 - **Factions** — the ServUO faction war, four factions and eight towns, ported as an alternative to
@@ -156,9 +160,10 @@ document for each.
   and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
 - **Config reference** — 32 files and 162 keys, with the two ways a setting is silently ignored
   ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 47 unit tests in `Server.Tests` cover the rules that break quietly: password
+- **Tests** — 54 unit tests in `Server.Tests` cover the rules that break quietly: password
   hashing, the sign-in limit, session cookies, the faction switch, the Discord token, content
-  revisions, tribe declarations, script-index duplicates and the profile skill rules.
+  revisions, tribe declarations, script-index duplicates, the profile skill rules and the spawn
+  converter.
 
 ## Requirements
 
@@ -225,7 +230,7 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 14 files diverged from upstream
+Server/              engine core (TrueUO), 14 C# files diverged from upstream
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
@@ -255,6 +260,7 @@ One file name per system, in two trees:
 | [node-survey.md](Documentation/Engineering/node-survey.md) | Inventory of the behaviour graph behind the definitions |
 | [config.md](Documentation/Engineering/config.md) | How config keys resolve, and the two silent failure modes |
 | [accounts.md](Documentation/Engineering/accounts.md) | Password hashing, the way back, and the sign-in limit |
+| [bans-and-firewall.md](Documentation/Engineering/bans-and-firewall.md) | Account bans, address blocks and how to undo them |
 | [script-index.md](Documentation/Engineering/script-index.md) | Script load order and how to disable a file |
 | [spawn-engine.md](Documentation/Engineering/spawn-engine.md) | The JSON spawn engine that replaced the timer-driven spawner |
 | [spawn-regions.md](Documentation/Engineering/spawn-regions.md) | Authoring spawns by area, and the region export |
@@ -275,6 +281,8 @@ One file name per system, in two trees:
 | [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store's stock and pricing |
 | [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
 | [map-rendering.md](Documentation/Engineering/map-rendering.md) | The world map and the density overlay |
+| [echo-of-mondain.md](Documentation/Engineering/echo-of-mondain.md) | The Echo of Mondain encounter |
+| [moving-fire-wall.md](Documentation/Engineering/moving-fire-wall.md) | The moving fire wall |
 | [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
 | [web-access.md](Documentation/Engineering/web-access.md) | Seer access to the web console: route gates, session rules, what a guest may open |
 | [discord-status.md](Documentation/Engineering/discord-status.md) | The token-guarded status address a Discord bot polls |
@@ -299,7 +307,7 @@ carry the same grant:
 - **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
   later**. They came in with the TrueUO import, which ships them the same way.
 - **20 inherited RunUO files** say GPL **v2 or later**.
-- **About 6,250 files** carry no header. They take the notice that shipped with TrueUO, which says
+- **About 6,350 files** carry no header. They take the notice that shipped with TrueUO, which says
   "version 2 … or any later version", and GPL v2 §9 gives the recipient that choice when no
   version is specified.
 

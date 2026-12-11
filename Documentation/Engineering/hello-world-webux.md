@@ -460,7 +460,7 @@ rotate names to escape it.
 - Character profiles added to `/commands` on 2026-12-09: the `Character profiles` section from
   `Documentation/user/commands.md` (2 rows, `[PublicChar` and `[PrivateChar`) sits between Ultima
   Store and Diagnostics, with its own nav entry, and **My Characters** joined the `Hello World`
-  group in all thirteen sidebars. Checked by inspection: 16 `<article>` elements, 15 of them
+  group in all twelve sidebars (`login.html` has none). Checked by inspection: 16 `<article>` elements, 15 of them
   command sections; 15 `<table class="cmd-table">`, 134 `<tr>`, 351 `<td>`, 185 `<code>` spans;
   15 `<h2>` and 15 nav anchors, none without a target; no duplicate ids; CRLF throughout. Only
   `.html` changed, so no build. **Not run**: the page was not opened in a browser on a shard

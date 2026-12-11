@@ -43,7 +43,7 @@ says how to make one.
 
 ## Every file and every key
 
-`Documentation/user/config.md` lists all 30 files in this folder, every key in
+`Documentation/user/config.md` lists all 32 files in this folder, every key in
 each one, its built-in default, what it does, and the keys that nothing reads.
 Start there before changing a value.
 

@@ -3,7 +3,7 @@
 ## Purpose
 
 The repository is published under GPL v3, but its files do not all carry the same grant: 8 say
-v3-or-later, 20 say v2-or-later, and about 6,250 carry no header at all. This document records what
+v3-or-later, 20 say v2-or-later, and about 6,350 carry no header at all. This document records what
 is actually in the tree, where the unlabelled content came from, why v3 is the label that covers
 it, and which questions are still open.
 
@@ -24,7 +24,7 @@ Counted with `grep -rl 'GNU General Public License' --include='*.cs' Server Scri
 | --- | --- | --- |
 | RunUO-era gumps (`Server/Gumps/*`) | 20 | GPL **v2 or later** |
 | ModernUO (`Server/HashUtility.cs`, `Server/Logging/{ILogger,LogFactory,SerilogLogger}.cs`, `Server/Timer/{Timer,Timer.DelayCall,Timer.DelayStateCall,Timer.TimerWheel}.cs`) | 8 | GPL **v3 or later** |
-| Everything else | ~6,250 | no header; takes the v2-or-later notice TrueUO shipped |
+| Everything else | ~6,350 | no header; takes the v2-or-later notice TrueUO shipped |
 
 ## Upstream: what TrueUO licenses
 
@@ -40,7 +40,7 @@ TrueUO's source files are not all unheadered either. 28 `.cs` files carry a GPL 
 | --- | --- |
 | "version 2 … or any later version" (`Server/Gumps/*`) | 20 |
 | "version 3 … or any later version" (the ModernUO files) | 8 |
-| no header | ~6,250 |
+| no header | ~6,070 |
 
 Consequence: the unheadered bulk does **not** default to v2 only. Two things point the other way:
 
@@ -107,7 +107,10 @@ statement of why, which claims more than the files say and settles nothing.
 `Spawns/AccurateSpawn.xml` was the only file in the tree with no recorded origin. The owner has
 since said what it is: an export of this shard's own spawn data, started from the stock
 XMLSpawners spawn set, edited by hand and written out as a single file. So there is no upstream
-file to match and no single author to credit for it. The rest of the directory is settled.
+file to match and no single author to credit for it. `Spawns/OverlandRegs.xml` has no upstream match
+either: it is not in ServUO `pub57` under `Spawns/` or `RevampedSpawns/`, and not in
+TrueUO, so its origin is unrecorded. `Spawns/AccurateSpawn.rar` sits beside it, added
+in the 2026-12-11 commit. The other twenty files are settled.
 
 ### The other 20 files are ServUO's
 
@@ -118,7 +121,7 @@ file name in the directory matches ServUO's `Spawns/` or `RevampedSpawns/` listi
 `TheExodusEncounterQuest`, `TreasuresOfKotl`, `twistedweald`, `underworld`, `doom`,
 `BlackthornDungeonAgent`, `BlackthornDungeonCreature`, `DespiseRevamped`, `ShameRevamped`,
 `WrongRevamped`, `Destard`. They are covered by ServUO's GPL-2.0 repository license. Some differ
-from the current `pub57` bytes (`trammel.xml`, `termar.xml`, `tokuno.xml` all differ), which means
+from the current `pub57` bytes (`trammel.xml`, `termur.xml`, `tokuno.xml` all differ), which means
 they were taken from an older snapshot — that is normal for spawn data and does not change the
 license, but it does mean they are not the newest revision.
 
@@ -214,7 +217,7 @@ it has: re-export the spawn data and update the numbers here.
   a standard v2 `LICENSE`; `ServUO/ServUO` is public with GPL-2.0, and its `Spawns/` and
   `RevampedSpawns/` listings match our file names.
 - **Re-checked against upstream**, 2026-12-09 (`7827f45`): 28 `.cs` files in TrueUO carry a GPL
-  header — 20 v2-or-later, 8 v3-or-later — and the other ~6,250 carry none. TrueUO's `LICENSE` is
+  header — 20 v2-or-later, 8 v3-or-later — and the other ~6,070 carry none. TrueUO's `LICENSE` is
   byte-identical to ours, and its appendix is filled in with "TrueUO Repository / Copyright (C)
   2021 TrueUO" and the "or any later version" notice. Read with GPL v2 §9, that notice makes the
   unheadered files v2-or-later, not v2 only. The earlier "v2 only, full stop" conclusion was wrong

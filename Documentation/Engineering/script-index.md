@@ -2,7 +2,7 @@
 
 ## Purpose and the problem it solves
 
-The shard compiles 6,178 `.cs` files into two assemblies, and nothing could list
+The shard compiles 6,378 `.cs` files into two assemblies, and nothing could list
 them. A creator who heard "there is a `LordSoth` in `Scripts/Custom/DeathKnight`"
 had to know the name already, or read the source tree. The Lab could list the
 types constructible from one base type (`/api/proto/catalog?type=...`), but not
@@ -25,8 +25,10 @@ behaviour, capabilities or node types — see "What it deliberately is not".
 | `Server/Crucible/Pages/prototyping-lab.html` | "Script index" panel in the definition column, its CSS, and the fetch helpers |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeApi.cs` | Unchanged; the panel reuses `/api/proto/properties?type=` through the existing "Load inherited fields" path |
 
-No file under `Server/` was changed. `ScriptCompiler`, `CommandSystem`,
-`WebSessions` and `IKestrelApi` are only read.
+The feature itself changed no file under `Server/`; the one later change there is
+`Server/Crucible/Frameworks/Kestrel/KestrelHost.cs`, which gained the Seer gate for
+`/api/scripts/`. `ScriptCompiler`, `CommandSystem`, `WebSessions` and `IKestrelApi`
+are only read.
 
 ## How it works
 
@@ -107,7 +109,7 @@ Search results render straight into `#protoScriptResults` instead of calling
   dependency, parse 6,100 files, and buy only *intent*, which is the part that
   cannot be trusted without execution.
 - **A separate `/api/scripts/` prefix.** `PrototypeApi` claims all of
-  `/api/proto/`, so a new route there would have meant editing a 2,400-line file
+  `/api/proto/`, so a new route there would have meant editing a 2,791-line file
   and the Seer gate would have been inherited by accident. A separate prefix
   keeps the feature self-contained and removable.
 - **The host owns the level.** `KestrelHost.RequiredAccess` returns

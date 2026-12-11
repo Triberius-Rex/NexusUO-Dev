@@ -31,6 +31,14 @@ namespace Server.Crucible.Frameworks.Events
         // True when the collector takes this item toward `Required`.
         public bool TurnIn { get; set; } = true;
 
+        //
+        // What one of this item is worth at the collector. A donation event
+        // needs this: a pile of gold and a rare treasure cannot be the same
+        // price. Default 1 keeps every document written before the field
+        // behaving exactly as it did.
+        //
+        public int Points { get; set; } = 1;
+
         public bool IsConfigured => !string.IsNullOrWhiteSpace(Item);
 
         public string ItemLabel
@@ -49,6 +57,28 @@ namespace Server.Crucible.Frameworks.Events
                 return string.IsNullOrWhiteSpace(name) ? id : name;
             }
         }
+    }
+
+    //
+    // One prize and what it costs in points.
+    //
+    // The reward list used to be a list of names all costing `Required`.
+    // A donation event wants a price on each one, so a robe can cost 500
+    // and a rare blade 5,000. A document from before the field loads as a
+    // list of prizes that all cost `Required`, so nothing changes for it.
+    //
+    public sealed class EventPrize
+    {
+        public string Item { get; set; } = string.Empty;
+
+        public int Points { get; set; } = 1;
+
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(Item);
+
+        public string ItemLabel =>
+            string.IsNullOrWhiteSpace(Item)
+                ? "prize"
+                : EventCollection.DisplayName(Item);
     }
 
     //
@@ -114,6 +144,82 @@ namespace Server.Crucible.Frameworks.Events
         // for every item type.
         //
         public bool AllowCrafted { get; set; } = true;
+
+        //
+        // True for a donation event: the items are handed in, not dropped by
+        // kills. The kill-drop roll is skipped, the collector still takes the
+        // items from a backpack, and `chance` stops mattering.
+        //
+        public bool DonationOnly { get; set; }
+
+        public const int MaxPrizePoints = 1000000;
+
+        public List<EventPrize> Prizes { get; } =
+            new List<EventPrize>();
+
+        //
+        // The prizes the collector offers and what each costs. A document
+        // that only carries the older `rewards` list has no prices, so every
+        // reward costs `Required` - the old rule, kept for those documents.
+        //
+        public IEnumerable<EventPrize> RewardOptions
+        {
+            get
+            {
+                bool priced = false;
+
+                foreach (EventPrize prize in Prizes)
+                {
+                    if (prize == null || !prize.IsConfigured)
+                    {
+                        continue;
+                    }
+
+                    priced = true;
+
+                    yield return prize;
+                }
+
+                if (priced)
+                {
+                    yield break;
+                }
+
+                foreach (string reward in Rewards)
+                {
+                    if (string.IsNullOrWhiteSpace(reward))
+                    {
+                        continue;
+                    }
+
+                    yield return new EventPrize
+                    {
+                        Item = reward.Trim(),
+                        Points = Math.Max(1, Required)
+                    };
+                }
+            }
+        }
+
+        public int CheapestPrize
+        {
+            get
+            {
+                int cheapest = 0;
+
+                foreach (EventPrize prize in RewardOptions)
+                {
+                    int price = Math.Max(1, prize.Points);
+
+                    if (cheapest == 0 || price < cheapest)
+                    {
+                        cheapest = price;
+                    }
+                }
+
+                return cheapest;
+            }
+        }
 
         public bool IsConfigured =>
             Drops.Any(drop => drop != null && drop.IsConfigured);
@@ -230,7 +336,9 @@ namespace Server.Crucible.Frameworks.Events
                      .Select(
                          drop =>
                              $"'{drop.ItemLabel}' at {drop.Chance:P0}" +
-                             (drop.TurnIn ? string.Empty : " to keep")));
+                             (drop.TurnIn
+                                 ? $" for {drop.Points} pts"
+                                 : " to keep")));
 
             if (drops.Length == 0)
             {
@@ -272,6 +380,46 @@ namespace Server.Crucible.Frameworks.Events
             }
 
             return false;
+        }
+
+        //
+        // What this item is worth when the collector takes it. The
+        // best-paying matching row wins, so a plain class row and a
+        // definition row can both name the same item without the cheaper row
+        // deciding the price. Callers check IsTurnIn first, which is what
+        // enforces allowCrafted.
+        //
+        // A pile goes in as one click, so it pays for every unit in it: a
+        // stack of 5,000 gold at 1 point is 5,000 points. A single item is
+        // one unit whatever its Amount says, because Amount above 1 on a
+        // non-stackable item describes a pile the item does not have.
+        //
+        public int PointsFor(Item item)
+        {
+            if (item == null || item.Deleted)
+            {
+                return 0;
+            }
+
+            int best = 0;
+
+            foreach (EventCollectionDrop drop in TurnInDrops)
+            {
+                if (Matches(item, drop.Item))
+                {
+                    best = Math.Max(best, Math.Max(1, drop.Points));
+                }
+            }
+
+            if (best == 0)
+            {
+                return 0;
+            }
+
+            long units = item.Stackable ? Math.Max(1, item.Amount) : 1;
+            long total = best * units;
+
+            return (int)Math.Min(int.MaxValue, total);
         }
 
         //

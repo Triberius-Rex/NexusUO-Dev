@@ -16,9 +16,9 @@ line per pair, and every change meant a rebuild and a restart.
 
 ## The file
 
-`Data/Tribes.json` holds ten groups and five hostile pairs. Two of them, exactly
-as the file writes them (it also carries Fey, GrayGoblin, GreenGoblin, Ophidian,
-Predator, Prey, Terathan and Undead):
+`Data/Tribes.json` holds eleven groups and six hostile pairs. Two of them, exactly
+as the file writes them (it also carries Dragons, Elemental, GrayGoblin,
+GreenGoblin, Ophidian, Predator, Prey, Terathan and Undead):
 
 ```json
 {

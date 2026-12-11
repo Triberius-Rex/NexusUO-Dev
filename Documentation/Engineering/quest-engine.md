@@ -510,8 +510,8 @@ and the comma-separated `requires` list as those document fields.
   rewards were handed out, and the steps before it had been offered in order, so
   `requires` gating and the `next` auto-offer both ran in a shard. Which
   objective kind ticked to get there is not recorded in the report.
-  `Saves/Quests/PrototypeQuests.bin` still holds only
-  `hunt-orcish-necromancers`, so the crash left no history to clear for the chain.
+  `Saves/Quests/PrototypeQuests.bin` holds four records for serial `0xB8C0`,
+  written by the chain run.
 - **Still not verified:** a `visit` completion, a version 1 quest stream round
   trip, and any `[PrototypeQuest chain` or `[PrototypeQuest validate` output.
   Serialisation is additive over version 0 by inspection, not by test.
@@ -594,10 +594,9 @@ and the comma-separated `requires` list as those document fields.
 - `PointsSystem.CompleteQuest(Owner, GetType())` records every prototype quest
   under the single `PrototypeQuest` type, so point systems cannot tell two
   documents apart.
-- The content registry still does not index quest documents: `ContentKind.Quest`
-  exists and `DefinitionContentSource.KindOf` maps `"quest"`, but no source
-  contributes quest descriptors, so `[ContentRegistry dependants` cannot answer
-  "which quest targets this creature".
+- `QuestContentSource` contributes quest documents as `quest:<id>` descriptors, so
+  `[ContentRegistry dependants` can answer "which quest targets this creature".
+  Chain links still resolve with a plain `File.Exists`.
 - A `PrototypeQuester` spawned by a definition gets its name and body from the
   normal spawner path, but the stock vendor body/outfit may not be what the
   author expects; there is no quester-specific appearance handling.
@@ -609,20 +608,9 @@ and the comma-separated `requires` list as those document fields.
 
 ## Next steps
 
-1. Run the first vertical slice in a shard: spawn a `PrototypeQuester` from a
-   definition, offer `hunt-orcish-necromancers`, kill five definition-backed
-   Orcish Necromancers, confirm the log, completion, gold and ring, then save,
-   restart and confirm the quest and its restart lock survive.
-2. Run the `circle-of-rot` chain: obtain ten bones, confirm the count ticks and
-   the first step completes, confirm the second is offered on the spot, deliver
-   the writ back to the same giver, confirm the third unlocks, then save,
-   restart and confirm the running step and its `requires` history survive.
-3. Index quest documents in the content registry (a `QuestContentSource`) so
-   reference validation and `dependants` cover quests - including chain links,
-   which currently resolve with a plain `File.Exists`.
-4. Give `obtain` a consumption step (a `consume` flag) and `visit` a movement
+1. Give `obtain` a consumption step (a `consume` flag) and `visit` a movement
    hook, so "bring me ten bones" means handing them over and a visit cannot be
    missed between ticks.
-5. Extend the builder with the first runtime slice: a "spawn a quester here"
+2. Extend the builder with the first runtime slice: a "spawn a quester here"
    and "offer this quest to me" action, so authoring and testing stop needing
    two windows.

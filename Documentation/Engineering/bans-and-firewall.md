@@ -253,8 +253,6 @@ reaches step 2 or 3.
   `Login: 127.0.0.1: Valid credentials for 'BuffyStaff'` and then
   `Client: 127.0.0.1: Entered World (0x2D34 "BuffyStaff")`. So the whole chain - ban,
   refusal, unban, normal login - ran in one sitting on this build.
-  No account was signed in with the banned name during the test, so the refusal
-  at login was not seen.
 - **Not verified:** a ban surviving a restart, because the shard has not been
   restarted since a saved ban; and every temporary refusal (`LoginThrottle`,
   `AccountAttackLimiter`, `IPLimiter`), which no run has produced. Those rows of

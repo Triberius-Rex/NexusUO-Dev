@@ -24,8 +24,8 @@ instead of one hash.
 
 Callers of `SetPassword` and `CheckPassword`:
 
-- `AccountHandler` lines 164, 259 and 324: game client login and account creation.
-- `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs:219`: web sign in.
+- `AccountHandler` lines 165, 281 and 363: game client login and account creation.
+- `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs:221`: web sign in.
 - `Scripts/Services/RemoteAdmin/PacketHandlers.cs:170` and `Network.cs:190`.
 - `Scripts/Gumps/AdminGump.cs:2369`: a staff member sets another account's password.
 - The `[password` command, only when `PasswordCommandEnabled=True`.
@@ -170,7 +170,8 @@ a note (nothing changes for a shard owner who never reads the note).
   seconds, so a test of it would have to wait that long or the shipping code
   would need an injectable clock.
 - A merge from TrueUO can still remove the tests themselves. The protection is
-  that `Server.Tests` now sits in `NexusUO.sln`, so a solution build runs them.
+  that `Server.Tests` now sits in `NexusUO.sln`, so a solution build compiles them and
+  `dotnet test` runs them.
 - Next step: decide what to do about the self-signed certificate. Import it into
   the operating system's trust store so the browser stops warning, or replace it
   with one from a real certificate authority if the panel is reachable from
