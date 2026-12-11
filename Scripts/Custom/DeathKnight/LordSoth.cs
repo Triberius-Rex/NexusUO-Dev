@@ -52,10 +52,10 @@ namespace Server.Mobiles
             SetDex(121, 170);
             SetInt(498, 657);
 
-            SetHits(12000, 15000);
+            SetHits(12000);
             SetStam(102, 300);
 
-            SetDamage(10, 20);
+            SetDamage(25, 35);
 
             SetDamageType(ResistanceType.Physical, 50);
             SetDamageType(ResistanceType.Energy, 50);
@@ -66,16 +66,16 @@ namespace Server.Mobiles
             SetResistance(ResistanceType.Poison, 60, 70);
             SetResistance(ResistanceType.Energy, 60, 70);
 
-            SetSkill(SkillName.Parry, 150.0);
-            SetSkill(SkillName.Swords, 150.0);
-            SetSkill(SkillName.Tactics, 150.0);
-            SetSkill(SkillName.Anatomy, 150.0);
-            SetSkill(SkillName.Magery, 150.0);
-            SetSkill(SkillName.SpiritSpeak, 150.0);
-            SetSkill(SkillName.Healing, 150.0);
-            SetSkill(SkillName.EvalInt, 150.0);
-            SetSkill(SkillName.MagicResist, 250.0);
-            SetSkill(SkillName.Chivalry, 500.0);
+            SetSkill(SkillName.Parry, 120.0);
+            SetSkill(SkillName.Swords, 120.0);
+            SetSkill(SkillName.Tactics, 120.0);
+            SetSkill(SkillName.Anatomy, 100.0);
+            SetSkill(SkillName.Magery, 120.0);
+            SetSkill(SkillName.SpiritSpeak, 100.0);
+            SetSkill(SkillName.Healing, 100.0);
+            SetSkill(SkillName.EvalInt, 120.0);
+            SetSkill(SkillName.MagicResist, 150.0);
+            SetSkill(SkillName.Chivalry, 120.0);
 
             Fame = 25000;
             Karma = -25000;

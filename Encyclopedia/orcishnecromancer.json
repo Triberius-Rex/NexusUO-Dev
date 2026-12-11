@@ -20,23 +20,10 @@
   "editor": "hello-world/prototyping-lab",
   "nodes": [
     {
-      "id": "n1",
-      "type": "creature.spawn",
-      "title": "Spawn Creature",
-      "x": 51,
-      "y": 66,
-      "props": {
-        "type": "AncientLich",
-        "count": 1,
-        "name": "Orcish Necromancer",
-        "hue": 763
-      }
-    },
-    {
       "id": "n2",
       "type": "creature.tribe",
       "title": "Set Tribe",
-      "x": 375,
+      "x": 366,
       "y": 63,
       "props": {
         "group": "Orc"
@@ -63,8 +50,8 @@
       "id": "n4",
       "type": "loot.pack",
       "title": "Add Loot Pack",
-      "x": 397,
-      "y": 492,
+      "x": 372,
+      "y": 196,
       "props": {
         "pack": "UltraRich",
         "amount": 10,
@@ -75,16 +62,16 @@
       "id": "n5",
       "type": "event.onDeath",
       "title": "On Death",
-      "x": -21,
-      "y": 484,
+      "x": 65,
+      "y": 188,
       "props": {}
     },
     {
       "id": "n6",
       "type": "loot.gold",
       "title": "Pack Gold",
-      "x": 785,
-      "y": 495,
+      "x": 653,
+      "y": 195,
       "props": {
         "min": 5000,
         "max": 15000
@@ -94,8 +81,8 @@
       "id": "n7",
       "type": "creature.identity",
       "title": "Set Identity",
-      "x": 378,
-      "y": 221,
+      "x": 69,
+      "y": 66,
       "props": {
         "name": "Orcish Necromancer",
         "title": "",
@@ -107,8 +94,8 @@
       "id": "n8",
       "type": "ability.powerWordKill",
       "title": "Power Word Kill",
-      "x": 975,
-      "y": 80,
+      "x": 918,
+      "y": 63,
       "props": {
         "radius": 10,
         "damageMin": 50000,
@@ -122,16 +109,6 @@
     }
   ],
   "connections": [
-    {
-      "from": {
-        "node": "n1",
-        "pin": 0
-      },
-      "to": {
-        "node": "n2",
-        "pin": 0
-      }
-    },
     {
       "from": {
         "node": "n2",
@@ -164,26 +141,6 @@
     },
     {
       "from": {
-        "node": "n5",
-        "pin": 0
-      },
-      "to": {
-        "node": "n1",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
-        "node": "n1",
-        "pin": 0
-      },
-      "to": {
-        "node": "n7",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
         "node": "n3",
         "pin": 0
       },
@@ -194,6 +151,6 @@
     }
   ],
   "meta": {
-    "updated": "2026-12-06T09:34:47.160Z"
+    "updated": "2026-12-11T09:29:26.331Z"
   }
 }

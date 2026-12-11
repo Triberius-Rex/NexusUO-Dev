@@ -237,6 +237,7 @@ directory of every player character on the shard, with its full skills. See
 | `[xmlsave <file>` | Administrator | Saves every XmlSpawner on your current map to a file. |
 | `[xmlfind` | GameMaster | Searches spawners, items and creatures by type, name and properties. |
 | `[xmlset <property> <value>` | Administrator | Then target: sets a property by name on the object you target. |
+| `[Unfirewall [address]` | Administrator | With no argument it lists the firewall entries. With an address, a range (`10.0.0.0/24`) or a pattern (`10.0.0.*`), it removes that entry so the address can connect again. |
 
 ## Cautions
 

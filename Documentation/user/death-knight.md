@@ -21,12 +21,12 @@ Only as a champion. He does not roam and is not part of any wilderness spawn.
 
 | | |
 | --- | --- |
-| Hits | 12,000 - 15,000 |
+| Hits | 12,000 |
 | Str / Dex / Int | 488-620 / 121-170 / 498-657 |
-| Damage | 10-20, split physical and energy |
+| Damage | 25-35, split physical and energy |
 | Resists | 60-70 in every element, immune to lethal poison |
-| Weapon skills | Swords, Tactics, Parry, Anatomy at 150 |
-| Magic | Magery, Eval Int, Spirit Speak, Healing at 150; Magic Resist 250; Chivalry 500 |
+| Weapon skills | Swords, Tactics and Parry at 120; Anatomy at 100 |
+| Magic | Magery and Eval Int at 120; Spirit Speak and Healing at 100; Magic Resist 150; Chivalry 120 |
 | Fame / Karma | 25,000 / -25,000 |
 | Mount | Always rides a Nightmare |
 | Flagged | Always a murderer; auto-dispels summons |
@@ -90,8 +90,18 @@ Player-visible differences worth knowing, all of them fixes rather than redesign
   other sword.
 - Undead knights always have a name.
 
-His numbers - hits, the Nightmare, the one-in-twenty-five spare blade - are the
-pack's own and were kept as authored.
+His hits and damage now match the other champions: 12,000 hits, which is what
+Barracoon, Mephitis and Lord Oaks use, and 25-35 damage, which is Neira's and
+Semidar's band. The pack gave him 12,000-15,000 hits and only 10-20 damage. The
+Nightmare mount and the one-in-twenty-five spare blade are the pack's own and
+were kept as authored.
+
+His skills now sit at the top of the champion band, 100 to 150, where they used
+to be flat 150 with Magic Resist 250 and Chivalry 500.
+
+Power Word Kill is unchanged on purpose. Below 250 hits he can kill any player
+within one tile with one word, for 50,000-60,000 damage, at most once every 15
+minutes. That one shot is his design, not a leftover.
 
 ## Limits
 

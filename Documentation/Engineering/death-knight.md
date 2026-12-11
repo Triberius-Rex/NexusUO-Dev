@@ -65,9 +65,43 @@ additions were merged.
   `Deserialize` were removed; they only restored weights for saves from a
   different weight system.
 
-Kept as authored: Soth's 12,000-15,000 hits, the Nightmare mounts, the
-1-in-25 spare blade in his loot, `UniqueList = FangOfRactus`, and the
-`MonsterStatuetteType.Slime` decoration.
+Kept as authored: the Nightmare mount, the 1-in-25 spare blade in his loot,
+`UniqueList = FangOfRactus`, and the `MonsterStatuetteType.Slime` decoration.
+His hits and damage were not kept; see the next section.
+
+## Champion comparison
+
+Measured against the champions in `Scripts/Mobiles/Bosses/` on 2026-12-11:
+
+| Champion | Hits | Damage | Str | Dex | Int |
+| --- | --- | --- | --- | --- | --- |
+| Barracoon | 12,000 | 29-38 | 283-425 | 72-150 | 505-750 |
+| Mephitis | 12,000 | 21-33 | 505-1,000 | 102-300 | 402-600 |
+| Neira | 4,800 | 25-35 | 305-425 | 72-150 | 505-750 |
+| Rikktor | 15,000 | 28-55 | 701-900 | 201-350 | 51-100 |
+| Semidar | 10,000 | 29-35 | 502-600 | 102-200 | 601-750 |
+| Lord Oaks | 12,000 | 21-33 | 403-850 | 101-150 | 503-800 |
+| Lord Soth, before | 12,000-15,000 | 10-20 | 488-620 | 121-170 | 498-657 |
+| Lord Soth, now | 12,000 | 25-35 | 488-620 | 121-170 | 498-657 |
+
+- **Hits.** The pack gave him a random band whose top, 15,000, was Rikktor's
+  ceiling and above every other champion's single value. Four of the six
+  champions use a flat 12,000, so he uses 12,000.
+- **Damage.** 10-20 was below all six (21-55). 25-35 is Neira's and Semidar's
+  band and sits in the middle of the champion range.
+- **Attributes.** Strength, dexterity and intelligence were already inside the
+  champion spread and are unchanged; so are stamina (102-300) and the resistance
+  block (60-70 on all five), which is on the high side of the pack but within it.
+- **Skills.** They were flat 150, with `MagicResist 250.0` and
+  `Chivalry 500.0`, where the champions sit at 90-160. Now: Swords, Tactics and
+  Parry at 120, Magery and Eval Int at 120, Magic Resist at 150 (Neira's value,
+  and under Rikktor's 160 ceiling), Chivalry at 120 (above Lord Oaks's 100, still
+  in the pack), and Anatomy, Spirit Speak and Healing at 100. That keeps him at
+  the top of the champion band without the runaway numbers.
+- **Power Word Kill stays a one-shot, on purpose.** 50,000-60,000 damage below
+  250 hits, once every 15 minutes, is an author's decision, not an outlier to
+  normalise; it is the mechanic that makes him the Death Knight. No champion has
+  it, and none is meant to.
 
 ## Abilities
 
@@ -130,6 +164,13 @@ class already acts on think.
   True`; `ChampionSpawnType.HorrorofKrynn defined: True`;
   `ChampionSpawnInfo table rows: 14`; `GetInfo(HorrorofKrynn).Champion` resolves
   to `Server.Mobiles.LordSoth`.
+- **Hits, damage and skills, 2026-12-11.** `SetHits(12000, 15000)` became
+  `SetHits(12000)`, `SetDamage(10, 20)` became `SetDamage(25, 35)`, and the ten
+  `SetSkill` lines came down to 100-150 (see the comparison above). The solution
+  was built with the shard stopped: **0 errors, 0 warnings**. Not fought: none
+  of the new values has been seen in a shard, because no Soth was spawned after
+  the change. A creature saved before the change keeps the hits, damage and
+  skills it was created with; only new ones get the new numbers.
 - **Not verified:** nothing was spawned. No one has fought Soth, seen the Power
   Word Kill or the undead army, mounted him, looted the armour, or advanced a
   Horror of Krynn altar. The champion spawn's art (platform, Z offset +20 in the
