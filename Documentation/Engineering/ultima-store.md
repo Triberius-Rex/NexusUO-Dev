@@ -10,7 +10,7 @@ failed-attempt cooldown.
 
 The catalog was previously unusable because every `NameNumbers` array was empty
 and the constructors were stubs that returned `null`. It has been regenerated
-from the stock TrueUO/ServUO registration table so names, tooltips, item IDs,
+from TrueUO's stock registration table so names, tooltips, item IDs,
 gump IDs, hues, costs and categories all match the stock store.
 
 ## File map

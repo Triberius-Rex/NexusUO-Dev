@@ -192,9 +192,16 @@ it has: re-export the spawn data and update the numbers here.
   author for the file as a whole.
 - **`Spawns/all_spawns.json` and `Encyclopedia/*.json`.** Git-ignored by design: shard content,
   not repository content.
-- **`Scripts/Services/UltimaStore/*`.** ServUO-lineage store system; `ReadMe.txt` is operational
-  documentation with no license statement. No header, so it inherits the repository license, but
-  the original author should be credited.
+- **`Scripts/Services/UltimaStore/*`.** A partial rewrite of TrueUO's stock Ultima Store, not the
+  stock files themselves. The NexusUO work is the owner's own: the JSON catalog that replaced the
+  hard-coded registration table, the constructor mapping behind it, the gump changes and
+  `PromoCodeSystem.cs`. It was published by the owner on ServUO as "Ultima Store Easy Edit
+  Edition" (21 June 2026). What remains of the stock service (`StoreEntry`, `SystemConfig`,
+  `PlayerProfile`, the gump layout and the constructor bodies) came from TrueUO under the terms
+  recorded above, and `SystemConfig.cs`, `PlayerProfile.cs` and `ReadMe.txt` are still
+  byte-identical to it. No separate author credit is owed for the rewrite. If those remaining
+  files are ever split out and republished alone, credit TrueUO for them. `ReadMe.txt` is
+  operational documentation with no license statement.
 - **`Scripts/Services/UltimaStore/minijsonparser.cs` (deleted 2026-12-10).** It was NexusUO's
   own code, written for the UltimaStore service, so no third-party notice was owed. Nothing
   referenced it, so it is gone; the record stays because the mis-attribution below is worth
@@ -242,6 +249,16 @@ it has: re-export the spawn data and update the numbers here.
   (955 lines, tracked since `6cb4e8e`) and `Scripts/Services/UltimaStore/minijsonparser.cs`
   (`MiniJson`, no caller) were deleted. `grep -rn --include=*.cs MiniJson` returned the file's own
   declaration only. Build: 0 warnings, 0 errors. No license consequence: both were NexusUO's work.
+- **UltimaStore provenance checked, 2026-12-11:** the service is the owner's partial rewrite of
+  TrueUO's stock one, not a ServUO resource. The import file,
+  `git show edebd10:Scripts/Services/UltimaStore/UltimaStore.cs`, is byte-identical to
+  `TrueUO/TrueUO@master` (1,151 lines, 242 hard-coded `Register` lines). The
+  current file is 685 lines, makes no registration call, and loads `Data/UltimaStore.json`;
+  `PromoCodeSystem.cs` (412 lines, added in `6cb4e8e`) is new. `SystemConfig.cs`,
+  `PlayerProfile.cs` and `ReadMe.txt` still match TrueUO byte-for-byte; `StoreEntry.cs` and
+  `UltimaStoreGump.cs` changed. The owner's ServUO release "Ultima Store Easy Edit Edition"
+  (author Triberius, 21 June 2026) describes the same two changes: JSON entries with the
+  hard-coded entries removed, plus the promo-code system.
 - **No legal review.** This is an engineering inventory, not advice.
 
 ## Gaps and next step
@@ -251,7 +268,12 @@ it has: re-export the spawn data and update the numbers here.
    components.
 2. `Spawns/AccurateSpawn.xml` needs no identification. Keep the four-command check above as a
    drift check: it tells you whether the file changed since this record.
-3. Credit the UltimaStore author if it also came from ServUO resources.
+3. ~~Credit the UltimaStore author if it also came from ServUO resources.~~ — **closed
+   2026-12-11.** It did not come from a ServUO resource. The import took TrueUO's
+   `Scripts/Services/UltimaStore/` unchanged, and the current service is the owner's own partial
+   rewrite of it, so there is no ServUO resource author to credit. The TrueUO credit in
+   `README.md` covers the stock parts that remain; the bullet under "What the license does not
+   cover" has the detail.
 4. Optionally add SPDX identifiers to new files so the next inventory is a grep.
 5. ~~`UltimaStoreGump.cs.bk`~~ and ~~`minijsonparser.cs`~~ — **done 2026-12-10.** Both were
    deleted: the `.bk` was 955 lines of committed backup, and `MiniJson` had no caller anywhere
