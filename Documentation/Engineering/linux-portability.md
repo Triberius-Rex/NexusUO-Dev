@@ -53,8 +53,17 @@ SpawnMapRenderer.cs(235,23): error CS0246: The type or namespace name 'Ultima' c
 
 It is now **tracked**: `.gitignore` carries an exception,
 `!/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll`, right after `*.dll`. The
-binary is 204,896 bytes, so a clone builds `Scripts` on **Windows and Linux**
-without a manual copy step. Before that, a clone on either platform failed with
+binary is 208,896 bytes (blob `c781a34`), so a clone builds `Scripts` on
+**Windows and Linux** without a manual copy step. Tracking only helps a tree
+that has the commit: a host that pulls an older `main` still fails with the
+pair above. Check before changing code:
+
+```
+git ls-tree -r --long HEAD -- Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll
+```
+
+No line of output means the DLL is not in that commit, so no source change can
+fix the build. Pull the commit that adds it, and `ls -l` the file to confirm. Before that, a clone on either platform failed with
 the pair above until someone put the DLL in by hand. Its provenance (below) is
 why tracking it is acceptable. The backslash `HintPath` is fine on Linux:
 MSBuild resolves it there as it does on Windows, tested on Ubuntu under WSL2
@@ -143,8 +152,22 @@ table, the decisions and the verification.
   comparison. Observed on Windows: the field read `9.19%` for a minute whose
   external `TotalProcessorTime` delta over the same 59.97 s window read `9.2%`.
   Linux has not been read through it yet; that host needs a restart onto this
-  build. An external reading there, `top -b -n 2 -d 60 -p 428229`, took `TIME+`
-  from `3:44.33` to `3:53.96`: 9.63 s in 60 s, so 16.0% of one core. `ps -o
+  build. Its lines still lack the field: a restarted process on 2026-12-11
+  printed two loaded minutes after `[CoreLoad 1000` with no `cpu` value, so that
+  host is running a binary older than this tree. External readings there are all
+  that exist, and the clock question is settled: that host's shell prints EST
+  while the shard log prints UTC, five hours apart, so the `top` minute 21:09:45
+  to 21:10:45 covers the loaded minute that read 92.8 passes a second. The
+  loaded Linux figure is therefore 13.9% of one core, against 25.4% and 30.0% on
+  Windows for the same 1,000 creatures. The window itself is
+  `Environment.TickCount64`, so zones and daylight saving cannot move it. An external reading there, `top -b -n 2 -d 60 -p 428229`, took `TIME+`
+  from `3:44.33` to `3:53.96`: 9.63 s in 60 s, so 16.0% of one core. A later
+  minute on a restarted process, PID `430510`, took `0:51.26` to `0:59.58`: 8.32
+  s in 60 s, 13.9% of one core, with that snapshot's own `%CPU 13.9` agreeing
+  over the same window. Both minutes are unlabelled by the shard: nothing in
+  either record says what the world held.   The shard log of that session ties a 1,000-creature
+  minute to this window through the UTC-against-EST offset, so the 13.9% is a
+  loaded minute and not an idle one. `ps -o
   etimes=,time= -p 428229` on the same process read 5,342 s of life against
   238 s of CPU, 4.5%. The two external tools still differ threefold, one reading
   a working minute and the other the whole life, so they still cannot settle the

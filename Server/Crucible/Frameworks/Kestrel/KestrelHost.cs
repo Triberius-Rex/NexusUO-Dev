@@ -542,6 +542,18 @@ namespace Server.Crucible.Frameworks.Kestrel
                 return WebSessions.LabMinimumAccess;
             }
 
+            //
+            // The script index is the Lab's type list, so it sits at the
+            // Lab's rank. The rule lives here with the rest: an endpoint
+            // that carries its own level is one rename away from being
+            // open to every signed in account, because everything the
+            // host does not name falls through at Player.
+            //
+            if (path.StartsWith("/api/scripts/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.LabMinimumAccess;
+            }
+
             if (path.Equals("/spawn", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("/spawn-manager", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("/spawn/", StringComparison.OrdinalIgnoreCase) ||

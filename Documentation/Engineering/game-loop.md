@@ -211,8 +211,51 @@ their AI timers and they are saved with the world if the shard saves mid-run.
       minutes (01:21:02 and 01:21:45), so the heartbeat neither stalls the loop
       nor follows the load.
     - These lines carry no `cpu` field, so the CPU of the loaded Linux minute is
-      still unmeasured. Run `top -b -n 2 -d 60 -p <pid>` while the probe holds
-      the creatures, or restart that host onto this build.
+      still unmeasured by the shard itself. Run `top -b -n 2 -d 60 -p <pid>`
+      while the probe holds the creatures, or restart that host onto this build.
+    - **Re-run on a restarted process: every one of the 1,000 lived.** `[CoreLoad
+      1000` at 02:08:41 put 1,000 orcs on Trammel around (5151, 2069, 0), and
+      the probe held all of them. The two minutes after it read `[Core] 5475
+      passes in 60.0 s (91.2/s); work median 0.15 ms, p95 0.75 ms, worst 872.58
+      ms; delta 0.01, timer 1.27, pump 0.01, flush 0.00, web 0.00 ms/pass;
+      gc 116/1`, then `5570 passes in 60.0 s (92.8/s); median 0.15, p95 0.85,
+      worst 322.62 ms; timer 1.13; gc 179/0`. The minute that held the spawn for
+      its last five seconds read `5943 passes (99.0/s); median 0.05, p95 0.95,
+      worst 207.53; timer 0.24; gc 1/0`.
+      - **`[CoreLoadClear` removed all 1,000**, so the population of both minutes
+        is known this time. The earlier run's clear found 62 and left 938
+        unexplained; this one leaves nothing to explain.
+      - Median 0.15 ms and p95 0.75 ms repeat the earlier Linux loaded minute to
+        the printed precision, so both runs measured the same load.
+      - **1,000 creatures lifted timer work from 0.24 to 1.27 ms a pass**: 1.03
+        ms a pass, 10.3% of one core at 100 a second. Windows read 0.94 to 2.11
+        ms, 11.0%. So one creature costs about the same on either host.
+      - **The lost-pass explanation does not survive this run.** The 91.2/s
+        minute lost 525 passes on 116 gen0 collections, which needs 45 ms of
+        pause per collection to add up, against the 19 ms the earlier run
+        implied. Its one 872.58 ms pass is 87 passes of the schedule on its own;
+        the other 438 still need 38 ms a collection. So a per-collection pause is
+        not the whole story, and the rest of the loss is unnamed.
+      - **The spawn stall is not in the minute that held the spawn.** The 1,000
+        `MoveToWorld` calls ran before the `[CoreLoad]` line at 02:08:41, inside
+        the 207.53 ms minute, and 207.53 ms is far below the 872.58 ms and
+        1234.56 ms stalls seen before. The 872.58 ms pass falls in the next
+        minute, and the line does not say what caused it.
+      - `[Federation] Heartbeat tick` kept its 43 s cadence through the spawn and
+        both loaded minutes (02:08:46, 02:09:29, 02:10:12, 02:10:55).
+      - **The clock offset is UTC against EST, and it ties the windows.** This
+        log prints UTC and the shell that ran `top` prints EST, five hours
+        behind, so the log's 02:08:46 is 21:08:46 on that shell. The `top`
+        window 21:09:45 to 21:10:45 therefore covers the 92.8/s minute less its
+        first second. The 13.9% recorded below belongs to that loaded minute:
+        8.32 s over 5,570 passes is 1.49 ms of CPU a pass, of which the 1.13 ms
+        timer stage is 76%. The other 0.36 ms is GC, wake-ups and work the five
+        stages do not span, against 1.4 ms of the idle minute. So under load the
+        timer stage is most of the CPU, while when idle the untimed part is the
+        bigger share. Nothing about this depends on the clock: the window is
+        `Environment.TickCount64`, which counts from boot and is unaffected by
+        zone or daylight saving; UTC only decides how two records are lined up
+        by hand.
 - **Population context from `[SpawnAudit`.** Same shard, same session: 6,623
   nodes, ceiling 53,867 (45,237 mobiles + 8,630 items), counted 53,614, over
   ceiling 0, gaps 1, orphan mobiles 1, audit time 157 ms. Those 45,142 mobiles
@@ -277,7 +320,17 @@ their AI timers and they are saved with the world if the shard saves mid-run.
     Resident memory was 854–857 MB, and the host sat at 2.5% user across 8
     vCores, so no other work competed. An earlier `top` snapshot printed 20.0%,
     so those two agree in order.
-  - **That minute is a burst, not the norm.** Averages over the process's life
+  - **A second external minute, on a restarted process.** `top -b -n 2 -d 60 -p
+    430510` took `TIME+` from `0:51.26` to `0:59.58`, which is 8.32 s of CPU in
+    60 s: 13.9% of one core, and the second snapshot printed `%CPU 13.9` over the
+    same window, so the two agree. Resident memory was 537 MB, against 855 MB on
+    the earlier process. The UTC-against-EST note in the re-run above places a
+    loaded minute one second inside this window, so this is the CPU of the
+    92.8/s minute. It does settle the order:
+    13.9% and 16.0% are within a point and a half of each other, which leaves the
+    4.5% lifetime average as the outlier rather than either minute. Per pass the
+    two are 1.5 and 1.6 ms of CPU if the rate was about 92 a second.
+  - **That 16.0% minute is a burst, not the norm.** Averages over the process's life
     keep falling as it ages: `ps -o etimes=,time= -p 428229` read `5342` s of
     life against `00:03:58` of CPU, which is 4.5%, where an earlier read of
     `1392` s against `1:28.48` gave 6.4%. Between the two reads the process
@@ -294,12 +347,40 @@ their AI timers and they are saved with the world if the shard saves mid-run.
 
 ## Known gaps
 
+- **What the two hosts already agree on.** Same command, same 1,000 creatures,
+  same one-minute lines:
+  - **Rate:** 93.7/s on Windows against 91.2/s and 92.8/s on Linux, within 3%.
+  - **Cost of the creatures:** timer work rose 1.17 ms a pass on Windows and
+    1.03 ms on Linux, which is 11.0% and 10.3% of one core.
+  - **Median pass under load:** 0.55 ms on Windows, 0.15 ms on Linux. Same
+    order, both far under the 10 ms budget.
+  - **Lost passes:** 378 on Windows against 525 and 430 on Linux. Comparable,
+    and neither host keeps the 100.0/s it holds when idle.
+- **Where the two hosts do not agree.** Three readings separate them, and none
+  is explained yet:
+  - **The tail.** p95 is 7.25 ms on Windows under load and 0.75 to 0.85 ms on
+    Linux, and even idle Windows reads 4.35 to 5.35 ms against 0.55 to 0.75 ms.
+    A tenfold gap in both states belongs to the host, not to the creatures. The
+    Windows waits round to the default 15.6 ms clock, which fits a tail of that
+    size; Linux waits on the event instead.
+  - **The worst pass.** Linux stalls harder: 1234.56 ms and 872.58 ms against
+    809.78 ms for the same 1,000 spawn calls. Fewer stalls, each longer.
+  - **CPU per loaded minute.** 13.9% on Linux against 25.4% and 30.0% on
+    Windows for the same 1,000 creatures, about half. The 13.9% is tied to a
+    loaded minute by the UTC-against-EST offset, so the reading itself is sound.
+    What still separates the pair is workload: that Linux minute collected 179
+    gen0 collections and no gen2 against 570 and 2 on Windows, the two worlds
+    differ, the Linux binary carries the operator's heartbeat file, and one host
+    runs 8 vCores of server GC against a desktop. The CPU is lower on that
+    Linux host in this pair, but the pair is not controlled and the gap is not
+    attributed to the kernel.
 - **The controlled comparison is still missing, and neither sign is
   established.** The Windows 10.3% is a 60 s `TotalProcessorTime` delta with one
   player stood still on that desktop; this tree alone read 8.5–9.2% in later
   minutes with no recorded player. The Linux figures are a 4.5% lifetime average
-  and one 16.0% minute, on the VPS with the operator's heartbeat file compiled
-  in. That spread of 4.5 to 16.0 points on one machine is wider than any gap
+  and external minutes of 13.9% and 16.0%, on the VPS with the operator's
+  heartbeat file compiled in. That spread of 4.5 to 16.0 points on one machine
+  is wider than any gap
   between the platforms, so no direction is proven. What is still not separated:
   the heartbeat file (Linux only), the population of that world at each read, 8
   vCores with server GC, and a VPS against a desktop. A comparison needs the

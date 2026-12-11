@@ -13,11 +13,14 @@ namespace Server.Crucible.Frameworks.ScriptIndex
     //
     // /api/scripts/* - the Lab's view of the compiled script types.
     //
-    // The host authorises every page and API at Player level and then
-    // hands the request over, so this endpoint repeats the Seer check the
-    // Lab itself has. Reading type names is harmless; the command names,
-    // their access levels and the writable fields are authoring
-    // information, so it is not offered below Seer.
+    // The host gates this prefix at WebSessions.LabMinimumAccess in
+    // KestrelHost.RequiredAccess, beside the Lab page and the other
+    // Creation prefixes. HandleAsync repeats that check so the endpoint
+    // is not open if it is ever reached another way; both stay.
+    //
+    // Reading type names is harmless; the command names, their access
+    // levels and the writable fields are authoring information, so it is
+    // not offered below Seer.
     //
     // A separate prefix on purpose: deleting this folder and the Lab panel
     // removes the feature, with no host or engine change to undo.

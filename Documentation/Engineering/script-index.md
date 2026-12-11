@@ -110,6 +110,12 @@ Search results render straight into `#protoScriptResults` instead of calling
   `/api/proto/`, so a new route there would have meant editing a 2,400-line file
   and the Seer gate would have been inherited by accident. A separate prefix
   keeps the feature self-contained and removable.
+- **The host owns the level.** `KestrelHost.RequiredAccess` returns
+  `WebSessions.LabMinimumAccess` for `/api/scripts/`, beside the Lab page and the
+  other Creation prefixes. Until 2026-12-11 the host let the prefix through at
+  `Player` and only `HandleAsync` checked Seer, which made this the one Creation
+  endpoint whose rank could be lost by deleting a block from the endpoint.
+  `HandleAsync` keeps its check as a second line.
 - **Writable properties only.** The panel exists to build overrides; a read-only
   property cannot be set from a definition and would only be noise.
 - **No defaults, no capability inference, no behaviour.** A default needs an
@@ -124,6 +130,13 @@ Search results render straight into `#protoScriptResults` instead of calling
   `GetType().Name` so a rename in `Server.Commands` cannot break compilation.
 
 ## Verification status
+
+- **Host gate moved, 2026-12-11.** `KestrelHost.RequiredAccess` now returns
+  `WebSessions.LabMinimumAccess` for `/api/scripts/`, so the prefix is gated in
+  the same function as the Lab page and the other Creation prefixes. Built:
+  `dotnet build NexusUO.sln -c Debug -v q -p:OutputPath=<temp>` → 0 warnings,
+  0 errors. **Not run**: no request has reached `/api/scripts/*` since, so a
+  GameMaster's 403 and a Seer's 200 are unverified.
 
 - **Built**: `dotnet build NexusUO.sln -v q -o
   %LOCALAPPDATA%/Temp/nexusuo-build-scriptindex` → **0 errors, 1 warning**

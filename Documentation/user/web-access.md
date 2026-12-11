@@ -1,0 +1,91 @@
+# Web access for Seer accounts
+
+**Who this is for:** someone whose game account was raised to **Seer** so they can use the web panel.
+
+## The address
+
+Your operator gives you the address. It looks like this:
+
+```
+https://<your-shard-host>:5001
+```
+
+Use `https://`, not `http://`. The plain port answers with a redirect to the secure one, so a
+bookmark with `http` still lands on the right page, but the secure address is the one to save.
+
+If the page does not load at all, the host or the port is wrong, or a firewall is closed. That
+is the operator's side, not a sign-in problem.
+
+## How to sign in
+
+1. Open the address.
+2. Enter your **game account name** and **game password**. They are the same two things the
+   game client uses. There is no separate web account.
+3. The panel opens on the Home page. It works on the **account**, so every character on that
+   account has the same access.
+
+You stay signed in for **12 hours**. Each page you open and each save you make renews that
+clock. **Sign Out** in the sidebar ends it at once, and you should use it on a shared computer.
+
+## A level change needs a fresh sign-in
+
+The panel copies your access level **when you sign in** and holds it for the session. So:
+
+- If you were raised to Seer while the browser was already signed in, you will still see the
+  old panel. **Sign out and sign in again.**
+- If a page is refused with **Access Denied**, do the same once before you report it. The page
+  prints the level it needs and the level you are signed in with, which is the fastest way to
+  see whether the account changed.
+
+## What Seer unlocks
+
+Seer covers everything the panel offers. The whole list:
+
+| Page | What you do there |
+| --- | --- |
+| Home | Shortcuts and shard summary |
+| Status | Uptime, population, the state of the running shard |
+| My Characters | Your characters, and the directory other players may appear in |
+| Documentation | The in-browser guide articles |
+| Commands | The full command reference and the level each command needs |
+| **Prototyping Lab** | Creature and item definitions |
+| **Spawn Manager** | The spawn map, the node list and the node editor |
+| **Quest Engine** | Quest documents and chains |
+| **Event Engine** | Event documents and running an event |
+| **Tribe Tools** | The opposition table creatures consult |
+| **Journal** | Who changed which piece of content, and when |
+
+The six bold entries are the ones a plain player cannot open. Seer also includes the two ranks
+below it, GameMaster and below, so Spawn Manager and Journal are open to you as well.
+
+## What Seer does not unlock
+
+- The **account list**. You cannot change a password, change a level or ban an account. That
+  needs Administrator, and it is the operator's to hold.
+- **Stopping or restarting the shard**, and the world-building commands.
+- Anything in the game client above Seer.
+
+## Four things to know before you build
+
+1. **Everything you save is real.** A spawn node, a quest document and an event document go into
+   the live content store. There is no practice copy and no read-only mode.
+2. **An event can touch the running world.** Starting one spawns creatures for players who are
+   online.
+3. **A shard restart signs you out.** Sign in again afterwards; nothing you saved is lost.
+4. **Two people editing one item can overwrite each other.** If a save is refused because the
+   file changed under you, reload the page and re-apply your edit.
+
+## When something looks wrong
+
+Report three things and the operator can find the rest:
+
+- the page you were on,
+- what you clicked or typed,
+- the time, with your time zone.
+
+The Journal records content saves with the account name, so those three are usually enough.
+
+## Need the internals?
+
+`../Engineering/web-access.md` has the route gates, the session rules, the decisions and what was
+and was not verified.

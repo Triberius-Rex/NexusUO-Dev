@@ -30,6 +30,7 @@ engineering page.
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
 | change a setting without silently breaking it | [config.md](config.md) |
 | know how account passwords are stored and changed | [accounts.md](accounts.md) |
+| sign in to the web panel as a Seer guest, and know what that opens | [web-access.md](web-access.md) |
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |

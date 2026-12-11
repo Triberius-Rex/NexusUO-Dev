@@ -120,25 +120,35 @@ HTML plus a guarded `fetch` in each page file (the handler returns early when
 `#signOut` is absent), so it needs no page route and is not affected by the nav
 filter (its `href` is `#`, not a page).
 
-**Journal and Event Engine stay at `Player` on purpose.** Both are static
-previews today: they describe what is planned and hold no data beyond their own
-markup, so there is nothing to protect. When either stops being a placeholder -
-a working API, live journal entries, real authoring - it is gated the same way:
-add its path prefix to `RequiredAccess` with the rank it deserves and the menu
-entry disappears on its own, since hiding derives from that one function. The
-Quest Engine used to be in this group; it now has a working builder and moved to
-Seer with the Lab.
+**Every Creation page is gated, and so is the API behind it.** `RequiredAccess`
+holds one rule per prefix: `/prototyping-lab`, `/quest-engine`, `/event-engine`,
+`/tribe-tools`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/` and
+`/api/scripts/` at Seer (`WebSessions.LabMinimumAccess`); `/spawn`,
+`/spawn-manager`, `/api/spawn/` and the `/journal` page at GameMaster
+(`WebSessions.MinimumAccess`). Page and endpoint sit in the same rule, so a
+prefix cannot be opened for the page and forgotten for its API. The menu entry
+disappears on its own, since hiding derives from that one function.
+
+Both Journal and Event Engine were `Player` while they were previews. Each now
+holds real data - live journal entries, authored event documents that touch
+running spawn groups - so each moved up: Event Engine to Seer with the Lab and
+the Quest Engine, the Journal to GameMaster. Any prefix the host does not name
+still falls through at `Player`, so a page added without a rule is open to every
+signed-in account. `/api/scripts/` was in that position until 2026-12-11: it
+checked Seer inside `ScriptIndexApi` and reached the host as `Player`. The rule
+now sits in `RequiredAccess` with the other Creation prefixes, and the endpoint
+keeps its own check as a second line.
 
 **Menu entries follow the same rule.** `KestrelHost.HideInaccessibleLinks` runs
 over every page after token rendering and removes each `<a href="/...">...</a>`
 whose target this account cannot open according to `RequiredAccess`, so a player
 never sees Prototyping Lab, Quest Engine or Spawn Manager in the sidebar and a
 GameMaster never sees the Lab or the Quest Engine. The sidebar markup stays
-identical in all thirteen page files - the filter is the single place the rule
-lives - and typing a hidden URL still returns the 403 page, since hiding is
+identical in all twelve page files that carry it - the filter is the single place
+the rule lives - and typing a hidden URL still returns the 403 page, since hiding is
 presentation, not authorisation.
 
-**One navigation block, thirteen copies.** Every page that shows a sidebar carries
+**One navigation block, twelve copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
 Status, My Characters), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
 Tribe Tools), `Operations` (Journal), `Community` (Documentation, Commands,
@@ -146,8 +156,10 @@ Roadmap, Community) and `Session` (Sign Out). Only the `active` class moves - th
 page's own address on its own page, and none on `notfound.html`. Pages are not
 templated, so a new entry is still an edit to each file, but the block is
 byte-identical between them apart from that class. `spawn-manager.html` used to
-carry a short nav of its own and now matches the rest; `spawn.html` is no longer
-routed (`/spawn` serves `spawn-manager.html`) but its nav is kept in step too.
+carry a short nav of its own and now matches the rest. The old `spawn.html` was
+**deleted** on 2026-12-11: nothing routed to it (`/spawn` serves
+`spawn-manager.html`), so its copy of the block could only drift from the other
+twelve.
 `login.html` is the only page without a sidebar, by design: it is the signed-out
 card.
 
@@ -402,6 +414,16 @@ rotate names to escape it.
 
 ## Verification
 
+- `/api/scripts/` moved to the host, and `spawn.html` deleted, 2026-12-11.
+  `KestrelHost.RequiredAccess` returns `WebSessions.LabMinimumAccess` for
+  `/api/scripts/`, beside the other Creation prefixes, and `ScriptIndexApi`
+  keeps its own check as a second line. Built:
+  `dotnet build NexusUO.sln -c Debug -v q -p:OutputPath=<temp>` → 0 warnings,
+  0 errors, out of tree in case a shard is running. The twelve sidebar pages are
+  untouched, and `grep` finds no remaining reference to `Pages/spawn.html`
+  outside this document. **Not run**: no request has reached `/api/scripts/`
+  since the move, so a GameMaster's 403 and a Seer's 200 are unverified in a
+  browser.
 - Built: `dotnet build NexusUO.sln -o
   %LOCALAPPDATA%/Temp/nexusuo-docs-build1` → **0 errors, 40 warnings** (36
   baseline plus the four `-o` output lines). The build covers the new page
