@@ -1,12 +1,12 @@
 # Divergence audit
 
-*Last measured 2026-12-10 at `e6a8145`. The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-11 at `53ab3f0`. The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
 ## Purpose and the problem it solves
 
-The README says the engine is "14 C# files against upstream, +412/−26, 0.23 %". The licence page
+The README says the engine is "15 C# files against upstream, +678/−38, 0.25 %". The licence page
 says about 6,250 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
@@ -49,8 +49,9 @@ stands.
 
 Since the import, upstream has taken two commits that touch one file
 (`Scripts/Services/Pathing/Movement.cs`, one character), so in the 2026-12-10 pass every
-difference was ours and none of it was upstream drift. Check that again before quoting a number:
-if upstream has moved, the new pass must say so.
+difference was ours and none of it was upstream drift. The 2026-12-11 pass found `master` still at
+`7827f45` (2026-12-06), so that was true again. Check it again before quoting a number: if
+upstream has moved, the new pass must say so.
 
 ## How it is counted
 
@@ -97,12 +98,12 @@ Two different numbers, which is why both are stated:
 - **Churn** — `git diff --numstat` against the import, which reports added and deleted lines and
   prints `-` for a binary, so binaries contribute nothing.
 
-`Spawns/AccurateSpawn.xml` is measured both ways: 72.9 % of every line the tracked diff has added,
-and 70.3 % of the lines in new files. The two percentages differ because the denominators do.
+`Spawns/AccurateSpawn.xml` is measured both ways: 72.2 % of every line the tracked diff has added,
+and 68.7 % of the lines in new files. The two percentages differ because the denominators do.
 
 ### 5. Percentages
 
-"0.23 % of upstream" means counted engine `.cs` files divided by 6,097. Percentages of "the import"
+"0.25 % of upstream" means counted engine `.cs` files divided by 6,097. Percentages of "the import"
 use 6,178 `.cs`. A percentage without its baseline is meaningless, so write the baseline or leave
 the percentage out.
 
@@ -199,6 +200,23 @@ the same machine.
 - **Run, 2026-12-10, against upstream.** The clone was `7827f45`; `.freebuff/divergence.ps1`
   produced 472 differing paths (366 new, 86 modified, 20 removed), 6,330 identical, 335 `.cs`
   differing, and the engine at 14 `.cs`, +412/−26, 0.23 %.
+- **Run, 2026-12-11, against the import baseline.** Clean tree at `53ab3f0`, 37 commits:
+  438 paths differ from `edebd10`, +361,575/−6,704; 315 `.cs` touched; `Scripts/` 254 paths,
+  +56,439/−5,472; engine core 15 paths, +840/−31.
+- **Run, 2026-12-11, against upstream.** The clone was still `7827f45`, 6,436 paths and 6,097
+  `.cs`, so upstream had not moved and every difference is ours. The helper produced 486 differing
+  paths (377 new, 89 modified, 20 removed), 6,327 identical, 342 `.cs` differing, and the engine
+  at 15 `.cs`, +678/−38, 0.25 %. Our tree: 6,793 files, 6,360 `.cs`. New files: 379,829 lines, of
+  which `Spawns/AccurateSpawn.xml` is 261,017 (68.7 %). New `.cs` outside Crucible, factions and
+  tests: 44. Modified `.cs` outside `Server/`: 59.
+- **What moved since 2026-12-10.** Paths that differ went 472 → 486, new 366 → 377, modified
+  86 → 89, identical 6,330 → 6,327; `.cs` differing 335 → 342. The engine went from 14 files at
+  +412/−26 to 15 at +678/−38: the two "Core Thread Usage Optimizations" commits added +261/−10 to
+  `Server/Main.cs` and +5/−2 to `Server/Network/Packets.cs`, and the fifteenth file is
+  `Server/Timer/Timer.TimerWheel.cs` (one line), which the earlier pass did not list.
+- **The old engine churn figure does not reproduce.** Re-measuring `e6a8145` file by file today
+  gives more than +412 added, so that number belongs to a tree and a file set that no longer
+  exist. Treat the 2026-12-10 engine line as history, not as a baseline to diff against.
 - **Nothing was built or started for the audit.** It reads files and `git` only, so no claim here
   depends on the shard running.
 - **Not verified:**

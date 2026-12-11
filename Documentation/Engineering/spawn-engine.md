@@ -214,31 +214,174 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
 
 ### Known gaps and next step
 
-- **The engine still has no node-level total.** A 19-entry node spawns 19 units
-  whatever `<MaxCount>` says, which is why 3 nodes remain above their author cap
-  and why "3 alive chosen from a pool of 19" cannot be expressed at all. A
-  `SpawnDefinition.TotalCap` enforced in `FillPopulation`, with fill-time selection
-  weighted by the XML's `PR`, is the missing lever.
-- **`ParseObjects2` still hard-codes `1, 1`** and ignores `MX`/`PR`, so
-  `[MigrateSpawns` or `[BuildWorld` would flatten this back to one per entry. The
-  fix belongs in the converter (read `MX`, then apply the same
-  `min(MaxCount, sum MX)` distribution), not in the data.
+- **No node in the data carries a cap.** Every node still has `TotalCap 0`, so
+  the world ceiling stays 45,745 and the three nodes above their XML total stay
+  above it until someone authors their cap.
+- **The matrix layout is checked by arithmetic, not by eye.** A scratch script
+  parsed every `Add*` call out of `JsonSpawnerControlGump.cs`, treated each
+  label's width as 6 pixels per character, and compared the 35 boxes against
+  each other and against the 830 by 600 background: no clash and nothing off the
+  background. A label whose text is built from string interpolation is measured
+  by its literal, so the estimate errs wide, but the real rendering has still
+  not been seen.
+- **The converter is tested in isolation, not on the real tree.**
+  `Server.Tests/XmlConverterTests.cs` runs `RunPrioritizedLayeredMigration` on a
+  scratch folder and reads the JSON back. `[MigrateSpawns` itself is still
+  unrun, because it would rewrite `all_spawns.json` and flatten the 3,045 nodes
+  the 2026-12-08 pass reconciled; a full test needs a scratch copy of `Spawns/`
+  and a scratch destination, which the command cannot be pointed at yet.
+- **`[AddJsonSpawn`** still creates a node with no total, which is the right
+  default.
 - **Areas still under ModernUO:** Shame 0.59, Wrong 0.59, Destard 0.65, Deceit
   0.67, Hythloth 0.67, Despise 0.71, TownsPeople 0.80, Covetous 0.81, Fire 0.83,
   Ice 0.84, TrinsicPassage 0.91. ModernUO holds more spawners in those places
   than the XML does, so closing the gap means authoring density, not restoring
   it. **Outdoors is 1.50× ModernUO** and should be looked at before anything else
   is raised.
-- **Next step:** `[JsonReload` on the running shard, then `[SpawnAudit` and a walk
-  through Covetous, Deceit and Shame to judge the new density; record the boot
-  fill time and peak mobile count while doing it.
+- **Next step:** a GM runs `[JsonReload`, then `[SpawnAudit`; to see a pool,
+  put `"TotalCap": 3` on node `a1e3f83d-fe64-4611-9eb8-bf108796472c` first and
+  the audit should print `ceiling=3` for it. Then a walk through Covetous,
+  Deceit and Shame to judge the density, recording the boot fill time and peak
+  mobile count while doing it.
+
+## Node totals and weighted pools
+
+### The problem
+
+`FillPopulation` filled each entry to its own `MaxCount`, so a node's population
+was at least one per entry and no node could hold a pool smaller than its object
+list. The XML says otherwise: `<MaxCount>` on the `<Points>` node is the
+spawner's own total, the number XMLSpawner never passed, and an `<Objects2>` list
+of 19 objects with `<MaxCount>3` means three alive chosen from nineteen. Three
+nodes still ran above their authored total for that reason, and the shape could
+not be written at all.
+
+### What changed
+
+- **`SpawnDefinition.TotalCap`** (`SpawnDefinition.cs`). 0 means no total, which
+  is every node written before the field existed, so their behaviour is
+  unchanged. A positive value makes the node a pool.
+- **`SpawnEntry.Weight`** (`SpawnEntry.cs`). XMLSpawner's `PR`. 0 means
+  unweighted and counts as 1; `Validate()` clamps a negative to 0.
+- **`JsonSpawnerEngine.FillCappedPool`, `GetNodePopulation`, `PickWeighted`.**
+  A capped node is filled by the node, not by the entry: `FillPopulation` hands
+  over as soon as it sees a cap. `GetNodePopulation` counts live plus queued
+  across every entry, `PickWeighted` draws one free slot by weight, and the loop
+  stops at the cap, at `MaxSpawnAttempts` failures, or when every entry is at its
+  own `MaxCount` (which is exhaustion, not a failure). The pool reuses the
+  existing abandonment rule and the existing per-entry ceiling, so a weight can
+  never push one template past its authored `MaxCount`.
+- **`[SpawnAudit`** reports the cap as the node ceiling when one is set.
+- **Both editors carry the fields.** `JsonSpawnerControlGump` has a `Node Total`
+  box (control 7) and a `Weight` column per row (control `600 + i`); the room
+  came from narrowing the template column. `SpawnWebApi.NodeDetail.TotalCap` and
+  `EntryDetail.Weight` round-trip through `/api/spawn/node`, and the page has a
+  Node Total field and a Weight column. Both save paths rebuild the node, so a
+  new total takes effect at once.
+- **`JsonSpawnerEngine.CopyNode`** carries `TotalCap` and `Weight`.
+
+### Converter
+
+`XmlToNativeJsonConverter` no longer discards the metadata block:
+
+- `ParseObjects2` keeps the part after the first `:` (`MX=1:SB=0:...:PR=-1`) and
+  reads `MX` and `PR` from it with the new `ParseMetadataInt`. Entry `MaxCount`
+  is the object's own `MX`, `MinCount` stays 1, and `Weight` is `PR` when it is
+  positive.
+- `ParsePointsNode` reads `<MaxCount>` and sets
+  `TotalCap = min(MaxCount, sum MX)`, or 0 when the node has no `<MaxCount>`.
+
+Distribution is gone on purpose. The 2026-12-08 reconciliation had to spread
+`min(MaxCount, sum MX)` across entries because an entry's `MaxCount` was the only
+thing that could limit the node; with `TotalCap` the entries keep their authored
+`MX` and the node holds the total. A re-migration therefore produces 19 entries
+of max 1 under a cap of 3, not three entries of max 1.
+
+A full run of the current folder, into a scratch file, gives 6,092 nodes and
+23,972 entries: 17,286 entries carry `MaxCount` above 1, 6,088 nodes carry a
+`TotalCap`, and the caps sum to 43,391 against an entry-maximum sum of 106,465.
+Two numbers matter before anyone runs it for real:
+
+- **162 nodes have a cap below their entry count.** They become pools: the old
+  data holds one per entry, the migrated data holds the cap. That is the XMLSpawner
+  reading, but it is a visible drop. The count is 162 unique ids, not 206: the
+  migration output holds 6,092 records for 6,030 ids, and a duplicate id is a
+  record the shard never keeps. Their 1,161 entries become 676, a drop of 485
+  creatures. The list is in `Logs/SpawnAudit/pool-candidates.txt` (git-ignored),
+  with id, area, name, entry count, cap, gap, map and point.
+- **Only 4 of 23,972 entries carry a weight.** `PR` is `-1` in almost every
+  export, so a real pool is even-handed almost everywhere. The weight column is
+  for authors who set it by hand, not something the XML supplies.
+
+### Decisions
+
+- **The cap lives on the node, the weight on the entry.** The alternative, a
+  one-off migration that spawns `min(MaxCount, sum MX)` entries and leaves the
+  node flat, loses `PR`, cannot be changed afterwards without another migration,
+  and still cannot express a pool someone edits by hand.
+- **0 means "no cap", not a nullable.** 0 is what an absent JSON field
+  deserialises to, so every existing file loads as uncapped with no migration
+  step and no change in behaviour. `int?` or `-1` would have made the same point
+  with a field every reader then has to null-check.
+- **One weighted draw per free slot, not a roll per entry.** A roll per entry
+  decides each entry on its own and lets the cap truncate whichever entry the
+  loop reaches last, which is an order artefact, not the author's weighting.
+  Drawing one slot at a time keeps the weights meaningful at every population.
+- **The engine enforces the cap; the converter only supplies it.** Data edits
+  stay reversible and a cap can be authored on a node that never came from XML.
+
+### Verification status
+
+- **Run:** `dotnet build NexusUO.sln -c Debug` after the change: 0 errors, 0
+  warnings. The shard was restarted on the new binaries and serves HTTPS on
+  5001; the boot log has no exception and no `[JsonSpawner]` error line.
+- **Run, then reverted:** `"TotalCap": 3` was inserted by hand into the 19-entry
+  Trammel node `a1e3f83d-fe64-4611-9eb8-bf108796472c` (wildlife at 2583, 993,
+  radius 50) after a backup, to watch the pool fill. The reload could not be
+  issued: the server console (`Scripts/Misc/ConsoleCommands.cs`) only understands
+  `bc`, `sc`, `ban`, `kick`, `pages`, `hear` and `help`, so `[JsonReload` typed
+  there prints the console help and does nothing. The backup was restored
+  afterwards and the file is byte-identical to before the test.
+- **Run, 2026-12-11, through the web API.** With a backup taken, a script signed
+  in as `BuffyStaff`, read node `a1e3f83d-fe64-4611-9eb8-bf108796472c` (19
+  entries, `totalCap` 0), posted the same node back with `totalCap: 3`, and the
+  response reported `respawned: 19`. Posting it again with `totalCap: 0`
+  reported **`respawned: 3`**, which is the pool: the node was holding three of
+  its nineteen entries, and the read-back confirmed `totalCap` 3 and then 0. The
+  served `/spawn-manager` page contains `fTotalCap` and the Weight column. This
+  is the first run of `FillCappedPool` in a world. The backup was restored
+  afterwards and the shard restarted, so `all_spawns.json` has no `TotalCap`
+  line again.
+- **Run, 2026-12-11, the converter.** Five tests in
+  `Server.Tests/XmlConverterTests.cs`, all passing: `MX=3:PR=80` gives an entry
+  of Max 3 and Weight 80, `MX=2:PR=20` with an argument gives Max 2, Weight 20
+  and one argument, `PR=0` and a missing `PR` give Weight 0, `<MaxCount>4</MaxCount>`
+  over a pool summing 6 gives `TotalCap` 4, a total of 10 over a pool of 3 gives
+  3, and no `<MaxCount>` gives 0. The test sets `ScriptCompiler.Assemblies` so
+  template names resolve as they do in the shard; the entries come back
+  non-empty, which is the proof that `ParseObjects2` kept the metadata block it
+  used to truncate.
+- **Run, 2026-12-11, the matrix geometry.** The coordinate script above found one
+  clash, and it was not new: the progressive node's `Tier X: p/r kills` label sat
+  at y=118 and ran under the Radius row at y=130, so part of it was hidden. It
+  now sits on its own line at y=154. After the move the same check reports 0
+  problems over 35 elements.
+- **Run, 2026-12-11, the whole folder through the command.**
+  `JsonSpawnerAdmin.ExecuteMigrationSequence(null, <repo>/Spawns, <temp>/full-migration.json)`
+  wrote a 10.9 MB file in about a second and returned true; the figures above
+  come from that run. `all_spawns.json` was not touched. This is the command's
+  own body, not a copy of it; the only untested part is the two-argument parsing
+  in `MigrateSpawnsCommand.Execute`.
+- **Not verified:** the weight distribution (only an unweighted pool has run),
+  the new ceiling line in `[SpawnAudit`, a migration actually applied to the live
+  database, and the matrix as a picture: the boxes are arithmetic, not pixels.
 
 ## Reload and rebuild commands
 
 | Command | Effect |
 | --- | --- |
-| `[JsonReload` | **Reload only.** `LoadDatabaseStreaming()` + `ReconcileWorld()`, then mirrors the new definition set into the content registry. Never touches XML, never rewrites the JSON. Staff only in-game; also runs from the server console. |
-| `[MigrateSpawns` | XML -> JSON migration only. **Rewrites `all_spawns.json`** from `Spawns/*.xml`. |
+| `[JsonReload` | **Reload only.** `LoadDatabaseStreaming()` + `ReconcileWorld()`, then mirrors the new definition set into the content registry. Never touches XML, never rewrites the JSON. Staff only, in game: the server console does not run `[` commands (see [Node totals and weighted pools](#node-totals-and-weighted-pools)). |
+| `[MigrateSpawns [<sourceFolder> <destinationFile>]` | XML -> JSON migration only. With no arguments it **rewrites `all_spawns.json`** from `Spawns/*.xml`; with two paths it writes there instead, so a full run can be tested against a scratch copy. A relative path is taken from the shard's own folder (`JsonSpawnerAdmin.ResolvePath`). |
 | `[BuildWorld` | Migration, then reload, then `[CreateWorld nogump`. **Rewrites `all_spawns.json`.** |
 | `[JsonSave` | Writes the shard's in-memory set over `all_spawns.json`, discarding any edit made to the file. The override for the external-change guard. |
 | `[JsonResetNode <id>` | Clears a node's abandonment flag and failed-fill count so it retries without a restart. Runtime only. |

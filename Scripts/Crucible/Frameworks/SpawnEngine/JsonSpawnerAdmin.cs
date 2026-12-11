@@ -20,27 +20,42 @@ namespace Server.Engines.JsonSpawner
 
         public static bool ExecuteMigrationSequence(Mobile admin)
         {
-            if (admin == null)
-            {
-                return false;
-            }
+            return ExecuteMigrationSequence(admin, null, null);
+        }
 
-            admin.SendMessage(
-                0x55,
-                "Starting XML -> JSON migration...");
-
+        //
+        // No paths means the live database, which is what [MigrateSpawns has
+        // always done. A source folder and a destination file point the same
+        // migration somewhere else, so a full run can be read and diffed
+        // without touching Spawns/all_spawns.json. `admin` may be null: the
+        // result then goes to the console only, which is how the tests and a
+        // console run call it.
+        //
+        public static bool ExecuteMigrationSequence(
+            Mobile admin,
+            string sourceFolder,
+            string destinationFile)
+        {
             string stockFolder =
-                Path.Combine(
-                    Core.BaseDirectory,
-                    "Spawns");
+                ResolvePath(sourceFolder, "Spawns");
 
             string destinationJson =
-                Path.Combine(
-                    Core.BaseDirectory,
-                    "Spawns/all_spawns.json");
+                ResolvePath(destinationFile, "Spawns/all_spawns.json");
+
+            admin?.SendMessage(
+                0x55,
+                $"XML -> JSON migration: {stockFolder} -> {destinationJson}");
 
             try
             {
+                string destinationFolder =
+                    Path.GetDirectoryName(destinationJson);
+
+                if (!String.IsNullOrEmpty(destinationFolder))
+                {
+                    Directory.CreateDirectory(destinationFolder);
+                }
+
                 bool success =
                     XmlToNativeJsonConverter
                         .RunPrioritizedLayeredMigration(
@@ -49,31 +64,44 @@ namespace Server.Engines.JsonSpawner
 
                 if (success)
                 {
-                    admin.SendMessage(
+                    admin?.SendMessage(
                         1152,
-                        "Migration complete. JSON database saved.");
-
-                    admin.SendMessage(
-                        1152,
-                        "Run [BuildWorld to provision the migrated definitions.");
+                        $"Migration complete. JSON written to {destinationJson}.");
                 }
                 else
                 {
-                    admin.SendMessage(
+                    admin?.SendMessage(
                         33,
-                        "Migration failed.");
+                        $"Migration failed. See the console. Source: {stockFolder}");
                 }
 
                 return success;
             }
             catch (Exception ex)
             {
-                admin.SendMessage(
+                admin?.SendMessage(
                     33,
                     $"Migration failed: {ex.Message}");
 
                 return false;
             }
+        }
+
+        //
+        // A relative path is taken from the shard's own folder, so
+        // "[MigrateSpawns scratch scratch.json" lands beside the executable
+        // and not in whatever folder the console was started from.
+        //
+        public static string ResolvePath(string value, string fallback)
+        {
+            string path =
+                String.IsNullOrWhiteSpace(value)
+                    ? fallback
+                    : value.Trim();
+
+            return Path.IsPathRooted(path)
+                ? Path.GetFullPath(path)
+                : Path.GetFullPath(Path.Combine(Core.BaseDirectory, path));
         }
     }
 
@@ -94,10 +122,13 @@ namespace Server.Engines.JsonSpawner
 
             ObjectTypes = ObjectTypes.All;
 
-            Usage = "MigrateSpawns";
+            Usage = "MigrateSpawns [<sourceFolder> <destinationFile>]";
 
             Description =
-                "Runs the XML -> JSON migration only.";
+                "Runs the XML -> JSON migration only. With no arguments it " +
+                "rewrites Spawns/all_spawns.json; with a source folder and a " +
+                "destination file it writes there instead, which is how a " +
+                "full migration is tested without touching the live database.";
 
             ListOptimized = true;
         }
@@ -106,8 +137,7 @@ namespace Server.Engines.JsonSpawner
             CommandEventArgs e,
             ArrayList list)
         {
-            JsonSpawnerAdmin.ExecuteMigrationSequence(
-                e.Mobile);
+            Execute(e, null);
         }
 
         public override void Execute(
@@ -115,7 +145,9 @@ namespace Server.Engines.JsonSpawner
             object obj)
         {
             JsonSpawnerAdmin.ExecuteMigrationSequence(
-                e.Mobile);
+                e.Mobile,
+                e.Length > 0 ? e.GetString(0) : null,
+                e.Length > 1 ? e.GetString(1) : null);
         }
     }
 }

@@ -403,6 +403,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 MinDelaySeconds = definition.MinDelay.TotalSeconds,
                 MaxDelaySeconds = definition.MaxDelay.TotalSeconds,
                 Progressive = definition.IsProgressive,
+                TotalCap = definition.TotalCap,
                 TierAdvancementKills = definition.TierAdvancementKills == null
                     ? new Dictionary<int, int>()
                     : new Dictionary<int, int>(definition.TierAdvancementKills),
@@ -431,6 +432,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     Template = entry.TemplateName,
                     Min = entry.MinCount,
                     Max = entry.MaxCount,
+                    Weight = entry.Weight,
                     Tier = entry.Tier,
                     Kills = kills,
                     Stack = entry.SpawnAsStack,
@@ -497,6 +499,12 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             definition.MinDelay = TimeSpan.FromSeconds(minSeconds);
             definition.MaxDelay = TimeSpan.FromSeconds(maxSeconds);
             definition.IsProgressive = detail.Progressive;
+
+            //
+            // The node total: 0 is "no total", any positive number is the
+            // population the fill holds and draws from by entry weight.
+            //
+            definition.TotalCap = Math.Max(0, detail.TotalCap);
 
             definition.SpawnEntries = MergeEntries(
                 definition,
@@ -621,6 +629,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 entry.TemplateName = item.Template.Trim();
                 entry.MinCount = Math.Max(1, item.Min);
                 entry.MaxCount = Math.Max(1, item.Max);
+                entry.Weight = Math.Max(0, item.Weight);
                 entry.Tier = item.Tier < 1 ? 1 : item.Tier;
                 //
                 // The same safeguard as the gump: a template that cannot
@@ -1508,6 +1517,8 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
             public bool Progressive { get; set; }
 
+            public int TotalCap { get; set; }
+
             public Dictionary<int, int> TierAdvancementKills { get; set; }
                 = new Dictionary<int, int>();
 
@@ -1524,6 +1535,8 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             public int Min { get; set; }
 
             public int Max { get; set; }
+
+            public int Weight { get; set; }
 
             public int Tier { get; set; }
 

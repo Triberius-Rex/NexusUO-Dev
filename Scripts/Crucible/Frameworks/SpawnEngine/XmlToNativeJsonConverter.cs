@@ -200,6 +200,32 @@ namespace Server.Engines.JsonSpawner
                 return null;
             }
 
+            //
+            // <MaxCount> is the spawner's own total, the number XMLSpawner
+            // never passed. It is a node-level field now, so the engine can
+            // hold fewer creatures than the pool has objects: 19 objects
+            // with MaxCount 3 keeps three, which one-entry-one-creature
+            // could not express.
+            //
+            // Zero or missing means the author never set a total, so the
+            // node keeps the old per-entry behaviour.
+            //
+            int nodeMax =
+                ParseInt(
+                    node["MaxCount"]?.InnerText);
+
+            int sumMax = 0;
+
+            foreach (SpawnEntry parsed in entries)
+            {
+                sumMax += parsed.MaxCount;
+            }
+
+            int totalCap =
+                nodeMax > 0
+                    ? Math.Min(nodeMax, sumMax)
+                    : 0;
+
             return new SpawnDefinition
             {
                 Id = uniqueId,
@@ -221,6 +247,8 @@ namespace Server.Engines.JsonSpawner
                 MaxDelay = maxDelayTime,
 
                 IsProgressive = false,
+
+                TotalCap = totalCap,
 
                 SpawnEntries = entries,
 
@@ -262,17 +290,25 @@ namespace Server.Engines.JsonSpawner
                         continue;
                     }
 
-                    string template = chunk.Trim();
-                    string argument = null;
+                    string head = chunk.Trim();
+                    string metadata = String.Empty;
 
-                    // First remove XMLSpawner metadata
-
-                    int colon = template.IndexOf(':');
+                    //
+                    // The first ':' opens XmlSpawner's metadata block
+                    // (MX=1:SB=0:...:PR=-1), which used to be thrown away.
+                    // Keep it: MX is the object's own cap and PR its
+                    // weight in the pool.
+                    //
+                    int colon = head.IndexOf(':');
 
                     if (colon >= 0)
                     {
-                        template = template.Substring(0, colon);
+                        metadata = head.Substring(colon + 1);
+                        head = head.Substring(0, colon);
                     }
+
+                    string template = head;
+                    string argument = null;
 
                     // Now examine template arguments
 
@@ -332,7 +368,21 @@ namespace Server.Engines.JsonSpawner
                         continue;
                     }
 
-                    var entry = new SpawnEntry(template, 1, 1, 0);
+                    int objectMax =
+                        Math.Max(
+                            1,
+                            ParseMetadataInt(metadata, "MX", 1));
+
+                    int weight =
+                        ParseMetadataInt(metadata, "PR", 0);
+
+                    var entry = new SpawnEntry(
+                        template,
+                        1,
+                        objectMax,
+                        0);
+
+                    entry.Weight = weight > 0 ? weight : 0;
 
                     if (!string.IsNullOrWhiteSpace(argument))
                     {
@@ -353,6 +403,43 @@ namespace Server.Engines.JsonSpawner
             }
 
             return entries;
+        }
+
+        //
+        // One KEY=value pair out of XmlSpawner's metadata block. MX is the
+        // object's cap, PR its probability. A missing key, or a value that
+        // is not a number, keeps the fallback.
+        //
+        private static int ParseMetadataInt(
+            string metadata,
+            string key,
+            int fallback)
+        {
+            if (String.IsNullOrWhiteSpace(metadata))
+            {
+                return fallback;
+            }
+
+            foreach (string pair in metadata.Split(':'))
+            {
+                int equals = pair.IndexOf('=');
+
+                if (equals <= 0)
+                {
+                    continue;
+                }
+
+                if (!pair.Substring(0, equals).Trim().Equals(
+                        key,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                return ParseInt(pair.Substring(equals + 1).Trim(), fallback);
+            }
+
+            return fallback;
         }
 
         private static bool IsExcludedTemplate(

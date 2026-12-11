@@ -39,6 +39,7 @@ The matrix opens on the node and shows the node's own settings at the top.
 | Progressive Mode | Turns the node into a tiered node. See "Progressive nodes" below. |
 | Spawn Radius | How many tiles around the node point the node may place creatures and items. |
 | Home Range | How far a creature may wander from the tile it spawned on. |
+| Node Total | The most the node holds at once. 0 keeps one per entry, which is the old behaviour. A number turns the node into a pool: that many alive, chosen from the entries by their Weight. |
 | Relative | Tick it to add Spawn Radius on top of Home Range, so the creature roams the spawn circle plus the range instead of the range alone. |
 
 When Progressive Mode is ticked, two lines appear beside it: `Tier X of N` and
@@ -56,6 +57,7 @@ Each row is one entry. Heads up: the table is eight rows per page, and the
 | Template | The creature or item name. A compiled class name or an encyclopedia definition id both work. |
 | Min | The least the node will try to keep of this entry. |
 | Max | The most it will keep. |
+| Weight | How often this entry is chosen on a node with a Node Total. 0 counts as 1, so an unweighted node gives every entry the same chance. Ignored when Node Total is 0. |
 | Live | How many of this entry exist right now. Yellow means below Min, red means above Max, green means in band. |
 | Tier | Which tier the entry belongs to on a progressive node. |
 | Advance | Kills needed in that tier before the node moves on. Leave it at 0 to stay in the tier. |
@@ -94,6 +96,29 @@ The switch does nothing for a template that cannot stack - a creature, or an ite
 that is not stackable. Ticking one of those is ignored: Apply and the web Save
 clear it, and Min and Max stay a count of separate items. The same flag is the
 Stack column in the web spawn manager.
+
+## A node total: three alive from a pool of nineteen
+
+By default each entry fills on its own, so a nineteen-entry node keeps nineteen
+creatures. The XML authors often meant something else: a spawner with nineteen
+objects and a total of three keeps three, and chooses which three from the
+nineteen.
+
+That total is a field in `Spawns/all_spawns.json` called `TotalCap`. Missing or
+`0` means "no total", which is what every node has today. A positive number is
+the most the node holds at once; each free slot is then filled from the node's own
+entries, and an entry with a bigger `Weight` turns up more often.
+
+- Set it in the matrix's **Node Total** box, or in the web editor's **Node Total**
+  field. Both save the node and rebuild it, so the new population is there at once.
+- **Weight** is the per-entry column next to Max, in both editors. It is the same
+  number as `Weight` in the file. Leave it at 0 for an even chance.
+- Each entry still obeys its own Max, so a heavy weight cannot push one creature
+  past its own limit.
+- A total below the entry count leaves some entries unused at any moment; that is
+  the point of a pool.
+- `[SpawnAudit <nodeId>` shows the total as the node's ceiling, and the entry
+  lines still show each entry's own Max.
 
 ## Radius: where things land
 
@@ -154,10 +179,10 @@ commands.
 | `[JsonReload` | Administrator | Re-reads `Spawns/all_spawns.json` into the running shard. It does not run the XML migration, so a hand edit or a paste from elsewhere is what gets loaded. |
 | `[JsonSave` | Administrator | Writes the shard's in-memory set over the file, discarding any edit made to it since it was loaded. |
 | `[JsonResetNode <nodeId>` | Administrator | Clears a node's abandoned flag and failed-fill count so it starts trying again without a restart. |
-| `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling, counted population, alive. With a node id it prints that node entry by entry. Reports land in `Logs/SpawnAudit/`. |
+| `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling (the node total when one is set), counted population, alive. With a node id it prints that node entry by entry. Reports land in `Logs/SpawnAudit/`. |
 | `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands, resetting tier progress. Dry run unless you add `confirm`. |
 | `[SpawnPurge [confirm]` | Administrator | Lists, then with `confirm` deletes, the stray probe creatures left at internal map `0,0,0`. Dry run by default. |
-| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds the database from the XML files in `Spawns/`, undoing hand edits. |
+| `[MigrateSpawns [<folder> <file>]` | Administrator | **Destructive** with no arguments: rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`, undoing hand edits. With a folder and a file it writes to that file instead, so you can read the result before touching the live database. |
 | `[BuildWorld` | Administrator | **Destructive.** Migration, then reload, then `[CreateWorld`. |
 
 Two commands answer questions about a single node without changing anything:
@@ -192,8 +217,9 @@ The page is `/spawn-manager` on the shard's web UI, next to `/commands` and
 Map gestures work with mouse, touch and pen: drag to pan, wheel or pinch to zoom,
 drag a pin to move the node. A pan or pinch never places a node by accident.
 
-The editor sets the node's radius, delays in seconds and the progressive flag, and
-edits the entry table with Template, Min, Max, Tier, Stack and Kills columns.
+The editor sets the node's radius, node total, delays in seconds and the
+progressive flag, and edits the entry table with Template, Min, Max, Weight, Tier,
+Stack and Kills columns.
 Kills is the same number as the Advance column in the gump. **Save** writes the
 node and rebuilds it, so its tier progress starts again; **Delete** removes the
 node and everything it spawned, after a confirmation. Saves are queued and land a second or so later, so
@@ -206,11 +232,18 @@ pressing Save twice in a hurry is harmless.
 - `[MigrateSpawns` and `[BuildWorld` replace the database with the XML migration's
   output. Everything hand-authored since the last migration - entry counts,
   added nodes, tuned delays - is lost.
+- To see a migration without that risk, add two paths:
+  `[MigrateSpawns Spawns scratch/migrated.json` writes the result to the second
+  path and leaves `Spawns/all_spawns.json` alone. A relative path starts at the
+  shard's own folder. A folder typo fails the command and prints the reason; it
+  does not fall back to the live database.
 - `[BuildWorld` stops the world while it works. The shard does not tick until the
   command ends, so nothing moves and no timer fires. On a Raspberry Pi 5 it took
   73 s, and 64 s of that was the world build. Run it when nobody is playing.
 - If somebody edits the file while the shard is running, saving is blocked rather than silently overwriting it. Read the file and
   decide which copy wins.
+- `[` commands do not work at the server console window. `[JsonReload` typed
+  there prints the console's own help and does nothing; type it in game as staff.
 - `[SpawnRespawnAll confirm` resets tier progression, so a dungeon halfway up its
   tiers starts again from the first one.
 - `[SpawnPurge confirm` deletes world creatures. Read the dry-run list first.

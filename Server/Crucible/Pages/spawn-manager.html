@@ -762,6 +762,12 @@
                         <input type="number" id="fZ" step="1" />
                     </label>
 
+                    <label class="sp-field"
+                           title="Most entities this node holds at once. 0 keeps one per entry, the old behaviour.">
+                        Node Total
+                        <input type="number" id="fTotalCap" min="0" step="1" />
+                    </label>
+
                     <label class="sp-field">
                         Home Range
                         <input type="number" id="fHomeRange" min="0" step="1" />
@@ -797,6 +803,7 @@
                             <th>Template</th>
                             <th>Min</th>
                             <th>Max</th>
+                            <th title="How often this entry is drawn on a node with a Node Total. 0 counts as 1.">Weight</th>
                             <th>Tier</th>
                             <th>Stack</th>
                             <th title="Kills needed to advance from this entry's tier. 0 keeps the node there.">Kills</th>
@@ -887,6 +894,7 @@
     var densityBtn = document.getElementById("densityBtn");
     var filterInput = document.getElementById("filterInput");
     var fProgressive = document.getElementById("fProgressive");
+    var fTotalCap = document.getElementById("fTotalCap");
 
     //
     // Kills per tier only mean something on a progressive node; a plain
@@ -1338,6 +1346,7 @@
                 fMinDelay.value = node.minDelaySeconds;
                 fMaxDelay.value = node.maxDelaySeconds;
                 fProgressive.checked = !!node.progressive;
+                fTotalCap.value = node.totalCap || 0;
 
                 entryRows.innerHTML = "";
                 (node.entries || []).forEach(addEntryRow);
@@ -1362,7 +1371,7 @@
     }
 
     function addEntryRow(entry) {
-        var data = entry || { template: "", min: 1, max: 1, tier: 0, kills: 0, stack: false };
+        var data = entry || { template: "", min: 1, max: 1, weight: 0, tier: 0, kills: 0, stack: false };
 
         var row = document.createElement("tr");
         row.dataset.entryId = data.entryId || "";
@@ -1371,6 +1380,7 @@
         row.appendChild(cell(input("template", "text", data.template, "Type to search")));
         row.appendChild(cell(input("min", "number", data.min, 1)));
         row.appendChild(cell(input("max", "number", data.max, 1)));
+        row.appendChild(cell(input("weight", "number", data.weight || 0, 0)));
         row.appendChild(cell(input("tier", "number", data.tier, 0)));
         row.appendChild(cell(input("stack", "checkbox", !!data.stack)));
 
@@ -1453,6 +1463,7 @@
                 template: template,
                 min: Number(row.querySelector('[data-f="min"]').value) || 1,
                 max: Number(row.querySelector('[data-f="max"]').value) || 1,
+                weight: Math.max(0, Number(row.querySelector('[data-f="weight"]').value) || 0),
                 tier: Number(row.querySelector('[data-f="tier"]').value) || 0,
                 kills: Math.max(0, Number(row.querySelector('[data-f="kills"]').value) || 0),
                 stack: row.querySelector('[data-f="stack"]').checked,
@@ -1482,6 +1493,7 @@
             minDelaySeconds: Number(fMinDelay.value) || 0,
             maxDelaySeconds: Number(fMaxDelay.value) || 0,
             progressive: fProgressive.checked,
+            totalCap: Math.max(0, Number(fTotalCap.value) || 0),
             entries: collectEntries()
         };
 

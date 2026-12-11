@@ -94,6 +94,17 @@ namespace Server.Engines.JsonSpawner
         public int SchemaVersion { get; set; }
 
         //
+        // Node-level total. Zero (the default, and every node written
+        // before the field existed) means "no total": each entry fills
+        // to its own MaxCount. A positive value turns the node into a
+        // pool: the engine holds at most this many entities and draws
+        // each free slot from the entries by SpawnEntry.Weight. That is
+        // the XMLSpawner <MaxCount> shape - "3 alive from a pool of 19"
+        // - which one-entry-one-creature could not express.
+        //
+        public int TotalCap { get; set; }
+
+        //
         // Spawn entries
         //
         public List<SpawnEntry> SpawnEntries { get; set; }

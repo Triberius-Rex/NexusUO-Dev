@@ -860,6 +860,18 @@ namespace Server.Engines.JsonSpawner
             SpawnEntry entry,
             bool singleRespawn)
         {
+            //
+            // A node with a TotalCap is a pool, not one slot per entry, so
+            // an entry cannot be filled on its own: the free slots belong
+            // to the node and the pick is weighted across all of it.
+            //
+            if (state?.Definition != null && state.Definition.TotalCap > 0)
+            {
+                FillCappedPool(state);
+
+                return;
+            }
+
             if (!IsEntryActive(state, entry))
             {
                 return;
@@ -957,6 +969,153 @@ namespace Server.Engines.JsonSpawner
                     "Move the node, fix the template, or clear the flag in the " +
                     "spawn manager; this is reset by a restart as well.");
             }
+        }
+
+        //
+        // Fill a node that has a TotalCap. The cap is what the node holds,
+        // not one creature per entry, so each free slot is drawn from the
+        // whole pool by SpawnEntry.Weight: a 19-object pool with a cap of 3
+        // keeps three, and the objects the author marked probable are the
+        // ones that turn up. Every entry still obeys its own MaxCount, so a
+        // weight can never push one template past the number its author
+        // allowed.
+        //
+        private static void FillCappedPool(ActiveSpawnState state)
+        {
+            SpawnDefinition def = state?.Definition;
+
+            if (def == null || def.TotalCap <= 0)
+            {
+                return;
+            }
+
+            if (state.Abandoned || !IsProximitySatisfied(state))
+            {
+                return;
+            }
+
+            _lastSpawnError = null;
+
+            int failures = 0;
+
+            while (failures < MaxSpawnAttempts &&
+                   GetNodePopulation(state) < def.TotalCap)
+            {
+                SpawnEntry pick = PickWeighted(state);
+
+                //
+                // Every entry is at its own MaxCount, so the pool is as
+                // full as its entries allow. Nothing failed.
+                //
+                if (pick == null)
+                {
+                    break;
+                }
+
+                int before = pick.CurrentCount;
+
+                SpawnEntity(state, pick);
+
+                failures = pick.CurrentCount > before
+                    ? 0
+                    : failures + 1;
+            }
+
+            //
+            // Only MaxSpawnAttempts failures in a row reach here as a
+            // failure. A full pool and an exhausted one both clear the
+            // counter.
+            //
+            if (failures < MaxSpawnAttempts)
+            {
+                state.ConsecutiveFillFailures = 0;
+
+                return;
+            }
+
+            state.ConsecutiveFillFailures++;
+
+            Console.WriteLine(
+                $"[JsonSpawner] {def.Id}: pool at {GetNodePopulation(state)}/" +
+                $"{def.TotalCap} after {MaxSpawnAttempts} failed attempts " +
+                $"({_lastSpawnError ?? "no error reported"}).");
+
+            if (state.ConsecutiveFillFailures >= AbandonAfterFailedFills &&
+                !state.Abandoned)
+            {
+                state.Abandoned = true;
+
+                Console.WriteLine(
+                    $"[JsonSpawner] {def.Id}: abandoned after " +
+                    $"{state.ConsecutiveFillFailures} consecutive failed fills. " +
+                    "Move the node, fix the template, or clear the flag in the " +
+                    "spawn manager; this is reset by a restart as well.");
+            }
+        }
+
+        //
+        // Live plus queued, over the whole node. A queued respawn already
+        // reserves its slot, so a pool cannot overshoot when it lands.
+        //
+        private static int GetNodePopulation(ActiveSpawnState state)
+        {
+            int total = 0;
+
+            List<SpawnEntry> entries =
+                state?.Definition?.SpawnEntries;
+
+            if (entries == null)
+            {
+                return 0;
+            }
+
+            foreach (SpawnEntry entry in entries)
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                total += entry.CurrentCount + CountQueued(state, entry);
+            }
+
+            return total;
+        }
+
+        //
+        // One slot of a capped pool, chosen by weight in a single pass.
+        // The key is an exponential draw scaled by the weight, so the
+        // smallest key is a weighted pick; a weight of zero or less counts
+        // as 1, which is flat behaviour. Entries at their own MaxCount, or
+        // outside the active tier, are not candidates.
+        //
+        private static SpawnEntry PickWeighted(ActiveSpawnState state)
+        {
+            SpawnEntry pick = null;
+            double best = double.MaxValue;
+
+            foreach (SpawnEntry entry in state.Definition.SpawnEntries)
+            {
+                if (entry == null ||
+                    !IsEntryActive(state, entry) ||
+                    entry.CurrentCount + CountQueued(state, entry) >=
+                    GetMaxPopulation(entry))
+                {
+                    continue;
+                }
+
+                int weight = entry.Weight > 0 ? entry.Weight : 1;
+                double roll = 1.0 - Utility.RandomDouble();
+                double key = -Math.Log(roll <= 0.0 ? 1e-9 : roll) / weight;
+
+                if (key < best)
+                {
+                    best = key;
+                    pick = entry;
+                }
+            }
+
+            return pick;
         }
 
         private static void ValidatePopulation()
@@ -1828,6 +1987,15 @@ namespace Server.Engines.JsonSpawner
                     }
                 }
 
+                //
+                // A capped node holds its TotalCap, not the sum of its
+                // entries: the cap is the ceiling the fill obeys.
+                //
+                if (def.TotalCap > 0 && def.TotalCap < nodeCeiling)
+                {
+                    nodeCeiling = def.TotalCap;
+                }
+
                 int tracked = state.ActiveEntityCount;
 
                 StringBuilder note = new StringBuilder();
@@ -2510,6 +2678,7 @@ namespace Server.Engines.JsonSpawner
                 MinDelay = source.MinDelay,
                 MaxDelay = source.MaxDelay,
                 IsProgressive = source.IsProgressive,
+                TotalCap = source.TotalCap,
                 Kind = source.Kind,
                 Route = source.Route == null
                     ? new List<Point3D>()
@@ -2535,6 +2704,7 @@ namespace Server.Engines.JsonSpawner
                     TemplateName = entry.TemplateName,
                     MinCount = entry.MinCount,
                     MaxCount = entry.MaxCount,
+                    Weight = entry.Weight,
                     SpawnAsStack = entry.SpawnAsStack,
                     Tier = entry.Tier,
                     SpawnArguments = entry.SpawnArguments == null
@@ -3995,16 +4165,14 @@ namespace Server.Engines.JsonSpawner
                 // node that just fired only takes what is left and
                 // never pushes the entry past its maximum.
                 //
-                int max =
-                    GetMaxPopulation(entry);
-
-                if (entry.CurrentCount + CountQueued(state, entry) >= max)
-                {
-                    continue;
-                }
-
+                //
+                // No ceiling test here. FillPopulation already applies the
+                // entry's MaxCount, the queued moves and the node's own
+                // total, and a fill that cannot place anything places
+                // nothing.
+                //
                 int before =
-                    entry.CurrentCount;
+                    GetNodePopulation(state);
 
                 //
                 // FillPopulation retries a failed placement, so one
@@ -4017,13 +4185,21 @@ namespace Server.Engines.JsonSpawner
                     entry,
                     true);
 
-                if (entry.CurrentCount > before)
+                int gained =
+                    GetNodePopulation(state) - before;
+
+                if (gained > 0)
                 {
+                    string figure =
+                        state.Definition?.TotalCap > 0
+                            ? $"pool {GetNodePopulation(state)}/" +
+                              $"{state.Definition.TotalCap}"
+                            : $"{entry.CurrentCount}/" +
+                              $"{GetMaxPopulation(entry)}";
+
                     CrucibleLog.Detail(
-                        $"[JsonSpawner] Respawned " +
-                        $"{entry.TemplateName} x{entry.CurrentCount - before} on node " +
-                        $"{state.Definition?.Id} " +
-                        $"({entry.CurrentCount}/{GetMaxPopulation(entry)})");
+                        $"[JsonSpawner] Respawned {entry.TemplateName} " +
+                        $"x{gained} on node {state.Definition?.Id} ({figure})");
                 }
                 else
                 {

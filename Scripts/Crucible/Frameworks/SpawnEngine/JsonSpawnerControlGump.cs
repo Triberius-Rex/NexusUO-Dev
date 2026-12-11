@@ -121,9 +121,14 @@ namespace Server.Engines.JsonSpawner
                     68,
                     $"Tier {tier} of {tierCount}");
 
+                //
+                // Its own line between the Radius row and the entry header.
+                // It used to sit at y=118, which ran into the Radius row at
+                // y=130 and was hidden behind it.
+                //
                 AddLabel(
                     200,
-                    118,
+                    154,
                     1152,
                     $"Tier {tier}: {progress}/{required} kills");
             }
@@ -184,6 +189,32 @@ namespace Server.Engines.JsonSpawner
                 6);
 
             //
+            // Node total. 0 is "no total": every entry fills to its own
+            // Max, which is how every node worked before the field existed.
+            // A positive number makes the node a pool and each free slot is
+            // drawn from the entries by the Weight column below.
+            //
+            AddLabel(600, 130, 1152, "Node Total:");
+
+            AddImageTiled(
+                700,
+                130,
+                50,
+                20,
+                0x24B2);
+
+            AddTextEntry(
+                702,
+                132,
+                46,
+                16,
+                0,
+                7,
+                _def.TotalCap.ToString());
+
+            AddLabel(758, 130, 1152, "0 = none");
+
+            //
             // Pagination
             //
 
@@ -223,11 +254,17 @@ namespace Server.Engines.JsonSpawner
 
             AddLabel(20, 190, 1152, "Spawn Entries:");
 
-            AddLabel(360, 190, 1152, "Min");
-            AddLabel(430, 190, 1152, "Max");
-            AddLabel(500, 190, 1152, "Live");
-            AddLabel(560, 190, 1152, "Tier");
-            AddLabel(640, 190, 1152, "Advance");
+            AddLabel(310, 190, 1152, "Min");
+            AddLabel(370, 190, 1152, "Max");
+            AddLabel(440, 190, 1152, "Live");
+            AddLabel(480, 190, 1152, "Tier");
+            AddLabel(540, 190, 1152, "Advance");
+
+            //
+            // Weight only matters on a node with a Node Total, where the
+            // entries compete for the same slots. It is harmless otherwise.
+            //
+            AddLabel(620, 190, 1152, "Weight");
 
             int start = _page * EntriesPerPage;
             int end = Math.Min(
@@ -300,14 +337,14 @@ namespace Server.Engines.JsonSpawner
                 AddImageTiled(
                     170,
                     y,
-                    170,
+                    130,
                     20,
                     0x24B2);
 
                 AddTextEntry(
                     172,
                     y + 2,
-                    166,
+                    126,
                     16,
                     0,
                     100 + i,
@@ -318,14 +355,14 @@ namespace Server.Engines.JsonSpawner
                 //
 
                 AddImageTiled(
-                    355,
+                    310,
                     y,
                     40,
                     20,
                     0x24B2);
 
                 AddTextEntry(
-                    357,
+                    312,
                     y + 2,
                     36,
                     16,
@@ -338,14 +375,14 @@ namespace Server.Engines.JsonSpawner
                 //
 
                 AddImageTiled(
-                    425,
+                    370,
                     y,
                     40,
                     20,
                     0x24B2);
 
                 AddTextEntry(
-                    427,
+                    372,
                     y + 2,
                     36,
                     16,
@@ -358,7 +395,7 @@ namespace Server.Engines.JsonSpawner
                 //
 
                 AddLabel(
-                    510,
+                    445,
                     y,
                     liveHue,
                     liveCount.ToString());
@@ -368,14 +405,14 @@ namespace Server.Engines.JsonSpawner
                 //
 
                 AddImageTiled(
-                    555,
+                    480,
                     y,
                     40,
                     20,
                     0x24B2);
 
                 AddTextEntry(
-                    557,
+                    482,
                     y + 2,
                     36,
                     16,
@@ -388,20 +425,41 @@ namespace Server.Engines.JsonSpawner
                 //
 
                 AddImageTiled(
-                    635,
+                    550,
                     y,
                     50,
                     20,
                     0x24B2);
 
                 AddTextEntry(
-                    637,
+                    552,
                     y + 2,
                     46,
                     16,
                     0,
                     500 + i,
                     tierRequirement.ToString());
+
+                //
+                // Weight: how often this entry is drawn when the node has
+                // a total. 0 means "unweighted" and counts as 1.
+                //
+
+                AddImageTiled(
+                    630,
+                    y,
+                    40,
+                    20,
+                    0x24B2);
+
+                AddTextEntry(
+                    632,
+                    y + 2,
+                    36,
+                    16,
+                    0,
+                    600 + i,
+                    entry.Weight.ToString());
 
                 //
                 // Stack: one item of Min-Max amount when ticked, one item
@@ -676,6 +734,17 @@ namespace Server.Engines.JsonSpawner
                     info.IsSwitched(6);
 
                 //
+                // A blank or unreadable total keeps what the node already
+                // has instead of silently uncapping it.
+                //
+                int totalCap =
+                    int.TryParse(
+                        info.GetTextEntry(7)?.Text,
+                        out var tc)
+                        ? Math.Max(0, tc)
+                        : _def.TotalCap;
+
+                //
                 // Edit the existing entry objects in place. Rebuilding
                 // them issues fresh EntryIds, which orphans every
                 // creature the node already has in the world, and
@@ -716,6 +785,17 @@ namespace Server.Engines.JsonSpawner
                             out var mc))
                     {
                         entry.MaxCount = mc;
+                    }
+
+                    //
+                    // Weight is a text entry per row, so a row on another
+                    // page is not in the packet and keeps its value.
+                    //
+                    if (int.TryParse(
+                            info.GetTextEntry(600 + i)?.Text,
+                            out var wt))
+                    {
+                        entry.Weight = Math.Max(0, wt);
                     }
 
                     if (int.TryParse(
@@ -770,6 +850,13 @@ namespace Server.Engines.JsonSpawner
 
                         IsProgressive =
                             progressive,
+
+                        //
+                        // The node total: 0 for "no total", otherwise the
+                        // population the fill will hold and draw from.
+                        //
+                        TotalCap =
+                            totalCap,
 
                         //
                         // This gump rebuilds the node from the fields it

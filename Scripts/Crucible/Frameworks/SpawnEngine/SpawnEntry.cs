@@ -30,6 +30,14 @@ namespace Server.Engines.JsonSpawner
 
         public int MaxCount { get; set; } = 1;
 
+        //
+        // Selection weight inside a node that has a TotalCap
+        // (XMLSpawner's PR). Zero means unweighted, which counts as 1.
+        // Ignored on a node without a TotalCap, where every entry fills
+        // on its own and nothing competes for a shared slot.
+        //
+        public int Weight { get; set; }
+
         public string EntryId { get; set; } = Guid.NewGuid().ToString();
         //
         // If true and the spawned object is stackable,
@@ -158,6 +166,11 @@ namespace Server.Engines.JsonSpawner
             if (MaxCount < MinCount)
             {
                 MaxCount = MinCount;
+            }
+
+            if (Weight < 0)
+            {
+                Weight = 0;
             }
 
             //
