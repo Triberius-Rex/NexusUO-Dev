@@ -36,9 +36,29 @@ Target framework is `net10.0`; build output is written to the repository root
 in use by a running `NexusUO.exe` are locked, so the shard must be stopped with
 `shutdown nosave` before rebuilding.
 
-`Ultima.dll` is git-ignored but required at build time via the `Scripts.csproj`
-hint path (`Crucible/Frameworks/SpawnEngine/Ultima.dll`, assembly version
-4.3.2.0).
+`Ultima.dll` is required at build time via the `Scripts.csproj` hint path
+(`Crucible/Frameworks/SpawnEngine/Ultima.dll`, assembly version 4.3.2.0). The
+same hint path serves the Windows build, so both platforms read the same file
+and the same missing-file failure applies to both.
+
+The `*.dll` rule in `.gitignore` used to ignore it too, so any tree that came
+from a clone, or from a copy that passed through git, did not have it. The first
+build then failed in `Scripts` only, with this pair and no line number pointing
+at the file:
+
+```
+SpawnMapRenderer.cs(232,52): error CS0246: The type or namespace name 'Ultima' could not be found
+SpawnMapRenderer.cs(235,23): error CS0246: The type or namespace name 'Ultima' could not be found
+```
+
+It is now **tracked**: `.gitignore` carries an exception,
+`!/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll`, right after `*.dll`. The
+binary is 204,896 bytes, so a clone builds `Scripts` on **Windows and Linux**
+without a manual copy step. Before that, a clone on either platform failed with
+the pair above until someone put the DLL in by hand. Its provenance (below) is
+why tracking it is acceptable. The backslash `HintPath` is fine on Linux:
+MSBuild resolves it there as it does on Windows, tested on Ubuntu under WSL2
+with the .NET 10 SDK.
 
 It is the **Ultima SDK**: the Ultima Online file-format library created by RunUO
 core developer krrios as part of that SDK, and since maintained by the community
@@ -47,9 +67,11 @@ project). UOFiddler is one of its consumers — it vendors the SDK as its own
 `Ultima/` project — not its owner, so the DLL is not a UOFiddler component and
 is not proprietary to it. It ships inside UOFiddler's Beerware release; the
 upstream mirror declares no license file of its own, so this document records
-the provenance instead of relying on a header inside the binary. When building
-from a fresh clone, supply the DLL from the SDK source or from a UOFiddler
-release.
+the provenance instead of relying on a header inside the binary. Replace the
+tracked copy only when the SDK itself is updated, and do it in its own commit so
+the binary swap is readable in the history. `make clean` still deletes any copy
+in the repository root; that is a leftover Mono build artifact and not the
+tracked file under `Scripts/Crucible/Frameworks/SpawnEngine/`.
 
 That binary was compiled against `System.IO.Hashing` 10.0.0.8, so
 `Server/Server.csproj` pins the package at 10.0.11 (the newest 10.0.x servicing
@@ -98,10 +120,50 @@ table, the decisions and the verification.
 - `dotnet publish -r linux-x64`: succeeds.
 - Static checks: no unguarded Windows-only calls reported by the analyzer. The
   game loop no longer makes any Windows call at all.
-- The loop pacing change was built and run on Windows only. It uses managed
-  types, and the `timeBeginPeriod` call it removes was skipped on `*nix` anyway,
-  so Linux takes the same schedule; that is an argument from the code path, not a
-  run.
+- Build on Linux (Ubuntu, WSL2, kernel 5.15, SDK 10.0.115): the `Ultima`
+  reference resolves from the backslash `HintPath` once the DLL is in place. A
+  probe project using `typeof(Ultima.Map)` built against that DLL on Linux; the
+  same project without the DLL fails with the CS0246 pair above.
+- Windows build after the DLL was tracked: `dotnet build NexusUO.sln -c Debug`
+  reports 0 warnings and 0 errors, and the staged blob hash equals the hash of
+  the file on disk (`c781a34…`), so the file that builds is the file git stores.
+- **Not verified:** no commit of the tracked DLL has been pushed or cloned back
+  from a remote. The exception is checked against `git check-ignore` and `git
+  status` only, so the first clone is the real test.
+- **The loop ran on Linux.** A Linux host ran this build and printed
+  `[Core] 5983 passes in 60.0 s (99.7/s); work median 0.05 ms, p95 0.95 ms, worst
+  184.31 ms; delta 0.00, timer 0.24, pump 0.01, flush 0.00, web 0.01 ms/pass;
+  gc 2/1`. The rate matches Windows (100.0/s there) and timer work is lower (0.24
+  ms a pass against 0.92), so the pacing change is a run on both platforms, not
+  only an argument from the code path. The same minute had one 184.31 ms pass,
+  which is still unexplained; `game-loop.md` carries the parsing of the numbers.
+- **CPU now has its own field.** `[Core]` prints `cpu <n>%`, the process's share
+  of one core from `Process.TotalProcessorTime` over the same minute, so Windows
+  and Linux are read the same way and `top` and `ps` are no longer needed for the
+  comparison. Observed on Windows: the field read `9.19%` for a minute whose
+  external `TotalProcessorTime` delta over the same 59.97 s window read `9.2%`.
+  Linux has not been read through it yet; that host needs a restart onto this
+  build. An external reading there, `top -b -n 2 -d 60 -p 428229`, took `TIME+`
+  from `3:44.33` to `3:53.96`: 9.63 s in 60 s, so 16.0% of one core. `ps -o
+  etimes=,time= -p 428229` on the same process read 5,342 s of life against
+  238 s of CPU, 4.5%. The two external tools still differ threefold, one reading
+  a working minute and the other the whole life, so they still cannot settle the
+  cost. The field exists because of that.
+- **Why that field exists:** external tools disagreed on that host. `top`
+  printed `%CPU 0.0` with `TIME+ 1:19.43` on one attempt and `%CPU 20.0` with
+  `TIME+ 1:28.48` on the next; `ps -o etimes=,time=` gave 1,392 s of life against
+  85 s of CPU, a 6.4% average, and two reads 12 s apart showed no growth. Those
+  numbers cannot be reconciled after the fact, so the shard now measures itself.
+- **The Linux binary carries one file this tree does not have.** The same console
+  printed `[Federation] Heartbeat tick`, `Advertising <ip>:<port>`, `Entering
+  heartbeat` and `Online=1`. The operator compiles a separate source file into the
+  Linux binary. That file sends a heartbeat over the network to an application on
+  a different host, which acts as their login multiplexer and server list
+  aggregation provider; those lines are its proof that the link is up. No
+  `Federation` file, class or string exists in this tree. Consequence: the
+  Linux readings in `game-loop.md` describe this code plus that file, so the
+  6.4% CPU average includes it, and that host cannot be used to check a clean
+  build of this tree alone.
 - **Linux runtime was exercised, but not by this build.** An earlier Linux host
   was in use during the spawn-map work, and it is where the wrong-colour problem
   appeared: the old renderer tinted tiles by height, which does not reproduce

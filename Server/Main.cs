@@ -761,6 +761,15 @@ namespace Server
         private static int _Gc0 = GC.CollectionCount(0);
         private static int _Gc2 = GC.CollectionCount(2);
 
+        //
+        // The process's own CPU time, read at the instant the pass window closes.
+        // TotalProcessorTime means the same thing on Windows and Linux, so this
+        // is the figure that compares hosts without top or ps. It counts every
+        // thread in the process, not only this loop.
+        //
+        private static readonly Process _Self = Process.GetCurrentProcess();
+        private static long _CpuTicks = _Self.TotalProcessorTime.Ticks;
+
         private static void RecordPass(
             long deltaTicks,
             long timerTicks,
@@ -820,8 +829,19 @@ namespace Server
             long webTicks = _WebTicks;
             double median = Percentile(_PassBuckets, _PassOverflow, passes, 0.50);
             double p95 = Percentile(_PassBuckets, _PassOverflow, passes, 0.95);
+
             int gc0 = GC.CollectionCount(0) - _Gc0;
             int gc2 = GC.CollectionCount(2) - _Gc2;
+            long cpuNow = _Self.TotalProcessorTime.Ticks;
+            long cpuTicks = cpuNow - _CpuTicks;
+
+            //
+            // TotalProcessorTime ticks are 100 ns of processor time, so ticks a
+            // second divided by 100000 is this process's share of one core as a
+            // percentage. The same arithmetic on both platforms, which is the
+            // point of the field.
+            //
+            double cpuPercent = seconds > 0 ? cpuTicks / (seconds * 100000.0) : 0.0;
 
             _PassWindowStart = now;
             _PassCount = 0;
@@ -834,6 +854,7 @@ namespace Server
             _PassOverflow = 0;
             _Gc0 = GC.CollectionCount(0);
             _Gc2 = GC.CollectionCount(2);
+            _CpuTicks = cpuNow;
 
             Array.Clear(_PassBuckets, 0, _PassBuckets.Length);
 
@@ -850,7 +871,8 @@ namespace Server
                 "/s); work median " + median.ToString("0.00", invariant) +
                 " ms, p95 " + p95.ToString("0.00", invariant) +
                 " ms, worst " + worst.ToString("0.00", invariant) +
-                " ms; delta " + PerPass(deltaTicks, passes) +
+                " ms; cpu " + cpuPercent.ToString("0.00", invariant) + "%; delta " +
+                PerPass(deltaTicks, passes) +
                 ", timer " + PerPass(timerTicks, passes) +
                 ", pump " + PerPass(pumpTicks, passes) +
                 ", flush " + PerPass(flushTicks, passes) +

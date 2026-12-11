@@ -61,6 +61,17 @@ in a loop until the target passes. Two things are deliberate:
   ten passes (a save, a world load) resets the schedule instead of replaying it
   as a burst.
 
+**The wait is not a CPU limitation, and spinning is rejected.** The 10 ms
+interval is a UO server convention: the smallest timer in the tree is 10 ms and
+the client protocol is coarser than that. A modern core could run the loop far
+faster than 100 a second, but the loop is latency bound, not throughput bound.
+The measured duty cycle says why: median pass work is 0.05–0.25 ms against the
+10 ms interval, so the thread is idle for 97–99% of every pass and the wait is
+what keeps the process at 2–10% of a core. Removing the wait would hold one core
+at 100%, stop the core entering its low-power states, and buy nothing the timer
+wheel or the client can use. If the rate is ever revisited, the saving is in
+raising the interval, not lowering it.
+
 `Core.Run` asks for no timer resolution. It used to hold `timeBeginPeriod(1)`
 for the life of the process. That call did not shorten the shard's waits, which
 still landed on the 15.6 ms clock, and the fixed schedule reaches 100 a second
@@ -76,7 +87,7 @@ the loop keeps its target:
 
 ```
 [Core] 6000 passes in 60.0 s (100.0/s); work median 0.25 ms, p95 5.05 ms,
-worst 32.15 ms; delta 0.01, timer 0.80, pump 0.00, flush 0.00, web 0.00
+worst 32.15 ms; cpu 8.10%; delta 0.01, timer 0.80, pump 0.00, flush 0.00, web 0.00
 ms/pass; gc 154/1.
 ```
 
@@ -84,7 +95,20 @@ ms/pass; gc 154/1.
   cover 0 to 51.2 ms, so it costs no allocation and no sort on the game thread.
   A pass over 51.2 ms is counted in the overflow; the `worst` figure is exact.
 - The stage figures are per-pass averages for the same minute.
+- `cpu` is the process's own CPU share across the same window, from
+  `Process.TotalProcessorTime` on the cached `_Self`, as a percentage of one
+  core. It counts every thread in the process, not only this loop. Because the
+  clock is the same on Windows and Linux, this is the figure to compare hosts
+  with; it needs no `top`, no `ps` and does not change with core count. It is
+  read in `ReportPasses` before the counters reset, so the window it covers is
+  the same window as `passes`.
 - `gc` is the gen0 and gen2 collection count for the minute.
+- **Observed on Windows, 2026-12-11.** The first minute after the restart read
+  `cpu 26.51%` with `88.8/s` and a 901.86 ms worst pass, which is the world load.
+  The next minutes at `100.0/s` read `9.16`, `7.58`, `8.54`, `9.14` and `9.19%`,
+  with timer 0.74–0.85 ms a pass and `gc` 277 to 500 gen0. The `9.19%` minute was
+  checked against an external `TotalProcessorTime` delta over the same 59.97 s
+  window, which read `9.2%`; the two agree to the printed precision.
 
 ### `[CoreLoad` for measured runs
 
@@ -165,6 +189,30 @@ their AI timers and they are saved with the world if the shard saves mid-run.
     over 30 s each, with the player in world: `93.7/s`, work median 0.55 ms, p95
     7.25 ms, timer 2.11 ms a pass. That is about half the old 53.8%, and the
     `[CoreLoadClear` that followed deleted 951 of the 1,000.
+  - **On Linux the same command read lower per pass and missed more passes.**
+    `[CoreLoad 1000` ran at 01:20:22. The minute that followed read `[Core]
+    5546 passes in 60.0 s (92.4/s); work median 0.15 ms, p95 0.75 ms, worst
+    1234.56 ms; timer 1.14 ms/pass; gc 283/1`, and the next one `5450 passes in
+    60.0 s (90.8/s); worst 310.30 ms; timer 1.32; gc 290/2`. The three idle
+    minutes before the command held 100.0/s with median 0.05–0.15 ms, p95
+    0.55–0.65 ms, worst 7.31–9.85 ms, timer 0.17–0.19 ms and `gc` 17–24.
+    - Extra timer work is the same order on both systems: 0.18 to 1.32 ms a pass
+      is 6.2 s in the minute, 10.4% of a core, against 0.94 to 2.11 ms over
+      5,622 Windows passes, 11.0%. So 1,000 creature updates cost about the same
+      on either host.
+    - The lost passes differ: 550 on Linux against 378 on Windows. Those 550 are
+      5.5 s of the schedule at 10 ms, and 290 gen0 collections in the minute
+      means about 19 ms of pause each would account for all of it. The tick work
+      does not explain the drop; the collection volume does.
+    - The 1234.56 ms worst pass is the command itself, and it is worse than the
+      809.78 ms Windows stall for the same 1,000 `MoveToWorld` calls. The spawn
+      blocks the loop, so a player in that facet would feel a 1.2 s freeze.
+    - `[Federation] Heartbeat tick` kept its 43 s cadence through both loaded
+      minutes (01:21:02 and 01:21:45), so the heartbeat neither stalls the loop
+      nor follows the load.
+    - These lines carry no `cpu` field, so the CPU of the loaded Linux minute is
+      still unmeasured. Run `top -b -n 2 -d 60 -p <pid>` while the probe holds
+      the creatures, or restart that host onto this build.
 - **Population context from `[SpawnAudit`.** Same shard, same session: 6,623
   nodes, ceiling 53,867 (45,237 mobiles + 8,630 items), counted 53,614, over
   ceiling 0, gaps 1, orphan mobiles 1, audit time 157 ms. Those 45,142 mobiles
@@ -198,8 +246,112 @@ their AI timers and they are saved with the world if the shard saves mid-run.
   fixed schedule before the timer and signal cuts, at the same 100 a second.
 - **CPU after the cuts, no client: 6.4% of one core**, over 20 s. One player in
   world therefore costs about 4 points of one core on top of the idle loop.
+- **First Linux run, after the cuts.** A Linux build ran on a Linux host. That
+  binary is this tree plus one local file that sends a heartbeat over the network
+  to an application on another host. That application is the operator's login
+  multiplexer and server list aggregation provider, and the file's `[Federation]`
+  lines are its proof that the link is up. So the CPU figures below include that
+  file's work, and the Windows readings of this tree do not:
+  `[Core] 5983 passes in 60.0 s (99.7/s); work median 0.05 ms, p95 0.95 ms,
+  worst 184.31 ms; delta 0.00, timer 0.24, pump 0.01, flush 0.00, web 0.01
+  ms/pass; gc 2/1`. The fixed schedule therefore holds on Linux: 99.7 a second
+  against 100.0 on Windows, and timer work 0.24 ms a pass against 0.92.
+  - The worst pass of 184.31 ms is well above the 22–35 ms band Windows shows.
+    One pass stalled for nearly a fifth of a second, and the minute average
+    hides it. The line does not say what caused it, so the cause is unknown.
+  - The median and p95 here are not a comparison with Windows. That world was
+    light: `gc 2/1` is two gen0 and one gen2 collection in the minute, against
+    `570/2` in the Windows reading with a client in world. Little work per pass
+    is expected.
+  - No CPU percentage was taken on Linux. `[Core]` reports pass work only, so a
+    Linux CPU figure needs `top` or `/proc/<pid>/stat` over the same minute.
+  - `[GameThread] 13 crossings, 13 items drained, 19.1 ms in the last minute`:
+    the web queue finished every crossing it took, at about 1.5 ms each.
+  - **Sustained, four minutes later:** `6000`, `6000`, `6001`, `6000` passes,
+    each in 60.0 s (100.0/s), with p95 0.55–0.75 ms, worst 6.38–7.33 ms, timer
+    0.17–0.19 ms a pass and `gc 18–22/0` (no gen2 collection). So the 184.31 ms
+    and 51.88 ms worst passes are single stalls in single minutes, not a trend.
+  - **CPU on that host is now read over one minute.** `top -b -n 2 -d 60 -p
+    428229` took `TIME+` from `3:44.33` to `3:53.96`, which is 9.63 s of CPU in
+    60 s: 16.0% of one core, the same figure the second snapshot printed.
+    Resident memory was 854–857 MB, and the host sat at 2.5% user across 8
+    vCores, so no other work competed. An earlier `top` snapshot printed 20.0%,
+    so those two agree in order.
+  - **That minute is a burst, not the norm.** Averages over the process's life
+    keep falling as it ages: `ps -o etimes=,time= -p 428229` read `5342` s of
+    life against `00:03:58` of CPU, which is 4.5%, where an earlier read of
+    `1392` s against `1:28.48` gave 6.4%. Between the two reads the process
+    spent 149.5 s of CPU in 3,950 s, 3.8%. So the 16.0% minute ran at more than
+    three times the lifetime figure: a player entering, or GC, can lift one
+    minute that far above the rest of the hour. A lifetime average therefore
+    cannot stand in for a working minute, and no comparison should mix the two.
+  - **The timed stages are a lower bound.** They add to 0.19 ms a pass, about
+    1.9% of one core at 100 a second. The measured 16.0% minute is 1.6 ms of CPU
+    a pass, so about 1.4 ms a pass happens outside delta, timer, pump, flush and
+    web: GC, thread wake-ups, and the pass work those five span do not cover.
+    Cutting the stage times further therefore has a ceiling; the untimed part is
+    the bigger cost.
 
 ## Known gaps
+
+- **The controlled comparison is still missing, and neither sign is
+  established.** The Windows 10.3% is a 60 s `TotalProcessorTime` delta with one
+  player stood still on that desktop; this tree alone read 8.5–9.2% in later
+  minutes with no recorded player. The Linux figures are a 4.5% lifetime average
+  and one 16.0% minute, on the VPS with the operator's heartbeat file compiled
+  in. That spread of 4.5 to 16.0 points on one machine is wider than any gap
+  between the platforms, so no direction is proven. What is still not separated:
+  the heartbeat file (Linux only), the population of that world at each read, 8
+  vCores with server GC, and a VPS against a desktop. A comparison needs the
+  same world, the same player and the same window on each platform. The `cpu`
+  field in `[Core]` is the reading that makes this possible; Windows has been
+  read through it, Linux has not.
+  - **The 3.9-point gap it used to explain no longer exists.** That gap was 10.3
+    minus 6.4, and the 6.4 came from a `ps` average over the whole process life.
+    Later reads on that host gave 4.5% over its life and 16.0% for one minute. The heartbeat file is
+    still a candidate for part of the Linux cost, because it runs only there,
+    but a gap of about 7 points against the 8.5–9.2% Windows minutes would need
+    about 4.2 s of CPU in every minute from a file whose ticks are 43 s apart.
+    Building and sending that payload in seconds is unlikely, and most of a tick
+    is waiting for the other host, which is not CPU. A synchronous off-host call
+    could still explain a single stalled pass, such as the 184.31 ms one above,
+    and that is unmeasured.
+  - **A cheaper wait path on Linux** is the operator's other candidate: kernel
+    scheduling and clock handling make each wake-up cost less. The `timer` field
+    partly supports it and partly hides it, because that field is all of
+    `Timer.Slice`, not the wait alone. So 0.92 ms on Windows against 0.18 ms on
+    Linux also reflects fewer active timers in the lighter world. One box cannot
+    run both systems, and the CPUs differ, so kernel and hardware are
+    confounded. The test that isolates the workload is `[CoreLoad 1000` on Linux,
+    read in the minute after it, against 25.4% and 30.0% with timer 2.11 ms on
+    Windows: same command, same count, same procedure. That run has now happened
+    on Linux (`92.4/s` then `90.8/s`, timer 1.14 then 1.32 ms), but the build
+    there has no `cpu` field, so it gives the per-pass cost and not the CPU.
+  - **Core and RAM counts change contention and GC shape, not the steady
+    cost.** The loop is single threaded: one pass needs one core, and the rate
+    holds while a core is free, so extra cores cannot lower the per-pass work.
+    What they do change is GC. `ServerGarbageCollection` is `true` in
+    `Application/`, `Server/` and `Scripts/`, so heap count and GC thread count
+    scale with core count, but not one to one: DATAS (dynamic adaptation to
+    application sizes) is on by default on .NET 10, so the GC starts with one
+    heap and adapts toward the processor count as load rises. The Linux host
+    reports 8 vCores and 11.6 GB usable (12 GB nominal), so 8 is its ceiling.
+    Memory had room: about 1 GB resident, 2.6 GB free, 7.8 GB in buff/cache, no
+    swap. So the mechanism does not explain the gap.
+  - **A 56-core, 128 GB host was available and rejected for this comparison.**
+    The call was right. The loop needs one core, while server GC would adapt its
+    heap count toward 56 and spread threads across NUMA nodes, so the process
+    CPU would carry variance the 8-vCore host does not have. If a host with a
+    very different core count must be used, `DOTNET_PROCESSOR_COUNT` changes the
+    ceiling the GC sees and `DOTNET_GCHeapCount` fixes the heap count; on .NET 10
+    the second one also turns DATAS off, so pin both hosts the same way or
+    compare only like hardware.
+  - **The two minutes did not allocate alike.** The Windows minute collected 570
+    gen0 and 2 gen2; the Linux minutes collected 18–22 gen0 and no gen2. Thirty
+    times fewer gen0 collections is a much lower allocation rate, so those
+    minutes are not the same workload and no gap between them belongs to the
+    platform. A fair pair sets `DOTNET_gcServer=0` on both, or runs on hosts with
+    the same core count.
 
 - **The schedule makes a jitter trade.** On a coarse clock the loop alternates
   between a wait and a pass without one, so the average is 100 a second while

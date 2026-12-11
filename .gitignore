@@ -80,6 +80,11 @@
 *.json
 *.dll
 
+# The Ultima SDK that Scripts.csproj references. Leaving it to *.dll above made
+# every fresh clone fail to build Scripts with CS0246 on 'Ultima', so this one
+# binary is tracked on purpose. Provenance: Documentation/Engineering/linux-portability.md.
+!/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll
+
 # Include Data Files
 !/Data/*
 
