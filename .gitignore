@@ -128,3 +128,7 @@ desktop.ini
 # key.
 Config/Discord.token
 Config/Agent.token
+
+# Local tooling, kept off the remote. The Ghost client, the page sources and the
+# theme zips live on this machine: the site and its content live on the server.
+/Tools/
