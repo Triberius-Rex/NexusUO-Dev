@@ -56,7 +56,7 @@ SpawnMapRenderer.cs(235,23): error CS0246: The type or namespace name 'Ultima' c
 ```
 
 It is now **tracked**: `.gitignore` carries an exception,
-`!/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll`, right after `*.dll`. The
+`!/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll`, below `*.dll`. The
 binary is 208,896 bytes (blob `c781a34`), so a clone builds `Scripts` on
 **Windows and Linux** without a manual copy step. Tracking only helps a tree
 that has the commit: a host that pulls an older `main` still fails with the

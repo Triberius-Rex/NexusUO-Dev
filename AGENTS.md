@@ -24,8 +24,11 @@ Systems documented so far:
 - `Documentation/Engineering/spawn-engine.md`
 - `Documentation/Engineering/ultima-store.md`
 - `Documentation/Engineering/map-rendering.md`
+- `Documentation/Engineering/echo-of-mondain.md`
+- `Documentation/Engineering/moving-fire-wall.md`
 - `Documentation/Engineering/linux-portability.md`
 - `Documentation/Engineering/hello-world-webux.md`
+- `Documentation/Engineering/web-access.md`
 - `Documentation/Engineering/creature-spawn-proof.md`
 - `Documentation/Engineering/death-knight.md`
 - `Documentation/Engineering/champion-system.md`
@@ -48,6 +51,7 @@ Systems documented so far:
 - `Documentation/Engineering/auto-restart.md`
 - `Documentation/Engineering/config.md`
 - `Documentation/Engineering/accounts.md`
+- `Documentation/Engineering/bans-and-firewall.md`
 - `Documentation/Engineering/licensing.md`
 - `Documentation/Engineering/factions.md`
 - `Documentation/Engineering/discord-status.md`

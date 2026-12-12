@@ -64,9 +64,9 @@ not appear among player characters.
 ## Turn the page off
 
 The switch is `Enabled` in `Config/MyRunUO.cfg`, and it ships as `True`. With
-`Enabled=False`, the page and its data answer nothing, and the two commands are
-not registered. See [config.md](config.md) for where the file sits and how a
-change is picked up.
+`Enabled=False`, the page still opens but both of its lists stay empty, and the
+two commands are not registered. See [config.md](config.md) for where the file
+sits and how a change is picked up.
 
 ## Limits
 

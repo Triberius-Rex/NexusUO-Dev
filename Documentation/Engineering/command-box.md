@@ -63,7 +63,7 @@ game thread. The answer is `AgentCommandRun`:
 | `error` | Why it did not run, when `ok` is false |
 
 `ok` is about the line, not the world: `Events start no-such-event` is `ok` true
-with `No event named 'no-such-event' in Encyclopedia/events/.` as its only line,
+with `No event document named 'no-such-event'.` as its only line,
 because the command did run and that is its answer. A refused word, a rank short
 of the row, a line over 200 characters and an exception inside a handler are
 `ok` false with `error` set. The HTTP status stays `200` for all of these: the

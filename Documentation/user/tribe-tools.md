@@ -116,7 +116,7 @@ page needs Seer.
 - Every save is recorded in the journal at `/journal` under the `tribe` kind,
   and that page needs GameMaster. There is no history browser for the file: the
   copies under `Saves/Crucible/history/tribe/tribes/` are your history.
-- The compiled tribe vocabulary is fixed at eight values. A brand-new group is
+- The compiled tribe vocabulary is fixed at eight named tribes plus `None`. A brand-new group is
   reachable only through an override or `[TribeSet` until it is used that way.
 - The page is not reachable from the Prototyping Lab; it is its own page.
 

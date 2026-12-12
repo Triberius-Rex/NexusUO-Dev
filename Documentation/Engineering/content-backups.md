@@ -20,7 +20,7 @@ save, so the existing rotation carries them with the save they belong to.
 | `Encyclopedia/` | The authored documents: definitions and quests as `Encyclopedia/<id>.json`, events as `Encyclopedia/events/<id>.json` |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
 
-At the time of writing `Encyclopedia/` is 14 files (53 KB) and `Data/` is 259
+At the time of writing `Encyclopedia/` is 16 files (61 KB) and `Data/` is 259
 files (2.4 MB), so a snapshot is roughly 2.5 MB and three rotations hold about
 7.5 MB.
 
@@ -221,7 +221,7 @@ to the shard root.
 - **Rejected: a `[ContentSave` command.** The cadence was the requirement, and a
   manual snapshot duplicates a system that already runs on a timer and on demand
   through `AutoSave.Save()`.
-- **Four weeks, not more.** `Encyclopedia/` is 53 KB and `Data/` is 2.4 MB, so a
+- **Four weeks, not more.** `Encyclopedia/` is 61 KB and `Data/` is 2.4 MB, so a
   weekly folder is about 2.5 MB and four of them are 10 MB — small beside a
   66 MB world snapshot. Keeping every week would grow for ever for content that
   changes a few times a week, and a monthly copy only would let a mistake sit
@@ -282,11 +282,11 @@ to the shard root.
   earlier shared-`try` bug that reported a failed cleanup as a failed restore;
   their contents matched the live log. A copy back that really fails has not been
   forced.
-- **Not runtime-verified.** At the time of writing all three rotations are
-  identical (200,147 items, 62,319 mobiles) and none of them contains
-  `Encyclopedia/` or `Data/`, so the running shard still predates this change: no
-  copy has been observed. Not seen either: that the rotation moves the two trees
-  intact, that `DailyBackups` and `FailedSaves` receive them, or that a file
+- **Superseded: the copy was seen on 2026-12-08** (the run below records
+  `Encyclopedia/` and `Data/` in "Most Recent"). At this earlier point all three
+  rotations were identical (200,147 items, 62,319 mobiles) and none of them held
+  `Encyclopedia/` or `Data/`, so the running shard still predated the change.
+  Still not seen: that `DailyBackups` and `FailedSaves` receive them, or that a file
   locked elsewhere is reported rather than aborting the save. The first check is
   one autosave after a rebuild of the running shard: both folders should appear
   beside `Accounts` and `Items` in "Most Recent", and after two more saves they

@@ -23,7 +23,8 @@ deliberately leaves closed. The reader page is `../user/web-access.md`.
 ## How it works
 
 1. A request arrives. `AuthorizeAsync` runs before any page or API is dispatched.
-2. Public paths pass: `/login`, `/signin`, `/favicon.ico`, `/css/`, `/api/auth/`, `/api/discord/`.
+2. Public paths pass: `/login`, `/signin`, `/favicon.ico`, `/css/`, `/api/auth/`, `/api/discord/`,
+   `/api/agent/`. The last two check for themselves: a token from config, not an account.
    Everything else needs a valid session cookie, or the visitor is sent to `/login?next=<path>`.
 3. `RequiredAccess(path)` returns the level for that prefix. The page and its API share one rule,
    for example `/event-engine` and `/api/events/` both return `LabMinimumAccess`.
@@ -39,7 +40,7 @@ and `Find` extends it on each request.
 ### What Seer opens
 
 `/prototyping-lab`, `/quest-engine`, `/event-engine`, `/tribe-tools` and their APIs
-(`/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`, `/api/scripts/`) all return
+(`/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`, `/api/scripts/`, `/api/history/`) all return
 `LabMinimumAccess` = Seer. Seer is above GameMaster, so the GameMaster pages (`/spawn-manager`,
 `/spawn`, `/journal` and their APIs) are open too.
 
@@ -94,6 +95,6 @@ a guest higher adds no page.
   signed in. A page for the operator that lists live sessions would be the next useful addition.
 - **The panel has no read-only rank**, so a guest who only wants to look needs a level that can
   also save.
-- **Next step:** raise one test account to Seer, sign in, and walk the six Creation pages. Record
+- **Next step:** raise one test account to Seer, sign in, and walk the five Creation pages. Record
   the 403 a GameMaster gets from `/event-engine`, and confirm that changing the level needs a
   sign-out, which is the sentence both pages promise.

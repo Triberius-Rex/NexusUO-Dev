@@ -27,7 +27,7 @@ pipeline, so widening it means adding cases, not replacing scaffolding.
 ## In-game command
 
 ```
-[PrototypeSpawn <definition id> [x y [z]] [map]
+[PrototypeSpawn <definition id> [x y [z]] [facet]
 ```
 
 GameMaster and above. The id is the file name in `Encyclopedia/` (lower case,

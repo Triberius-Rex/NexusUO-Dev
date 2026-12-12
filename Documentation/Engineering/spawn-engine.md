@@ -51,9 +51,9 @@ snapshot, not the file today):
 | Duplicate ids | 0 |
 | Exact duplicate records | 0 |
 
-Measured 2026-12-11, `Spawns/all_spawns.json` holds **6,552 nodes** and **25,208
-entries**, an entry ceiling of **127,690**, and **6,546 node totals summing
-64,471**; 1,882 of those totals sit below the sum of their entries' maxima, so
+Measured 2026-12-12, `Spawns/all_spawns.json` holds **6,539 nodes** and **25,138
+entries**, an entry ceiling of **127,612**, and **6,533 node totals summing
+64,361**; 1,880 of those totals sit below the sum of their entries' maxima, so
 they are pools. Respawn delays run from `00:00:00` to `40.00:00:00`. The 2026-12-05
 delay rewrite no longer describes the file.
 
@@ -220,8 +220,8 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
 
 ### Known gaps and next step
 
-- **Node totals are authored, not migrated.** 6,546 of the 6,552 nodes carry a
-  `TotalCap`, and 1,882 of those are pools. A node with a total of 0 keeps the old
+- **Node totals are authored, not migrated.** 6,533 of the 6,539 nodes carry a
+  `TotalCap`, and 1,880 of those are pools. A node with a total of 0 keeps the old
   independent fill, so the entry ceiling still describes those nodes.
 - **The matrix layout is checked by arithmetic, not by eye.** A scratch script
   parsed every `Add*` call out of `JsonSpawnerControlGump.cs`, treated each
@@ -344,8 +344,9 @@ Two numbers matter before anyone runs it for real:
 - **Run, then reverted:** `"TotalCap": 3` was inserted by hand into the 19-entry
   Trammel node `a1e3f83d-fe64-4611-9eb8-bf108796472c` (wildlife at 2583, 993,
   radius 50) after a backup, to watch the pool fill. The reload could not be
-  issued: the server console (`Scripts/Misc/ConsoleCommands.cs`) only understands
-  `bc`, `sc`, `ban`, `kick`, `pages`, `hear` and `help`, so `[JsonReload` typed
+  issued: the server console (`Scripts/Misc/ConsoleCommands.cs`) handles
+  `crash`, `save`, `shutdown`, `restart`, `online`, `bc`, `sc`, `hear`, `ban`,
+  `kick`, `pages` and `help` and nothing else, so `[JsonReload` typed
   there prints the console help and does nothing. The backup was restored
   afterwards and the file is byte-identical to before the test.
 - **Run, 2026-12-11, through the web API.** With a backup taken, a script signed
@@ -739,7 +740,7 @@ the tick too. A definition repointed at a different base type keeps its cached a
 
 ## Saving
 
-The database is one 11.1 MB indented array (6,552 nodes). A full rewrite measured
+The database is one 11.1 MB indented array (6,539 nodes). A full rewrite measured
 **36-66 ms** at the earlier 9.8 MB size for the indented serialize plus write, and a bare 10 MB copy 24-57 ms,
 so any save is a world-thread stall. Three guards wrap it:
 

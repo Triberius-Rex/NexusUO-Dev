@@ -31,7 +31,7 @@ directory works. If it is missing the renderer reports it and returns null.
 `SpawnMapRenderer.SelectedRenderer` picks, in order:
 
 1. `NEXUSUO_MAP_RENDERER=art|radar|terrain` — explicit override.
-2. Windows: the original GDI+ art renderer.
+2. Windows with client data: the original GDI+ art renderer.
 3. Everything else: the radar renderer.
 
 The flat terrain renderer remains as a fallback for hosts with no client data at

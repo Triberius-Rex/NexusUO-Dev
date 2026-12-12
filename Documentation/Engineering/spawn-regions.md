@@ -88,7 +88,7 @@ console line only and is not part of the response. The handler prints its
 left open does not fill the console.
 
 The page does **not** poll this endpoint. Its four second `window.setInterval`
-(`spawn-manager.html:2591`) refreshes the character and player markers only;
+(`spawn-manager.html:2598`) refreshes the character and player markers only;
 `loadRegions` runs from `loadMap`, so picking a facet or reloading the page is
 what asks the shard again. The **Regions** button redraws from `state.regions`
 and never sends a request, so clicking it is not a way to see a new line.

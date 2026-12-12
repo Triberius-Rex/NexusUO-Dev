@@ -177,7 +177,7 @@ Runtime checklist for the next start:
 - **No in-page history.** A save is recorded in the journal and as a snapshot under
   `Saves/Crucible/history/tribe/tribes/`, but the page cannot show or restore
   one.
-- **Nothing improves `TribeType`.** The compiled enum still has eight values, so
+- **Nothing improves `TribeType`.** The compiled enum still has eight named tribes (plus `None`), so
   a brand-new group is reachable only through an override or `[TribeSet`; the
   page explains this, it cannot lift it.
 - **Not reachable from the Lab.** The original note suggested a `/api/proto/tribes`

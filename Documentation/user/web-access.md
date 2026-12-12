@@ -54,8 +54,10 @@ Seer covers everything the panel offers. The whole list:
 | **Event Engine** | Event documents and running an event |
 | **Tribe Tools** | The opposition table creatures consult |
 | **Journal** | Who changed which piece of content, and when |
+| **Shard Feed** | The live console output, in a browser tab |
+| **Command Box** | Runs the event and quest commands from the page |
 
-The six bold entries are the ones a plain player cannot open. Seer also includes the two ranks
+The eight bold entries are the ones a plain player cannot open. Seer also includes the two ranks
 below it, GameMaster and below, so Spawn Manager and Journal are open to you as well.
 
 ## What Seer does not unlock

@@ -151,7 +151,7 @@ a note (nothing changes for a shard owner who never reads the note).
   over TLS (`WebSession.IsSecure`). `Config/Kestrel.cfg` now names
   `Config/crucible.pfx`, so the pages are served over TLS on port 5001 and plain
   port 5000 answers only with a redirect. The certificate is self-signed, so a
-  browser warns before it shows the page, and port 5000 still accepts a
+  browser warns until it is trusted on that computer, and port 5000 still accepts a
   connection: close it at the firewall when no plain request should arrive. See
   `../Engineering/hello-world-webux.md`.
 - Failed sign-ins are limited per address by `Server/LoginThrottle.cs`, which
@@ -172,7 +172,9 @@ a note (nothing changes for a shard owner who never reads the note).
 - A merge from TrueUO can still remove the tests themselves. The protection is
   that `Server.Tests` now sits in `NexusUO.sln`, so a solution build compiles them and
   `dotnet test` runs them.
-- Next step: decide what to do about the self-signed certificate. Import it into
-  the operating system's trust store so the browser stops warning, or replace it
-  with one from a real certificate authority if the panel is reachable from
-  outside the local network.
+- The certificate is trusted on one computer at a time. The step and its undo are
+  in `../user/config.md`; it ran on 2026-12-12, so `https://localhost:5001` opens
+  without a warning here. A new computer still warns until the same step runs
+  there.
+- Next step: replace the certificate with one from a real certificate authority
+  if the panel is reachable from outside the local network.

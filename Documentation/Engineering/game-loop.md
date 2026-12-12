@@ -210,7 +210,7 @@ their AI timers and they are saved with the world if the shard saves mid-run.
   `Core.TickCount` is the stopwatch, `Timer.Slice` takes it as an argument and
   `TimerRegistry` compares against it, so every timer, throttle and registry entry
   is an absolute deadline. The smallest timer in the tree is 10 ms
-  (`JsonSpawnerEngine.cs:2779`). `Closing` is read once per pass and `HandleClosed`
+  (`JsonSpawnerEngine.cs:2949`). `Closing` is read once per pass and `HandleClosed`
   never waits for the loop.
 - **Loaded, 1,000 creatures.** `[CoreLoad 1000` spawned 1,000 orcs on Trammel in
   an 80 by 80 area around the caller. The minute that followed read

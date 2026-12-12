@@ -101,9 +101,10 @@ Two consequences worth knowing:
 
 - Hued statics are drawn in their base colour. The client applies hue tables on top;
   the spawn map does not, so a dyed item or a hued wall looks unremarkable here.
-- The Windows art render and the portable radar render both read the client's tile
-  colour table, so they agree; only the flat terrain fallback, used when no client
-  colours can be read, departs from it.
+- The portable radar render and the Windows art render do not draw the same
+  picture: the radar render follows the client's minimap colour table, the art
+  render draws from the game art, so fine detail differs between them. Only the flat
+  terrain fallback, used when no client colours can be read, departs from both.
 
 Operators can force a renderer with `NEXUSUO_MAP_RENDERER=art`, `radar` or `terrain`
 before starting the shard. `terrain` needs no client data at all and is the flat

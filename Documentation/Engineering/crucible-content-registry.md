@@ -412,7 +412,7 @@ that an event slays or places, or that a quest targets, for the same reason.
   `flow.chance`, `flow.delay`, `value.random` and `value.constant`. Other nodes
   declare no properties, so a property typo there is not reported
   (`ValidateNode` only checks declared lists).
-- `Spawns/all_spawns.json` (11.1 MB, 6,552 nodes) is parsed at initialization.
+- `Spawns/all_spawns.json` (11.1 MB, 6,539 nodes) is parsed at initialization.
   Startup cost was not measured. There is no file watcher: hand edits need
   `[JsonReload` (or `[ContentRegistry reload`); in-game and web edits refresh the
   index themselves.

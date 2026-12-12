@@ -80,6 +80,7 @@ were missing, check the type first: `True` and `False`, a whole number, a decima
 | `Links.cfg` | Addresses of the Roadmap and Community sidebar entries | 2 |
 | `Kestrel.cfg` | The web panel's HTTPS port, certificate and proxy support | 5 |
 | `Discord.cfg` | The status address a Discord bot polls | 1 |
+| `Agent.cfg` | The read-only bridge a tool on the shard machine calls | 1 |
 | `MyRunUO.cfg` | Character profiles on the web panel | 1 |
 | `Accounts.cfg` | Account creation, character deletion, password storage, sign-in limit | 8 |
 | `Staff.cfg` | What `[GMbody` does to a staff character, and each level's hue | 11 |
@@ -325,6 +326,21 @@ is tracked by Git. Put one long random line in `Config/Discord.token`, which
 [discord-status.md](discord-status.md) has the steps to make the line, check that
 Git ignores it, and test it.
 
+#### `Agent.cfg`
+
+The read-only bridge a tool on the shard machine calls: `/api/agent/*`. It needs no
+game account, because it checks that the caller is the machine itself and a shared
+token. See [agent-bridge.md](agent-bridge.md) for the addresses and the token steps.
+
+| Key | Default | What it does | Notes |
+| --- | --- | --- | --- |
+| `Agent.Enabled` | `False` | Turns the bridge on | live; the file sets `True`; with no token the addresses still answer nothing |
+
+The token is **not** in this file. It would be committed, because `Config/Agent.cfg`
+is tracked by Git. Put one long random line in `Config/Agent.token`, which
+`.gitignore` keeps out of the repository, or set the environment variable
+`NEXUSUO_AGENT_TOKEN`. The environment variable wins. Restart after a change.
+
 #### `MyRunUO.cfg`
 
 Character profiles on the web panel. A player sees the characters on their own
@@ -334,7 +350,7 @@ see only after its owner types `[PublicChar`. See
 
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |
-| `MyRunUO.Enabled` | `True` | Turns the page, its data and the two commands on | live; with `False` the page and its routes answer nothing |
+| `MyRunUO.Enabled` | `True` | Turns the page, its data and the two commands on | live; with `False` the page still opens but both lists stay empty, and the two commands are not registered |
 
 ### Accounts and access
 

@@ -25,7 +25,7 @@ session on 2026-12-11, and the fix was not written down anywhere.
 | `Scripts/Commands/Generic/Commands/Commands.cs` | `KickCommand` (registers both `[Ban` and `[Kick`) and `FirewallCommand` (`[Firewall`) |
 | `Scripts/Commands/Unfirewall.cs` | `Unfirewall`: removes an entry by address, range or pattern, or lists what is blocked |
 | `Scripts/Gumps/BanDurationGump.cs` | the ban duration dialog: Infinite, D:H:M:S, or a single unit, plus a comment |
-| `Scripts/Gumps/AdminGump.cs` | the "Ban Account" and "Unban Account" buttons, the Firewall page, each entry's `Remove` button, "Firewall this IP" in the account details, and the "Firewalled:" count |
+| `Scripts/Gumps/AdminGump.cs` | the "Ban Account" and "Unban Account" buttons, the Firewall page, each entry's `Remove` button, "Firewall all addresses" on an account's Client Addresses page, and the "Firewalled:" count |
 | `Scripts/Accounting/Firewall.cs` | the blocked list, the three entry kinds, `firewall.cfg`, `Save` |
 | `Scripts/Accounting/AccessRestrictions.cs` | the connect-time check: `Firewall.IsBlocked` and `IPLimiter.Verify` |
 | `Scripts/Accounting/IPLimiter.cs` | the per-address connection cap, `ipLimits.log` |
@@ -120,8 +120,10 @@ without the admin gump.
 
 The admin gump's Firewall page also removes, one entry at a time - pick the
 entry, then `Remove`. The file itself is the third way, with the shard stopped. The gump also shows, for an entry, which known accounts have
-that address in their `LoginIPs` history, and the account details page offers
-"Firewall this IP" for each address in that history.
+that address in their `LoginIPs` history, under "Potentially Affected Accounts".
+An account's Client Addresses page offers "Firewall all addresses", which blocks
+every address in that history after one confirmation, and the Access page's
+"Firewall" button runs `[Firewall` so you can target a player.
 
 The web panel does not consult the firewall. A blocked address can still sign in
 to the panel, because `WebAuthApi` checks only `account.Banned` and

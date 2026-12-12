@@ -61,7 +61,7 @@ every entry, so `@`-prefixed ones can be spotted in the startup dump.
 
 ## File inventory
 
-Thirty-two files. The counts are entries in the file, including `@` entries and keys
+Thirty-three files. The counts are entries in the file, including `@` entries and keys
 that no code reads; the last column names the ones that do nothing.
 
 | File | Area | Keys | Dead or inert |
@@ -72,6 +72,7 @@ that no code reads; the last column names the ones that do nothing.
 | `Links.cfg` | sidebar links | 2 | — |
 | `Kestrel.cfg` | web panel TLS | 5 | — |
 | `Discord.cfg` | Discord status address | 1 | — |
+| `Agent.cfg` | read-only agent bridge | 1 | — |
 | `MyRunUO.cfg` | character profiles on the web panel | 1 | — |
 | `Accounts.cfg` | accounts and sign-in | 8 | `RestrictDeletion` (inert, `@`) |
 | `Staff.cfg` | `[GMbody` and level hues | 11 | — |

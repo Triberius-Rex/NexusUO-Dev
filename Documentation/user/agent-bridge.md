@@ -5,7 +5,7 @@ knows: how many players are online, which events are running, the last event
 lines, every top-donor prize and whether it was handed over, and who is online
 with how full their backpack and bank box are.
 
-It reads, and six of its addresses are read-only. One more address, `run`, runs
+It reads, and seven of its addresses are read-only. One more address, `run`, runs
 a short line from a fixed list of event and quest commands and gives you the
 reply as text. Nothing else can be run, and no item is moved.
 
@@ -62,7 +62,7 @@ curl -sk -X POST -H "X-Agent-Token: YOUR-TOKEN" \
      https://127.0.0.1:5001/api/agent/run
 ```
 
-The answer holds the reply in `lines`, one string per line, plus `ok`, `command`,
+The answer holds the reply in `lines`, one string per line, plus `ok`,
 `usage`, `line` and `error`. A body that is only the line, with no JSON around
 it, also works.
 

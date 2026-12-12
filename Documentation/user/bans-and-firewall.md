@@ -68,10 +68,10 @@ in to type anything, and then the file is the way:
 Editing the file while the shard runs does nothing, because the list is read
 once at start; stop the shard first, and start it again after the edit.
 
-The account details page also has **Firewall this IP** for each address that
-account has used, and the Firewall page shows which known accounts used a
-blocked address. Both help when you are not sure whose address you are about to
-block.
+An account's Client Addresses page has **Firewall all addresses**, which blocks
+every address that account has used after one confirmation, and the Firewall
+page shows which known accounts used a blocked address. Both help when you are
+not sure whose address you are about to block.
 
 ## "Did I lock myself out?"
 

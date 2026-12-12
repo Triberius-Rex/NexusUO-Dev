@@ -2,7 +2,7 @@
 
 ## Purpose and the problem it solves
 
-The shard compiles 6,378 `.cs` files into two assemblies, and nothing could list
+The shard compiles 6,385 `.cs` files into two assemblies, and nothing could list
 them. A creator who heard "there is a `LordSoth` in `Scripts/Custom/DeathKnight`"
 had to know the name already, or read the source tree. The Lab could list the
 types constructible from one base type (`/api/proto/catalog?type=...`), but not

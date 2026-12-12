@@ -45,7 +45,7 @@ The tag is decided once, on the write, by `ShardFeed.KindOf`:
 
 | Kind | Recognised by |
 | --- | --- |
-| `exception` | the text holds `Exception`, or starts with `Caught Exception`, `  at ` or `\tat ` |
+| `exception` | the text holds `Exception`, or is an indented line that starts with `at ` |
 | `web` | starts with `[Kestrel`, `[GameThread]`, `[SpawnWebApi]`, `[ProtoApi]`, `[QuestApi]` or `[EventApi]` |
 | `event` | starts with `[Events` or `[EventEngine]` |
 | `connection` | starts with `Login:`, `Client:`, `Client Type:`, `Connect` or `Disconnect` |
@@ -141,7 +141,7 @@ pages already do.
 The incremental root build before it finished in 1.4 s and left `NexusUO.dll` at its old
 timestamp, so the shard that started from it ran the previous assembly; a run of
 `--no-incremental` after the last source edit is what a restart needs.
-- Checked by inspection: the twelve page files that carry the sidebar gained one `/feed`
+- Checked by inspection: the thirteen page files that carry the sidebar gained one `/feed`
   entry after the Journal anchor and nothing else (`git diff --stat` → 43 insertions,
   0 deletions, no line-ending churn), and `feed.html` carries the same block with
   `class="active"` on its own entry.

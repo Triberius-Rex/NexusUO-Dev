@@ -130,7 +130,7 @@ This system adds a second, local way to ask for the same thing: a file.
   the answer it is given, and the previous save is still on disk, so the loss is
   bounded by one autosave interval rather than by a failed write.
 - **`AutoRestart` does not follow the rule.** Its scheduled restart, its
-  `[Shutdown`-driven restart and its recompile restart all call
+  `[Shutdown`-driven stop, its `[Restart` and its recompile restart all call
   `AutoSave.Save()` and then stop without reading the result, so a failed save
   loses the world there. Wiring them to `AutoSave.TrySave()` is a small change
   with a real consequence - a shard that cannot save would stay up past its

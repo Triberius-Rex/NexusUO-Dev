@@ -50,7 +50,7 @@ authored without touching C#.
 ## How a creature gets a group
 
 1. **Compiled class** - `Orc.cs` says `public override TribeType Tribe =>
-   TribeType.Orc;`. Fifty-five creature classes already do this and none were
+   TribeType.Orc;`. Fifty-seven creature classes already do this and none were
    changed; the enum name (`"Orc"`) is the group id.
 2. **Definition override** - `BaseCreature.TribeOverride` is a writable string
    property, so `"overrides": { "TribeOverride": "Barrab" }` in
@@ -148,7 +148,7 @@ the built-in pairs.`).
   which creature classes report a group: `Tribe` is an instance property, so
   membership needs an instance per class. "Used by" counts encyclopedia
   definitions only.
-- `TribeType` still exists and its 55 overrides are untouched; a group can
+- `TribeType` still exists and its 57 overrides are untouched; a group can
   shadow an enum name (same string) but nothing validates that.
 - ~~`PrototypeInfo` does not report the resolved tribe.~~ **Closed 2026-12-10:**
   the command prints the group for a definition or a compiled class, with its

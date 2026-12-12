@@ -13,16 +13,18 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
 | `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` | `GlobalTokens`, the values every page can use |
 | `Server/Crucible/Frameworks/Kestrel/Modules/Status/` | `StatusPageDataSource`, `StatusViewModel`, `TokenRenderer` |
-| `Scripts/**/Web/*Api.cs` | Feature APIs discovered by reflection |
+| `Scripts/Crucible/Frameworks/**/*Api.cs` | Feature APIs discovered by reflection |
 
 ## How a request is handled
 
 1. `KestrelHost.HandleRequestAsync` lowercases the path.
 2. `AuthorizeAsync` — everything except `/login`, `/signin`, `/favicon.ico`,
-   `/css/*`, `/api/auth/*` and `/api/discord/*` needs a valid web session;
-   unauthenticated page requests redirect to `/login?next=`, API requests get a
-   401 JSON body. `/api/discord/*` is the Discord bot's status address: it has
-   no session, so the handler checks a token instead (see `discord-status.md`).
+   `/css/*`, `/api/auth/*`, `/api/discord/*` and `/api/agent/*` needs a valid web
+   session; unauthenticated page requests redirect to `/login?next=`, API
+   requests get a 401 JSON body. `/api/discord/*` is the Discord bot's status
+   address: it has no session, so the handler checks a token instead (see
+   `discord-status.md`). `/api/agent/*` is the local tool bridge, which checks
+   loopback and its own token (see `agent-bridge.md`).
 3. Framework APIs are tried first: every `IKestrelApi` in the loaded assemblies is
    instantiated once and asked `CanHandle(path)`.
 4. `/css/*` is served from `Server/Crucible/Pages/css`.
@@ -109,11 +111,13 @@ lower-ranked account stays signed in - it gets the 403 page for the Lab or the
 Quest Builder and the `{"ok":false,"error":"This account does not have Seer access."}`
 body for their APIs, rather than a redirect to sign in.
 
-**`/api/discord/status` is the one public API.** A Discord bot has no game
-account, so the path skips the session check and `DiscordApi` checks a shared
-token from `Config/Discord.cfg` instead. It reports the shard name, an `up`
-flag, the player count and the uptime, and takes no input. The full account is
-in `discord-status.md`.
+**`/api/discord/status` and `/api/agent/*` are the two public paths.** A Discord
+bot has no game account, so its path skips the session check and `DiscordApi`
+checks a shared token from `Config/Discord.cfg` instead. It reports the shard
+name, an `up` flag, the player count and the uptime, and takes no input. The
+agent bridge skips the session for the same reason and checks loopback plus the
+token in `Config/Agent.token`; `agent-bridge.md` has the full account. The
+Discord endpoint is in `discord-status.md`.
 
 **Sign out is on every page.** The sidebar's `Session` group holds a `Sign Out`
 entry; it clears the `crucible_web` cookie through `POST /api/auth/logout`
@@ -124,10 +128,11 @@ filter (its `href` is `#`, not a page).
 
 **Every Creation page is gated, and so is the API behind it.** `RequiredAccess`
 holds one rule per prefix: `/prototyping-lab`, `/quest-engine`, `/event-engine`,
-`/tribe-tools`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/` and
-`/api/scripts/` at Seer (`WebSessions.LabMinimumAccess`); `/spawn`,
-`/spawn-manager`, `/api/spawn/`, and the `/journal`, `/feed` and `/console` pages at
-GameMaster (`WebSessions.MinimumAccess`). Page and endpoint sit in the same rule, so a
+`/tribe-tools`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`,
+`/api/scripts/` and `/api/history/` at Seer (`WebSessions.LabMinimumAccess`);
+`/spawn`, `/spawn-manager`, `/api/spawn/`, and the `/journal`, `/feed` and
+`/console` pages with their `/api/journal/`, `/api/feed/` and `/api/console/`
+prefixes at GameMaster (`WebSessions.MinimumAccess`). Page and endpoint sit in the same rule, so a
 prefix cannot be opened for the page and forgotten for its API. The menu entry
 disappears on its own, since hiding derives from that one function.
 
@@ -715,7 +720,7 @@ are worth taking later, in this order.
    had no equivalent: the only machine-readable routes are content ones, and
    `/api/journal/entries` is the content audit trail, not the shard's runtime
    output. **Built 2026-12-12**, in `agent-bridge.md`:
-   `/api/agent/status|events|log|awards|players|journal` as the read half, then
+   `/api/agent/status|events|log|awards|players|journal|history` as the read half,
    `POST /api/agent/run` as the allowlisted action, all behind a loopback check and
    the token in `Config/Agent.token`, modelled on `DiscordApi`. The table `run`
    executes is the command box's, item 3 below.

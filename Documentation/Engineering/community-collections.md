@@ -163,7 +163,7 @@ creatures out of a pool of six and the bear cage keeps five out of ten — the
 
 ### 2. Every donation type still exists in the spawn set
 
-Measured over the 6,552 nodes and 25,208 entries of `Spawns/all_spawns.json` by
+Measured over the 6,539 nodes and 25,138 entries of `Spawns/all_spawns.json` by
 summing `MaxCount` per template name:
 
 | Donated | Max creatures | Facets |
@@ -269,7 +269,7 @@ Read, parsed and measured on 2026-12-11, with no shard session:
 - **Read:** every file in the file map, plus `AIControlMobileTarget.cs`,
   `TileValidator.cs`, `SpawnDefinition.cs`, the taming section of
   `spawn-engine.md`, and both `Moonglow.cfg` placements.
-- **Measured:** `Spawns/all_spawns.json` (6,552 nodes, 25,208 entries) and the
+- **Measured:** `Spawns/all_spawns.json` (6,539 nodes, 25,138 entries) and the
   `<Points>` records of `trammel.xml`, `felucca.xml`, `ilshenar.xml`, `malas.xml`,
   `tokuno.xml`, `termur.xml`, `doom.xml` and `AccurateSpawn.xml` (6,366 records),
   matched by `UniqueId`. Donation-type counts are the sum of `MaxCount`; facet
