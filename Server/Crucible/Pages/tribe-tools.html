@@ -86,6 +86,13 @@
         <a href="/journal">
             Journal
         </a>
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
 
     </div>
 
@@ -166,6 +173,33 @@
             display: flex;
             flex-wrap: wrap;
             gap: .4rem;
+        }
+
+        .tt-history {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .5rem .75rem;
+            font-size: .8rem;
+            color: var(--secondary-text);
+            margin-bottom: .75rem;
+        }
+
+        .tt-history-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+            padding: .3rem 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .tt-history-row:first-child {
+            border-top: 0;
+        }
+
+        .tt-history-row code {
+            color: var(--accent-color);
         }
 
         .tt-btn {
@@ -448,6 +482,9 @@
             <button type="button" class="tt-btn" id="ttSave">
                 Save Data/Tribes.json
             </button>
+            <button type="button" class="tt-btn secondary" id="ttHistory">
+                History
+            </button>
         </div>
 
     </div>
@@ -455,6 +492,8 @@
     <div class="tt-status" id="ttStatus">
         Loading tribes...
     </div>
+
+    <div class="tt-history" id="ttHistoryOut" hidden></div>
 
     <div class="tt-body">
 
@@ -880,6 +919,116 @@
             render();
         }
 
+        /*
+           Revision history for Data/Tribes.json.
+
+           The versions come from the Journal's history route over
+           Saves/Crucible/history/tribe/tribes/. Every save already keeps the
+           file it replaced, so this lists and re-applies them.
+        */
+
+        //
+        // One row per version. A version kept twice, such as the state a restore
+        // replaced, shows every time it was kept.
+        //
+        function versionTimes(version) {
+            const times = version.times && version.times.length
+                ? version.times
+                : [version.at || "undated"];
+
+            return times.join(", ");
+        }
+
+        function renderHistory(versions) {
+            const out = byId("ttHistoryOut");
+
+            if (!versions.length) {
+                out.textContent =
+                    "No kept version yet. The version in use now is kept when " +
+                    "Data/Tribes.json is saved again.";
+                out.hidden = false;
+                return;
+            }
+
+            out.innerHTML = versions.map(version =>
+                "<div class='tt-history-row'>" +
+                "<span>" + esc(versionTimes(version)) + "</span>" +
+                "<code>" + esc((version.revision || "").slice(0, 8)) + "</code>" +
+                "<span>" + (Math.round(version.bytes / 102.4) / 10) + " kB</span>" +
+                "<button type='button' class='tt-btn secondary' " +
+                "data-revision='" + esc(version.revision) + "'>Restore</button>" +
+                "</div>").join("");
+
+            out.hidden = false;
+        }
+
+        function loadHistory() {
+            fetch("/api/history/versions?kind=tribe&id=tribes",
+                { credentials: "same-origin" })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data || !data.ok) {
+                        setStatus("<span class='bad'>" +
+                            esc((data && data.error) ||
+                                "Could not read the history.") +
+                            "</span>");
+                        return;
+                    }
+
+                    renderHistory(data.versions || []);
+                    setStatus("<span class='good'>" +
+                        (data.versions || []).length +
+                        " kept version(s) of Data/Tribes.json.</span>");
+                })
+                .catch(error => setStatus("<span class='bad'>" +
+                    esc(String(error)) + "</span>"));
+        }
+
+        /*
+           A restore posts the kept bytes back to this page's own save route
+           with the revision the page holds, so it is audited like any other
+           save and a stale tab is refused.
+        */
+
+        function restoreVersion(revision) {
+            if (!window.confirm(
+                "Restore " + (revision || "").slice(0, 8) +
+                " over Data/Tribes.json? The version in use now is kept in " +
+                "the history.")) {
+                return;
+            }
+
+            setStatus("Restoring...");
+
+            fetch("/api/history/version?kind=tribe&id=tribes&revision=" +
+                encodeURIComponent(revision), { credentials: "same-origin" })
+                .then(response => response.text())
+                .then(text => api("save", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Content-Revision": (state && state.revision) || ""
+                    },
+                    body: text
+                }))
+                .then(result => {
+                    if (!result || !result.ok) {
+                        setStatus("<span class='bad'>" +
+                            esc((result && result.error) || "Restore failed.") +
+                            "</span>");
+                        return;
+                    }
+
+                    adopt(result.state);
+                    setStatus("<span class='good'>Restored.</span> " +
+                        draft.length + " group(s), " + pairs() +
+                        " hostile pair(s).");
+                    loadHistory();
+                })
+                .catch(error => setStatus("<span class='bad'>" +
+                    esc(String(error)) + "</span>"));
+        }
+
         function save() {
             const payload = {
                 version: 1,
@@ -988,6 +1137,14 @@
         byId("ttSave").addEventListener("click", save);
         byId("ttReload").addEventListener("click", reload);
         byId("ttNew").addEventListener("click", createGroup);
+        byId("ttHistory").addEventListener("click", loadHistory);
+        byId("ttHistoryOut").addEventListener("click", event => {
+            const button = event.target.closest("[data-revision]");
+
+            if (button) {
+                restoreVersion(button.getAttribute("data-revision"));
+            }
+        });
         byId("ttDelete").addEventListener("click", deleteGroup);
         byId("ttAddEnemy").addEventListener("click", addEnemy);
         byId("ttFilter").addEventListener("input", renderList);

@@ -87,6 +87,14 @@
             Journal
         </a>
 
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -459,6 +467,32 @@
             margin-top: .8rem;
         }
 
+        .ev-history {
+            margin-top: .7rem;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .5rem .7rem;
+            font-size: .74rem;
+            color: var(--secondary-text);
+        }
+
+        .ev-history-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+            padding: .3rem 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .ev-history-row:first-child {
+            border-top: 0;
+        }
+
+        .ev-history-row code {
+            color: var(--accent-color);
+        }
+
         .ev-status {
             margin-top: .7rem;
             border-top: 1px solid var(--card-border);
@@ -756,9 +790,12 @@
                     <button type="button" id="evStart" class="ev-btn secondary">Start now</button>
                     <button type="button" id="evStop" class="ev-btn secondary">Stop</button>
                     <button type="button" id="evJson" class="ev-btn secondary">Show JSON</button>
+                    <button type="button" id="evHistory" class="ev-btn secondary">History</button>
                 </div>
 
                 <div id="evStatus" class="ev-status"></div>
+
+                <div id="evHistoryOut" class="ev-history" hidden></div>
 
                 <pre id="evJsonOut" class="ev-json" hidden></pre>
             </form>
@@ -2099,6 +2136,139 @@
                 return document;
             }
 
+            //
+            // One row per version. A version kept twice, such as the state a
+            // restore replaced, shows every time it was kept.
+            //
+            function versionTimes(version) {
+                var times = version.times && version.times.length
+                    ? version.times
+                    : [version.at || "undated"];
+
+                return times.join(", ");
+            }
+
+            function renderHistory(versions) {
+                var out = el("evHistoryOut");
+
+                out.innerHTML = "";
+
+                if (!versions.length) {
+                    out.textContent =
+                        "No kept version yet. The version in use now is kept " +
+                        "when this event is saved again. History is kept for " +
+                        "every event and quest document, not only this one.";
+                    out.hidden = false;
+                    return;
+                }
+
+                versions.forEach(function (version) {
+                    var row = document.createElement("div");
+                    row.className = "ev-history-row";
+
+                    var time = document.createElement("span");
+                    time.textContent = versionTimes(version);
+
+                    var revision = document.createElement("code");
+                    revision.textContent = version.revision.slice(0, 8);
+
+                    var size = document.createElement("span");
+                    size.textContent =
+                        Math.round(version.bytes / 102.4) / 10 + " kB";
+
+                    var restore = document.createElement("button");
+                    restore.type = "button";
+                    restore.className = "ev-btn secondary";
+                    restore.textContent = "Restore";
+                    restore.addEventListener("click", function () {
+                        restoreVersion(version.revision);
+                    });
+
+                    row.appendChild(time);
+                    row.appendChild(revision);
+                    row.appendChild(size);
+                    row.appendChild(restore);
+                    out.appendChild(row);
+                });
+
+                out.hidden = false;
+            }
+
+            //
+            // The kept versions come from the Journal's history route, which
+            // reads Saves/Crucible/history/event/<id>/. Nothing new is stored:
+            // every save already keeps the file it replaced.
+            //
+            function loadHistory() {
+                if (isNew || !currentId) {
+                    note("Save the event first.");
+                    return;
+                }
+
+                fetch("/api/history/versions?kind=event&id=" +
+                    encodeURIComponent(currentId), { credentials: "same-origin" })
+                    .then(function (response) {
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        if (!data || !data.ok) {
+                            note((data && data.error) ||
+                                "Could not read the history.");
+                            return;
+                        }
+
+                        renderHistory(data.versions || []);
+                        note((data.versions || []).length +
+                            " kept version(s) of " + currentId + ".");
+                    });
+            }
+
+            //
+            // A restore posts the kept bytes back to this editor's own save
+            // route, with the revision the form holds. So the restore is
+            // audited, the revision moves forward, and a tab that is behind is
+            // refused exactly like any other save.
+            //
+            function restoreVersion(revision) {
+                if (!currentId) {
+                    return;
+                }
+
+                if (!window.confirm(
+                    "Restore " + revision.slice(0, 8) + " over '" + currentId +
+                    "'? The version in use now is kept in the history.")) {
+                    return;
+                }
+
+                fetch("/api/history/version?kind=event&id=" +
+                    encodeURIComponent(currentId) +
+                    "&revision=" + encodeURIComponent(revision),
+                    { credentials: "same-origin" })
+                    .then(function (response) {
+                        return response.text();
+                    })
+                    .then(function (text) {
+                        return api("save", {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "X-Content-Revision": currentRevision
+                            },
+                            body: text
+                        });
+                    })
+                    .then(function (result) {
+                        if (!result.ok) {
+                            note(result.data.error || "Restore failed.");
+                            return;
+                        }
+
+                        note("Restored " + result.data.id + ".");
+                        openEvent(currentId);
+                        loadHistory();
+                    });
+            }
+
             function save() {
                 var document = readForm();
 
@@ -2389,6 +2559,7 @@
                 save();
             });
             el("evDelete").addEventListener("click", remove);
+            el("evHistory").addEventListener("click", loadHistory);
             el("evStart").addEventListener("click", startNow);
             el("evStop").addEventListener("click", stopNow);
             el("evJson").addEventListener("click", showJson);

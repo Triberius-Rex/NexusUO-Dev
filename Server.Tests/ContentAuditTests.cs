@@ -15,6 +15,10 @@ namespace Server.Tests
     // Saves folder, so these tests drive the two steps directly - the rename and
     // the newest-first read - against a scratch folder in the temp directory.
     //
+    // Snapshot takes the same root as a parameter for the same reason: a save
+    // that keeps the revision must not keep a second copy, and that is checked
+    // in a scratch history folder, not in Saves/Crucible.
+    //
     public sealed class ContentAuditTests : IDisposable
     {
         private const string FirstLine =
@@ -197,6 +201,93 @@ namespace Server.Tests
 
             Assert.Single(entries);
             Assert.Equal("first", entries.First().Id);
+        }
+
+        [Fact]
+        public void Snapshot_keeps_one_copy_when_the_revision_stays_the_same()
+        {
+            string file = WriteDocument("first");
+
+            ContentAudit.Snapshot("event", "same", file, History);
+
+            // A save that writes identical bytes is the case that used to leave
+            // two identical rows. The pause keeps the two names apart, so the
+            // second call really would add a file if the check were missing.
+            System.Threading.Thread.Sleep(10);
+
+            ContentAudit.Snapshot("event", "same", file, History);
+
+            Assert.Single(Versions("same"));
+        }
+
+        [Fact]
+        public void Snapshot_keeps_a_copy_when_the_document_changed()
+        {
+            string file = WriteDocument("first");
+
+            ContentAudit.Snapshot("event", "changed", file, History);
+
+            File.WriteAllText(file, "second");
+
+            System.Threading.Thread.Sleep(10);
+
+            ContentAudit.Snapshot("event", "changed", file, History);
+
+            string[] kept = Versions("changed");
+
+            Assert.Equal(2, kept.Length);
+            Assert.Contains(kept, path => File.ReadAllText(path) == "first");
+            Assert.Contains(kept, path => File.ReadAllText(path) == "second");
+        }
+
+        [Fact]
+        public void History_groups_rows_that_share_a_revision()
+        {
+            string folder = Path.Combine(History, "event", "twice");
+
+            Directory.CreateDirectory(folder);
+
+            // A round trip leaves one revision kept twice: the state the first
+            // restore replaced, and the newer copy a second restore made.
+            File.WriteAllText(
+                Path.Combine(folder, "20260101T000000000Z-aaaaaaaaaaaaaaaa.json"),
+                "one");
+            File.WriteAllText(
+                Path.Combine(folder, "20260102T000000000Z-bbbbbbbbbbbbbbbb.json"),
+                "two");
+            File.WriteAllText(
+                Path.Combine(folder, "20260103T000000000Z-aaaaaaaaaaaaaaaa.json"),
+                "one");
+
+            List<ContentVersion> versions =
+                ContentAudit.History("event", "twice", History);
+
+            Assert.Equal(2, versions.Count);
+            Assert.Equal("aaaaaaaaaaaaaaaa", versions[0].Revision);
+            Assert.Equal(
+                new[] { "2026-01-03T00:00:00Z", "2026-01-01T00:00:00Z" },
+                versions[0].Times);
+            Assert.Equal("2026-01-02T00:00:00Z", Assert.Single(versions[1].Times));
+        }
+
+        private string History => Path.Combine(_directory, "history");
+
+        private string WriteDocument(string text)
+        {
+            string file = Path.Combine(_directory, "document.json");
+
+            File.WriteAllText(file, text);
+
+            return file;
+        }
+
+        private string[] Versions(string id)
+        {
+            string folder = Path.Combine(History, "event", id);
+
+            return Directory.Exists(folder)
+                ? Directory.GetFiles(folder, "*.json")
+                : Array.Empty<string>();
         }
     }
 }

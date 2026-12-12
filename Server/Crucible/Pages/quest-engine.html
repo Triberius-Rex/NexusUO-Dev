@@ -329,6 +329,32 @@
             background: rgba(255, 123, 107, .05);
         }
 
+        .q-history {
+            margin: .7rem 0 0;
+            padding: .5rem .8rem;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            font-size: .76rem;
+            color: var(--secondary-text);
+        }
+
+        .q-history-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+            padding: .3rem 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .q-history-row:first-child {
+            border-top: 0;
+        }
+
+        .q-history-row code {
+            color: var(--accent-color);
+        }
+
         .q-issues:empty {
             display: none;
         }
@@ -500,6 +526,14 @@
 
         <a href="/journal">
             Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
         </a>
 
     </div>
@@ -761,10 +795,13 @@
                     <button type="button" id="questDelete" class="quest-btn danger">Delete</button>
                     <button type="button" id="questExport" class="quest-btn secondary">Export JSON</button>
                     <button type="button" id="questPreview" class="quest-btn secondary">Show JSON</button>
+                    <button type="button" id="questHistory" class="quest-btn secondary">History</button>
 
                 </div>
 
                 <ul id="questIssues" class="q-issues"></ul>
+
+                <div id="questHistoryOut" class="q-history" hidden></div>
 
                 <pre id="questJson" class="q-preview" hidden></pre>
 
@@ -834,6 +871,8 @@
         preview: document.getElementById("questPreview"),
         previewBody: document.getElementById("questJson"),
         issues: document.getElementById("questIssues"),
+        history: document.getElementById("questHistory"),
+        historyOut: document.getElementById("questHistoryOut"),
         status: document.getElementById("questStatus")
     };
 
@@ -1871,6 +1910,146 @@
        actions
        ============================================================ */
 
+    /*
+       Revision history for the open quest.
+
+       The versions come from the Journal's history route, which reads
+       Saves/Crucible/history/quest/<id>/. Every save already keeps the file it
+       replaced, so nothing new is stored: this only lists and re-applies them.
+    */
+
+    //
+    // One row per version. A version kept twice, such as the state a restore
+    // replaced, shows every time it was kept.
+    //
+    function versionTimes(version) {
+        var times = version.times && version.times.length
+            ? version.times
+            : [version.at || "undated"];
+
+        return times.join(", ");
+    }
+
+    function renderHistory(versions) {
+        if (!versions.length) {
+            dom.historyOut.textContent =
+                "No kept version yet. The version in use now is kept when this " +
+                "quest is saved again.";
+            dom.historyOut.hidden = false;
+            return;
+        }
+
+        var html = [];
+
+        for (var i = 0; i < versions.length; i++) {
+            var version = versions[i];
+
+            html.push(
+                '<div class="q-history-row">' +
+                "<span>" + esc(versionTimes(version)) + "</span>" +
+                "<code>" + esc((version.revision || "").slice(0, 8)) + "</code>" +
+                "<span>" + (Math.round(version.bytes / 102.4) / 10) + " kB</span>" +
+                '<button type="button" class="quest-btn secondary" ' +
+                'data-revision="' + esc(version.revision) + '">Restore</button>' +
+                "</div>"
+            );
+        }
+
+        dom.historyOut.innerHTML = html.join("");
+        dom.historyOut.hidden = false;
+    }
+
+    function loadHistory() {
+        if (!state.selectedId) {
+            setStatus("Save the quest first.", "error");
+            return;
+        }
+
+        fetch("/api/history/versions?kind=quest&id=" +
+            encodeURIComponent(state.selectedId), { credentials: "same-origin" })
+            .then(function (response) {
+                return response.json();
+            })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    setStatus(
+                        (data && data.error) || "Could not read the history.",
+                        "error"
+                    );
+                    return;
+                }
+
+                renderHistory(data.versions || []);
+                setStatus(
+                    (data.versions || []).length + " kept version(s) of " +
+                    state.selectedId + ".",
+                    "ok"
+                );
+            });
+    }
+
+    function restoreVersion(revision) {
+        if (!state.selectedId) {
+            return;
+        }
+
+        if (!window.confirm(
+            "Restore " + revision.slice(0, 8) + " over '" + state.selectedId +
+            "'? The version in use now is kept in the history.")) {
+            return;
+        }
+
+        var id = state.selectedId;
+
+        setStatus("Restoring...");
+
+        fetch("/api/history/version?kind=quest&id=" +
+            encodeURIComponent(id) +
+            "&revision=" + encodeURIComponent(revision),
+            { credentials: "same-origin" })
+            .then(function (response) {
+                return response.text();
+            })
+            .then(function (text) {
+                /*
+                   The kept bytes go back through this editor's own save
+                   route, with the revision the form holds. So the restore is
+                   audited, the revision moves forward, and a tab that is
+                   behind is refused like any other save.
+                */
+                return api("entry", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Content-Revision": state.revision
+                    },
+                    body: text
+                });
+            })
+            .then(function (data) {
+                if (!data || data.ok === false) {
+                    setStatus(
+                        (data && data.error) || "Restore failed.",
+                        "error"
+                    );
+                    return;
+                }
+
+                /*
+                   The form is about to be replaced by the restored document,
+                   so nothing in it is unsaved work worth a prompt.
+                */
+                state.dirty = false;
+                selectQuest(id);
+                refreshList();
+                loadHistory();
+                setStatus("Restored " + id + ".", "ok");
+            })
+            .catch(function () {
+                setStatus("Restore failed: the shard did not answer.", "error");
+            });
+    }
+
     function save() {
         var document = collectDocument();
 
@@ -2040,6 +2219,14 @@
     dom.remove.addEventListener("click", removeQuest);
     dom.export.addEventListener("click", exportJson);
     dom.preview.addEventListener("click", togglePreview);
+    dom.history.addEventListener("click", loadHistory);
+    dom.historyOut.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-revision]");
+
+        if (button) {
+            restoreVersion(button.getAttribute("data-revision"));
+        }
+    });
 
     dom.addObjective.addEventListener("click", function () {
         state.doc.objectives.push(blankObjective());

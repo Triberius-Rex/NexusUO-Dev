@@ -38,6 +38,8 @@ engineering page.
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
 | read live shard state from a tool on the shard machine | [agent-bridge.md](agent-bridge.md) |
+| watch the shard's console in a browser tab | [shard-feed.md](shard-feed.md) |
+| run an event or quest command from the browser and read the reply | [command-box.md](command-box.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | stop the shard safely before a rebuild, without its console | [shutdown-request.md](shutdown-request.md) |
@@ -67,6 +69,8 @@ password as the game client.
 | `/prototyping-lab` | Definition editor | Seer |
 | `/quest-engine` | Quest builder | Seer |
 | `/journal` | Content change audit | GameMaster |
+| `/feed` | Live shard console feed | GameMaster |
+| `/console` | Command box | GameMaster |
 | `/spawn-manager` (alias `/spawn`) | Spawn map, node list and editor | GameMaster |
 
 `/commands` and `/documentation` are hand-kept copies of markdown in this tree, not rendered

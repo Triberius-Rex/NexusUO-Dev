@@ -119,6 +119,36 @@ Open `https://localhost:5001`. The browser warns that the certificate is not
 trusted, because it is self-signed. Accept it once. The traffic is encrypted
 either way; the warning only says the browser cannot prove who made it.
 
+### Trust the certificate on your own computer
+
+You can stop the warning on a computer you own. This adds the certificate to
+the trusted roots of your Windows account. It needs no administrator rights.
+In the shard folder, in PowerShell:
+
+```powershell
+$cert = Get-PfxCertificate -FilePath 'Config\crucible.pfx'
+$store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'CurrentUser')
+$store.Open('ReadWrite')
+$store.Add($cert)
+$store.Close()
+```
+
+Close every browser window, then open `https://localhost:5001` again. The
+warning is gone. To check that it is in the list:
+
+```powershell
+dir Cert:\CurrentUser\Root | Where-Object { $_.Subject -like '*YOUR-PC*' }
+```
+
+To undo it, remove the certificate by its thumbprint:
+
+```powershell
+Remove-Item 'Cert:\CurrentUser\Root\<thumbprint>'
+```
+
+Trust it only on your own computer. A new certificate file needs this step
+again, because it has its own thumbprint.
+
 The certificate is `Config/crucible.pfx`. `*.pfx` is in `.gitignore`, so the
 key is not committed: a fresh checkout has no certificate file. Without it the
 shard prints a warning that the certificate was not found, says HTTPS is off,

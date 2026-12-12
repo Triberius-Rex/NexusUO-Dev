@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World Command Box</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .box-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .6rem;
+            margin-bottom: .6rem;
+        }
+
+        .box-form input {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--text-color);
+            flex: 1 1 22rem;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .9rem;
+            padding: .7rem .9rem;
+        }
+
+        .box-form input:focus {
+            border-color: var(--accent-color);
+            outline: none;
+        }
+
+        .box-button {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: var(--text-color);
+            cursor: pointer;
+            font: inherit;
+            font-size: .85rem;
+            padding: .35rem .9rem;
+        }
+
+        .box-button:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .box-status {
+            color: var(--secondary-text);
+            font-size: .85rem;
+            min-height: 1.4em;
+        }
+
+        .box-out {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .82rem;
+            line-height: 1.55;
+            margin: .8rem 0 1rem;
+            max-height: 28rem;
+            overflow-y: auto;
+            padding: .8rem 1rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .box-echo {
+            color: #f2cc60;
+            margin-top: .6rem;
+        }
+
+        .box-line {
+            color: #c9d1d9;
+        }
+
+        .box-error {
+            color: #ff7b72;
+        }
+
+        .box-empty {
+            color: var(--secondary-text);
+            font-family: inherit;
+            font-size: .85rem;
+        }
+
+        .box-list {
+            display: flex;
+            flex-direction: column;
+            gap: .4rem;
+        }
+
+        .box-item {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: inherit;
+            cursor: pointer;
+            font: inherit;
+            padding: .55rem .8rem;
+            text-align: left;
+        }
+
+        .box-item:hover {
+            border-color: var(--accent-color);
+        }
+
+        .box-item code {
+            color: var(--accent-color);
+            font-size: .88rem;
+        }
+
+        .box-item span {
+            color: var(--secondary-text);
+            display: block;
+            font-size: .8rem;
+            line-height: 1.5;
+            margin-top: .2rem;
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My Characters
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console" class="active">
+            Command Box
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Staff Command Line
+    </div>
+
+    <h1>
+        Command <span>Box</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Type one Crucible command and read its reply here, without a game
+        client. The box runs a fixed list of event and quest commands, with the
+        same access level the in-game command asks for. Nothing else runs.
+    </p>
+
+    <section class="section">
+
+        <h2>Run a Command</h2>
+
+        <form class="box-form" id="boxForm" autocomplete="off">
+            <input
+                type="text"
+                id="boxLine"
+                placeholder="Events status top-prize-test"
+                spellcheck="false"
+                maxlength="200">
+
+            <button type="submit" class="box-button">
+                Run
+            </button>
+
+            <button type="button" class="box-button" id="boxClear">
+                Clear
+            </button>
+        </form>
+
+        <p class="box-status" id="boxStatus">
+            Press Enter to run. The up arrow recalls your last line.
+        </p>
+
+        <div class="box-out" id="boxOut">
+            <p class="box-empty">No command run yet.</p>
+        </div>
+
+        <p>
+            The bracket is optional: <code>Events list</code> and
+            <code>[Events list</code> are the same line. The reply is the text
+            the command would send to a character, and it goes to this page,
+            not to a client.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>What This Box Runs</h2>
+
+        <p>
+            This list is what your signed-in account may use. A command that
+            needs a higher access level is not shown, and the shard refuses it
+            if it is typed anyway. Click a line to fill the field.
+        </p>
+
+        <div class="box-list" id="boxList">
+            <p class="box-empty">Loading the list...</p>
+        </div>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+    (function () {
+
+        const HISTORY_KEY = "consoleHistory";
+        const MAX_HISTORY = 25;
+
+        const form = document.getElementById("boxForm");
+        const input = document.getElementById("boxLine");
+        const status = document.getElementById("boxStatus");
+        const out = document.getElementById("boxOut");
+        const list = document.getElementById("boxList");
+        const clear = document.getElementById("boxClear");
+
+        let history = [];
+        let position = 0;
+        let busy = false;
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function write(text, className) {
+            const empty = out.querySelector(".box-empty");
+
+            if (empty) {
+                empty.remove();
+            }
+
+            const line = document.createElement("div");
+
+            line.className = className;
+            line.textContent = text;
+            out.appendChild(line);
+            out.scrollTop = out.scrollHeight;
+        }
+
+        function show(result, typed) {
+            write("> " + typed, "box-echo");
+
+            if (!result) {
+                write("The shard did not answer.", "box-error");
+                return;
+            }
+
+            if (result.error) {
+                write(result.error, "box-error");
+            }
+
+            const lines = result.lines || [];
+
+            lines.forEach(function (line) {
+                write(line, "box-line");
+            });
+
+            if (!result.error && !lines.length) {
+                write("(no reply lines)", "box-line");
+            }
+        }
+
+        function run(typed) {
+            if (busy || !typed) {
+                return;
+            }
+
+            busy = true;
+            status.textContent = "Running...";
+
+            fetch("/api/console/run", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ line: typed })
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+                    status.textContent = data && data.ok
+                        ? (data.usage || "Done.")
+                        : "Refused.";
+
+                    show(data, typed);
+
+                    history = history.filter(function (old) {
+                        return old !== typed;
+                    });
+
+                    history.push(typed);
+
+                    while (history.length > MAX_HISTORY) {
+                        history.shift();
+                    }
+
+                    position = history.length;
+
+                    try {
+                        localStorage.setItem(
+                            HISTORY_KEY,
+                            JSON.stringify(history));
+                    }
+                    catch (error) {
+                        // A full or blocked store only costs the history.
+                    }
+                })
+                .catch(function () {
+                    busy = false;
+                    status.textContent = "The shard did not answer.";
+                    write("The shard did not answer.", "box-error");
+                });
+        }
+
+        function loadList() {
+            fetch("/api/console/commands", {
+                cache: "no-store",
+                credentials: "same-origin"
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (!data || !data.ok) {
+                        list.innerHTML =
+                            '<p class="box-empty">Could not read the list.</p>';
+                        return;
+                    }
+
+                    const commands = data.commands || [];
+
+                    if (!commands.length) {
+                        list.innerHTML =
+                            '<p class="box-empty">No command is open to your account.</p>';
+                        return;
+                    }
+
+                    list.innerHTML = commands.map(function (command) {
+                        const fill = command.usage.replace(/[<[].*$/, "").trim();
+
+                        return '<button type="button" class="box-item" data-line="' +
+                            esc(fill) + '">' +
+                            '<code>' + esc(command.usage) + '</code>' +
+                            '<span>' + esc(command.access) + ' - ' +
+                            esc(command.summary) + '</span>' +
+                            '</button>';
+                    }).join("");
+
+                    status.textContent = "Signed in as " + data.access +
+                        ". Press Enter to run a line.";
+                })
+                .catch(function () {
+                    list.innerHTML =
+                        '<p class="box-empty">The shard did not answer.</p>';
+                });
+        }
+
+        try {
+            history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+        }
+        catch (error) {
+            history = [];
+        }
+
+        if (!Array.isArray(history)) {
+            history = [];
+        }
+
+        position = history.length;
+
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            const typed = input.value.trim();
+
+            if (!typed) {
+                return;
+            }
+
+            input.value = "";
+            run(typed);
+        });
+
+        list.addEventListener("click", function (event) {
+            const item = event.target.closest(".box-item");
+
+            if (item) {
+                input.value = item.dataset.line || "";
+                input.focus();
+            }
+        });
+
+        clear.addEventListener("click", function () {
+            out.innerHTML = '<p class="box-empty">No command run yet.</p>';
+            status.textContent = "Cleared.";
+        });
+
+        input.addEventListener("keydown", function (event) {
+            if (event.key === "ArrowUp" && position > 0) {
+                position--;
+                input.value = history[position];
+                event.preventDefault();
+            }
+            else if (event.key === "ArrowDown") {
+                position = Math.min(position + 1, history.length);
+                input.value = position === history.length
+                    ? ""
+                    : history[position];
+
+                event.preventDefault();
+            }
+        });
+
+        loadList();
+
+    })();
+
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

@@ -55,6 +55,8 @@ Systems documented so far:
 - `Documentation/Engineering/divergence-audit.md`
 - `Documentation/Engineering/game-loop.md`
 - `Documentation/Engineering/agent-bridge.md`
+- `Documentation/Engineering/shard-feed.md`
+- `Documentation/Engineering/command-box.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

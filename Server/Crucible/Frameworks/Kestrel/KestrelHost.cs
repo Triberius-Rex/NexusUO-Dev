@@ -306,6 +306,14 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "journal.html";
                     break;
 
+                case "/feed":
+                    pageFile = "feed.html";
+                    break;
+
+                case "/console":
+                    pageFile = "console.html";
+                    break;
+
                 //
                 // One page file serves every guide: the address picks
                 // the article, so each tool has its own link and the
@@ -529,6 +537,38 @@ namespace Server.Crucible.Frameworks.Kestrel
             //
             if (path.Equals("/journal", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("/api/journal/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.MinimumAccess;
+            }
+
+            //
+            // The shard feed is the console: it names accounts on the login
+            // lines, paths in the web lines and exception text. Staff only,
+            // at the same rank as the journal.
+            //
+            if (path.Equals("/feed", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/feed/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.MinimumAccess;
+            }
+
+            //
+            // The kept versions of a content document are read by the four
+            // editors, and a Seer is who edits them, so this sits with the
+            // builders rather than with the Journal's audit trail.
+            //
+            if (path.StartsWith("/api/history/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.LabMinimumAccess;
+            }
+
+            //
+            // The command box runs the allowlisted event and quest commands,
+            // so it sits with the journal and the feed rather than with the
+            // player pages. The table itself checks each row's rank again.
+            //
+            if (path.Equals("/console", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/console/", StringComparison.OrdinalIgnoreCase))
             {
                 return WebSessions.MinimumAccess;
             }

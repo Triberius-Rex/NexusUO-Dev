@@ -54,6 +54,32 @@
             align-items: center;
         }
 
+        .proto-history {
+            margin-top: .7rem;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: .5rem .7rem;
+            font-size: .78rem;
+            color: var(--secondary-text);
+        }
+
+        .proto-history-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+            padding: .3rem 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .proto-history-row:first-child {
+            border-top: 0;
+        }
+
+        .proto-history-row code {
+            color: var(--accent-color);
+        }
+
         .proto-actions input,
         .proto-actions select,
         .proto-field input,
@@ -691,6 +717,13 @@
         <a href="/journal">
             Journal
         </a>
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
 
     </div>
 
@@ -771,6 +804,8 @@
                 <option value="">Load definition...</option>
             </select>
 
+            <button class="proto-btn secondary" id="protoHistory">History</button>
+
         </div>
 
     </div>
@@ -799,6 +834,8 @@
     </div>
 
     <div class="proto-status" id="protoStatus">Ready.</div>
+
+    <div class="proto-history" id="protoHistoryOut" hidden></div>
 
 </main>
 
@@ -2689,6 +2726,151 @@
             });
     }
 
+    //
+    // The kept versions of the open definition, from the Journal's history
+    // route. Every save already keeps the file it replaced, so this lists and
+    // re-applies them; nothing new is stored.
+    //
+    //
+    // One row per version. A version kept twice, such as the state a restore
+    // replaced, shows every time it was kept.
+    //
+    function versionTimes(version) {
+        var times = version.times && version.times.length
+            ? version.times
+            : [version.at || "undated"];
+
+        return times.join(", ");
+    }
+
+    function renderHistory(versions) {
+        var out = document.getElementById("protoHistoryOut");
+
+        out.innerHTML = "";
+
+        if (!versions.length) {
+            out.textContent =
+                "No kept version yet. The version in use now is kept when " +
+                "this definition is saved again.";
+            out.hidden = false;
+            return;
+        }
+
+        versions.forEach(function (version) {
+            var row = document.createElement("div");
+            row.className = "proto-history-row";
+
+            var time = document.createElement("span");
+            time.textContent = versionTimes(version);
+
+            var revision = document.createElement("code");
+            revision.textContent = (version.revision || "").slice(0, 8);
+
+            var size = document.createElement("span");
+            size.textContent = Math.round(version.bytes / 102.4) / 10 + " kB";
+
+            var restore = document.createElement("button");
+            restore.type = "button";
+            restore.className = "proto-btn secondary";
+            restore.textContent = "Restore";
+            restore.addEventListener("click", function () {
+                restoreVersion(version.revision);
+            });
+
+            row.appendChild(time);
+            row.appendChild(revision);
+            row.appendChild(size);
+            row.appendChild(restore);
+            out.appendChild(row);
+        });
+
+        out.hidden = false;
+    }
+
+    function loadHistory() {
+        if (!state.id) {
+            setStatus("Load or save a definition first.", "error");
+            notify("No definition is open.", "error");
+            return;
+        }
+
+        fetch("/api/history/versions?kind=definition&id=" +
+            encodeURIComponent(state.id), { credentials: "same-origin" })
+            .then(function (response) {
+                return response.json();
+            })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    setStatus(
+                        (data && data.error) || "Could not read the history.",
+                        "error");
+                    return;
+                }
+
+                renderHistory(data.versions || []);
+                setStatus(
+                    (data.versions || []).length + " kept version(s) of \"" +
+                    state.id + "\".");
+            });
+    }
+
+    //
+    // A restore posts the kept bytes back to this page's own save route with
+    // the revision the page holds, so it is audited like any other save and a
+    // stale tab is refused.
+    //
+    function restoreVersion(revision) {
+        if (!state.id) {
+            return;
+        }
+
+        if (!window.confirm(
+            "Restore " + (revision || "").slice(0, 8) + " over \"" + state.id +
+            "\"? The version in use now is kept in the history.")) {
+            return;
+        }
+
+        fetch("/api/history/version?kind=definition&id=" +
+            encodeURIComponent(state.id) +
+            "&revision=" + encodeURIComponent(revision),
+            { credentials: "same-origin" })
+            .then(function (response) {
+                return response.text();
+            })
+            .then(function (text) {
+                return api("entry", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-Content-Revision": state.revision
+                    },
+                    body: text
+                });
+            })
+            .then(function (data) {
+                if (!data || !data.ok) {
+                    setStatus(
+                        "Restore failed: " +
+                        ((data && data.errors && data.errors.join(" ")) ||
+                            (data && data.error) || "unknown error"),
+                        "error");
+
+                    notify("NOT RESTORED", "error");
+                    return;
+                }
+
+                notify("Restored \"" + state.id + "\".", "ok");
+
+                loadDefinition(state.id);
+                loadEntries();
+                loadHistory();
+            })
+            .catch(function (error) {
+                setStatus("Restore failed: " + error.message, "error");
+                notify("NOT RESTORED - " + error.message, "error");
+            });
+    }
+
     function saveDefinition() {
         state.name = dom.name.value.trim();
         state.kind = dom.kind.value;
@@ -2893,6 +3075,7 @@
 
     document.getElementById("protoNew").addEventListener("click", starterDefinition);
     document.getElementById("protoSave").addEventListener("click", saveDefinition);
+    document.getElementById("protoHistory").addEventListener("click", loadHistory);
     document.getElementById("protoSpawn").addEventListener("click", spawnDefinition);
     document.getElementById("protoExport").addEventListener("click", exportDefinition);
 

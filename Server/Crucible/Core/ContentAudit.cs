@@ -35,6 +35,28 @@ namespace Server.Crucible
     }
 
     //
+    // One kept version of a document, as the history folder names it.
+    //
+    // The name is the whole record - <utc>-<revision>.json - so the folder is
+    // the index and nothing has to be written twice.
+    //
+    public sealed class ContentVersion
+    {
+        public string At { get; set; } = string.Empty;
+
+        public string Revision { get; set; } = string.Empty;
+
+        public long Bytes { get; set; }
+
+        //
+        // Every time this revision was kept, newest first. A round trip of
+        // save, save, restore, restore stores the same bytes twice, so the list
+        // shows one row per version and every stamp it was kept at.
+        //
+        public List<string> Times { get; set; } = new List<string>();
+    }
+
+    //
     // The custody layer under the content editors.
     //
     // Every save records who changed which document, from which revision
@@ -168,6 +190,16 @@ namespace Server.Crucible
         //
         public static void Snapshot(string kind, string id, string path)
         {
+            Snapshot(kind, id, path, HistoryDirectory);
+        }
+
+        //
+        // The same, with the history root named. The public path always passes
+        // HistoryDirectory; the root is a parameter so a test can keep its
+        // copies in a scratch folder instead of Saves/.
+        //
+        internal static void Snapshot(string kind, string id, string path, string historyRoot)
+        {
             if (!File.Exists(path))
             {
                 return;
@@ -182,12 +214,21 @@ namespace Server.Crucible
 
             lock (Sync)
             {
-                string directory = Path.Combine(
-                    HistoryDirectory,
-                    Safe(kind),
-                    Safe(id));
+                string directory = Folder(historyRoot, kind, id);
 
                 Directory.CreateDirectory(directory);
+
+                //
+                // A save that keeps the same revision writes the same bytes, so
+                // the newest copy already holds exactly this file. A second copy
+                // would put two identical rows in the history list. The file name
+                // ends with "-<revision>.json", so the name is the check and no
+                // copy has to be read.
+                //
+                if (NewestHoldsRevision(directory, revision))
+                {
+                    return;
+                }
 
                 string stamp = DateTime.UtcNow
                     .ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture);
@@ -220,6 +261,27 @@ namespace Server.Crucible
                     }
                 }
             }
+        }
+
+        //
+        // True when the newest kept copy for this document already holds this
+        // revision. The names sort by their UTC stamp first, so the last one in
+        // ordinal order is the copy this save would duplicate.
+        //
+        private static bool NewestHoldsRevision(string directory, string revision)
+        {
+            string[] versions = Directory.GetFiles(directory, "*.json");
+
+            if (versions.Length == 0)
+            {
+                return false;
+            }
+
+            Array.Sort(versions, StringComparer.Ordinal);
+
+            return versions[versions.Length - 1].EndsWith(
+                "-" + revision + ".json",
+                StringComparison.OrdinalIgnoreCase);
         }
 
         public static void Record(
@@ -258,6 +320,148 @@ namespace Server.Crucible
                     line + "\n",
                     new UTF8Encoding(false));
             }
+        }
+
+        //
+        // The four kinds the editors write. Each one is a folder name under
+        // history/, so this list is also what keeps a read inside that tree.
+        //
+        private static readonly string[] Kinds =
+        {
+            "definition",
+            "quest",
+            "event",
+            "tribe"
+        };
+
+        public static bool IsKind(string kind)
+        {
+            return Array.IndexOf(Kinds, kind) >= 0;
+        }
+
+        //
+        // Every version kept for one document, newest first. The folder holds
+        // only the copies Snapshot made, so a read needs no index of its own.
+        //
+        public static List<ContentVersion> History(string kind, string id)
+        {
+            return History(kind, id, HistoryDirectory);
+        }
+
+        //
+        // One row per revision, with every time it was kept. The root is a
+        // parameter for the same reason Snapshot takes one: a test keeps its
+        // copies in a scratch folder.
+        //
+        internal static List<ContentVersion> History(string kind, string id, string historyRoot)
+        {
+            var versions = new List<ContentVersion>();
+
+            string folder = Folder(historyRoot, kind, id);
+
+            if (!Directory.Exists(folder))
+            {
+                return versions;
+            }
+
+            var files = new List<string>(Directory.GetFiles(folder, "*.json"));
+
+            // The name starts with the UTC stamp, so ordinal order is time
+            // order and the last entry is the newest.
+            files.Sort(StringComparer.Ordinal);
+
+            var byRevision =
+                new Dictionary<string, ContentVersion>(StringComparer.OrdinalIgnoreCase);
+
+            for (int index = files.Count - 1; index >= 0; index--)
+            {
+                string name = Path.GetFileNameWithoutExtension(files[index]);
+                int dash = name.IndexOf('-');
+
+                if (dash <= 0)
+                {
+                    continue;
+                }
+
+                string stamp = Stamp(name.Substring(0, dash));
+                string revision = name.Substring(dash + 1);
+
+                if (byRevision.TryGetValue(revision, out ContentVersion kept))
+                {
+                    kept.Times.Add(stamp);
+                    continue;
+                }
+
+                var version = new ContentVersion
+                {
+                    At = stamp,
+                    Revision = revision,
+                    Bytes = new FileInfo(files[index]).Length,
+                    Times = new List<string> { stamp }
+                };
+
+                byRevision.Add(revision, version);
+                versions.Add(version);
+            }
+
+            return versions;
+        }
+
+        //
+        // The bytes of one kept version, or null. The revision has to be one
+        // the folder already holds: the name is matched, not built from the
+        // argument, so nothing a caller sends can leave the folder.
+        //
+        public static string ReadVersion(string kind, string id, string revision)
+        {
+            if (string.IsNullOrEmpty(revision) || revision.Length > 64)
+            {
+                return null;
+            }
+
+            string folder = Folder(kind, id);
+
+            if (!Directory.Exists(folder))
+            {
+                return null;
+            }
+
+            string suffix = "-" + revision;
+
+            foreach (string file in Directory.GetFiles(folder, "*.json"))
+            {
+                if (Path.GetFileNameWithoutExtension(file)
+                    .EndsWith(suffix, StringComparison.Ordinal))
+                {
+                    return File.ReadAllText(file);
+                }
+            }
+
+            return null;
+        }
+
+        private static string Folder(string kind, string id)
+        {
+            return Folder(HistoryDirectory, kind, id);
+        }
+
+        private static string Folder(string root, string kind, string id)
+        {
+            return Path.Combine(root, Safe(kind), Safe(id));
+        }
+
+        private static string Stamp(string stamp)
+        {
+            return DateTime.TryParseExact(
+                    stamp,
+                    "yyyyMMdd'T'HHmmssfff'Z'",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out DateTime parsed)
+                ? parsed.ToString(
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    CultureInfo.InvariantCulture)
+                : string.Empty;
         }
 
         //

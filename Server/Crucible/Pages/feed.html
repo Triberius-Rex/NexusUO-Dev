@@ -1,0 +1,682 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World Shard Feed</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .feed-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .75rem;
+            margin-bottom: 1rem;
+        }
+
+        .feed-button {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: var(--text-color);
+            cursor: pointer;
+            font: inherit;
+            font-size: .85rem;
+            padding: .35rem .9rem;
+        }
+
+        .feed-button:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .feed-status {
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .feed-kinds {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+            margin-bottom: .9rem;
+        }
+
+        .feed-kind-toggle {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: var(--secondary-text);
+            cursor: pointer;
+            font: inherit;
+            font-size: .78rem;
+            letter-spacing: .04em;
+            padding: .2rem .7rem;
+            text-transform: uppercase;
+        }
+
+        .feed-kind-toggle[aria-pressed="true"] {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .feed-mute {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+            margin-bottom: 1rem;
+        }
+
+        .feed-mute label {
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .feed-mute input {
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: var(--text-color);
+            font: inherit;
+            font-size: .85rem;
+            min-width: 16rem;
+            padding: .45rem .7rem;
+        }
+
+        .feed-lines {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .82rem;
+            line-height: 1.5;
+            max-height: 30rem;
+            overflow-y: auto;
+            padding: .8rem 1rem;
+        }
+
+        .feed-line {
+            border-bottom: 1px solid rgba(255, 255, 255, .04);
+            display: grid;
+            gap: .6rem;
+            grid-template-columns: 4.6rem 6.2rem 1fr;
+            padding: .3rem 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .feed-time {
+            color: #667085;
+        }
+
+        .feed-tag {
+            color: #8b98ad;
+            font-size: .72rem;
+            letter-spacing: .06em;
+            padding-top: .12rem;
+            text-transform: uppercase;
+        }
+
+        .feed-line.kind-exception .feed-tag,
+        .feed-line.kind-exception .feed-text {
+            color: #ff7b72;
+        }
+
+        .feed-line.kind-connection .feed-tag,
+        .feed-line.kind-connection .feed-text {
+            color: #7ee787;
+        }
+
+        .feed-line.kind-world .feed-tag,
+        .feed-line.kind-world .feed-text {
+            color: #a5d6ff;
+        }
+
+        .feed-line.kind-event .feed-tag,
+        .feed-line.kind-event .feed-text {
+            color: #d2a8ff;
+        }
+
+        .feed-line.kind-web .feed-tag,
+        .feed-line.kind-web .feed-text {
+            color: #ffa657;
+        }
+
+        .feed-line.kind-command .feed-tag,
+        .feed-line.kind-command .feed-text {
+            color: #f2cc60;
+        }
+
+        .feed-empty,
+        .feed-note {
+            color: var(--secondary-text);
+            font-family: inherit;
+            font-size: .85rem;
+            padding: .5rem 0;
+        }
+
+        @media (max-width: 640px) {
+            .feed-line {
+                grid-template-columns: 1fr;
+                gap: .1rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My Characters
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed" class="active">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Live Shard Output
+    </div>
+
+    <h1>
+        Shard <span>Feed</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        The last few hundred lines the shard printed, tagged by kind. It is
+        the console of the shard machine in a browser tab, and it is read
+        only: the shard writes to it, this page cannot.
+    </p>
+
+    <section class="section">
+
+        <div class="feed-toolbar">
+            <h2>Console</h2>
+
+            <button type="button" id="feedPause" class="feed-button">
+                Pause
+            </button>
+
+            <button type="button" id="feedClear" class="feed-button">
+                Clear view
+            </button>
+
+            <span id="feedStatus" class="feed-status">
+                Loading...
+            </span>
+        </div>
+
+        <p>
+            New lines arrive every two seconds. The feed keeps the newest
+            500 lines in memory and writes nothing to disk, so a restart
+            starts it again. The shard's own logs stay where they are:
+            <code>Logs/Exceptions/</code> holds exceptions,
+            <code>Saves/Crucible/</code> holds the content audit and the
+            Journal page reads that.
+        </p>
+
+        <div id="feedKinds" class="feed-kinds">
+            <button type="button" class="feed-kind-toggle" data-kind="info" aria-pressed="true">Info</button>
+            <button type="button" class="feed-kind-toggle" data-kind="world" aria-pressed="true">World</button>
+            <button type="button" class="feed-kind-toggle" data-kind="connection" aria-pressed="true">Connection</button>
+            <button type="button" class="feed-kind-toggle" data-kind="command" aria-pressed="true">Command</button>
+            <button type="button" class="feed-kind-toggle" data-kind="event" aria-pressed="true">Event</button>
+            <button type="button" class="feed-kind-toggle" data-kind="web" aria-pressed="true">Web</button>
+            <button type="button" class="feed-kind-toggle" data-kind="exception" aria-pressed="true">Exception</button>
+        </div>
+
+        <div class="feed-mute">
+            <label for="feedMute">
+                Mute lines that contain
+            </label>
+
+            <input
+                type="text"
+                id="feedMute"
+                placeholder="World: Saving, Client:, anything you are tired of"
+                autocomplete="off">
+
+            <span class="feed-status">
+                Separate several with commas.
+            </span>
+        </div>
+
+        <div id="feedLines" class="feed-lines">
+            <p class="feed-empty">Loading the console...</p>
+        </div>
+
+        <p class="feed-note" id="feedNote"></p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>What the Tags Mean</h2>
+
+        <div class="info-grid">
+
+            <div class="info-card">
+                <h2>World</h2>
+                <p>
+                    Saves and backups, such as the line that starts a save.
+                </p>
+            </div>
+
+            <div class="info-card">
+                <h2>Connection</h2>
+                <p>
+                    A client connecting, a sign-in attempt, and a client that
+                    leaves.
+                </p>
+            </div>
+
+            <div class="info-card">
+                <h2>Event and Web</h2>
+                <p>
+                    The event engine and the web panel, such as an event that
+                    starts or a route that fails.
+                </p>
+            </div>
+
+            <div class="info-card">
+                <h2>Exception</h2>
+                <p>
+                    A failure, in red, with the stack lines that follow it.
+                </p>
+            </div>
+
+        </div>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+    (function () {
+
+        const MAX_LINES = 500;
+        const POLL_MS = 2000;
+        const MUTE_KEY = "feedMute";
+
+        const container = document.getElementById("feedLines");
+        const status = document.getElementById("feedStatus");
+        const note = document.getElementById("feedNote");
+        const pause = document.getElementById("feedPause");
+        const clear = document.getElementById("feedClear");
+        const muteInput = document.getElementById("feedMute");
+        const kindBar = document.getElementById("feedKinds");
+
+        if (!container || !status || !pause || !clear || !muteInput || !kindBar) {
+            return;
+        }
+
+        const lines = [];
+        const kindsOn = new Set();
+        let after = 0;
+        let paused = false;
+        let busy = false;
+        let dropped = false;
+
+        Array.prototype.forEach.call(
+            kindBar.querySelectorAll(".feed-kind-toggle"),
+            function (button) {
+                kindsOn.add(button.dataset.kind);
+            });
+
+        const savedMute = localStorage.getItem(MUTE_KEY);
+
+        if (savedMute) {
+            muteInput.value = savedMute;
+        }
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function mutePatterns() {
+            return muteInput.value
+                .split(",")
+                .map(function (part) { return part.trim().toLowerCase(); })
+                .filter(function (part) { return part.length > 0; });
+        }
+
+        function shown() {
+            const patterns = mutePatterns();
+
+            return lines.filter(function (line) {
+                if (!kindsOn.has(line.kind)) {
+                    return false;
+                }
+
+                const text = line.text.toLowerCase();
+
+                return !patterns.some(function (pattern) {
+                    return text.indexOf(pattern) >= 0;
+                });
+            });
+        }
+
+        function timeOf(value) {
+            const date = new Date(value);
+
+            if (isNaN(date.getTime())) {
+                return "";
+            }
+
+            return date.toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false
+            });
+        }
+
+        function render() {
+            const list = shown();
+
+            if (!list.length) {
+                container.innerHTML =
+                    '<p class="feed-empty">No lines to show.</p>';
+            }
+            else {
+                container.innerHTML = list.map(function (line) {
+                    return '<div class="feed-line kind-' + esc(line.kind) + '">' +
+                        '<span class="feed-time">' + esc(timeOf(line.at)) + '</span>' +
+                        '<span class="feed-tag">' + esc(line.kind) + '</span>' +
+                        '<span class="feed-text">' + esc(line.text) + '</span>' +
+                        '</div>';
+                }).join("");
+            }
+
+            note.textContent = dropped
+                ? "The page was behind: older lines left the feed before it read them."
+                : "";
+
+            status.textContent = list.length + " of " + lines.length +
+                " line(s), newest 500 kept";
+        }
+
+        function atBottom() {
+            return container.scrollHeight - container.scrollTop -
+                container.clientHeight < 40;
+        }
+
+        function load() {
+            if (paused || busy) {
+                return;
+            }
+
+            busy = true;
+
+            fetch("/api/feed/entries?after=" + after + "&count=" + MAX_LINES, {
+                cache: "no-store",
+                credentials: "same-origin"
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+
+                    if (!data || !data.ok) {
+                        status.textContent =
+                            (data && data.error) || "Could not read the feed.";
+                        return;
+                    }
+
+                    if (typeof data.oldest === "number" &&
+                        after > 0 &&
+                        after + 1 < data.oldest) {
+                        dropped = true;
+                    }
+
+                    const follow = atBottom();
+
+                    (data.lines || []).forEach(function (line) {
+                        if (line.id > after) {
+                            after = line.id;
+                        }
+
+                        lines.push(line);
+                    });
+
+                    while (lines.length > MAX_LINES) {
+                        lines.shift();
+                    }
+
+                    render();
+
+                    if (follow) {
+                        container.scrollTop = container.scrollHeight;
+                    }
+                })
+                .catch(function () {
+                    busy = false;
+                    status.textContent = "The shard did not answer.";
+                });
+        }
+
+        kindBar.addEventListener("click", function (event) {
+            const button = event.target.closest(".feed-kind-toggle");
+
+            if (!button) {
+                return;
+            }
+
+            const kind = button.dataset.kind;
+
+            if (kindsOn.has(kind)) {
+                kindsOn.delete(kind);
+                button.setAttribute("aria-pressed", "false");
+            }
+            else {
+                kindsOn.add(kind);
+                button.setAttribute("aria-pressed", "true");
+            }
+
+            render();
+        });
+
+        muteInput.addEventListener("input", function () {
+            localStorage.setItem(MUTE_KEY, muteInput.value);
+            render();
+        });
+
+        pause.addEventListener("click", function () {
+            paused = !paused;
+
+            pause.textContent = paused ? "Resume" : "Pause";
+            status.textContent = paused
+                ? "Paused. New lines are kept in the shard."
+                : "Loading...";
+
+            if (!paused) {
+                load();
+            }
+        });
+
+        clear.addEventListener("click", function () {
+            lines.length = 0;
+            dropped = false;
+            render();
+        });
+
+        load();
+        setInterval(load, POLL_MS);
+
+    })();
+
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

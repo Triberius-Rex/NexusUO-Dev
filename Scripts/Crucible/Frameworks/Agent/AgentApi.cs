@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
 
+using Server.Crucible;
 using Server.Crucible.Frameworks.Events;
 using Server.Crucible.Kestrel;
 using Server.Items;
@@ -13,18 +13,20 @@ using Server.Network;
 namespace Server.Crucible.Frameworks.Agent
 {
     //
-    // /api/agent/* - the shard's live state as JSON, for a tool on the same
-    // machine.
+    // /api/agent/* - the shard's live state as JSON, and its allowlisted
+    // command line, for a tool on the same machine.
     //
     // The panel needs a game account, a password and a session cookie. That is
     // right for a person and awkward for a script: the events page answers in
     // HTML-shaped JSON with the editor's fields, and a held prize or a
     // character's backpack is not in any answer at all. This bridge is the
     // read-only half of what a remote admin client offers, without the game
-    // protocol: five GET routes behind a loopback check and a token.
+    // protocol: seven GET routes behind a loopback check and a token.
     //
-    // It reads and nothing else. Starting or stopping a run still goes through
-    // /api/events/ with a staff session, so a token cannot change the world.
+    // "run" is the one route that acts, and it is not a shell: AgentCommands
+    // holds a fixed table of Crucible event and quest commands, with the same
+    // rank the game command asks for. There is no way to reach a stock command,
+    // a target command, or a line that is not in that table.
     //
     // Every route hands its world work to GameThread.Run, like the event API:
     // a request must never read NetState, a backpack or the award file while a
@@ -36,11 +38,16 @@ namespace Server.Crucible.Frameworks.Agent
 
         private const int MaxLogEntries = 200;
 
-        private static readonly JsonSerializerOptions SerializerOptions =
-            new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-            };
+        private const int MaxJournalEntries = 500;
+
+        //
+        // What a token is worth. The token is kept beside the shard on the
+        // machine it runs on, and it opens the whole allowlist: the point is
+        // that a local tool can do what the owner could do at the keyboard. A
+        // lower rank here would silently refuse rows the operator can see in
+        // the /console list.
+        //
+        private const AccessLevel TokenAccess = AccessLevel.Owner;
 
         public string Name => "Agent bridge";
 
@@ -54,11 +61,11 @@ namespace Server.Crucible.Frameworks.Agent
         {
             //
             // Who may call first, then what they asked for: a stranger must
-            // not learn from a 405 that this route exists and is read-only.
+            // not learn from a 405 that this route exists or what it does.
             //
             if (!AgentAccess.IsLoopback(context))
             {
-                await WriteJson(
+                await AgentHttp.WriteAsync(
                     context,
                     new
                     {
@@ -72,107 +79,239 @@ namespace Server.Crucible.Frameworks.Agent
 
             if (!AgentAccess.Allows(context))
             {
-                await WriteJson(
+                await AgentHttp.WriteAsync(
                     context,
-                    new
-                    {
-                        ok = false,
-                        error = "This shard does not answer that token."
-                    },
+                    new { ok = false, error = "This shard does not answer that token." },
                     401);
-
-                return;
-            }
-
-            if (!string.Equals(
-                    context.Request.Method,
-                    "GET",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                await WriteJson(
-                    context,
-                    new { ok = false, error = "Use GET. This bridge is read-only." },
-                    405);
 
                 return;
             }
 
             string route = path.Substring(Prefix.Length).Trim('/').ToLowerInvariant();
 
+            //
+            // One route acts, the rest read. The method is checked per route
+            // after the caller is known, so each one says which method it takes.
+            //
+            if (string.Equals(route, "run", StringComparison.Ordinal))
+            {
+                if (!AgentHttp.Is(context, "POST"))
+                {
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = false,
+                            error = "Use POST to run a command. The other routes are GET."
+                        },
+                        405);
+
+                    return;
+                }
+
+                string body = await AgentHttp.ReadBodyAsync(context);
+
+                if (body == null)
+                {
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new { ok = false, error = "The line is too long." },
+                        413);
+
+                    return;
+                }
+
+                AgentCommandRun result = await GameThread.Run(
+                    () => AgentCommands.Run(
+                        AgentCommands.ReadLine(body),
+                        TokenAccess));
+
+                await AgentHttp.WriteAsync(context, result);
+
+                return;
+            }
+
+            if (!AgentHttp.Is(context, "GET"))
+            {
+                await AgentHttp.WriteAsync(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "That route is read only. Use run to act, with POST."
+                    },
+                    405);
+
+                return;
+            }
+
             switch (route)
             {
                 case "status":
                 {
-                    object body = await GameThread.Run(Status);
-
-                    await WriteJson(context, body);
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(Status));
 
                     return;
                 }
 
                 case "events":
                 {
-                    object body = await GameThread.Run(
-                        () => (object)new
-                        {
-                            ok = true,
-                            events = EventEngine.DescribeAll()
-                        });
-
-                    await WriteJson(context, body);
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(
+                            () => (object)new
+                            {
+                                ok = true,
+                                events = EventEngine.DescribeAll()
+                            }));
 
                     return;
                 }
 
                 case "log":
                 {
-                    int count = QueryInt(context, "count", 40);
+                    int count = QueryInt(context, "count", 40, MaxLogEntries);
 
-                    object body = await GameThread.Run(
-                        () => (object)new
-                        {
-                            ok = true,
-                            entries = EventEngine.LogSnapshot(count)
-                        });
-
-                    await WriteJson(context, body);
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(
+                            () => (object)new
+                            {
+                                ok = true,
+                                entries = EventEngine.LogSnapshot(count)
+                            }));
 
                     return;
                 }
 
                 case "awards":
                 {
-                    object body = await GameThread.Run(
-                        () => (object)new
-                        {
-                            ok = true,
-                            awards = EventAwards.Snapshot()
-                        });
-
-                    await WriteJson(context, body);
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(
+                            () => (object)new
+                            {
+                                ok = true,
+                                awards = EventAwards.Snapshot()
+                            }));
 
                     return;
                 }
 
                 case "players":
                 {
-                    object body = await GameThread.Run(Players);
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(Players));
 
-                    await WriteJson(context, body);
+                    return;
+                }
+
+                case "journal":
+                {
+                    int count = QueryInt(
+                        context,
+                        "count",
+                        100,
+                        MaxJournalEntries);
+
+                    await AgentHttp.WriteAsync(
+                        context,
+                        await GameThread.Run(() => Journal(count)));
+
+                    return;
+                }
+
+                case "history":
+                {
+                    //
+                    // The kept versions of one document, and one of them on
+                    // request. Files only, so no game-thread crossing.
+                    //
+                    string kind = Query(context, "kind").ToLowerInvariant();
+                    string id = Query(context, "id");
+                    string revision = Query(context, "revision").ToLowerInvariant();
+
+                    if (!ContentAudit.IsKind(kind) || id.Length == 0)
+                    {
+                        await AgentHttp.WriteAsync(
+                            context,
+                            new
+                            {
+                                ok = false,
+                                error = "Use kind=definition|quest|event|tribe and an id."
+                            },
+                            404);
+
+                        return;
+                    }
+
+                    if (revision.Length == 0)
+                    {
+                        await AgentHttp.WriteAsync(
+                            context,
+                            new
+                            {
+                                ok = true,
+                                kind,
+                                id,
+                                versions = ContentAudit.History(kind, id)
+                            });
+
+                        return;
+                    }
+
+                    string document = ContentAudit.ReadVersion(kind, id, revision);
+
+                    if (document == null)
+                    {
+                        await AgentHttp.WriteAsync(
+                            context,
+                            new
+                            {
+                                ok = false,
+                                error = "No kept version of that document has that revision."
+                            },
+                            404);
+
+                        return;
+                    }
+
+                    context.Response.ContentType = "application/json";
+                    context.Response.Headers["Cache-Control"] = "no-store";
+
+                    await context.Response.WriteAsync(document);
 
                     return;
                 }
             }
 
-            await WriteJson(
+            await AgentHttp.WriteAsync(
                 context,
                 new
                 {
                     ok = false,
-                    error = "Unknown agent route. Use status, events, log, awards " +
-                            "or players."
+                    error = "Unknown agent route. Use status, events, log, awards, " +
+                            "players, journal, history or run."
                 },
                 404);
+        }
+
+        private static object Journal(int count)
+        {
+            IReadOnlyList<ContentAuditEntry> entries = ContentAudit.Recent(count);
+
+            return new
+            {
+                ok = true,
+                count = entries.Count,
+                entries,
+                auditFile = ContentAudit.AuditPath,
+                auditDirectory = ContentAudit.RootDirectory,
+                historyDirectory = ContentAudit.HistoryDirectory
+            };
         }
 
         private static object Status()
@@ -267,7 +406,18 @@ namespace Server.Crucible.Frameworks.Agent
             return new { ok = true, players };
         }
 
-        private static int QueryInt(HttpContext context, string name, int fallback)
+        private static string Query(HttpContext context, string name)
+        {
+            string value = context.Request.Query[name];
+
+            return value == null ? string.Empty : value.Trim();
+        }
+
+        private static int QueryInt(
+            HttpContext context,
+            string name,
+            int fallback,
+            int maximum)
         {
             string text = context.Request.Query[name];
 
@@ -276,30 +426,7 @@ namespace Server.Crucible.Frameworks.Agent
                 return fallback;
             }
 
-            if (value < 1)
-            {
-                return 1;
-            }
-
-            if (value > MaxLogEntries)
-            {
-                return MaxLogEntries;
-            }
-
-            return value;
-        }
-
-        private static async Task WriteJson(
-            HttpContext context,
-            object value,
-            int status = 200)
-        {
-            context.Response.StatusCode = status;
-            context.Response.ContentType = "application/json";
-            context.Response.Headers["Cache-Control"] = "no-store";
-
-            await context.Response.WriteAsync(
-                JsonSerializer.Serialize(value, SerializerOptions));
+            return Math.Clamp(value, 1, maximum);
         }
     }
 }

@@ -13,6 +13,7 @@ This layer adds custody to that contract:
 
 - an append-only audit line for every create, save and delete,
 - a copy of the previous file before it is overwritten,
+- a list of those copies with a one-click restore in all four editors,
 - a revision token the editor must return, so a stale editor is refused instead
   of silently winning.
 
@@ -24,16 +25,21 @@ editors without a schema migration.
 
 | Path | Role |
 | --- | --- |
-| `Server/Crucible/Core/ContentAudit.cs` | Revision hash, revision match, previous-version snapshot, append-only audit record, month rotation, recent-entry query |
-| `Server.Tests/ContentAuditTests.cs` | The rotation and the cross-file read, against a scratch folder |
+| `Server/Crucible/Core/ContentAudit.cs` | Revision hash, revision match, previous-version snapshot, append-only audit record, month rotation, recent-entry query, `History` and `ReadVersion` (`ContentVersion`) |
+| `Server/Crucible/Pages/event-engine.html` | The History button, the kept-version list and the restore for one event |
+| `Server/Crucible/Pages/quest-engine.html` | The same for one quest |
+| `Server/Crucible/Pages/prototyping-lab.html` | The same for one definition |
+| `Server/Crucible/Pages/tribe-tools.html` | The same for `Data/Tribes.json` |
+| `Server.Tests/ContentAuditTests.cs` | The rotation, the cross-file read and the snapshot skip, against a scratch folder |
 | `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/JournalApi.cs` | Read-only `/api/journal/entries` |
+| `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/HistoryApi.cs` | Read-only `/api/history/versions` and `/api/history/version` |
 | `Server/Crucible/Pages/journal.html` | The Journal page's content-change table |
 | `Server/Crucible/Pages/css/site.css` | Journal layout |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeApi.cs` | Definition save/delete guard and audit |
 | `Scripts/Crucible/Frameworks/Quests/QuestApi.cs` | Quest save/delete guard and audit |
 | `Scripts/Crucible/Frameworks/Events/EventApi.cs` | Event save/delete guard and audit |
 | `Scripts/Crucible/Frameworks/Tribes/TribeToolsApi.cs` | Tribe save guard and audit |
-| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `/journal` and `/api/journal/` sit at `WebSessions.MinimumAccess` (GameMaster) |
+| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `/journal` and `/api/journal/` sit at `WebSessions.MinimumAccess` (GameMaster); `/api/history/` at `WebSessions.LabMinimumAccess` (Seer) |
 
 ## Storage
 
@@ -123,6 +129,64 @@ The previous page was a vision statement for a world-event ledger. The existing
 sections are still below the live table; the live table is the part that is
 real today.
 
+## History and restore
+
+`Snapshot` already kept the previous file of every save. This is the read side
+of that folder, and the first way to put a version back.
+
+### The read routes
+
+Both answer from `Saves/Crucible/history/<kind>/<id>/` and nothing else.
+
+| Route | Answers |
+| --- | --- |
+| `GET /api/history/versions?kind=event&id=<id>` | `versions`: one row per revision with `at` (UTC, the newest time it was kept), `revision`, `bytes` and `times` (every time it was kept, newest first), newest row first. An id with no folder is an empty list, not an error |
+| `GET /api/history/version?kind=event&id=<id>&revision=<rev>` | The stored bytes, served as `application/json` |
+| `GET /api/agent/history?...` | The same two answers, behind the loopback check and the token |
+
+`kind` is one of `definition`, `quest`, `event` and `tribe`: the four folder
+names the four editors write. `ContentAudit.IsKind` holds that list for both
+routes, so a kind cannot be a path.
+
+The rank is Seer (`WebSessions.LabMinimumAccess`, the rule in `RequiredAccess`),
+not the Journal's GameMaster. The people who edit a definition, a quest or the
+tribe file are Seer, and they are the ones who restore; this route only reads
+copies of content the caller can already change. The audit trail still names
+accounts, so `/api/journal/` stays one rank higher.
+`ContentAudit.ReadVersion` matches the revision against the names the folder
+holds instead of building a path from it, so a revision cannot leave the folder
+either. The id is lowercased by the route, which matches the rule every content
+id already follows.
+
+The file name is the whole index:
+`20261212T002304002Z-51f0d07c99453857.json`. The stamp gives `at`, the tail gives
+the revision, and the size comes from the file, so nothing else records what the
+folder holds.
+
+### The one-click restore
+
+There is no restore route. The editor does it with two requests it already
+understands:
+
+1. `GET /api/history/version?kind=event&id=<id>&revision=<rev>` - the old bytes.
+2. `POST /api/events/save` (or `/api/quests/entry`) with those bytes as the body
+   and `X-Content-Revision` set to the revision the form holds.
+
+The second request is an ordinary save, so a restore is validated, snapshotted
+and audited like an edit: the version in use is kept first, the audit line names
+the account that restored, and a tab that is behind gets the usual `409`. A
+version that no longer parses or validates is refused and the live file is left
+alone.
+
+All four editors carry the button, over the kind each one writes: the Event
+Engine (`event`) and the Quest Engine (`quest`) list the open document, the
+Prototyping Lab (`definition`) lists the open definition, and Tribe Tools
+(`tribe`) lists the one `tribes` file. It draws one row per kept version: time,
+revision, size and a **Restore** button. Restore asks `window.confirm` once,
+posts the bytes to that editor's own save route, then reloads the document and
+the list. The two editor pages that list a document by id refuse while nothing
+is open, because the history folder is keyed by the id already on disk.
+
 ## Decisions
 
 - **Hash the file, do not add a `revision` field to the document.** A field
@@ -130,6 +194,11 @@ real today.
   edit or older serializer, and would still not tell the server what the author
   actually opened. A hash of the bytes is free for old documents and honest
   about formatting changes.
+- **No copy when the revision did not change.** `Snapshot` compares the hash it
+  just took with the revision in the newest kept file's name, and returns when
+  they match. The save is still audited, but one version does not get two rows.
+  Reading the newest copy to compare its bytes was rejected: the name already
+  carries the revision, so the check needs no read.
 - **Snapshot before the write, after validation and the revision check.**
   Rejected saves do not fill the history folder, and a failed write still
   leaves the previous version recoverable.
@@ -145,6 +214,17 @@ real today.
   `WebSessions.MinimumAccess` rather than adding a third tier.
 - **Delete is guarded and audited.** The request only named saves, but a stale
   tab deleting a newer document is the same failure with a worse outcome.
+- **Restore through the save route.** A restore that copied the file would skip
+  validation, the snapshot of the version it replaced and the audit line, and
+  every open tab would be refused with nothing recording why. Posting the old
+  bytes back to the editor's own route costs one more request and keeps one
+  write path, one audit trail and the revision guard.
+- **The history list is the folder.** A manifest beside it would be a second
+  record to keep in step with the files, and it would be wrong after a hand
+  delete or a restored backup. The name already holds the time and the revision.
+- **Kinds are a fixed list.** `history/` is a tree of folder names, so an
+  allowlist in `ContentAudit.IsKind` is the cheapest way to keep a request
+  inside it.
 - **Four entries on the page, the file for everything else.** The page is a
   glance, not a viewer: staff want the last few changes, and a long list pushes
   the reference material below the fold. Everything older belongs in the JSONL,
@@ -249,13 +329,116 @@ real today.
   same thing for the pre-staging version. A copy back that genuinely fails — the
   `Preserve` rescue into `Recovered/` — has still not been forced.
 
+- **2026-12-12, history list and version read.** Built with
+  `dotnet build NexusUO.sln --no-incremental -v q` (0 warnings, 0 errors) and the
+  shard restarted on it. `GET /api/agent/history?kind=event&id=donation-test`
+  answered the one kept version that exists,
+  `{"at":"2026-12-12T00:23:04Z","revision":"51f0d07c99453857","bytes":1213}`,
+  which is the file
+  `Saves/Crucible/history/event/donation-test/20261212T002304002Z-51f0d07c99453857.json`
+  - the snapshot of the deleted `donation-test` event, so a delete is now
+  recoverable from the page instead of from disk. The same address with
+  `&revision=51f0d07c99453857` returned that document's JSON.
+- **The refusals, measured:** `kind=quest&id=nothing-here` answered
+  `versions: []` with `200`; `kind=../x` answered `404` with the kind list; a
+  16-hex revision the folder does not hold answered `404`. The history routes
+  moved to `/api/history/` in the same change, at Seer rather than the Journal's
+  GameMaster, because the four editors are Seer; `/api/history/versions` without
+  a session answers `401`.
+- **All four editor pages parse:** each inline script block of
+  `event-engine.html`, `quest-engine.html`, `prototyping-lab.html` and
+  `tribe-tools.html` compiles under Bun's `new Function` (2 blocks each). The two
+  later pages needed no server change: `kind=definition` and `kind=tribe` were
+  already served by `ContentAudit.History`, and `tribe/tribes` is the folder
+  `TribeToolsApi` already writes. All four pages ask `/api/history/versions`
+  and `/api/history/version`, which sit at Seer, so the button works for the
+  rank that owns the editors.
+
+- **The `/api/history/` door, signed in, 2026-12-12.** `POST /api/auth/login`
+  as `BuffyStaff` answered `accessLevel: "Seer"`, and the same cookie got
+  `GET /api/history/versions?kind=event&id=donation-test` → `200` with its one
+  version, `&revision=51f0d07c99453857` → that document's JSON, a `POST` → `405`
+  "Use GET. This route only reads.", `kind=nope` → `404`, an unknown revision →
+  `404`, and the removed `/api/journal/history` → `404`. A Seer reaches the
+  list; the Journal's GameMaster rank is not needed.
+- **A restore, run end to end through the API, 2026-12-12.** The pages could not
+  be clicked in a browser here (last bullet), so the requests they send were
+  replayed as `BuffyStaff`: `top-prize-test` was saved with its description
+  changed (`c54e403044469a41` → `639c6c2f6bc95563`, `issues: []`), the history
+  list then held `c54e...` (972 bytes), `/api/history/version` returned those
+  bytes, and posting them to `/api/events/save` with `X-Content-Revision:
+  639c...` answered `200` with `issues: []` and `revision: c54e...`. The file is
+  byte-identical to the copy taken before the run (md5
+  `4bd3ea958406ed5634cf973bd1381e62`), and the audit tail shows the two saves by
+  `BuffyStaff` with `oldRevision`/`newRevision` in both directions. A third save
+  with the stale `639c...` token answered `409` "This event changed since it was
+  loaded", which is the guard the restore relies on.
+- **The tribe path, run the same way, 2026-12-12.** `/api/tribes/state` answered
+  the revision `67ccf695a45d94e6`; a save whose body added one trailing newline
+  was accepted (`200`) but kept the same revision, because the tribe token is a
+  hash of the parsed groups rather than the file bytes, so a whitespace change
+  does not count. The history list then held
+  `tribe/tribes/...-67ccf695a45d94e6.json` (1451 bytes) and
+  `/api/history/version` returned the whole file, which `/api/tribes/save`
+  accepted again with `200`. `Data/Tribes.json` is byte-identical to its copy
+  (md5 `f582aff64173f6a61a9e5dbac068257e`). A save without the current token
+  answered `409` before that.
+- **Grouping, run 2026-12-12.** As `BuffyStaff` (Seer), `top-prize-test` was
+  saved as A, saved as B, restored to the original and restored to B through
+  the API. The list ended 4 rows long before grouping and 3 after: the
+  original revision came back once with `times` `2026-12-12T05:38:32Z` and
+  `2026-12-12T05:18:56Z`. The Event Engine showed the same three rows, the
+  grouped one reading both stamps in its time column. The file was then put
+  back to its original bytes (md5 `4bd3ea958406ed5634cf973bd1381e62`) and the
+  copies the run made were removed.
+- **The duplicate copy, fixed and measured, 2026-12-12.** Built with
+  `--no-incremental` (0 warnings, 0 errors) and the shard restarted. On
+  `top-prize-test`, two identical saves in a row: the first added a copy (the
+  newest kept revision was a different one) and the second added none, the list
+  staying at three versions. A changed save then added one, and a restore added
+  one; the file came back byte-identical (md5
+  `4bd3ea958406ed5634cf973bd1381e62`).
+- **The four pages in the browser, 2026-12-12.** `Config/crucible.pfx` was added
+  to `CurrentUser\Root` (CN=YOUR-PC, SAN `localhost` and `127.0.0.1`), and
+  Chromium then opened `https://localhost:5001` with no warning: the earlier
+  `ERR_CERT_AUTHORITY_INVALID` was this trust gap, not the shard. Signed in as
+  `BuffyStaff` (Seer): the Event Engine listed two versions with time, revision,
+  size and **Restore**, and two clicks restored the newer text and then the
+  original, each adding one `save` line to the audit and leaving the file
+  byte-identical. The Quest Engine, Prototyping Lab and Tribe Tools each opened
+  their panel; with nothing kept they read "No kept version yet. The version in
+  use now is kept when ... is saved again." The lab also answered "Load or save
+  a definition first." and the toast "No definition is open." with nothing open,
+  and `0 kept version(s) of "orcbrawler"` once one was loaded.
+- **Not run:** a restore of a *deleted* document (it needs the id typed into the
+  editor first), and the lab's restore with a kept version: no definition on
+  this shard has one. The copies the checks above left were removed afterwards,
+  so `history/event/top-prize-test` holds one real version of that event
+  (`...-c54e403044469a41.json`, 972 bytes) and no test text.
+
 ## Known gaps and next step
 
-- **No restore endpoint or UI.** History files are recoverable by hand but the
-  Journal cannot list or re-apply one. The next step is
-  `GET /api/journal/history?kind=&id=` plus a `GET ...&revision=` download, and a
-  "copy this version" action that writes through the same save path (so the
-  restore itself is audited).
+- **Grouping is by revision, not by content.** Two files whose bytes match but
+  whose revisions differ (a hand edit that restored the same text under another
+  revision) stay two rows. The revision is the identifier every other part of
+  the change uses, so a second identifier for the page is one too many.
+- **No diff.** A row gives the time, revision and size; choosing between two
+  versions means opening one and reading it. A compare view is the next
+  improvement.
+- ~~One revision can still appear twice after a round trip.~~ **Closed
+  2026-12-12:** `History` answers one row per revision with every stamp in
+  `Times`, so save A, save B, restore A, restore B shows A once with two times.
+  The folder still holds both copies: the list is shorter, the archive is not.
+- ~~A same-revision save keeps a duplicate copy.~~ **Closed 2026-12-12:**
+  `Snapshot` returns when the newest kept file already holds the revision it
+  just hashed (`NewestHoldsRevision`), so one version gets one row. The audit
+  still records the save, with `oldRevision` and `newRevision` the same: a
+  person did click Save, and hiding it would make the trail a worse record than
+  the file.
+- **A restore is only as good as the version.** A history copy that no longer
+  passes the editor's checks is refused, and the message does not say which
+  definition, region or class disappeared. The version stays on disk for a hand
+  recovery.
 - ~~The audit file is never rotated.~~ **Closed 2026-12-10:** `Record` calls
   `RotateIfNeeded()` under the same lock. When the live file's last write is in
   an earlier month, it is renamed to `content-audit-YYYY-MM.jsonl` (with `-2`,
@@ -301,13 +484,25 @@ real today.
   and the read are split out as `internal` helpers (`RotateIfNeeded`,
   `ReadNewest`) so they can be driven against a temporary folder;
   `[assembly: InternalsVisibleTo("Server.Tests")]` in `Server/AssemblyInfo.cs` is
-  what lets the test project see them. Eight tests in
+  what lets the test project see them. `Snapshot` takes the history root the
+  same way, as `internal Snapshot(kind, id, path, historyRoot)`: the public
+  overload always passes `HistoryDirectory`. Eleven tests in
   `Server.Tests/ContentAuditTests.cs` pass: an earlier month is renamed, a file
   from the current month is left alone, an existing month file is never
   overwritten (the name gains `-2`), a missing file returns `null`, the read
   returns the live file's newest line before the older month's, the files are
   ordered by write time so a `-2` duplicate reads before its base name, it stops
-  at the count asked for, and it skips a line that is not JSON. What is still unseen:
+  at the count asked for, it skips a line that is not JSON,
+  `Snapshot_keeps_one_copy_when_the_revision_stays_the_same`, and
+  `Snapshot_keeps_a_copy_when_the_document_changed`, and
+  `History_groups_rows_that_share_a_revision` (three kept files over two
+  revisions come back as two rows, the doubled one holding both stamps newest
+  first). The two snapshot tests
+  write one document, snapshot it twice with a 10 ms gap so the names would
+  differ, and check one copy, then change the text, snapshot again and check
+  two copies holding the old and the new text. Both were run with the check in
+  place (10 passed) and with `NewestHoldsRevision` forced to `false` for one run
+  (1 failed, the same-revision test), so they bite. What is still unseen:
   a real `Record` turning a month, and the Journal page reading two files. To
   check on a scratch shard: save one definition, set the audit file's modified
   time to the previous month (`(Get-Item ...).LastWriteTime = ...`), save again,

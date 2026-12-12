@@ -50,8 +50,8 @@ finished month is a file beside it named `content-audit-YYYY-MM.jsonl`. The tabl
 the page reads the current month first and then the older files, so a change made
 late last month still appears when the page loads early this month.
 
-Deleting a document is recorded too. A delete snapshots the file first, so it is
-recoverable even though the Journal has no restore button.
+Deleting a document is recorded too. A delete snapshots the file first, so an
+event or a quest can be restored from its editor.
 
 ## When a save is refused
 
@@ -95,9 +95,32 @@ a successful save, so the folder does not grow without limit.
 `Saves/Crucible` is carried through the automatic world backup, so these versions
 survive a restart and a restore. See `content-backups.md` for the backup itself.
 
-## Recovering a version by hand
+## Restoring a version
 
-There is no restore button yet. The reliable way back:
+All four editors have a **History** button: the Event Engine, the Quest Engine,
+the Prototyping Lab and Tribe Tools.
+
+1. Open the document, then click **History**.
+2. The list shows each version once, with every time it was kept, the first 8
+   characters of its revision, and its size. The newest is at the top.
+3. Click **Restore** on the version you want, then confirm the question.
+4. The editor reloads with that version and the list refreshes.
+
+A save that writes the same content again adds no new version. Only a save that
+changes the file keeps the older copy.
+
+A restore is a save. The version in use is kept first, the Journal gets a line with
+your account, and an open tab elsewhere is refused until it reloads. If the old
+version no longer passes the checks on `Encyclopedia/`, the restore is refused and
+the live file does not change.
+
+The list covers the document you have open, and only after it has been saved at
+least twice: the first save has no version in front of it to keep.
+
+## Restoring by hand
+
+If an editor refuses a version, or you want a copy outside the panel, the folder
+is still there:
 
 1. Find the version you want in the history folder for that kind and id. The newest
    files are the most recent previous states; the revision in the file name is the
@@ -118,8 +141,10 @@ will be refused until reloaded.
 - Only the four web builders. Changes to the spawn database (`Spawns/all_spawns.json`),
   config files, `Data/` files edited by hand and anything done in game are not in
   this log.
-- No restore endpoint, no browsable history list, and no filtered view: history is
-  read from disk.
+- No page compares two versions, so you choose one by its time and its size.
+- A restore needs the old version to pass the editor's checks. If a definition,
+  item or class it names no longer exists, the restore is refused and the live
+  file stays as it was.
 - The log is split by month but nothing deletes old months. Every month's file is
   kept for good; removing one by hand is safe, it only removes that history line.
 - Two shards sharing the same `Encyclopedia/` folder can still interleave a read and

@@ -14,16 +14,22 @@ the shard has loaded.
 
 The bridge is the read-only half of what a remote admin client such as
 `Luke-Tomasello/UOAdmin` offers, without the game protocol: no character logs
-in, no packets, no password cache. It reads and nothing else.
+in, no packets, no password cache, and seven read routes. It reads, and one allowlisted route, `run`,
+acts on an event or a quest through the same table the command box uses; see
+`command-box.md`.
 
 ## File map
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Crucible/Frameworks/Agent/AgentApi.cs` | `IKestrelApi` for `/api/agent/*`, the five routes, their JSON shapes, the game-thread crossing |
+| `Scripts/Crucible/Frameworks/Agent/AgentApi.cs` | `IKestrelApi` for `/api/agent/*`: the seven read routes and `run`, their JSON shapes, the game-thread crossing |
+| `Scripts/Crucible/Frameworks/Agent/AgentCommands.cs` | The allowlist `run` executes, shared with the command box (`command-box.md`) |
+| `Scripts/Crucible/Frameworks/Agent/AgentHttp.cs` | The method test, the bounded body read and the JSON reply both doors use |
+| `Scripts/Crucible/Frameworks/Agent/CommandBoxApi.cs` | `/api/console/*`, the session door onto the same allowlist |
 | `Scripts/Crucible/Frameworks/Agent/AgentAccess.cs` | `Enabled`, the token read, the loopback check, the constant-time compare, the startup console line |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `IsPublic` lets `/api/agent/` past the session check; the path is handled by `AgentAccess` instead |
 | `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | `Snapshot` and `AwardSnapshot`, the read-only view of the award file |
+| `Server/Crucible/Core/ContentAudit.cs` | `History`, `ReadVersion` and `IsKind`, the kept content versions `history` serves |
 | `Config/Agent.cfg` | `Agent.Enabled`. Tracked |
 | `Config/Agent.token` | The token. Ignored by `.gitignore` |
 
@@ -45,8 +51,10 @@ nothing about the route from a `405`.
    A missing token, a wrong token and a disabled bridge all answer
    `401 {"ok":false,"error":"This shard does not answer that token."}`, so a
    caller learns nothing from the difference.
-3. `GET` only. Anything else gets `405` and the body
-   `{"ok":false,"error":"Use GET. This bridge is read-only."}`.
+3. The method, per route: the seven read routes take `GET`, `run` takes `POST`. A
+   `GET` on `run` answers `405 Use POST to run a command. The other routes are
+   GET.`; a `POST` on a read route answers `405 That route is read only. Use run
+   to act, with POST.`
 4. The route. An unknown one gets `404` with the list of routes.
 
 The token travels in the `X-Agent-Token` header and nowhere else. A token in a
@@ -69,6 +77,9 @@ belong to the game thread.
 | `/api/agent/log?count=N` | `EventEngine.LogSnapshot(N)`, newest first, `N` clamped to 1..200, default 40: `atUtc`, `eventId`, `message`, `ok` |
 | `/api/agent/awards` | `EventAwards.Snapshot()`: `eventId`, `occurrenceStartUtc`, `rank`, `name`, `serial`, `points`, `item`, `givenUtc`, `heldUtc`. A null `givenUtc` is a prize still waiting |
 | `/api/agent/players` | `NetState.Instances`: `name`, `serial`, `account`, `map`, `x`, `y`, `alive`, `packItems`, `packMax`, `bankItems`, `bankMax` |
+| `/api/agent/journal?count=N` | `ContentAudit.Recent(N)`, the same trail the Journal page reads, `N` clamped to 1..500, default 100: `at`, `kind`, `id`, `action`, `actor`, `oldRevision`, `newRevision`, `summary`, plus `auditFile`, `auditDirectory`, `historyDirectory` |
+| `/api/agent/history?kind=event&id=<id>` |   `ContentAudit.History`: one row per kept revision of an event, quest, definition or tribe file, newest first, as `at`, `revision`, `bytes` and `times` (every time that revision was kept). With `&revision=` it serves that version's bytes instead - see `content-audit.md` |
+| `POST /api/agent/run` | One allowlisted line, answered with `ok`, `usage`, `line`, `lines`, `error`. The table is `command-box.md` |
 
 `packItems`/`bankItems` are `Container.TotalItems` against
 `Container.MaxItems`. The weight is not reported, so the counts say whether the
@@ -93,11 +104,14 @@ is enabled with no token, or
 
 ## Decisions
 
-- **Read-only, no actions.** A token that can start a run, end one, move an item
-  or send a message is remote administration over HTTP. The panel already offers
-  start and stop behind a staff account, and this bridge exists to look, not to
-  act. UOAdmin's staff command line is the third idea in the backlog, not this
-  page.
+- **One acting route, behind a table.** The first version was read-only on
+  purpose: a token that can start a run, end one, move an item or send a message
+  is remote administration over HTTP. `run` keeps that bounded instead of
+  removing it: a fixed table of five event and five quest rows, each with the
+  rank its game command asks for, and no way to reach a stock command, a target
+  command or a line that is not in the table. The token is the machine's
+  credential, so it runs as `Owner`; `/console` is the same table behind a staff
+  session, so the two doors cannot drift apart.
 - **No game protocol.** UOAdmin logs a staff character into the shard and sends
   `[...` commands. This panel runs inside the shard, so every value the client
   would ask for is already in memory: a protocol client would add a login, a
@@ -196,17 +210,45 @@ is enabled with no token, or
 - **Still not run:** a held award (`givenUtc` null) through this route, and a
   `players` entry for a character with an open bank box.
 
+2026-12-12, the action route and the journal read:
+
+- **Built:** `dotnet build NexusUO.sln --no-incremental -v q` - 0 warnings,
+  0 errors, and the shard restarted on that build.
+- **The history read** answered `200` with the one kept version of
+  `donation-test`, `{"at":"2026-12-12T00:23:04Z","revision":"51f0d07c99453857","bytes":1213}`,
+  and `&revision=` returned that version's document. An unknown kind answered
+  `404`, and an id with no folder answered an empty list.
+- **The journal read** answered `200` with the two newest audit rows, e.g.
+  `{"at":"2026-12-12T00:47:40Z","kind":"event","id":"top-prize-test","action":"create","actor":"BuffyStaff",...}`,
+  and the three paths. It is the same `ContentAudit.Recent` the Journal page calls.
+- **The action route, measured with the token:** `Events list` returned the two
+  documents, `Events status top-prize-test` returned `phase: finished`,
+  `steps fired: 2/2`, `outcome: stopped`, `Quests list` returned three documents,
+  `Quests validate` returned `3 quest document(s), 0 issue(s).`, and
+  `Events reload` returned `Reloaded 2 event document(s).` A plain-text body was
+  accepted as a line, so a caller does not have to send JSON.
+- **Refused:** `shutdown nosave` is not in the table and answered `ok` false with
+  the route hint; the HTTP status stayed `200`, because the request was answered.
+- **Methods:** `GET /api/agent/run` `405`, `POST /api/agent/status` `405`,
+  `GET /api/agent/nope` `404` with the new list. The loopback check still runs
+  before the token and both run before the method.
+- **Not run:** no `Events start` or `Events stop` through the token, because both
+  change the running world; the rows are the same handlers `/console` calls, and
+  those are listed in `command-box.md`. The page itself was not rendered (no staff
+  password here), so an authenticated `/api/console/commands` answer was never
+  read.
+
 ## Gaps and next step
 
 - The `players` answer does not carry weight or free kilograms, so it cannot say
   "this character will refuse a plate chest". Adding `packWeight`/`packMaxWeight`
   would close that.
-- Nothing here hands over a held prize or starts a run; the next item on the
-  panel backlog (`hello-world-webux.md`) is a narrow, allowlisted command box,
-  which would need its own token check and a way to capture the reply.
-- There is no live feed of the shard's own console lines. `CrucibleLog` warnings
-  still reach only the console and `Logs/Exceptions`, so a diagnostic that is not
-  an event log line is still read from disk.
+- `run` covers events and quests. Spawn commands are still client-only, and a
+  held prize still cannot be handed over without the game client or a staff
+  page.
+- The console feed (`shard-feed.md`) holds the console lines for a person, and
+  this bridge has no route onto that ring; a tool reads `Logs/Exceptions` or
+  nothing.
 - No rate limit: a loop on the same machine can call `players` as fast as it
   likes. Each call crosses to the game thread once, so the cost is bounded by the
   crossing, not by a counter.

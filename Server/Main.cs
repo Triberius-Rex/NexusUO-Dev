@@ -591,11 +591,11 @@ namespace Server
                         Directory.CreateDirectory("Logs");
                     }
 
-                    Console.SetOut(MultiConsoleOut = new MultiTextWriter(new FileLogger("Logs/Console.log")));
+                    Console.SetOut(MultiConsoleOut = new MultiTextWriter(new FileLogger("Logs/Console.log"), Crucible.Frameworks.Diagnostics.ShardFeed.Writer));
                 }
                 else
                 {
-                    Console.SetOut(MultiConsoleOut = new MultiTextWriter(Console.Out));
+                    Console.SetOut(MultiConsoleOut = new MultiTextWriter(Console.Out, Crucible.Frameworks.Diagnostics.ShardFeed.Writer));
                 }
             }
             catch (Exception e)

@@ -8,7 +8,7 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | Path | Role |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Host, routing, auth, page rendering |
-| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
+| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `feed`, `console`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
 | `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
 | `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` | `GlobalTokens`, the values every page can use |
@@ -95,7 +95,9 @@ reload inside the hand-off, and the save route re-reads the document and upserts
 - Default for a signed-in account: `AccessLevel.Player`.
 - Staff only (`WebSessions.MinimumAccess`, currently `GameMaster`): `/spawn`,
   `/spawn-manager`, `/spawn/*`, `/api/spawn/*`, and `/journal` +
-  `/api/journal/*` (the content audit names accounts and document ids).
+  `/api/journal/*` (the content audit names accounts and document ids), `/feed`
+  and `/api/feed/*` (the console feed, whose login lines name accounts too), and
+  `/console` + `/api/console/*` (the command box runs staff commands).
 - Seer and above (`WebSessions.LabMinimumAccess`): `/prototyping-lab`,
   `/api/proto/*`, `/quest-engine` and `/api/quests/*`. These are one rank
   stricter because they write the same authored-content store: a definition is
@@ -124,8 +126,8 @@ filter (its `href` is `#`, not a page).
 holds one rule per prefix: `/prototyping-lab`, `/quest-engine`, `/event-engine`,
 `/tribe-tools`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/` and
 `/api/scripts/` at Seer (`WebSessions.LabMinimumAccess`); `/spawn`,
-`/spawn-manager`, `/api/spawn/` and the `/journal` page at GameMaster
-(`WebSessions.MinimumAccess`). Page and endpoint sit in the same rule, so a
+`/spawn-manager`, `/api/spawn/`, and the `/journal`, `/feed` and `/console` pages at
+GameMaster (`WebSessions.MinimumAccess`). Page and endpoint sit in the same rule, so a
 prefix cannot be opened for the page and forgotten for its API. The menu entry
 disappears on its own, since hiding derives from that one function.
 
@@ -144,22 +146,22 @@ over every page after token rendering and removes each `<a href="/...">...</a>`
 whose target this account cannot open according to `RequiredAccess`, so a player
 never sees Prototyping Lab, Quest Engine or Spawn Manager in the sidebar and a
 GameMaster never sees the Lab or the Quest Engine. The sidebar markup stays
-identical in all twelve page files that carry it - the filter is the single place
+identical in all fourteen page files that carry it - the filter is the single place
 the rule lives - and typing a hidden URL still returns the 403 page, since hiding is
 presentation, not authorisation.
 
-**One navigation block, twelve copies.** Every page that shows a sidebar carries
+**One navigation block, fourteen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
 Status, My Characters), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
-Tribe Tools), `Operations` (Journal), `Community` (Documentation, Commands,
+Tribe Tools), `Operations` (Journal, Shard Feed, Command Box), `Community` (Documentation, Commands,
 Roadmap, Community) and `Session` (Sign Out). Only the `active` class moves - the
 page's own address on its own page, and none on `notfound.html`. Pages are not
 templated, so a new entry is still an edit to each file, but the block is
 byte-identical between them apart from that class. `spawn-manager.html` used to
 carry a short nav of its own and now matches the rest. The old `spawn.html` was
 **deleted** on 2026-12-11: nothing routed to it (`/spawn` serves
-`spawn-manager.html`), so its copy of the block could only drift from the other
-twelve.
+`spawn-manager.html`), so its copy of the block could only drift from the
+others.
 `login.html` is the only page without a sidebar, by design: it is the signed-out
 card.
 
@@ -168,7 +170,7 @@ card.
 The last two entries in the `Community` group have no page here: they point at
 the shard owner's own road map and community site. `Config/Links.cfg` supplies
 the two addresses, so an owner can link back to their own sites without editing
-twelve HTML files:
+fourteen HTML files:
 
 ```
 Roadmap=https://example.com/roadmap
@@ -180,7 +182,7 @@ the scope. `KestrelHost.ApplyConfigurableLinks` reads them with `Config.Find`
 and runs after `TokenRenderer` and before `HideInaccessibleLinks`.
 - Each anchor opts in with `data-config-link="Links.Roadmap"` (or
   `Links.Community`), so the renderer knows which key supplies its `href` and
-the sidebar stays one block on all twelve pages. The same attribute adds the
+the sidebar stays one block on every page that carries it. The same attribute adds the
 next entry of this kind without new code.
 - A full `http(s)://` address becomes the `href` and the anchor gains
   `target="_blank" rel="noopener"`: the owner's site opens in a new tab, never
@@ -545,9 +547,12 @@ rotate names to escape it.
   stopped, so the tree shipped `HttpsPort=0` until the certificate below.
 - **Run on 2026-12-09, second pass - shipped certificate and redirect.**
   `Config/crucible.pfx` is a self-signed certificate made with
-  `openssl req -x509 -newkey rsa:2048` and `openssl pkcs12 -export`, CN
-  `DESKTOP`, SANs `localhost`, `DESKTOP`, `127.0.0.1` and `192.168.1.227`,
-  valid to 2029-03-13, no password. `Config/Kestrel.cfg` names it with
+  `openssl req -x509 -newkey rsa:2048` and `openssl pkcs12 -export`. The file in
+  the tree today reads CN `YOUR-PC`, SANs `localhost` and `127.0.0.1`,
+  thumbprint `94A2BA9E56013D39D32EBBA5D157FDF15EE4877A`, valid to 2029-03-13, no
+  password; the first one this pass used CN `DESKTOP` with `DESKTOP` and
+  `192.168.1.227` as well, so a machine reached by its own name needs the
+  replacement command from `Documentation/user/config.md`. `Config/Kestrel.cfg` names it with
   `HttpsPort=5001`, `CertificatePassword=` empty and `RedirectHttpToHttps=True`.
   On the live shard, none of these over plain HTTP: `GET /login` answered
   `308` with `Location: https://127.0.0.1:5001/login`, `Host: DESKTOP:5000`
@@ -558,11 +563,16 @@ rotate names to escape it.
   printed `Listening on https://0.0.0.0:5001` and
   `http://0.0.0.0:5000 redirects to HTTPS; no page or sign in is served over
   plain HTTP.`
-- **Not run**: a browser sign-in over TLS (no account was used), a browser's
-  handling of the self-signed warning, and the `Certificate not found` branch.
-- **Not run**: the `Certificate not found` branch, a browser sign-in (the flag
-  was seen on the logout path, which uses the same `IsSecure` helper), and a
-  certificate that a browser trusts.
+- **A browser over trusted TLS, 2026-12-12.** Chromium refused the self-signed
+  file first (`ERR_CERT_AUTHORITY_INVALID`). That certificate was then added to
+  `CurrentUser\Root` (no administrator rights), and the same browser opened
+  `https://localhost:5001` with no warning; `BuffyStaff` signed in through the
+  page and the four editors loaded and ran a History restore. The step is in
+  `Documentation/user/config.md`. A computer that reaches the shard by its own
+  name is not covered: the current SANs are `localhost` and `127.0.0.1` only.
+- **Not run:** the `Certificate not found` branch, and a session cookie seen
+  with `secure` in a real browser (the flag was seen on the logout path, which
+  uses the same `IsSecure` helper).
 - Reverse proxy support added 2026-12-09: `Kestrel.TrustForwardedProto` in
   `Config/Kestrel.cfg` (default `False`), `WebSession.TrustForwardedProto`, and
   `IsSecure` extended to read `X-Forwarded-Proto` and take the first entry of a
@@ -704,24 +714,26 @@ are worth taking later, in this order.
    one line at a time, behind a mode the operator sets at the keyboard. The panel
    had no equivalent: the only machine-readable routes are content ones, and
    `/api/journal/entries` is the content audit trail, not the shard's runtime
-   output. **Built 2026-12-12** as the read-only half, in `agent-bridge.md`:
-   `/api/agent/status|events|log|awards|players`, behind a loopback check and the
-   token in `Config/Agent.token`, modelled on `DiscordApi`. The allowlisted action
-   and the journal read are still open; the action is item 3 below.
-2. **A live shard feed page.** UOAdmin tags each shard line by kind (`[Command]`,
-   `[Exception]`, `[Connection]`) and lets the operator mute patterns such as the
-   world-save line. The panel shows none of that: `journal.html` is the content
-   audit, and `CrucibleLog` writes warnings to the console only, while
-   `Logs/Exceptions` is on disk with no page. A page over a bounded in-memory
-   ring of shard lines, with kind tags and a mute list, is the useful half.
-   Ballpark: a small ring buffer, one route, one page.
-3. **A narrow command box.** `commands.html` is a reference table and `[Kestrel`
-   only opens a browser, so nothing in the panel can run `[Events status`. UOAdmin
-   sends any staff command and shows the reply; inside the process the command
-   system can be called directly, but the reply goes to a character, so output
-   needs capturing for the signed-in staff session. Keep it to the Crucible
-   commands (events, quests, spawn) rather than every command, and leave out
-   target-based commands, which need a client to click.
+   output. **Built 2026-12-12**, in `agent-bridge.md`:
+   `/api/agent/status|events|log|awards|players|journal` as the read half, then
+   `POST /api/agent/run` as the allowlisted action, all behind a loopback check and
+   the token in `Config/Agent.token`, modelled on `DiscordApi`. The table `run`
+   executes is the command box's, item 3 below.
+2. **A live shard feed page. Built 2026-12-12** as `shard-feed.md`. Before it,
+   the panel showed none of the shard's runtime output: `journal.html` is the
+   content audit, `CrucibleLog` writes warnings to the console only, and
+   `Logs/Exceptions` was on disk with no page. UOAdmin's kind tags and mute list
+   are the useful half, so `/feed` now reads a bounded in-memory ring of console
+   lines, tags each by kind and filters in the browser. The ring, the route and
+   the page are one file each; a command box is still item 3.
+3. **A narrow command box. Built 2026-12-12** as `command-box.md`. `commands.html`
+   was a reference table and `[Kestrel` only opened a browser, so nothing in the
+   panel could run `[Events status`. `/console` now runs a ten-row allowlist of
+   event and quest commands, and the bridge's `run` route is the same table behind
+   the token. `CommandSystem.Handle` was rejected: its reply goes to a character,
+   so the rows call the engines and return text. Spawn commands are still out,
+   because they print through a character or the console, take a target, or delete
+   world entities behind a `confirm` word.
 
 Rejected now, with the reason: the protocol login and packet layer (the panel is
 inside the shard), multi-shard focus and aliases (one shard), the DPAPI password
@@ -731,6 +743,8 @@ starting). Licensing is not an obstacle: this repository is GPL-3.0 as well, so
 code may be taken; the plan above takes the ideas, not the code.
 
 Comparison done so far is a read of the README and a read of this panel's routes;
-no trial of UOAdmin against this shard was made. Of the three items, only the
-read-only half of the first is built, as `agent-bridge.md`, and it has no action
-route: items 2 and 3 are still just plans.
+no trial of UOAdmin against this shard was made. All three items are built:
+`agent-bridge.md` closed the first with its journal read and `run` route,
+`shard-feed.md` is the second, and `command-box.md` is the third - which is also
+the page that `run` shares its table with. The spawn commands of the third item
+are the one part still open.
