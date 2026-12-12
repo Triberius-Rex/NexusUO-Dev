@@ -395,8 +395,8 @@ store: a save writes `Encyclopedia/<id>.json` and then calls
 Both the page and the API sit at `WebSessions.LabMinimumAccess` (Seer) in
 `KestrelHost.RequiredAccess`, because they write the same authoring store the
 Prototyping Lab writes. The sidebar entry is removed below that rank by the
-normal nav filter, and a direct request gets the 403 page or the API's refusal
-body.
+normal nav filter, and a direct request is sent back to `/` (`302`) while the API
+answers with its refusal body.
 
 The editor keeps document keys it does not understand (for example `meta`) and
 writes them back, shows a live JSON preview, and locks the id of an existing

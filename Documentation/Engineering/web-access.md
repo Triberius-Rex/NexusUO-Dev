@@ -28,10 +28,10 @@ deliberately leaves closed. The reader page is `../user/web-access.md`.
    Everything else needs a valid session cookie, or the visitor is sent to `/login?next=<path>`.
 3. `RequiredAccess(path)` returns the level for that prefix. The page and its API share one rule,
    for example `/event-engine` and `/api/events/` both return `LabMinimumAccess`.
-4. The session's level is compared with the requirement. A short page gives the 403 card naming
-   both levels; an API call gives a 403 JSON body.
+4. The session's level is compared with the requirement. A short page gives a `302` back to `/`;
+   an API call gives a 403 JSON body naming the level it needs.
 5. On a rendered page, `HideInaccessibleLinks` removes every sidebar anchor whose target this
-   account cannot open, so the menu matches the refusal page instead of contradicting it.
+   account cannot open, so the menu never offers a page that would only send the account home.
 
 The level in the session is copied at sign-in from the account. Nothing re-reads the account
 during the session, which is why a level change needs a fresh sign-in. The lifetime is 12 hours
@@ -66,8 +66,11 @@ a guest higher adds no page.
   touching the others.
 - **A level change does not touch a live session.** Rejected alternative: re-reading the account
   on every request. That would put an account lookup on the web path for every asset and page,
-  and it would let a level drop take effect in the middle of a save. A fresh sign-in is the price,
-  and the 403 card names both levels so the cause is visible.
+  and it would let a level drop take effect in the middle of a save. A fresh sign-in is the price.
+- **A refused page redirects, an API refuses.** Rejected alternative, kept until 2026-12-12: a 403
+  card naming both levels. The card stopped nobody and a player who typed an old address got a dead
+  end; a `302` to `/` lands on a page the account can always open. The API keeps its 403 because a
+  script needs a reason and a status, not HTML.
 - **No read-only rank.** Rejected for now: a Viewer level between Player and GameMaster. Every
   Creation page writes, and a read-only panel would need a second rule per route, which the single
   `RequiredAccess` function is not shaped for. The operator's protection today is the level and the
@@ -82,9 +85,14 @@ a guest higher adds no page.
 - **Read, not run, on 2026-12-11.** `AuthorizeAsync`, `RequiredAccess`, `HideInaccessibleLinks`,
   `WebSessions` and the Admin gump's level button were read in this tree, and every fetch call in
   the five Creation pages was checked against a rule.
-- **Not verified:** no guest account was raised to Seer and signed in. The 403 card, the hidden
-  sidebar entries for a GameMaster, and the fresh sign-in after a level change have not been seen
-  in a browser.
+- **Run, 2026-12-12, with a Player account.** `BuffyPlayer` signed in (`accessLevel: Player`,
+  `canUseTools: false`). A page above that level now answers `302` to `/`: measured on `/commands`,
+  `/documentation`, `/documentation/event-engine`, `/journal` and `/quest-engine`. `/status` and
+  `/my-characters` answered `200`, and the `/status` sidebar for that session carried three links
+  only: `/`, `/status` and `/my-characters`. `/api/quests/list` answered `403` with `This account does
+  not have Seer access.` A Seer session got `200` on `/commands` and `/documentation/event-engine`.
+- **Not verified:** the fresh sign-in after a level change has not been seen in a browser. Hiding
+  for a GameMaster is held by the same comparison that hid both entries for the Player above.
 - **Not verified:** that `AdminGump`'s account list hides accounts ranked above the viewer. The
   level button is guarded (a lower level only, unless the viewer is Owner); the **Change Password**
   form is not, so Administrator is treated as "can take over any account below Owner".
@@ -96,5 +104,5 @@ a guest higher adds no page.
 - **The panel has no read-only rank**, so a guest who only wants to look needs a level that can
   also save.
 - **Next step:** raise one test account to Seer, sign in, and walk the five Creation pages. Record
-  the 403 a GameMaster gets from `/event-engine`, and confirm that changing the level needs a
-  sign-out, which is the sentence both pages promise.
+  the redirect a GameMaster gets from `/event-engine` (expect `302` to `/`, not a card), and confirm
+  that changing the level needs a sign-out, which is the sentence both pages promise.

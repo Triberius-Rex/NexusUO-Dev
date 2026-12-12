@@ -447,10 +447,6 @@
 </head>
 <body class="quest-page">
 
-<button id="navToggle" class="nav-toggle">
-    ☰
-</button>
-
 <aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
@@ -2308,35 +2304,6 @@
             selectQuest(id);
         }
     });
-
-    (function nav() {
-        var sidebar = document.getElementById("sidebar");
-        var overlay = document.getElementById("sidebarOverlay");
-        var toggle = document.getElementById("navToggle");
-
-        if (!sidebar || !overlay || !toggle) {
-            return;
-        }
-
-        function isMobile() {
-            return window.innerWidth <= 900;
-        }
-
-        toggle.addEventListener("click", function () {
-            if (isMobile()) {
-                sidebar.classList.toggle("mobile-open");
-                overlay.classList.toggle("active");
-            } else {
-                sidebar.classList.toggle("collapsed");
-                document.body.classList.toggle("nav-collapsed");
-            }
-        });
-
-        overlay.addEventListener("click", function () {
-            sidebar.classList.remove("mobile-open");
-            overlay.classList.remove("active");
-        });
-    })();
 
     loadAll();
 })();

@@ -13,8 +13,9 @@ Arguments are separated by spaces.
   original shard) are still there; `[help` lists everything your access level
   allows. This page covers the commands NexusUO adds.
 
-The same list is served in the web UI at `/commands`. The page is a hand-kept
-copy of this file, so an edit here wants the same edit there.
+The same list is served in the web UI at `/commands`, for GameMaster and above.
+The page is a hand-kept copy of this file, so an edit here wants the same edit
+there.
 
 | Level | Typical account |
 | --- | --- |

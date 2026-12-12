@@ -1,0 +1,86 @@
+<!--
+    Added to every page that carries a sidebar, by KestrelHost.AddMobileBar.
+
+    Below 900px the sidebar is a drawer, so the page needs a handle for it.
+    The markup lives here instead of in each page for the same reason the
+    sidebar does: one copy, one rule.
+-->
+<header class="mobile-bar">
+
+    <a class="brand" href="/">NexusUO</a>
+
+    <button id="navToggle"
+            class="nav-toggle"
+            type="button"
+            aria-label="Open the menu"
+            aria-controls="sidebar"
+            aria-expanded="false">
+        &#9776;
+    </button>
+
+</header>
+
+<script>
+
+    (function () {
+
+        function start() {
+
+            var sidebar = document.getElementById("sidebar");
+            var overlay = document.getElementById("sidebarOverlay");
+            var toggle = document.getElementById("navToggle");
+
+            if (!sidebar || !toggle) {
+                return;
+            }
+
+            function setOpen(open) {
+                sidebar.classList.toggle("mobile-open", open);
+
+                if (overlay) {
+                    overlay.classList.toggle("active", open);
+                }
+
+                toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            }
+
+            toggle.addEventListener("click", function () {
+                setOpen(!sidebar.classList.contains("mobile-open"));
+            });
+
+            if (overlay) {
+                overlay.addEventListener("click", function () {
+                    setOpen(false);
+                });
+            }
+
+            // A chosen entry loads a new page. The drawer closes anyway,
+            // so going back does not restore it half open.
+            sidebar.addEventListener("click", function (event) {
+                if (event.target.closest("a")) {
+                    setOpen(false);
+                }
+            });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape") {
+                    setOpen(false);
+                }
+            });
+
+            window.addEventListener("resize", function () {
+                if (window.innerWidth > 900) {
+                    setOpen(false);
+                }
+            });
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", start);
+        } else {
+            start();
+        }
+
+    })();
+
+</script>

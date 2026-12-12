@@ -61,8 +61,8 @@ password as the game client.
 | --- | --- | --- |
 | `/` | Home | Player |
 | `/status` | Shard status | Player |
-| `/commands` | Command reference | Player |
-| `/documentation` | In-browser help articles | Player |
+| `/commands` | Command reference | GameMaster |
+| `/documentation` | In-browser help articles | GameMaster |
 | `/my-characters` | Your characters and the player directory | Player |
 | `/event-engine` | Event builder and runner | Seer |
 | `/tribe-tools` | Tribe pairing editor | Seer |
@@ -95,7 +95,6 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |
-| `../Engineering/ghost-site.md` | The website client is run by the assistant, not by a player or GM. The page a person needs is beside the script: `Tools/Ghost/README.md` |
 
 ## How these pages are written
 

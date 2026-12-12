@@ -153,7 +153,8 @@ Runtime checklist for the next start:
 4. Delete the group, Save, and check both sides of the pairing are gone.
 5. Add a compiled tribe that has no group (if any is missing): the button appears
    in the left panel and Save writes it.
-6. Sign in as a GM: the entry is gone from the sidebar and `/tribe-tools` is 403.
+6. Sign in as a GM: the entry is gone from the sidebar and `/tribe-tools` answers
+   `302` to `/`.
 7. Save a document with a self-enemy and with a duplicate name: the write is
    refused, `Data/Tribes.json` is untouched.
 8. Reload the shard: no errors from `TribeRegistry`, and the file survives a

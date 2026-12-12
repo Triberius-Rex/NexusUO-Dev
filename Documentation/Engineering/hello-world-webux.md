@@ -10,6 +10,7 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Host, routing, auth, page rendering |
 | `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `feed`, `console`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
+| `Server/Crucible/Pages/mobile-bar.html` | The bar and menu button that open the drawer on a small screen |
 | `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
 | `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` | `GlobalTokens`, the values every page can use |
 | `Server/Crucible/Frameworks/Kestrel/Modules/Status/` | `StatusPageDataSource`, `StatusViewModel`, `TokenRenderer` |
@@ -107,9 +108,10 @@ reload inside the hand-off, and the save route re-reads the document and upserts
   those definitions and moves rewards into the world.
 
 All three staff areas write content definitions; player-visible pages do not. A
-lower-ranked account stays signed in - it gets the 403 page for the Lab or the
-Quest Builder and the `{"ok":false,"error":"This account does not have Seer access."}`
-body for their APIs, rather than a redirect to sign in.
+lower-ranked account stays signed in - the Lab page or the Quest Builder sends
+it back to `/` with a `302`, and their APIs answer the
+`{"ok":false,"error":"This account does not have Seer access."}` body, rather
+than a redirect to sign in.
 
 **`/api/discord/status` and `/api/agent/*` are the two public paths.** A Discord
 bot has no game account, so its path skips the session check and `DiscordApi`
@@ -152,8 +154,9 @@ whose target this account cannot open according to `RequiredAccess`, so a player
 never sees Prototyping Lab, Quest Engine or Spawn Manager in the sidebar and a
 GameMaster never sees the Lab or the Quest Engine. The sidebar markup stays
 identical in all fourteen page files that carry it - the filter is the single place
-the rule lives - and typing a hidden URL still returns the 403 page, since hiding is
-presentation, not authorisation.
+the rule lives - and typing a hidden URL still refuses, since hiding is
+presentation, not authorisation: the page answers `302` to `/`, the API answers
+`403`.
 
 **One navigation block, fourteen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
@@ -169,6 +172,36 @@ carry a short nav of its own and now matches the rest. The old `spawn.html` was
 others.
 `login.html` is the only page without a sidebar, by design: it is the signed-out
 card.
+
+## Mobile navigation
+
+Below `900px` the stylesheet turns the sidebar into a drawer: it waits off the
+left edge, a shade covers the page, and the page takes the full width. A drawer
+needs a handle, so every page with a sidebar also carries a bar:
+
+- `Pages/mobile-bar.html` holds the bar and its script: the `NexusUO` wordmark
+  as a link to `/`, and the menu button `navToggle`.
+- `KestrelHost.AddMobileBar` inserts that file just after `<body>`, and only
+  when the page carries `id="sidebar"`. `login.html` therefore stays a plain
+  card, and a page added later needs no copy of the bar.
+- The script opens and closes the drawer and keeps `aria-expanded` in step. It
+  closes the drawer on a chosen entry, on a tap beside it, on Escape, and on a
+  window wider than `900px`.
+- A page without `<div id="sidebarOverlay">` gets one from the same insertion:
+  seven pages shipped without it, so a tap beside the open drawer did nothing.
+- `.mobile-bar` is `display: none` above `900px`. The button sits inside the
+  bar, so a wide window shows no menu button at all.
+
+The bar is added on the server, so one file reaches every page. The copies of
+the button in `documentation.html`, `quest-engine.html` and
+`prototyping-lab.html` were **removed** on 2026-12-12, with the drawer script in
+`documentation.html` and `quest-engine.html`: the inserted bar also listens on
+that button, and two handlers on one button cancel each other. `quest-engine.html`
+also lost a `collapsed` branch, which toggled two class names that no stylesheet
+defines.
+
+The drawer lists the same entries as the sidebar, already filtered for the
+account, because `AddMobileBar` runs after `HideInaccessibleLinks`.
 
 ## Roadmap and Community links
 
@@ -251,18 +284,19 @@ kept in step by hand, so an edit to either wants the other.
   so a copied `#spawn-engine` link lands on the section.
 - Static and unpersonalised: no tokens, no API, and the page is read from disk on
   each request like every other, so HTML edits show on reload without a rebuild.
-- Access is the default `Player`, the same as `/documentation`. The commands it
-  lists still refuse below their own in-game level - the page is a reference, not
-  a grant.
+- Access is `WebSessions.MinimumAccess` (GameMaster), the first staff rank, for
+  `/commands` and `/documentation` alike. A player sees neither entry in the
+  sidebar and neither address is served; every staff rank above keeps both. The
+  commands the page lists still refuse below their own in-game level - the page
+  is a reference, not a grant.
 - The sidebar entry sits in the Community group after Documentation, on every
   page that carries the sidebar; `login.html` is the only page without one.
-  `HideInaccessibleLinks` leaves it visible because
-  `RequiredAccess("/commands")` is the default.
+  `HideInaccessibleLinks` removes it below GameMaster, because `RequiredAccess`
+  now names `/commands` and `/documentation` at `MinimumAccess`.
 
 **Branding.** The wordmark at the top of the sidebar stays `NexusUO`. Every
 other brand surface says `Hello World`: page `<title>`s, the `eyebrow` line on
-the status, journal, spawn and event pages, the login card, the 403 page built in
-`KestrelHost`, and `StatusPageDataSource.Version`, which the status page prints.
+the status, journal, spawn and event pages, the login card, and `StatusPageDataSource.Version`, which the status page prints.
 `StatusPageDataSource.ShardName` still defaults to `NexusUO` from
 `Config.Get("Server.Name")`; the status page no longer prints that token, so the
 configured name and the visible brand can differ.
@@ -421,6 +455,23 @@ rotate names to escape it.
 
 ## Verification
 
+- Mobile navigation, 2026-12-12: `Pages/mobile-bar.html` (new),
+  `KestrelHost.AddMobileBar`, the `.mobile-bar` rules in `site.css`, the
+  `main.container` reset in `prototyping-lab.html`, and the removal of the old
+  button and drawer script from `documentation.html`, `quest-engine.html` and
+  `prototyping-lab.html`. Built with the shard stopped:
+  `dotnet build NexusUO.sln --no-incremental -v q` → 0 warnings, 0 errors.
+  Seen on the serving shard with `curl` and a Seer session: all fourteen pages
+  that carry a sidebar deliver exactly one `mobile-bar`, one `navToggle` and one
+  `sidebarOverlay`, and `/login` delivers none. Seen in Chromium at 390x844: the
+  bar is 56px tall with `body` padding to match, `/`, `/quest-engine` and
+  `/prototyping-lab` have no sideways scroll, the drawer opens to 260px with the
+  shade visible and `aria-expanded="true"`, and the Lab now takes the full
+  width. `document.elementFromPoint` at the button returns the button.
+  **Not seen**: a real phone, a tablet, Safari or Firefox, and the sign-in flow
+  in the same run (the pages were fetched with a cookie). One limit of the run:
+  the tool's own mouse click on the `/quest-engine` copy delivered no click
+  event, so that page was opened and closed with `element.click()` instead.
 - `/api/scripts/` moved to the host, and `spawn.html` deleted, 2026-12-11.
   `KestrelHost.RequiredAccess` returns `WebSessions.LabMinimumAccess` for
   `/api/scripts/`, beside the other Creation prefixes, and `ScriptIndexApi`
@@ -693,6 +744,35 @@ rotate names to escape it.
   never compared against `NetState.Instances`. The drain budget was not reached,
   so `DrainBudgetMilliseconds` and the `DrainBudgetItems` stop still have no
   reading.
+
+- **Sidebar: the guides and the command reference are staff pages,
+  2026-12-12.** `KestrelHost.RequiredAccess` now names `/commands`,
+  `/documentation` and every `/documentation/<guide>` at
+  `WebSessions.MinimumAccess`. The rank order decides the rest: in this tree
+  `Seer` sits above `GameMaster`, so the gate is the first staff rank and no
+  staff member lost a page they had. Built: `dotnet build NexusUO.sln
+  --no-incremental` -> 0 warnings, 0 errors, shard stopped first. Tests:
+  `dotnet test Server.Tests --filter WebAccessRulesTests` -> 13 passed, which
+  covers the seven paths at `MinimumAccess`, four player pages still at
+  `Player`, and `Player < MinimumAccess`. Run: shard restarted with
+  `[ContentRegistry] ... 49 node(s), 0 error(s)` and no drift line; `GET
+  /commands` with no session answered `302`; a **Seer** session (`BuffyStaff`)
+  answered `200` for `/commands`, `/documentation` and
+  `/documentation/event-engine`, and that session still carries both sidebar
+  links. Run, 2026-12-12, as `BuffyPlayer` (Player): the `/status` sidebar
+  carried `/`, `/status` and `/my-characters` only, so both entries were gone.
+
+- **A refused page goes home, 2026-12-12.** `AuthorizeAsync` answers a page above
+  the account's rank with `302` to `/` instead of the 403 card, which is removed
+  from the host. The API branch keeps its 403 JSON. Built:
+  `dotnet build NexusUO.sln --no-incremental` -> 0 warnings, 0 errors (shard
+  stopped). Run: shard restarted, `[ContentRegistry] ... 49 node(s), 0 error(s)`;
+  a Seer session answered `200` on `/commands`, `/documentation` and
+  `/documentation/event-engine`; with no session `/commands` answered `302` to
+  `/login?next=...`. Measured with `BuffyPlayer`: `/commands`, `/documentation`,
+  `/documentation/event-engine`, `/journal` and `/quest-engine` answered `302` to
+  `/`, `/status` and `/my-characters` answered `200`, and `/api/quests/list`
+  answered `403` with `This account does not have Seer access.`
 
 ## Known issue (not changed here)
 

@@ -211,10 +211,6 @@
 
 <body>
 
-<button id="navToggle" class="nav-toggle">
-    ☰
-</button>
-
 <aside id="sidebar" class="sidebar">
 
     <div class="sidebar-header">
@@ -949,27 +945,6 @@
         }
 
         show(slug());
-
-        var sidebar = document.getElementById("sidebar");
-        var overlay = document.getElementById("sidebarOverlay");
-        var toggle = document.getElementById("navToggle");
-
-        if (toggle && sidebar) {
-            toggle.addEventListener("click", function () {
-                sidebar.classList.toggle("mobile-open");
-
-                if (overlay) {
-                    overlay.classList.toggle("active");
-                }
-            });
-        }
-
-        if (overlay && sidebar) {
-            overlay.addEventListener("click", function () {
-                sidebar.classList.remove("mobile-open");
-                overlay.classList.remove("active");
-            });
-        }
 
     })();
 </script>

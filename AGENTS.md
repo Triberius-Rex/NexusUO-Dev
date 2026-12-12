@@ -61,7 +61,6 @@ Systems documented so far:
 - `Documentation/Engineering/agent-bridge.md`
 - `Documentation/Engineering/shard-feed.md`
 - `Documentation/Engineering/command-box.md`
-- `Documentation/Engineering/ghost-site.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

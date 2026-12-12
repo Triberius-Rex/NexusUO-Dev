@@ -129,6 +129,8 @@ desktop.ini
 Config/Discord.token
 Config/Agent.token
 
-# Local tooling, kept off the remote. The Ghost client, the page sources and the
-# theme zips live on this machine: the site and its content live on the server.
+# Website work, kept off the remote. The Ghost client, the page sources, the theme
+# zips and their notes live on this machine only: the site and its content live on
+# the server. Nothing about the website belongs in this repository.
 /Tools/
+/Documentation/Engineering/ghost-site.md

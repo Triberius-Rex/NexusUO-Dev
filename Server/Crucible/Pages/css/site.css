@@ -188,6 +188,18 @@ body {
 }
 
 /* --------------------------------------------------
+   MOBILE BAR
+-------------------------------------------------- */
+
+/*
+   A wide window shows the sidebar itself, so the bar that opens
+   the drawer stays out of the layout.
+*/
+.mobile-bar {
+    display: none;
+}
+
+/* --------------------------------------------------
    NAV BUTTON
 -------------------------------------------------- */
 
@@ -506,9 +518,62 @@ h1 span {
 
 @media (max-width: 900px) {
 
+    /*
+       The bar is the page's whole navigation until the drawer opens:
+       the brand on the left, the handle on the right.
+    */
+    .mobile-bar {
+        display: flex;
+
+        position: fixed;
+
+        top: 0;
+        left: 0;
+        right: 0;
+
+        height: 3.5rem;
+
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 1rem;
+
+        padding: 0 1rem;
+
+        background: #0f0f0f;
+
+        border-bottom: 1px solid var(--card-border);
+
+        z-index: 95;
+    }
+
+    .mobile-bar .brand {
+        color: var(--text-color);
+        text-decoration: none;
+
+        font-size: 1.15rem;
+    }
+
+    .mobile-bar .nav-toggle {
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        flex: none;
+    }
+
+    /* Room for the bar, so it never covers the first line. */
+    body {
+        padding-top: 3.5rem;
+    }
+
     .sidebar {
         transform: translateX(-100%);
         transition: transform .25s ease;
+
+        /* A phone toolbar changes the visible height while scrolling. */
+        height: 100dvh;
     }
 
     .sidebar.mobile-open {

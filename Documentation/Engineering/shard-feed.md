@@ -97,8 +97,8 @@ disappearing.
 Access is `WebSessions.MinimumAccess` (GameMaster) for the page and the route, in
 `KestrelHost.RequiredAccess`, beside the journal. The feed names accounts on the login
 lines, web paths and exception text, so it is staff information, not player information. A
-lower-ranked account gets the 403 page and the menu entry is removed by
-`HideInaccessibleLinks`, because the rule sits in that one function.
+lower-ranked account is sent back to `/` with a `302`, and the menu entry is
+removed by `HideInaccessibleLinks`, because the rule sits in that one function.
 
 ## The page
 

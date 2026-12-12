@@ -618,6 +618,17 @@
             padding: 0;
         }
 
+        /*
+           Matches site.css: the sidebar becomes a drawer at 900px,
+           so the workspace takes the full width from then on.
+        */
+        @media (max-width: 900px) {
+            body.proto-page main.container {
+                margin-left: auto;
+                padding: 1rem;
+            }
+        }
+
         @media (max-width: 1100px) {
             .proto-body {
                 grid-template-columns: 12rem minmax(0, 1fr);
@@ -636,10 +647,6 @@
     </style>
 </head>
 <body class="proto-page">
-
-<button id="navToggle" class="nav-toggle">
-    ☰
-</button>
 
 <aside id="sidebar" class="sidebar">
 

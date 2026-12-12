@@ -184,7 +184,8 @@ when the only obstacle is an unfinished `Requires` step, and otherwise says "I'm
   overwrite. Press **Refresh** and reapply.
 - **Delete is refused.** A quest giver's `QuestIds` still names the quest, or another document
   names it. Change or remove that reference first.
-- **The page is refused (403).** `/quest-engine` needs Seer, the same rank the Prototyping Lab needs,
-  because both write the authoring store.
+- **You land back on the home page.** `/quest-engine` needs Seer, the same rank the Prototyping Lab
+  needs, because both write the authoring store. A page above your level sends you back to the home
+  page; the API behind it answers `403`.
 
 Need the internals? `../Engineering/quest-engine.md`.

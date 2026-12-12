@@ -320,8 +320,9 @@ namespace Server.Crucible.Frameworks.Kestrel
                 // navigation is written once.
                 //
                 //
-                // The command reference is a user page, like the guides: no
-                // staff gate, and no data behind it.
+                // The command reference and the guides describe staff tools,
+                // so RequiredAccess names both at Seer: the menu entry hides
+                // below that rank and the address is refused.
                 //
                 case "/commands":
                     pageFile = "commands.html";
@@ -392,6 +393,14 @@ namespace Server.Crucible.Frameworks.Kestrel
             html = HideInaccessibleLinks(
                 html,
                 WebSessions.FromRequest(context));
+
+            //
+            // The sidebar is a drawer on a phone, and a drawer needs a
+            // handle. Every page carries the same sidebar, so the bar is
+            // added here, once, and only to a page that has a sidebar to
+            // open.
+            //
+            html = AddMobileBar(html);
 
             context.Response.ContentType =
                 "text/html";
@@ -467,31 +476,17 @@ namespace Server.Crucible.Frameworks.Kestrel
             }
             else
             {
-                context.Response.StatusCode = 403;
-                context.Response.ContentType = "text/html";
+                //
+                // A page above the account's rank goes back to the home page.
+                // The sidebar never shows such an entry, so this is a typed
+                // address or an old bookmark; the home page is where the
+                // account can go, and a redirect says that without a dead end.
+                // The API keeps its 403, so a script gets a reason and not a
+                // page of HTML.
+                //
+                context.Response.StatusCode = 302;
+                context.Response.Headers["Location"] = "/";
                 context.Response.Headers["Cache-Control"] = "no-store";
-
-                await context.Response.WriteAsync(
-                    "<!DOCTYPE html><html lang=\"en\"><head>" +
-                    "<meta charset=\"utf-8\">" +
-                    "<title>Hello World - Access Denied</title>" +
-                    "<link rel=\"stylesheet\" href=\"/css/site.css\">" +
-                    "</head><body style=\"display:flex;align-items:center;" +
-                    "justify-content:center;min-height:100vh;padding:2rem\">" +
-                    "<main style=\"max-width:34rem;background:var(--card-background);" +
-                    "border:1px solid var(--card-border);border-radius:14px;padding:2rem\">" +
-                    "<h1 style=\"font-size:1.6rem;font-weight:300\">Access Denied</h1>" +
-                    "<p style=\"color:var(--secondary-text);margin-top:.9rem;line-height:1.7\">" +
-                    "This page requires " +
-                    System.Net.WebUtility.HtmlEncode(required.ToString()) +
-                    " access. You are signed in as " +
-                    System.Net.WebUtility.HtmlEncode(session.Username) +
-                    " (" +
-                    System.Net.WebUtility.HtmlEncode(session.AccessLevel.ToString()) +
-                    ").</p>" +
-                    "<p style=\"margin-top:1.25rem\">" +
-                    "<a href=\"/\" style=\"color:var(--accent-color)\">Back to Hello World</a>" +
-                    "</p></main></body></html>");
             }
 
             return false;
@@ -592,6 +587,19 @@ namespace Server.Crucible.Frameworks.Kestrel
             if (path.StartsWith("/api/scripts/", StringComparison.OrdinalIgnoreCase))
             {
                 return WebSessions.LabMinimumAccess;
+            }
+
+            //
+            // The command reference and the in-browser guides name staff tools
+            // and the ranks that may run them, so a player gets neither entry
+            // in the sidebar and neither address is served. The gate is the
+            // first staff rank, so every rank above it keeps the pages it had.
+            //
+            if (path.Equals("/commands", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/documentation", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/documentation/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.MinimumAccess;
             }
 
             if (path.Equals("/spawn", StringComparison.OrdinalIgnoreCase) ||
@@ -707,8 +715,8 @@ namespace Server.Crucible.Frameworks.Kestrel
         // this account cannot use are removed from the HTML that is
         // delivered, instead of being shown and then refused: the
         // sidebar is the same markup on every page, so filtering here
-        // keeps the rule in one place. Directly typing the URL still
-        // gets the 403 page.
+        // keeps the rule in one place. Directly typing the URL sends
+        // the account back to the home page.
         //
         private static string HideInaccessibleLinks(
             string html,
@@ -739,6 +747,60 @@ namespace Server.Crucible.Frameworks.Kestrel
                         ? match.Value
                         : string.Empty;
                 });
+        }
+
+        //
+        // Below 900px the sidebar slides out of sight. Without a handle
+        // the page then has no navigation at all, so the bar comes from
+        // one file and goes into every page that has a sidebar.
+        //
+        private static readonly Regex BodyTagPattern =
+            new Regex("<body[^>]*>", RegexOptions.IgnoreCase);
+
+        private static string AddMobileBar(string html)
+        {
+            if (string.IsNullOrEmpty(html) ||
+                html.IndexOf("id=\"sidebar\"", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return html;
+            }
+
+            string barPath =
+                Path.Combine(
+                    Core.BaseDirectory,
+                    "Server",
+                    "Crucible",
+                    "Pages",
+                    "mobile-bar.html");
+
+            if (!File.Exists(barPath))
+            {
+                return html;
+            }
+
+            Match body = BodyTagPattern.Match(html);
+
+            if (!body.Success)
+            {
+                return html;
+            }
+
+            string bar = File.ReadAllText(barPath);
+
+            //
+            // Tapping beside the open drawer closes it, so the page needs
+            // the shade for the script to find. Most pages ship it; the
+            // bar brings one where it is missing.
+            //
+            if (html.IndexOf("id=\"sidebarOverlay\"", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                bar +=
+                    "\r\n<div id=\"sidebarOverlay\" class=\"sidebar-overlay\"></div>\r\n";
+            }
+
+            return html.Insert(
+                body.Index + body.Length,
+                bar);
         }
 
         private static bool IsPublic(string path)

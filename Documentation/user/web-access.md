@@ -27,15 +27,21 @@ is the operator's side, not a sign-in problem.
 You stay signed in for **12 hours**. Each page you open and each save you make renews that
 clock. **Sign Out** in the sidebar ends it at once, and you should use it on a shared computer.
 
+## On a phone or a small screen
+
+The sidebar is hidden until you ask for it. Tap the **☰** button at the top right of the bar to
+open it. Tap beside it, or press Escape, to close it again. The sign-in page has no bar, because it
+has no menu.
+
 ## A level change needs a fresh sign-in
 
 The panel copies your access level **when you sign in** and holds it for the session. So:
 
 - If you were raised to Seer while the browser was already signed in, you will still see the
   old panel. **Sign out and sign in again.**
-- If a page is refused with **Access Denied**, do the same once before you report it. The page
-  prints the level it needs and the level you are signed in with, which is the fastest way to
-  see whether the account changed.
+- If a page sends you back to the **home page**, that page needs a higher level than your session
+  holds. Do the same once before you report it: sign out and sign in again, then open the page
+  from the sidebar. The sidebar lists only the pages your level can open.
 
 ## What Seer unlocks
 
