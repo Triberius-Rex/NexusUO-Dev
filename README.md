@@ -113,26 +113,34 @@ document for each.
   ([prototyping-framework.md](Documentation/Engineering/prototyping-framework.md),
   [crucible-content-registry.md](Documentation/Engineering/crucible-content-registry.md)).
 - **Loot and containers** — loot totals matched to the upstream data
-  ([loot-fidelity.md](Documentation/Engineering/loot-fidelity.md)), and chests that refill from a
-  weighted loot pack ([fillable-containers.md](Documentation/Engineering/fillable-containers.md)).
+  ([loot-fidelity.md](Documentation/Engineering/loot-fidelity.md)), and fillable chests that now
+  take their trade from a dungeon region when no vendor is near
+  ([fillable-containers.md](Documentation/Engineering/fillable-containers.md)).
 
 **Gameplay systems**
 
-- **Event engine and quest engine** — timed events with phases and rewards
-  ([event-engine.md](Documentation/Engineering/event-engine.md)), and quests with objectives and a
-  hand-off to a player ([quest-engine.md](Documentation/Engineering/quest-engine.md)).
-- **Community collections** — the Moonglow Zoo and Vesper Museum donation boxes, with
-  the cages fed by spawn nodes ([community-collections.md](Documentation/Engineering/community-collections.md)).
+- **Event engine and quest engine** — timed events with phases and rewards, including
+  Treasures-style seasons and donation drives with points, prizes, pet turn-ins and top-donor
+  awards ([event-engine.md](Documentation/Engineering/event-engine.md)), and quests with objectives
+  and a hand-off to a player ([quest-engine.md](Documentation/Engineering/quest-engine.md)).
+- **Community collections, measured rather than rebuilt** — the Moonglow Zoo, Vesper Museum and
+  Britain Library donation boxes are upstream's and stay as they are. The authorable content in
+  that shape is the event engine's collection block; this page records what the zoo depends on —
+  its cages are spawn nodes — and checks that the JSON spawn set still feeds every donation type
+  ([community-collections.md](Documentation/Engineering/community-collections.md)).
 - **Tribes and tribe tools** — opposition pairings ([tribes.md](Documentation/Engineering/tribes.md))
   and a browser editor for them ([tribe-tools.md](Documentation/Engineering/tribe-tools.md)).
 - **Factions** — the ServUO faction war, four factions and eight towns, ported as an alternative to
   Vice vs Virtue with a veto so only one of the two runs
   ([factions.md](Documentation/Engineering/factions.md)).
-- **Invasion spawners, champion spawn, Death Knight, Ultima Store** — creatures that march a route
-  ([invasion-spawners.md](Documentation/Engineering/invasion-spawners.md)), the champion spawn
-  ([champion-system.md](Documentation/Engineering/champion-system.md)), the Death Knight encounter
-  ([death-knight.md](Documentation/Engineering/death-knight.md)) and the store's stock and pricing
-  ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
+- **Invasion spawners and the DeathKnight pack** — creatures that march a route
+  ([invasion-spawners.md](Documentation/Engineering/invasion-spawners.md)), and the RunUO-era
+  DeathKnight pack merged into this shard where it still fits the current code
+  ([death-knight.md](Documentation/Engineering/death-knight.md)).
+- **Inherited systems changed in place** — the champion spawn gained the Horror of Krynn row and a
+  per-altar toggle ([champion-system.md](Documentation/Engineering/champion-system.md)), and the
+  Ultima Store's hard-coded catalog became a JSON file regenerated from the stock registration
+  table ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
 - **Character profiles** — RunUO's MyRunUO rebuilt on the live world: your characters plus a
   directory of every player build, strongest first, so a template can be read and a popular build
   spotted; no MySQL tables and no second sign-in
@@ -269,19 +277,19 @@ One file name per system, in two trees:
 | [creature-spawn-proof.md](Documentation/Engineering/creature-spawn-proof.md) | The probe that measures spawn and loot parity with upstream |
 | [invasion-spawners.md](Documentation/Engineering/invasion-spawners.md) | Creatures that march a route |
 | [loot-fidelity.md](Documentation/Engineering/loot-fidelity.md) | Matching loot totals to upstream data |
-| [fillable-containers.md](Documentation/Engineering/fillable-containers.md) | Chests that refill from a weighted loot pack |
+| [fillable-containers.md](Documentation/Engineering/fillable-containers.md) | Chests that refill, and the dungeon-region fallback |
 | [content-audit.md](Documentation/Engineering/content-audit.md) | Revision tokens, audit trail, history snapshots |
 | [content-backups.md](Documentation/Engineering/content-backups.md) | World backup rotation and the audit-trail staging order |
 | [event-engine.md](Documentation/Engineering/event-engine.md) | Timed events with phases and rewards |
 | [quest-engine.md](Documentation/Engineering/quest-engine.md) | Quests, objectives and hand-off to a player |
-| [champion-system.md](Documentation/Engineering/champion-system.md) | The champion spawn |
+| [champion-system.md](Documentation/Engineering/champion-system.md) | The champion spawn, and the Horror of Krynn additions |
 | [death-knight.md](Documentation/Engineering/death-knight.md) | The Death Knight encounter |
 | [tribes.md](Documentation/Engineering/tribes.md) | Opposition pairings |
 | [tribe-tools.md](Documentation/Engineering/tribe-tools.md) | The tribe pairing editor |
-| [community-collections.md](Documentation/Engineering/community-collections.md) | The Moonglow Zoo and Vesper Museum donation boxes |
+| [community-collections.md](Documentation/Engineering/community-collections.md) | The inherited donation boxes, and the spawn-node interface behind the zoo cages |
 | [factions.md](Documentation/Engineering/factions.md) | The faction war, ported, and how it shares the shard with Vice vs Virtue |
 | [door-placer.md](Documentation/Engineering/door-placer.md) | Placing doors and gates with exact facing |
-| [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store's stock and pricing |
+| [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store catalog, its pricing and promo codes |
 | [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
 | [map-rendering.md](Documentation/Engineering/map-rendering.md) | The world map and the density overlay |
 | [echo-of-mondain.md](Documentation/Engineering/echo-of-mondain.md) | The Echo of Mondain encounter |

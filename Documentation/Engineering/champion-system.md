@@ -1,11 +1,11 @@
 # Champion System
 
-Goal: the altar-driven champion spawns - four levels of spawns, a champion, a
-skull trophy, power scrolls and a random restart - driven by one table rather
-than one class per champion.
+The altar-driven champion spawn is upstream's - four levels of spawns, a
+champion, a skull trophy, power scrolls and a random restart - driven by one
+table rather than one class per champion.
 
-This document covers only what the DeathKnight import touched. It does not
-re-document the spawn engine itself.
+This document records only what this tree added to that system through the
+DeathKnight import. It does not re-document the spawn engine itself.
 
 ## File map
 
