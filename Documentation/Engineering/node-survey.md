@@ -89,17 +89,30 @@ Two consequences follow, and they are the spine of this survey:
    ability framework is the better-designed event vocabulary, and the graph
    borrowed less of it than it should have.
 
+   **2026-12-12:** the three combat triggers now exist as `event.onDamaged`,
+   `event.onSpellDamaged` and `event.onGaveMelee`, raised beside the engine's own
+   virtuals. `TriggerOnApproach` is still closer to `event.onProximity` (a
+   radius around the creature) than to this list, so it has no separate node.
+
 ## Where the graph stands today
 
-38 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
-dispatched in `PrototypeGraph.Execute`. The count is 38 rather than 37 because
+49 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
+dispatched in `PrototypeGraph.Execute`. The count is 49 rather than 48 because
 `ability.summonUndead` is a legacy alias of `ability.summonAdds` that the palette
-now lists as an alias; the survey counts real mechanisms, so 37 is the working
-number. Of those, the "ability" category has two entries:
-`ability.powerWordKill` and `ability.summonAdds`. Everything else is build-time
-(`creature.*`, `item.*`, `loot.*`, `vendor.*`), world placement (`world.door`,
-`world.trap`, `world.sign`) or flow (`flow.branch`, `flow.delay`,
+now lists as an alias; the survey counts real mechanisms, so 48 is the working
+number. Of those, the "ability" category has seven entries:
+`ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`,
+`ability.fireColumn`, `ability.meteorShower`, `ability.gaze` and
+`ability.statusEffect`, and the "event" category has seven. Everything else is
+build-time (`creature.*`, `item.*`, `loot.*`, `vendor.*`), world placement
+(`world.door`, `world.trap`, `world.sign`, `world.fireField`,
+`world.teleport`, `region.damage`) or flow (`flow.branch`, `flow.delay`,
 `flow.chance`, `flow.foreach`).
+
+**The ranked list below was built out on 2026-12-12**: items 1-7 are done. Item 8
+is closed by decision (the Mirror Image spell does the job) and item 9, the
+sequence primitive, is left alone by decision - it was always the design question
+rather than a node.
 
 That is a deliberately thin ability layer, and the survey supports keeping it
 thin: the useful growth is in **events and flow**, not in more named attacks.
@@ -139,15 +152,15 @@ without new primitives.
 
 | Candidate | Source | Behaviour | Props it would need |
 | --- | --- | --- | --- |
-| `ability.meteorShower` | `StygianDragon.CrimsonMeteorTimer` | 250 ms ticks for ~6 s, strikes inside a 4×4 box at the target, one damage pulse at the halfway tick, 33% chance per tick to leave a short-lived fire tile | `radius`, `ticks`, `damageMin/Max`, `fieldChance`, `fieldDuration` |
-| `ability.fireColumn` | `StygianDragon.DoFireColumn` | Line of hazard tiles along the bearing to the target, plus a screen flash to nearby clients | `length`, `damage`, `duration`, `flash` |
-| `world.fireField` | `StygianDragon.FireField` (nested), `FireColumnTrap` in `Services/Dungeons/Doom/GauntletSpawner.cs:625` | Unsaved, self-expiring damage tile: damages on `OnMoveOver` and once per second, targets players and player-owned pets | `art`, `duration`, `damage`, `targets` |
-| `ability.gaze` | `Medusa.DoGaze`, `Medusa.CheckBlockGaze`, `m_GazeDelay` | Reactive melee trigger with a line-of-sight/blocked check and a status effect | `cooldown`, `range`, `effect`, `blockedBy` |
-| `ability.mirrorImage` | `Travesty.OnDamage` | On taking damage, a chance to cast an existing spell, gated by its own timer | `chance`, `spell`, `cooldown` |
+| `ability.meteorShower` | `StygianDragon.CrimsonMeteorTimer` | 250 ms ticks for ~6 s, strikes inside a 4×4 box at the target, one damage pulse at the halfway tick, 33% chance per tick to leave a short-lived fire tile. **Built 2026-12-12** as `CrucibleMeteorShower` | `radius`, `ticks`, `damageMin/Max`, `fieldChance`, `fieldDuration`, `targets`, `cooldown` |
+| `ability.fireColumn` | `StygianDragon.DoFireColumn` | Line of hazard tiles along the bearing to the target, plus a screen flash to nearby clients. **Built 2026-12-12** on top of `CrucibleFireField`, aimed at the combatant | `length`, `duration`, `damageMin/Max`, `targets`, `flash`, `cooldown` |
+| `world.fireField` | `StygianDragon.FireField` (nested), `FireColumnTrap` in `Services/Dungeons/Doom/GauntletSpawner.cs:625` | Unsaved, self-expiring damage tile: damages on `OnMoveOver` and once per second, targets players and player-owned pets. **Built 2026-12-12** as a line of tiles with its own `CrucibleFireField` item, which can also target anything the owner can harm | `length`, `duration`, `damageMin/Max`, `targets`, `direction` |
+| `ability.gaze` | `Medusa.DoGaze`, `Medusa.CheckBlockGaze`, `m_GazeDelay` | Reactive melee trigger with a line-of-sight/blocked check and a status effect. **Built 2026-12-12** with the sight check, the petrify/thaw, the stone buff and the gorgon-lens deflection | `duration`, `chance`, `cooldown`, `targets` |
+| `ability.mirrorImage` | `Travesty.OnDamage` | On taking damage, a chance to cast an existing spell, gated by its own timer. **Closed 2026-12-12 by decision:** `ability.castSpell` with `MirrorImage` does the same thing on any creature, so no node | `chance`, `spell`, `cooldown` (all on the composition) |
 | `ability.castSpell` | `Scripts/Spells/` (212 files) | Cast any registered spell by name from a creature | `spell`, `power`, `targets` |
-| `ability.statusEffect` | `Paralyze`, `ParalyzeField`, `AuraOfNausea` buff/debuff | Apply a timed condition with visual and buff info | `effect`, `duration`, `chance` |
-| `region.damage` | `Scripts/Regions/DamagingRegion.cs` | Per-tick damage inside a rectangle, with a message and FX | `bounds`, `damage`, `interval`, `message` |
-| `world.teleport` | `Scripts/Regions/TeleportRegion.cs`, `PeerlessTeleporter` | Move a mobile that steps on a tile/region | `dest`, `map`, `message` |
+| `ability.statusEffect` | `Paralyze`, `ParalyzeField`, `AuraOfNausea` buff/debuff | Apply a timed condition with visual and buff info. **Built 2026-12-12** for paralyze, freeze and poison; the paralyze buff icon comes from `PlayerMobile` itself, so nothing was missing | `effect`, `duration`, `poison`, `chance`, `cooldown` |
+| `region.damage` | `Scripts/Regions/DamagingRegion.cs` | Per-tick damage inside a rectangle, with a message and FX. **Built 2026-12-12** as `CrucibleDamageRegion`, a runtime `Region` with a duration | `width`, `height`, `duration`, `interval`, `damageMin/Max`, `targets`, `message` |
+| `world.teleport` | `Scripts/Regions/TeleportRegion.cs`, `PeerlessTeleporter` | Move a mobile that steps on a tile/region. **Built 2026-12-12** as a node-driven move to a fixed point, not as a step-on region: the trigger is the wiring, so an `event.onProximity` or a `world.trap` has to supply the step | `map`, `x`, `y`, `z`, plus a mobile input |
 
 `ability.castSpell` is the highest-leverage entry in the whole table: 212 spell
 classes already exist, are already balanced, and are already registered by name.
@@ -213,13 +226,18 @@ ordering that matters for a vocabulary.
 | ---: | --- | --- | --- |
 | 1 | `ability.castSpell` | 212 spell classes, every caster boss | Low: resolve by name, set power, cast |
 | 2 | `event.onDamaged` / `event.onSpellDamaged` / `event.onGaveMelee` | 63 `OnDamage`, 37 `OnGotMeleeAttack` files, plus `SpecialAbility`'s six triggers | Low: hook dispatch, no new semantics |
-| 3 | `world.fireField` | StygianDragon twice, `FireColumnTrap`, every field spell | Low: one item class, unsaved like the original |
-| 4 | `ability.gaze` / `ability.statusEffect` | Medusa, `Paralyze`/`ParalyzeField`, `AuraOfNausea` | Medium: status plumbing |
-| 5 | `ability.meteorShower` | StygianDragon, `GreatestMongbat`, Doom gauntlet | Medium: needs a tick sequence |
-| 6 | `ability.fireColumn` | StygianDragon, `FireColumnTrap` | Low once the hazard tile exists |
-| 7 | `region.damage` / `world.teleport` | `DamagingRegion`, `TeleportRegion`, peerless teleporters | Low |
-| 8 | `ability.mirrorImage` | Travesty only, until `castSpell` exists | Becomes a `castSpell` + `flow.chance` composition |
-| 9 | sequence/phase primitive | 14 boss files with timers | High: new execution model, design separately |
+| 3 | `world.fireField` | StygianDragon twice, `FireColumnTrap`, every field spell | Low: one item class, unsaved like the original. **Built 2026-12-12**, run in a live shard |
+| 4 | `ability.gaze` / `ability.statusEffect` | Medusa, `Paralyze`/`ParalyzeField`, `AuraOfNausea` | Medium: status plumbing. **Built 2026-12-12**, run in a live shard |
+| 5 | `ability.meteorShower` | StygianDragon, `GreatestMongbat`, Doom gauntlet | Medium: needs a tick sequence. **Built 2026-12-12**, run in a live shard |
+| 6 | `ability.fireColumn` | StygianDragon, `FireColumnTrap` | **Built 2026-12-12**, run in a live shard |
+| 7 | `region.damage` / `world.teleport` | `DamagingRegion`, `TeleportRegion`, peerless teleporters | Both **built 2026-12-12**; `region.damage` is a real `Region` that unregisters at the end of its duration |
+| 8 | `ability.mirrorImage` | Travesty only, until `castSpell` exists | **Closed 2026-12-12:** cast the `MirrorImage` spell through `ability.castSpell`; no node |
+| 9 | sequence/phase primitive | 14 boss files with timers | **Left alone by decision, 2026-12-12.** New execution model, design separately if ever |
+
+**Items 1 and 2 are built (2026-12-12).** `ability.castSpell` closes #1 and the
+three damage/approach events close #2; items 3 to 9 remain. What #2 promised was
+right and cheap: the events took three `EventSink` hooks and four node ids, and
+no engine behaviour changed.
 
 Note what happens at #8: once `ability.castSpell` and the damage events exist,
 Travesty's mirror image stops being a candidate node and becomes a two-node
@@ -260,14 +278,59 @@ compose, not one node per boss.
 
 ## Known gaps and next step
 
-- The graph has fewer combat events than `SpecialAbility`; this is the largest
-  single hole and the cheapest to close (backlog #2).
+- ~~The graph has fewer combat events than `SpecialAbility`.~~ **Closed
+  2026-12-12:** `event.onDamaged`, `event.onSpellDamaged` and `event.onGaveMelee`
+  are raised beside `Mobile.Damage`, `OnDamagedBySpell` and
+  `OnGaveMeleeAttack`. Still missing from the graph: a damage-type filter
+  (`onDamaged` reports every source) and any notion of a sequence.
 - `TryCooldown` has no group key, so "shared gate across N abilities" cannot be
   expressed. Needed before any multi-ability rotation is authored from data.
-- No pricing exists for the sequence/phase primitive. Until one does, the
-  fourteen timer-heavy bosses are read-only examples.
-- Next step: build `ability.castSpell` and the three damage/approach events
-  first, then re-run this survey's boss table and see how many of the nine
-  candidates collapse into compositions. If `ability.mirrorImage` and
-  `ability.gaze` both disappear that way, the vocabulary is working and only
-  the sequence primitive remains.
+- No pricing exists for the sequence/phase primitive, and none is planned: the
+  author's decision on 2026-12-12 was to leave it alone, so the fourteen
+  timer-heavy bosses stay read-only examples.
+- **`world.fireField` (#3) is built**, 2026-12-12: a line of unsaved tiles from
+  a new `CrucibleFireField` item, with `length`, `duration`, `damageMin/Max`,
+  `targets` and `direction`. A live-shard probe laid lines every three seconds
+  under a frozen Orc and took it from 5,000 to 4,708 hits in 24 s, then watched
+  the tiles expire after 25 s; the run is written up in
+  `prototyping-framework.md`.
+- **`ability.fireColumn` (#6) and `world.teleport` (half of #7) are built**,
+  2026-12-12. The column reuses `CrucibleFireField`, aims at the caster's
+  combatant and sends the boss's screen flash; a probe took a frozen Orc from
+  5,000 to 4,887 hits with tiles alone in 23 s, and a second probe moved a
+  creature from 3520,2600 to 3520,2560 on `world.teleport`. Both runs are in
+  `prototyping-framework.md`.
+- **The rest of the ranked list is built**, 2026-12-12: `ability.statusEffect`
+  and `ability.gaze` (#4), `ability.meteorShower` (#5) and `region.damage`
+  (#7). A second probe run showed the paralyze flag set and cleared, the gaze
+  hue set and cleared, a meteor pulse take 100-200 hits off a victim, and a
+  damage region tick 5 a second and then unregister. Both runs are written up in
+  `prototyping-framework.md`.
+- **#8 `ability.mirrorImage` is closed by decision**, 2026-12-12: Travesty's
+  reaction is `MirrorImage` on itself, and `ability.castSpell` already casts that
+  spell on a creature, so a definition composes `event.onDamaged -> flow.chance
+  -> ability.castSpell` instead. The random 20-45 s gap of the boss becomes one
+  fixed cooldown number.
+- **#9 is left alone by decision**, 2026-12-12. Nothing is scheduled, and the
+  reasons in "Bosses that would need a sequence" still hold.
+- **The gorgon-lens deflection and the stone buff are in**, 2026-12-12, so the
+  last two parts of #4 are done: a lens on a helm, shield, neck item or earring
+  spends a charge and blocks the gaze, and a petrified target gets
+  `BuffIcon.MedusaStone` until it thaws. A probe spent both charges of an
+  enhanced lens with no petrification, then watched the third gaze land. The run
+  is in `prototyping-framework.md`.
+- Nothing is left on the ranked list.
+- Next step: re-run the boss table against the eleven built nodes and see how
+  many of the nine candidates collapse into compositions. `ability.mirrorImage`
+  and `ability.gaze` both did, which is the case the survey said would mean the
+  vocabulary is working.
+- Verified in a running world: the three combat events and `ability.castSpell`
+  (40 s duel, items created per hit, mana spent, arrow landed),
+  `world.fireField` (tiles laid, damage ticked, tiles expired),
+  `ability.fireColumn` (line laid at the combatant, tile damage alone),
+  `world.teleport` (a creature moved to the authored point),
+  `ability.statusEffect` (paralyze flag true then false),
+  `ability.gaze` (stone hue then thaw), `ability.meteorShower` (one damage
+  pulse, 118-135 a pulse) and `region.damage` (5 damage a second, region
+  unregistered); see `prototyping-framework.md` for the runs. Still not verified: the hook cost,
+  and any fight with more than three graph creatures.

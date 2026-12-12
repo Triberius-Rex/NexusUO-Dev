@@ -2414,6 +2414,7 @@ namespace Server.Items
             if (attacker is BaseCreature aBc)
             {
                 aBc.OnGaveMeleeAttack(defender);
+                EventSink.InvokeMobileGaveMelee(attacker, defender);
             }
 
             if (defender is BaseCreature dBc)

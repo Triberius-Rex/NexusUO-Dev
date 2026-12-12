@@ -43,6 +43,40 @@ namespace Server.Crucible.Frameworks.Prototyping
         private readonly Dictionary<string, DateTime> _cooldowns =
             new Dictionary<string, DateTime>(StringComparer.Ordinal);
 
+        //
+        // Re-entrancy guard. A chain that damages its own creature raises
+        // event.onDamaged again, and that raise starts a brand new
+        // GraphContext, so the graph's 512-step cap cannot see the loop: the
+        // new context starts at step 0. One chain at a time per attachment is
+        // the bound that holds. A combat event raised while a chain of this
+        // attachment is still running is skipped and logged; death, think,
+        // double-click and proximity still run, because they do not loop
+        // through damage.
+        //
+        private int _running;
+
+        //
+        // Chains can also nest across creatures (A damages B, B's chain
+        // damages C, C's chain damages A), and each of those is a fresh
+        // context too, so the depth of the nesting is bounded as well.
+        //
+        private const int MaxNestedChains = 32;
+
+        private static int _nested;
+
+        //
+        // Skips are reported on the console, not at detail level: a skipped
+        // damage chain is the one thing an author cannot see in the game, and
+        // the guard's work is otherwise invisible. The first skip prints at
+        // once; later ones are counted and printed at most once per interval,
+        // so a fight does not flood the console with one line per hit.
+        //
+        private static readonly TimeSpan SkipReportInterval = TimeSpan.FromSeconds(5);
+
+        private int _skips;
+
+        private DateTime _skipReported;
+
         [CommandProperty(AccessLevel.GameMaster)]
         public string DefinitionId { get; set; }
 
@@ -164,6 +198,29 @@ namespace Server.Crucible.Frameworks.Prototyping
             Run("event.onDeath", corpse, killer, null);
         }
 
+        //
+        // Any damage. The attacker can be null (a field, a trap), which is
+        // why the chain checks the pin rather than assuming a mobile.
+        //
+        public void RunDamaged(Mobile from, int amount)
+        {
+            Run("event.onDamaged", null, from, null, from, amount);
+        }
+
+        public void RunSpellDamaged(Mobile from, int amount)
+        {
+            Run("event.onSpellDamaged", null, from, null, from, amount);
+        }
+
+        //
+        // One landed melee hit. The defender travels as the event's user,
+        // because the graph's subject is the creature that swung.
+        //
+        public void RunGaveMelee(Mobile defender)
+        {
+            Run("event.onGaveMelee", null, null, defender);
+        }
+
         public void RunDoubleClick(Mobile from)
         {
             Run("event.onDoubleClick", null, null, from);
@@ -250,7 +307,9 @@ namespace Server.Crucible.Frameworks.Prototyping
             string eventType,
             Container corpse,
             Mobile killer,
-            Mobile user)
+            Mobile user,
+            Mobile attacker = null,
+            int amount = 0)
         {
             PrototypeGraph graph = PrototypeGraph.Load(DefinitionId);
 
@@ -258,6 +317,22 @@ namespace Server.Crucible.Frameworks.Prototyping
             {
                 CrucibleLog.Detail(
                     $"[Graph] {DefinitionId}: no {eventType} node to run.");
+
+                return;
+            }
+
+            if (_running > 0 && IsCombatEvent(eventType))
+            {
+                ReportSkip(eventType);
+
+                return;
+            }
+
+            if (_nested >= MaxNestedChains)
+            {
+                Console.WriteLine(
+                    $"[Definition] {DefinitionId}: {eventType} skipped; chains " +
+                    $"nested {MaxNestedChains} deep.");
 
                 return;
             }
@@ -286,8 +361,13 @@ namespace Server.Crucible.Frameworks.Prototyping
                 Corpse = corpse,
                 Killer = killer,
                 User = user,
+                Attacker = attacker,
+                Amount = amount,
                 Attachment = this
             };
+
+            _running++;
+            _nested++;
 
             try
             {
@@ -299,6 +379,51 @@ namespace Server.Crucible.Frameworks.Prototyping
                     $"[Definition] {eventType} for '{DefinitionId}' failed: " +
                     $"{ex.Message}");
             }
+            finally
+            {
+                _running--;
+                _nested--;
+            }
+        }
+
+        //
+        // Says on the console that a combat event was refused because this
+        // creature's own chain is still running. The first skip prints at once
+        // and later ones are batched, because a fight raises damage faster than
+        // a reader can follow.
+        //
+        private void ReportSkip(string eventType)
+        {
+            _skips++;
+
+            DateTime now = DateTime.UtcNow;
+
+            if (_skipReported != DateTime.MinValue &&
+                now - _skipReported < SkipReportInterval)
+            {
+                return;
+            }
+
+            Console.WriteLine(
+                _skipReported == DateTime.MinValue
+                    ? $"[Definition] {DefinitionId}: {eventType} skipped; the chain " +
+                      "that caused it is still running."
+                    : $"[Definition] {DefinitionId}: {eventType} skipped {_skips} " +
+                      $"time(s) in {SkipReportInterval.TotalSeconds:0} s; its own chain " +
+                      "keeps running.");
+
+            _skips = 0;
+            _skipReported = now;
+        }
+
+        //
+        // The three events a chain can cause again by damaging a mobile.
+        //
+        private static bool IsCombatEvent(string eventType)
+        {
+            return string.Equals(eventType, "event.onDamaged", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(eventType, "event.onSpellDamaged", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(eventType, "event.onGaveMelee", StringComparison.OrdinalIgnoreCase);
         }
 
         public override void Serialize(GenericWriter writer)
@@ -445,6 +570,61 @@ namespace Server.Crucible.Frameworks.Prototyping
             EventSink.MobileDeath += OnMobileDeath;
             EventSink.MobileDoubleClick += OnMobileDoubleClick;
             EventSink.MobileMovement += OnMobileMovement;
+            EventSink.MobileDamaged += OnMobileDamaged;
+            EventSink.MobileSpellDamaged += OnMobileSpellDamaged;
+            EventSink.MobileGaveMelee += OnMobileGaveMelee;
+        }
+
+        //
+        // Damage, spell damage and a landed melee hit all fire for every
+        // mobile in the world, so each handler leaves at once unless the
+        // mobile is in this registry. That is the same table OnAttach fills,
+        // so a creature restored from a save is in it too; the cost of a
+        // miss is one dictionary lookup.
+        //
+        private static void OnMobileDamaged(Mobile m, Mobile from, int amount)
+        {
+            if (m == null || m.Deleted)
+            {
+                return;
+            }
+
+            if (_graphs.TryGetValue(m, out PrototypeGraphAttachment attachment) &&
+                attachment != null &&
+                !attachment.Deleted)
+            {
+                attachment.RunDamaged(from, amount);
+            }
+        }
+
+        private static void OnMobileSpellDamaged(Mobile m, Mobile from, int amount)
+        {
+            if (m == null || m.Deleted)
+            {
+                return;
+            }
+
+            if (_graphs.TryGetValue(m, out PrototypeGraphAttachment attachment) &&
+                attachment != null &&
+                !attachment.Deleted)
+            {
+                attachment.RunSpellDamaged(from, amount);
+            }
+        }
+
+        private static void OnMobileGaveMelee(Mobile attacker, Mobile defender)
+        {
+            if (attacker == null || attacker.Deleted || defender == null)
+            {
+                return;
+            }
+
+            if (_graphs.TryGetValue(attacker, out PrototypeGraphAttachment attachment) &&
+                attachment != null &&
+                !attachment.Deleted)
+            {
+                attachment.RunGaveMelee(defender);
+            }
         }
 
         private static void OnMobileDeath(Mobile m, Container corpse)

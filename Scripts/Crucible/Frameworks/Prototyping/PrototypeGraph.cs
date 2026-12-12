@@ -14,6 +14,7 @@ using Server.Engines.XmlSpawner2;
 using Server.Items;
 using Server.Mobiles;
 using Server.Network;
+using Server.Spells;
 
 namespace Server.Crucible.Frameworks.Prototyping
 {
@@ -46,6 +47,16 @@ namespace Server.Crucible.Frameworks.Prototyping
     public sealed class PrototypeGraph
     {
         public const int MaxChainSteps = 512;
+
+        //
+        // The shortest a flow.delay continuation may wait. A delayed step runs
+        // after the chain that scheduled it has ended, so the attachment's
+        // re-entrancy guard is released by then: a zero delay would turn a
+        // self-damaging loop into a loop that runs once per timer tick, with a
+        // fresh context each time. One second matches the shortest think
+        // interval and bounds that loop to one pass a second.
+        //
+        public const double MinDelaySeconds = 1.0;
 
         private static readonly Dictionary<string, CacheEntry> _cache =
             new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
@@ -279,6 +290,9 @@ namespace Server.Crucible.Frameworks.Prototyping
             "event.onDoubleClick",
             "event.onThink",
             "event.onProximity",
+            "event.onDamaged",
+            "event.onSpellDamaged",
+            "event.onGaveMelee",
             "creature.spawn",
             "creature.group",
             "creature.identity",
@@ -291,9 +305,14 @@ namespace Server.Crucible.Frameworks.Prototyping
             "item.give",
             "item.equip",
             "item.artifact",
+            "ability.castSpell",
             "ability.powerWordKill",
             "ability.summonAdds",
             "ability.summonUndead",
+            "ability.fireColumn",
+            "ability.gaze",
+            "ability.statusEffect",
+            "ability.meteorShower",
             "creature.stats",
             "creature.skills",
             "creature.resist",
@@ -307,6 +326,9 @@ namespace Server.Crucible.Frameworks.Prototyping
             "world.door",
             "world.trap",
             "world.sign",
+            "world.fireField",
+            "world.teleport",
+            "region.damage",
             "flow.branch",
             "flow.chance",
             "flow.delay",
@@ -670,6 +692,27 @@ namespace Server.Crucible.Frameworks.Prototyping
                     SpeakProximity(node, context);
                     return 0;
 
+                //
+                // Both damage events carry the mobile that dealt it and the
+                // amount, and expose the creature itself so a chain can
+                // act on the body that was hit rather than only on the pin.
+                //
+                case "event.ondamaged":
+                case "event.onspelldamaged":
+                    Set(context, node, 1, context.Attacker);
+                    Set(context, node, 2, context.Amount);
+                    Set(context, node, 3, context.Creature);
+                    return 0;
+
+                //
+                // The graph belongs to the creature that swung, so the
+                // defender is the event's other mobile and travels in User,
+                // the same way the mover does for proximity.
+                //
+                case "event.ongavemelee":
+                    Set(context, node, 1, context.User);
+                    return 0;
+
                 case "creature.spawn":
                     return RunCreatureSpawn(node, context);
 
@@ -734,6 +777,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                 case "vendor.catalogue":
                     return RunVendorCatalogue(node, context);
 
+                case "ability.castspell":
+                    return RunCastSpell(node, context);
+
                 case "ability.powerwordkill":
                     return RunPowerWordKill(node, context);
 
@@ -754,6 +800,27 @@ namespace Server.Crucible.Frameworks.Prototyping
                 case "world.sign":
                     return RunSign(node, context);
 
+                case "world.firefield":
+                    return RunFireField(node, context);
+
+                case "world.teleport":
+                    return RunTeleport(node, context);
+
+                case "ability.firecolumn":
+                    return RunFireColumn(node, context);
+
+                case "ability.gaze":
+                    return RunGaze(node, context);
+
+                case "ability.statuseffect":
+                    return RunStatusEffect(node, context);
+
+                case "ability.meteorshower":
+                    return RunMeteorShower(node, context);
+
+                case "region.damage":
+                    return RunDamageRegion(node, context);
+
                 case "flow.branch":
                     return ReadInput(node, 1, context) is bool wired
                         ? (wired ? 0 : 1)
@@ -768,7 +835,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 case "flow.delay":
                     {
                         double seconds = Math.Max(
-                            0.0,
+                            MinDelaySeconds,
                             GetDouble(node, "seconds", 1.0));
 
                         Timer.DelayCall(
@@ -1209,6 +1276,135 @@ namespace Server.Crucible.Frameworks.Prototyping
         // attachment, per creature and per node, so two bosses do not share
         // one timer.
         //
+        //
+        // Cast Spell: casts a named spell as the creature.
+        //
+        // The name is the class name the engine registers, "FireballSpell",
+        // and the bare name "Fireball" works too. Nothing here invents
+        // damage: the spell's circle, its formula and the caster's skills
+        // decide it, so `creature.skills` is where an author scales a
+        // caster. A spell the creature cannot pay for or start comes back
+        // as a warning rather than a silent nothing.
+        //
+        // A targeted spell asks its caster for a target after the cast
+        // delay, so this node starts the cast and the creature's AI chooses
+        // the target on its next think - the same path a cast the AI started
+        // itself takes (MageAI.ProcessTarget). A definition whose AI never
+        // processes a target leaves the cursor on the creature, so give a
+        // caster a mage AI (creature.ai) before relying on targeted spells.
+        //
+        private int? RunCastSpell(GraphNode node, GraphContext context)
+        {
+            if (context.Creature is not BaseCreature self || self.Deleted || !self.Alive)
+            {
+                Warn(context, "ability.castSpell needs a living creature.");
+                return 0;
+            }
+
+            int below = Math.Max(0, GetInt(node, "hitsPercent", 0));
+
+            if (below > 0 && self.Hits > self.HitsMax * below / 100)
+            {
+                return 0;
+            }
+
+            int cooldown = Math.Max(0, GetInt(node, "cooldown", 10));
+
+            if (context.Attachment != null &&
+                !context.Attachment.TryCooldown(node.Id, cooldown))
+            {
+                return 0;
+            }
+
+            string name = GetString(node, "spell").Trim();
+
+            if (name.Length == 0)
+            {
+                Warn(context, "ability.castSpell needs a spell name.");
+                return 0;
+            }
+
+            Spell spell = FindSpell(name, self);
+
+            if (spell == null)
+            {
+                Warn(context, $"ability.castSpell: no spell named '{name}'.");
+                return 0;
+            }
+
+            if (!spell.Cast())
+            {
+                Warn(
+                    context,
+                    $"ability.castSpell: {name} did not start " +
+                    "(mana, a busy cast or a dead caster).");
+                return 0;
+            }
+
+            CrucibleLog.Detail(
+                $"[Definition] Cast Spell: {name} started.");
+
+            return 0;
+        }
+
+        //
+        // Spell names are class names, and SpellRegistry.NewSpell resolves
+        // one through the fifteen school namespaces by full name. An author
+        // should not have to know which school a spell is in or whether the
+        // class ends in "Spell", so a miss falls back to a scan of the
+        // registry by simple name.
+        //
+        private static Spell FindSpell(string name, Mobile caster)
+        {
+            Spell spell = SpellRegistry.NewSpell(name, caster, null);
+
+            if (spell != null)
+            {
+                return spell;
+            }
+
+            bool suffixed = name.EndsWith("Spell", StringComparison.OrdinalIgnoreCase);
+
+            if (!suffixed)
+            {
+                spell = SpellRegistry.NewSpell(name + "Spell", caster, null);
+
+                if (spell != null)
+                {
+                    return spell;
+                }
+            }
+
+            foreach (Type type in SpellRegistry.Types)
+            {
+                if (type == null ||
+                    type.IsAbstract ||
+                    type.IsSubclassOf(typeof(SpecialMove)))
+                {
+                    continue;
+                }
+
+                if (!string.Equals(type.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(type.Name, name + "Spell", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    return Activator.CreateInstance(
+                        type,
+                        new object[] { caster, null }) as Spell;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
+
+            return null;
+        }
+
         private int? RunPowerWordKill(GraphNode node, GraphContext context)
         {
             if (context.Creature is not BaseCreature self || self.Deleted || !self.Alive)
@@ -1873,6 +2069,640 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             Set(context, node, 1, trap);
             context.Current = trap;
+
+            return 0;
+        }
+
+        //
+        // Fire Field: a line of unsaved hazard tiles. The item is CrucibleFireField,
+        // modelled on StygianDragon's lava floor but able to hurt whatever the
+        // owner can harm: that class only touches players and their pets, which
+        // is right for a boss and wrong for a general hazard. `targets` picks
+        // the narrow mode.
+        //
+        // Each tile burns once a second for its whole duration, and once more
+        // for every step onto it. A tile is never saved; a restored field
+        // deletes itself rather than burning forever with no timer.
+        //
+        private int? RunFireField(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Map map = owner?.Map;
+
+            if (map == null)
+            {
+                Warn(context, "world.fireField needs a creature standing on a map.");
+                return 0;
+            }
+
+            int length = Math.Max(1, GetInt(node, "length", 3));
+            int duration = Math.Max(1, GetInt(node, "duration", 25));
+            int min = Math.Max(1, GetInt(node, "damageMin", 2));
+            int max = Math.Max(min, GetInt(node, "damageMax", 4));
+            bool playersOnly = !Same(GetString(node, "targets"), "all");
+            bool south = !Same(GetString(node, "direction"), "east");
+
+            int x = owner.X;
+            int y = owner.Y;
+
+            var fields = new List<Item>();
+
+            for (int i = 0; i < length; i++)
+            {
+                var point = new Point3D(
+                    south ? x : x + i,
+                    south ? y + i : y,
+                    owner.Z);
+
+                SpellHelper.AdjustField(ref point, map, 16, false);
+
+                var field = new CrucibleFireField(
+                    owner,
+                    duration,
+                    min,
+                    max,
+                    playersOnly,
+                    south);
+
+                field.MoveToWorld(point, map);
+                fields.Add(field);
+            }
+
+            Set(context, node, 1, fields);
+            context.Current = fields;
+
+            CrucibleLog.Detail(
+                $"[Definition] Fire Field: {fields.Count} tile(s) for {duration} s.");
+
+            return 0;
+        }
+
+        //
+        // Fire Column: the Stygian Dragon's lava line as a node. It aims at
+        // whatever the creature is fighting, or the way it faces, steps off its
+        // own tile first so it never burns itself, and lays `length` tiles of
+        // the same hazard `world.fireField` uses. `flash` sends the screen
+        // flash the boss sends to every client in update range.
+        //
+        private int? RunFireColumn(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Map map = owner?.Map;
+
+            if (map == null)
+            {
+                Warn(context, "ability.fireColumn needs a creature standing on a map.");
+                return 0;
+            }
+
+            int cooldown = Math.Max(0, GetInt(node, "cooldown", 30));
+
+            if (context.Attachment != null &&
+                !context.Attachment.TryCooldown(node.Id, cooldown))
+            {
+                return 0;
+            }
+
+            int length = Math.Max(1, GetInt(node, "length", 8));
+            int duration = Math.Max(1, GetInt(node, "duration", 28));
+            int min = Math.Max(1, GetInt(node, "damageMin", 2));
+            int max = Math.Max(min, GetInt(node, "damageMax", 4));
+            bool playersOnly = !Same(GetString(node, "targets"), "all");
+
+            Direction direction = owner.Direction;
+
+            if (owner.Combatant is Mobile combatant && combatant.Map == map)
+            {
+                direction = Utility.GetDirection(owner, combatant);
+            }
+
+            bool south = direction == Direction.East || direction == Direction.West;
+
+            int x = owner.X;
+            int y = owner.Y;
+
+            var fields = new List<Item>();
+
+            for (int i = 0; i < length; i++)
+            {
+                global::Server.Movement.Movement.Offset(direction, ref x, ref y);
+
+                var point = new Point3D(x, y, owner.Z);
+
+                SpellHelper.AdjustField(ref point, map, 16, false);
+
+                var field = new CrucibleFireField(
+                    owner,
+                    duration,
+                    min,
+                    max,
+                    playersOnly,
+                    south);
+
+                field.MoveToWorld(point, map);
+                fields.Add(field);
+            }
+
+            if (GetBool(node, "flash", true))
+            {
+                IPooledEnumerable clients = map.GetClientsInRange(owner.Location, Core.GlobalUpdateRange);
+
+                foreach (NetState state in clients)
+                {
+                    if (state.Mobile != null)
+                    {
+                        state.Mobile.Send(global::Server.Network.Packets.ScreenLightFlash.Instance);
+                    }
+                }
+
+                clients.Free();
+            }
+
+            Set(context, node, 1, fields);
+            context.Current = fields;
+
+            CrucibleLog.Detail(
+                $"[Definition] Fire Column: {fields.Count} tile(s) towards {direction}.");
+
+            return 0;
+        }
+
+        //
+        // Teleport: moves a mobile to a fixed point, the node version of the
+        // teleporters the shard already runs. The point is authored, not
+        // checked, so it is the author's job to give it a floor; the facet
+        // falls back to the one the mobile is already on.
+        //
+        private int? RunTeleport(GraphNode node, GraphContext context)
+        {
+            Mobile subject = Input<Mobile>(node, 1, context) ??
+                             context.Current as Mobile ??
+                             context.Creature ??
+                             context.Subject;
+
+            if (subject == null)
+            {
+                Warn(context, "world.teleport needs a creature to move.");
+                return 0;
+            }
+
+            string mapName = GetString(node, "map");
+
+            Map map = mapName.Length == 0 ? subject.Map : Map.Parse(mapName);
+
+            if (map == null)
+            {
+                Warn(context, $"world.teleport does not know the facet '{mapName}'.");
+                return 0;
+            }
+
+            int x = GetInt(node, "x", subject.X);
+            int y = GetInt(node, "y", subject.Y);
+            int z = GetInt(node, "z", subject.Z);
+
+            subject.MoveToWorld(new Point3D(x, y, z), map);
+
+            context.Current = subject;
+
+            CrucibleLog.Detail(
+                $"[Definition] Teleport: {subject.Name ?? "a mobile"} to {map.Name} {x},{y},{z}.");
+
+            return 0;
+        }
+
+        //
+        // Gaze: Medusa's petrifying look as a node. It needs a target on a wire
+        // - the Target pin of event.onGaveMelee is the usual source - and it
+        // checks line of sight before anything else. The victim is frozen and
+        // tinted for `duration` seconds, and a player or pet is the default so a
+        // wandering NPC does not turn to stone.
+        //
+        private int? RunGaze(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Mobile target = Input<Mobile>(node, 1, context);
+
+            if (target == null || target == owner)
+            {
+                target = context.Current as Mobile;
+            }
+
+            if (target == null || target == owner)
+            {
+                target = owner?.Combatant as Mobile;
+            }
+
+            if (owner == null || target == null || target == owner)
+            {
+                Warn(context, "ability.gaze needs a creature and a target.");
+                return 0;
+            }
+
+            if (target.Deleted || !target.Alive || target.Map != owner.Map)
+            {
+                return 0;
+            }
+
+            if (!owner.InLOS(target) || !owner.CanSee(target))
+            {
+                return 0;
+            }
+
+            if (target.AccessLevel > AccessLevel.Player)
+            {
+                return 0;
+            }
+
+            bool playersOnly = !Same(GetString(node, "targets"), "all");
+
+            if (playersOnly &&
+                !(target is PlayerMobile ||
+                  (target is BaseCreature pet && pet.GetMaster() is PlayerMobile)))
+            {
+                return 0;
+            }
+
+            if (!owner.CanBeHarmful(target, false))
+            {
+                return 0;
+            }
+
+            if (TryDeflectGaze(target))
+            {
+                CrucibleLog.Detail(
+                    $"[Definition] Gaze: {target.Name ?? "a mobile"} deflected it with gorgon lenses.");
+
+                return 0;
+            }
+
+            int cooldown = Math.Max(0, GetInt(node, "cooldown", 45));
+
+            if (context.Attachment != null &&
+                !context.Attachment.TryCooldown(node.Id, cooldown))
+            {
+                return 0;
+            }
+
+            int chance = Math.Max(0, Math.Min(100, GetInt(node, "chance", 50)));
+
+            if (chance < 100 && Utility.Random(100) >= chance)
+            {
+                return 0;
+            }
+
+            int seconds = Math.Max(1, GetInt(node, "duration", 8));
+
+            owner.DoHarmful(target);
+
+            if (target is BaseCreature creature)
+            {
+                creature.Frozen = true;
+                creature.Blessed = true;
+                creature.HueMod = 0x2E1;
+            }
+            else
+            {
+                target.SolidHueOverride = 0x961;
+                target.Frozen = true;
+                target.SendLocalizedMessage(1112768); // You have been turned to stone!!!
+            }
+
+            BuffInfo.AddBuff(target, new BuffInfo(BuffIcon.MedusaStone, 1153790, 1153825));
+
+            Timer.DelayCall(TimeSpan.FromSeconds(seconds), () => Thaw(target));
+
+            CrucibleLog.Detail($"[Definition] Gaze: {target.Name ?? "a mobile"} frozen for {seconds} s.");
+
+            return 0;
+        }
+
+        //
+        // Puts a petrified mobile back the way it was. Medusa's own thaw does the
+        // same three things; the guard keeps a deleted or already-thawed mobile
+        // from throwing.
+        //
+        private static void Thaw(Mobile m)
+        {
+            if (m == null || m.Deleted)
+            {
+                return;
+            }
+
+            m.Frozen = false;
+            m.SolidHueOverride = -1;
+
+            if (m is BaseCreature creature)
+            {
+                creature.Blessed = false;
+                creature.HueMod = -1;
+            }
+
+            BuffInfo.RemoveBuff(m, BuffIcon.MedusaStone);
+
+            if (m.Alive)
+            {
+                m.SendLocalizedMessage(1005603); // You can move again!
+            }
+        }
+
+        //
+        // Gorgon lenses: Medusa's deflection, kept as its own step so the gaze
+        // node spends a lens charge and stops. Only a worn helm, shield, neck or
+        // ear item with charges counts, at the grade's effectiveness (enhanced
+        // 100 %, regular 50 %, limited 15 %), and one charge is spent each time
+        // it works. Medusa sends the "your lenses crumble" line to everyone with
+        // no lenses left, even a player who never had one; this sends it only
+        // when a lens was in play.
+        //
+        private static bool TryDeflectGaze(Mobile m)
+        {
+            bool failed = false;
+
+            bool deflected =
+                TryLens(m.FindItemOnLayer(Layer.Helm), ref failed) ||
+                TryLens(m.FindItemOnLayer(Layer.TwoHanded), ref failed) ||
+                TryLens(m.FindItemOnLayer(Layer.Neck), ref failed) ||
+                TryLens(m.FindItemOnLayer(Layer.Earrings), ref failed);
+
+            if (deflected)
+            {
+                m.SendLocalizedMessage(1112599); // Your Gorgon Lens deflect Medusa's petrifying gaze!
+            }
+            else if (failed)
+            {
+                m.SendLocalizedMessage(1112621); // Your lenses fail to deflect Medusa's gaze!!
+            }
+            else
+            {
+                return false;
+            }
+
+            if (GorgonLense.TotalCharges(m) == 0)
+            {
+                m.SendLocalizedMessage(1112600); // Your lenses crumble. You are no longer protected from Medusa's gaze!
+            }
+
+            return deflected;
+        }
+
+        private static bool TryLens(Item item, ref bool failed)
+        {
+            int charges;
+            LenseType type;
+
+            switch (item)
+            {
+                case BaseArmor armor:
+                    charges = armor.GorgonLenseCharges;
+                    type = armor.GorgonLenseType;
+                    break;
+
+                // A shield is a BaseArmor in this tree, so the case above
+                // already covers a lens on the TwoHanded layer.
+                case BaseJewel jewel:
+                    charges = jewel.GorgonLenseCharges;
+                    type = jewel.GorgonLenseType;
+                    break;
+
+                case BaseClothing clothing:
+                    charges = clothing.GorgonLenseCharges;
+                    type = clothing.GorgonLenseType;
+                    break;
+
+                default:
+                    return false;
+            }
+
+            if (charges <= 0)
+            {
+                return false;
+            }
+
+            int percent = type switch
+            {
+                LenseType.Enhanced => 100,
+                LenseType.Regular => 50,
+                LenseType.Limited => 15,
+                _ => 0,
+            };
+
+            if (percent <= 0 || percent <= Utility.Random(100))
+            {
+                failed = true;
+                return false;
+            }
+
+            switch (item)
+            {
+                case BaseArmor armor:
+                    armor.GorgonLenseCharges = charges - 1;
+                    break;
+
+                case BaseJewel jewel:
+                    jewel.GorgonLenseCharges = charges - 1;
+                    break;
+
+                case BaseClothing clothing:
+                    clothing.GorgonLenseCharges = charges - 1;
+                    break;
+            }
+
+            return true;
+        }
+
+        //
+        // Status effect: the timed conditions the bosses and the fields already
+        // apply, without the spell system. Paralyze is the spell's own call,
+        // freeze only stops movement, and poison takes a level.
+        //
+        private int? RunStatusEffect(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Mobile target = Input<Mobile>(node, 1, context) ??
+                            context.Current as Mobile ??
+                            owner?.Combatant as Mobile;
+
+            if (target == null || target.Deleted || !target.Alive)
+            {
+                Warn(context, "ability.statusEffect needs a living target.");
+                return 0;
+            }
+
+            if (target.AccessLevel > AccessLevel.Player)
+            {
+                return 0;
+            }
+
+            if (owner != null && owner != target && !owner.CanBeHarmful(target, false))
+            {
+                return 0;
+            }
+
+            int chance = Math.Max(0, Math.Min(100, GetInt(node, "chance", 100)));
+
+            if (chance < 100 && Utility.Random(100) >= chance)
+            {
+                return 0;
+            }
+
+            int cooldown = Math.Max(0, GetInt(node, "cooldown", 0));
+
+            if (context.Attachment != null &&
+                !context.Attachment.TryCooldown(node.Id, cooldown))
+            {
+                return 0;
+            }
+
+            int seconds = Math.Max(1, GetInt(node, "duration", 5));
+            string effect = GetString(node, "effect").ToLowerInvariant();
+
+            switch (effect)
+            {
+                case "freeze":
+                    target.Freeze(TimeSpan.FromSeconds(seconds));
+                    target.FixedEffect(0x37B9, 10, 5);
+                    target.PlaySound(0x204);
+                    break;
+
+                case "poison":
+                {
+                    Poison poison = GetString(node, "poison").ToLowerInvariant() switch
+                    {
+                        "lesser" => Poison.Lesser,
+                        "greater" => Poison.Greater,
+                        "deadly" => Poison.Deadly,
+                        "lethal" => Poison.Lethal,
+                        _ => Poison.Regular,
+                    };
+
+                    target.ApplyPoison(owner ?? target, poison);
+                    break;
+                }
+
+                default:
+                    target.Paralyze(TimeSpan.FromSeconds(seconds));
+                    target.FixedEffect(0x376A, 6, 1);
+                    target.PlaySound(0x204);
+                    break;
+            }
+
+            if (owner != null && owner != target)
+            {
+                owner.DoHarmful(target);
+            }
+
+            CrucibleLog.Detail(
+                $"[Definition] Status effect: {effect} on {target.Name ?? "a mobile"} for {seconds} s.");
+
+            return 0;
+        }
+
+        //
+        // Meteor shower: starts the boss's crimson meteor over the target, or
+        // over the creature itself when nothing is wired. The effect owns its
+        // timer and its victim list, so the chain does not wait for it.
+        //
+        private int? RunMeteorShower(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Map map = owner?.Map;
+
+            if (map == null)
+            {
+                Warn(context, "ability.meteorShower needs a creature standing on a map.");
+                return 0;
+            }
+
+            Mobile target = Input<Mobile>(node, 1, context) ??
+                            context.Current as Mobile ??
+                            owner.Combatant as Mobile;
+
+            Point3D center = target != null && target.Map == map ? target.Location : owner.Location;
+
+            int cooldown = Math.Max(0, GetInt(node, "cooldown", 60));
+
+            if (context.Attachment != null &&
+                !context.Attachment.TryCooldown(node.Id, cooldown))
+            {
+                return 0;
+            }
+
+            int radius = Math.Max(1, GetInt(node, "radius", 2));
+            int ticks = Math.Max(1, GetInt(node, "ticks", 25));
+            int min = Math.Max(1, GetInt(node, "damageMin", 70));
+            int max = Math.Max(min, GetInt(node, "damageMax", 125));
+            int chance = Math.Max(0, Math.Min(100, GetInt(node, "fieldChance", 33)));
+            int life = Math.Max(1, GetInt(node, "fieldDuration", 25));
+            bool playersOnly = !Same(GetString(node, "targets"), "all");
+
+            new CrucibleMeteorShower(
+                owner,
+                center,
+                radius,
+                ticks,
+                min,
+                max,
+                chance,
+                life,
+                playersOnly);
+
+            CrucibleLog.Detail(
+                $"[Definition] Meteor shower: {ticks} ticks over {center}.");
+
+            return 0;
+        }
+
+        //
+        // Damage region: a rectangle of per-tick damage, built as a real Region
+        // so the engine's enter/exit hooks drive it, and unregistered when the
+        // duration runs out. Runtime regions are not saved, so nothing of it is
+        // left after a restart.
+        //
+        private int? RunDamageRegion(GraphNode node, GraphContext context)
+        {
+            Mobile owner = context.Creature ?? context.Subject;
+
+            Map map = owner?.Map;
+
+            if (map == null)
+            {
+                Warn(context, "region.damage needs a creature standing on a map.");
+                return 0;
+            }
+
+            int width = Math.Max(1, GetInt(node, "width", 4));
+            int height = Math.Max(1, GetInt(node, "height", 4));
+            int duration = Math.Max(1, GetInt(node, "duration", 60));
+            int interval = Math.Max(1, GetInt(node, "interval", 1));
+            int min = Math.Max(1, GetInt(node, "damageMin", 2));
+            int max = Math.Max(min, GetInt(node, "damageMax", 4));
+            bool playersOnly = !Same(GetString(node, "targets"), "all");
+            string message = GetString(node, "message");
+
+            var area = new Rectangle2D(
+                owner.X - width / 2,
+                owner.Y - height / 2,
+                width,
+                height);
+
+            new CrucibleDamageRegion(
+                map,
+                area,
+                owner,
+                min,
+                max,
+                playersOnly,
+                duration,
+                interval,
+                message);
+
+            CrucibleLog.Detail(
+                $"[Definition] Damage region: {width}x{height} at {owner.Location} for {duration} s.");
 
             return 0;
         }
@@ -2797,6 +3627,19 @@ namespace Server.Crucible.Frameworks.Prototyping
         public Mobile Killer { get; set; }
 
         public Mobile User { get; set; }
+
+        //
+        // The other mobile a damage event names: the one who dealt it.
+        // event.onGaveMelee puts the defender in User instead, because the
+        // subject of that graph is the attacker.
+        //
+        public Mobile Attacker { get; set; }
+
+        //
+        // The damage a damage event reports. Pre-modifier, so it is the
+        // number the engine raised, not the hit points the mobile lost.
+        //
+        public int Amount { get; set; }
 
         //
         // Set by the event attachment that started this run, so an action

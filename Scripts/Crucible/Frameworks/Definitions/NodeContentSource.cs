@@ -81,6 +81,40 @@ namespace Server.Crucible.Content
                     .Field("cooldown", "Cooldown (seconds, per player)", NodePropertyType.Number, "10")
                     .Field("hue", "Hue (0x.. or number)", NodePropertyType.Text, "0x35"));
 
+            nodes.Register(
+                new NodeDescriptor(
+                    "event.onDamaged",
+                    "Events",
+                    "Runs when the creature takes damage from any source.",
+                    false)
+                    .WithTitle("On Damaged")
+                    .Out("Out")
+                    .Out("Attacker", "mobile")
+                    .Out("Damage", "number")
+                    .Out("Creature", "creature"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "event.onSpellDamaged",
+                    "Events",
+                    "Runs when a spell damages the creature.",
+                    false)
+                    .WithTitle("On Spell Damaged")
+                    .Out("Out")
+                    .Out("Caster", "mobile")
+                    .Out("Damage", "number")
+                    .Out("Creature", "creature"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "event.onGaveMelee",
+                    "Events",
+                    "Runs when the creature's melee attack lands.",
+                    false)
+                    .WithTitle("On Gave Melee")
+                    .Out("Out")
+                    .Out("Target", "mobile"));
+
             // ---------------- creatures ----------------
 
             nodes.Register(
@@ -256,6 +290,24 @@ namespace Server.Crucible.Content
                     .Field("rarity", "Rarity (1-11)", NodePropertyType.Number, "8"));
 
             // ---------------- abilities ----------------
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "ability.castSpell",
+                    "Abilities",
+                    "Casts a named spell as the creature, on a cooldown.",
+                    false)
+                    .WithTitle("Cast Spell")
+                    .In("In")
+                    .Out("Out")
+                    .Field(
+                        "spell",
+                        "Spell name (e.g. Fireball or FireballSpell)",
+                        NodePropertyType.Text,
+                        string.Empty,
+                        true)
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "10")
+                    .Field("hitsPercent", "Only below % of hits (0 = always)", NodePropertyType.Number, "0"));
 
             nodes.Register(
                 new NodeDescriptor(
@@ -510,6 +562,124 @@ namespace Server.Crucible.Content
 
             nodes.Register(
                 new NodeDescriptor(
+                    "world.teleport",
+                    "World",
+                    "Moves a creature to a fixed point on a facet.",
+                    false)
+                    .WithTitle("Teleport")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Field("map", "Facet (empty = the same one)", NodePropertyType.Text)
+                    .Field("x", "X", NodePropertyType.Number, "0")
+                    .Field("y", "Y", NodePropertyType.Number, "0")
+                    .Field("z", "Z", NodePropertyType.Number, "0"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "world.fireField",
+                    "World",
+                    "Lays a line of unsaved fire tiles that burn what stands on them.",
+                    false)
+                    .WithTitle("Fire Field")
+                    .In("In")
+                    .Out("Out")
+                    .Out("Fields", "ref")
+                    .Field("length", "Tiles in the line", NodePropertyType.Number, "3")
+                    .Field("duration", "Seconds on fire", NodePropertyType.Number, "25")
+                    .Field("damageMin", "Damage min (per second)", NodePropertyType.Number, "2")
+                    .Field("damageMax", "Damage max (per second)", NodePropertyType.Number, "4")
+                    .Choice("targets", "Targets", "players", "players", "all")
+                    .Choice("direction", "Direction", "south", "south", "east"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "ability.fireColumn",
+                    "Abilities",
+                    "Lays a line of fire tiles towards the creature's target, with a screen flash.",
+                    false)
+                    .WithTitle("Fire Column")
+                    .In("In")
+                    .Out("Out")
+                    .Out("Fields", "ref")
+                    .Field("length", "Tiles in the column", NodePropertyType.Number, "8")
+                    .Field("duration", "Seconds on fire", NodePropertyType.Number, "28")
+                    .Field("damageMin", "Damage min (per second)", NodePropertyType.Number, "2")
+                    .Field("damageMax", "Damage max (per second)", NodePropertyType.Number, "4")
+                    .Choice("targets", "Targets", "players", "players", "all")
+                    .Field("flash", "Screen flash", NodePropertyType.Boolean, "true")
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "30"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "ability.meteorShower",
+                    "Abilities",
+                    "Calls the crimson meteor down on a target: a tick sequence with one damage pulse.",
+                    false)
+                    .WithTitle("Meteor Shower")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Field("radius", "Box half-width (tiles)", NodePropertyType.Number, "2")
+                    .Field("ticks", "Ticks (250 ms each)", NodePropertyType.Number, "25")
+                    .Field("damageMin", "Damage min", NodePropertyType.Number, "70")
+                    .Field("damageMax", "Damage max", NodePropertyType.Number, "125")
+                    .Field("fieldChance", "Fire tile chance (%)", NodePropertyType.Number, "33")
+                    .Field("fieldDuration", "Fire tile seconds", NodePropertyType.Number, "25")
+                    .Choice("targets", "Targets", "players", "players", "all")
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "60"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "ability.gaze",
+                    "Abilities",
+                    "Freezes a target in stone for a while when the creature has line of sight to it.",
+                    false)
+                    .WithTitle("Gaze")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Field("duration", "Seconds frozen", NodePropertyType.Number, "8")
+                    .Field("chance", "Chance (%)", NodePropertyType.Number, "50")
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "45")
+                    .Choice("targets", "Targets", "players", "players", "all"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "ability.statusEffect",
+                    "Abilities",
+                    "Paralyzes, freezes or poisons a target for a while.",
+                    false)
+                    .WithTitle("Status Effect")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Choice("effect", "Effect", "paralyze", "paralyze", "freeze", "poison")
+                    .Field("duration", "Seconds", NodePropertyType.Number, "5")
+                    .Choice("poison", "Poison level", "regular", "lesser", "regular", "greater", "deadly", "lethal")
+                    .Field("chance", "Chance (%)", NodePropertyType.Number, "100")
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "0"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "region.damage",
+                    "World",
+                    "Marks a rectangle that damages whatever stands in it, then removes itself.",
+                    false)
+                    .WithTitle("Damage Region")
+                    .In("In")
+                    .Out("Out")
+                    .Field("width", "Width (tiles)", NodePropertyType.Number, "4")
+                    .Field("height", "Height (tiles)", NodePropertyType.Number, "4")
+                    .Field("duration", "Seconds it exists", NodePropertyType.Number, "60")
+                    .Field("interval", "Seconds between hits", NodePropertyType.Number, "1")
+                    .Field("damageMin", "Damage min", NodePropertyType.Number, "2")
+                    .Field("damageMax", "Damage max", NodePropertyType.Number, "4")
+                    .Choice("targets", "Targets", "players", "players", "all")
+                    .Field("message", "Message on each hit", NodePropertyType.Text));
+
+            nodes.Register(
+                new NodeDescriptor(
                     "world.sign",
                     "World",
                     "Places a sign with text.",
@@ -551,12 +721,12 @@ namespace Server.Crucible.Content
                 new NodeDescriptor(
                     "flow.delay",
                     "Flow",
-                    "Runs its output after a delay.",
+                    "Runs its output after a delay, never shorter than one second.",
                     false)
                     .WithTitle("Delay")
                     .In("In")
                     .Out("Out")
-                    .Field("seconds", "Seconds", NodePropertyType.Number, "1"));
+                    .Field("seconds", "Seconds (minimum 1)", NodePropertyType.Number, "1"));
 
             nodes.Register(
                 new NodeDescriptor(

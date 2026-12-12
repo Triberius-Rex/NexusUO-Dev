@@ -75,13 +75,13 @@ it is upstream drift. The method, the commands, the limits and the way to repeat
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,817 files (6,370 `.cs`) |
+| Our tree | 6,818 files (6,371 `.cs`) |
 | Identical paths | 6,327 |
-| Paths that differ | **510** = 7.9 %: 401 new, 89 modified, 20 removed |
-| `.cs` paths that differ | **352** of 6,097 = 5.8 % |
+| Paths that differ | **511** = 7.9 %: 402 new, 89 modified, 20 removed |
+| `.cs` paths that differ | **353** of 6,098 = 5.8 % |
 | Engine core (`Server/`) | **15 `.cs`**: 14 modified (+680/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.26 %** |
-| Lines in new files | +396,068 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **65.9 %** of every new line |
+| Lines in new files | +397,655 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **65.6 %** of every new line |
 
 Read the last row first. Strip the spawn XML and the favicon and the fork is about 128,000 lines of
 code, tools and documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths

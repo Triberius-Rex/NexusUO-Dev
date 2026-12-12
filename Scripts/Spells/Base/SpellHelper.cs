@@ -1300,6 +1300,7 @@ namespace Server.Spells
             {
                 bc.OnHarmfulSpell(from);
                 bc.OnDamagedBySpell(from);
+                EventSink.InvokeMobileSpellDamaged(bc, from, iDamage);
             }
         }
 
@@ -1388,6 +1389,7 @@ namespace Server.Spells
             {
                 c.OnHarmfulSpell(from);
                 c.OnDamagedBySpell(from);
+                EventSink.InvokeMobileSpellDamaged(c, from, iDamage);
             }
         }
 
@@ -1521,6 +1523,7 @@ namespace Server.Spells
                 {
                     bc.OnHarmfulSpell(m_From);
                     bc.OnDamagedBySpell(m_From);
+                    EventSink.InvokeMobileSpellDamaged(bc, m_From, m_Damage);
                 }
 
                 if (target != null)

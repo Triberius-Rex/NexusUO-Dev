@@ -65,6 +65,17 @@ namespace Server
 		Mobile moved,
 		Point3D oldLocation);
 
+	//
+	// Damage and melee observation, added for the graph's damage events.
+	// Raised once per event for every mobile in the world, so a handler
+	// must return at once when its mobile carries no graph.
+	//
+	public delegate void MobileDamagedEventHandler(Mobile m, Mobile from, int amount);
+
+	public delegate void MobileSpellDamagedEventHandler(Mobile m, Mobile from, int amount);
+
+	public delegate void MobileGaveMeleeEventHandler(Mobile attacker, Mobile defender);
+
 	public delegate void ContainerDroppedToEventHandler(ContainerDroppedToEventArgs e);
 
 	public delegate void MultiDesignQueryHandler(MultiDesignQueryEventArgs e);
@@ -444,6 +455,9 @@ namespace Server
 		public static event MobileDeathEventHandler MobileDeath;
 		public static event MobileDoubleClickEventHandler MobileDoubleClick;
 		public static event MobileMovementEventHandler MobileMovement;
+		public static event MobileDamagedEventHandler MobileDamaged;
+		public static event MobileSpellDamagedEventHandler MobileSpellDamaged;
+		public static event MobileGaveMeleeEventHandler MobileGaveMelee;
 		public static event ContainerDroppedToEventHandler ContainerDroppedTo;
 		public static event MultiDesignQueryHandler MultiDesign;
 
@@ -558,6 +572,33 @@ namespace Server
 			Point3D oldLocation)
 		{
 			MobileMovement?.Invoke(observer, moved, oldLocation);
+		}
+
+		//
+		// Raised beside Mobile.OnDamage, after the virtual has run, with the
+		// amount the mobile was actually damaged for.
+		//
+		public static void InvokeMobileDamaged(Mobile m, Mobile from, int amount)
+		{
+			MobileDamaged?.Invoke(m, from, amount);
+		}
+
+		//
+		// Raised wherever the engine calls BaseCreature.OnDamagedBySpell, so
+		// the graph sees exactly the damage the engine itself treats as spell
+		// damage.
+		//
+		public static void InvokeMobileSpellDamaged(Mobile m, Mobile from, int amount)
+		{
+			MobileSpellDamaged?.Invoke(m, from, amount);
+		}
+
+		//
+		// Raised from one melee hit, beside BaseCreature.OnGaveMeleeAttack.
+		//
+		public static void InvokeMobileGaveMelee(Mobile attacker, Mobile defender)
+		{
+			MobileGaveMelee?.Invoke(attacker, defender);
 		}
 
 		public static void InvokeContainerDroppedTo(ContainerDroppedToEventArgs e)

@@ -200,14 +200,14 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
 
 - **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made that day: 6,436 paths,
   6,097 `.cs`. It has not moved since the November import, so every difference is ours.
-- **Our tree:** `30e527f` plus the staged documentation: 6,817 paths, 6,370 `.cs`.
-- **Paths that differ:** 510 = 7.9 % — 401 new, 89 modified, 20 removed. 6,327 identical.
-- **`.cs` that differ:** 352 of 6,097 = 5.8 %.
+- **Our tree:** `30e527f` plus the staged documentation: 6,818 paths, 6,371 `.cs`.
+- **Paths that differ:** 511 = 7.9 % — 402 new, 89 modified, 20 removed. 6,327 identical.
+- **`.cs` that differ:** 353 of 6,098 = 5.8 %.
 - **Engine core:** **15 `.cs`** — fourteen modified at **+680/−40**, plus `LoginThrottle.cs`
   (168 lines, new) — and `Server.csproj` with it: 16 paths, **0.26 %** of upstream's `.cs`.
   `Server/Main.cs` is +462/−22 of the churn; the history commit's own part is +2/−2 for the
   shard-feed console writer.
-- **Lines in new files:** 396,068, of which `Spawns/AccurateSpawn.xml` is 261,017 (65.9 %).
+- **Lines in new files:** 397,655, of which `Spawns/AccurateSpawn.xml` is 261,017 (65.6 %). The total was re-summed after the node-vocabulary change on the same day: six new files under `Scripts/Crucible/Frameworks/Prototyping/` gained 893 lines between them (302 for the combat events and `ability.castSpell`, 169 for `CrucibleFireField.cs`, 205 for `CrucibleMeteorShower.cs`, 217 for `CrucibleDamageRegion.cs`), and the later node passes added 694 lines to `PrototypeGraph.cs` and `NodeContentSource.cs` (175, then 402, then 117). No path changed bucket.
 - **Outside those trees:** 44 new `.cs` beyond Crucible, factions and tests; 59 modified `.cs`
   outside `Server/`.
 - **What moved since the 2026-12-11 pass:** 21 new paths — the agent bridge and command box

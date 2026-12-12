@@ -21,7 +21,7 @@ working.
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | Graph parse, build pass and event interpreter; `NodeIds` and `VerifyRegistry` compare that id list with the ledger |
 | `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs` | The node ledger: every node's id, title, pins, properties, labels and defaults |
 | `Server/Crucible/Frameworks/Definitions/NodeModel.cs` | `NodeDescriptor`, `NodePinDescriptor`, `NodePropertyDescriptor` and their types |
-| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraphAttachment.cs` | Binds `onDeath`/`onThink`/`onDoubleClick`/`onProximity`; owns the think timer |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraphAttachment.cs` | Binds every event node - death, think, double-click, proximity and the three combat events; owns the think timer |
 | `Scripts/Crucible/Frameworks/Prototyping/UniqueSpawns.cs` | Keeps one instance of a `unique` definition alive: spawned at world load, replaced after death |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendor.cs` | Data-driven vendor: buy/sell catalogue lives on the instance and is serialized |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendorCommands.cs` | `[VendorStock` editor for that catalogue |
@@ -95,7 +95,7 @@ working.
   **World presence** group for creatures: unique, facets, respawn delay (see
   **Unique definitions**).
 - **Behaviour graph**: the palette is read from `/api/proto/nodes` when the page
-  opens, so it lists exactly the nodes the shard can execute - 38 ids across
+  opens, so it lists exactly the nodes the shard can execute - 49 ids across
   Events / Creatures / Items / Abilities / Stats / Equipment / Loot / Vendors /
   World / Flow / Values - with pan, wheel zoom, draggable nodes, exec/data pins,
   drag-to-wire and node delete. The page holds no node table of its own; see
@@ -171,12 +171,14 @@ wiring is needed: dropping one of these nodes in is the entire authoring step.
 | `loot.gold` | `Gold` rolled into the backpack |
 | `vendor.catalogue` | A whole `PrototypeVendor` catalogue: a table of stock lines (type, price, restock, stack) and a table of buy-backs |
 
-**Event pass** - `event.onDeath`, `event.onThink` and `event.onDoubleClick` start
-an exec chain when the event fires. Every node works in a chain:
+**Event pass** - `event.onDeath`, `event.onThink`, `event.onDoubleClick`,
+`event.onProximity`, `event.onDamaged`, `event.onSpellDamaged` and
+`event.onGaveMelee` start an exec chain when the event fires. Every node works
+in a chain:
 
 | Family | Nodes | Behaviour |
 | --- | --- | --- |
-| Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity` | Seed Corpse/Killer/Creature, Self, User/Mover, then follow exec pin 0; `onProximity` also says one of its own lines |
+| Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity`, `onDamaged`, `onSpellDamaged`, `onGaveMelee` | Seed Corpse/Killer/Creature, Self, User/Mover, Attacker/Damage or Target, then follow exec pin 0; `onProximity` also says one of its own lines |
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition id and place it near the subject; the creature(s) become the output ref and `Current` |
 | | `creature.identity`, `creature.taming`, `creature.tribe` | Same as the build pass, but on the wired target |
 | Items | `item.create`, `item.resource` | Type, amount, hue, name; `item.create` also chooses where it lands, within three tiles or in the corpse |
@@ -186,9 +188,9 @@ an exec chain when the event fires. Every node works in a chain:
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Same setters as the build pass; `ai` sets `AI`, `FightMode`, `RangePerception` |
 | Equipment | `weapon.config`, `armor.config` | Damage/skill/slayer on a `BaseWeapon`; rating and durability on a `BaseArmor` |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | Against the wired creature, or the current one |
-| Abilities | `ability.powerWordKill`, `ability.summonAdds` | Boss abilities lifted from `LordSoth`: a radius kill with FX, and a summon of any creature pool. See **Abilities** below. |
-| World | `world.door`, `world.trap`, `world.sign` | `BaseDoor` (locked, key value), `BaseTrap` (damage, passive, reset), sign text |
-| Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/False pins, `Timer.DelayCall` continuation, percent gate, Body/Done over an enumerable |
+| Abilities | `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Boss abilities lifted from the bosses: a radius kill with FX, a summon of any creature pool, the Stygian Dragon's lava line and meteor shower, and Medusa's petrifying gaze, plus the timed conditions (paralyze, freeze, poison) the spells and fields apply. See **Abilities** below. |
+| World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | `BaseDoor` (locked, key value), `BaseTrap` (damage, passive, reset), sign text, a line of unsaved fire tiles (`CrucibleFireField`) that burn once a second then delete themselves, `MoveToWorld` to a fixed point, and a timed damage rectangle (`CrucibleDamageRegion`) |
+| Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/False pins, `Timer.DelayCall` continuation (never under one second), percent gate, Body/Done over an enumerable |
 | Values | `value.random`, `value.constant` | Pure; evaluated when a wired input reads them |
 
 Data pins are pull-based: a ref/number/bool input with an edge reads the source
@@ -222,16 +224,18 @@ pin 1 carries the mover.
 
 ### Abilities
 
-Two nodes were extracted from `Scripts/Custom/DeathKnight/LordSoth.cs` so the
-behaviour is authorable instead of living inside one boss class. They run in the
-event pass only - a definition reaches them from `event.onThink`,
-`event.onDeath` or `event.onDoubleClick` - and both are gated by a per-creature,
-per-node cooldown kept on `PrototypeGraphAttachment` (a
+Three nodes, and only three. Two were extracted from
+`Scripts/Custom/DeathKnight/LordSoth.cs` so the behaviour is authorable instead
+of living inside one boss class; the third is the survey's first ranked
+candidate. They run in the event pass only - a definition reaches them from
+`event.onThink`, `event.onDeath` or `event.onDoubleClick` - and all three are
+gated by a per-creature, per-node cooldown kept on `PrototypeGraphAttachment` (a
 `Dictionary<string, DateTime>`, pruned at 64 entries, runtime only, so a restart
 makes an ability ready again).
 
 | Node | Props | Effect |
 | --- | --- | --- |
+| `ability.castSpell` | `spell`, `cooldown`, `hitsPercent` | Resolves the named spell through `SpellRegistry` and casts it as the creature. `FireballSpell` and `Fireball` both resolve, the second through a scan of `SpellRegistry.Types` when the full-name lookup misses. A name that does not resolve, or a cast that does not start (mana, a busy cast), warns instead of failing silently. |
 | `ability.powerWordKill` | `radius`, `damageMin`, `damageMax`, `cooldown`, `hitsPercent`, `targets`, `hue`, `message` | Skips staff and, unless `targets` is `all`, non-players; sends `message` to each victim, `DoHarmful`, head particles, `Damage(RandomMinMax(min, max))`. |
 | `ability.summonAdds` | `types`, `min`, `max`, `radius`, `cap`, `cooldown`, `hitsPercent`, `sound` | Raises `min`-`max` creatures from a comma list of class names and/or definition ids, sets `Team` from the summoner, gives them `Combatant`, and does nothing while `cap` matching creatures are already within 10 tiles. An empty list warns instead of summoning a default; an entry that resolves to an item or nothing is skipped. The old `ability.summonUndead` id is still accepted. |
 
@@ -241,10 +245,16 @@ makes an ability ready again).
 - `types` entries go through `CreateEntity`, so an encyclopedia definition id
   works as well as a class name.
 - `hue` and `sound` accept `0x` hex or decimal through `GetHue`.
+- `castSpell` starts the cast and nothing more. A targeted spell asks its caster
+  for a target after the cast delay, and the creature's AI supplies it on its
+  next think (`MageAI.ProcessTarget`); a definition whose AI never processes a
+  target leaves the cursor on the creature, so a caster wants a mage AI from
+  `creature.ai`. Nothing here scales the spell: damage follows its circle, its
+  formula and the caster's skills, which is what `creature.skills` is for.
 - These nodes are not in `_declarative`, so placing one without wiring an event
-  does nothing.
+does nothing.
 
-These two are the entire ability vocabulary on purpose. **`node-survey.md`** is
+Three abilities is the whole vocabulary on purpose. **`node-survey.md`** is
 the survey behind that choice: it walks `Scripts/` and sorts every behavioural
 mechanism into already-data-addressable (`SpecialAbility`, `WeaponAbility`,
 `AreaEffect` - reached by name through `DefinitionSpawner.Apply*`), worth a node
@@ -253,6 +263,66 @@ region damage, teleport), and per-boss state machine (fourteen timer-heavy boss
 files that the graph cannot express yet). Read it before adding an ability node:
 the most common mistake is wrapping a registry that definitions can already
 reach.
+
+### Damage and melee events
+
+Three event nodes observe combat the graph does not own, through hooks added
+beside the engine's own virtuals:
+
+| Node | Raised from | Pins |
+| --- | --- | --- |
+| `event.onDamaged` | `Mobile.Damage`, right after `OnDamage(amount, from, willKill)`, so every source counts: a weapon, a spell, poison, a field, a trap | Attacker (can be null), Damage, Creature |
+| `event.onSpellDamaged` | Every place `SpellHelper.Damage` calls `BaseCreature.OnDamagedBySpell`: the instant path in both overloads, and `SpellDamageTimerAOS` | Caster, Damage, Creature |
+| `event.onGaveMelee` | `BaseWeapon.OnHit`, beside `BaseCreature.OnGaveMeleeAttack` | Target |
+
+- The hooks are `EventSink.MobileDamaged`, `MobileSpellDamaged` and
+  `MobileGaveMelee`. They fire for every mobile in the world, so each handler
+  leaves after one dictionary lookup when the mobile carries no graph;
+  `PrototypeGraphEvents` reads its own registry, which `OnAttach` fills.
+- `Damage` is the number the engine raised, before the target's own modifiers,
+  not the hit points the mobile lost. A field that ticks every second raises
+  `event.onDamaged` every tick, so a reactive chain has to gate itself with
+  `flow.chance`, a cooldown, or `hitsPercent`.
+- `onSpellDamaged` mirrors the engine exactly. The plain `SpellDamageTimer`
+  damages without calling `OnDamagedBySpell`, so that path raises only
+  `onDamaged`.
+- `onGaveMelee` fires for the creature that swung, so its graph is the
+  attacker's and the defender is the pin. A player's swing raises the hook too
+  and is ignored, because a player carries no graph.
+- A fatal hit raises `onDamaged` first and `onDeath` after the kill, so a
+  chain that must run once per death belongs on `onDeath`, not on
+  `onDamaged`.
+- **A chain cannot re-enter itself through damage.** Damage raised inside a
+  chain starts a brand new `GraphContext`, so `MaxChainSteps` cannot see the
+  loop: the new context begins at step 0, and a chain that damages its own
+  creature would recurse until the stack died. `PrototypeGraphAttachment`
+  therefore runs one chain at a time: a combat event (`onDamaged`,
+  `onSpellDamaged`, `onGaveMelee`) raised while that attachment's own chain is
+  still running is skipped, and the skip is reported on the console rather
+  than at detail level: the first one prints at once, later ones are batched
+  into one line per five seconds with a count, so a fight does not print a line
+  per hit. The line is
+  `[Definition] <id>: event.onDamaged skipped; the chain that caused it is
+  still running.` Two creatures that
+  answer each other's damage are covered by the same rule, because each raise
+  arrives while its own chain runs. Death, think, double-click and proximity
+  are not gated, because they cannot loop through damage. Chains can still
+  nest across creatures (A damages B, B's chain damages C), so a static depth
+  cap of 32 stops that with one console line. The guard is in memory only, so
+  restarts and unloads need nothing.
+- **A delayed step is a new event, not part of the chain that scheduled it.**
+  `flow.delay` hands its output to `Timer.DelayCall`, which runs after the
+  current chain has ended, so the guard is already released and a zero delay
+  would turn a self-damaging chain into a loop that runs once per timer tick,
+  with a fresh `GraphContext` each time. The delay therefore has a floor of one
+  second (`PrototypeGraph.MinDelaySeconds`), the same floor `event.onThink`
+  applies. The floor bounds the rate; it does not stop the repetition, so a
+  chain that damages its own creature through a delay keeps going once a second
+  until the creature dies or the definition changes.
+- Raising from `Mobile.Damage` rather than from `OnDamage` overrides was the
+  decision: six dozen classes override `OnDamage` and some do not call the
+  base, so a hook there would miss exactly the creatures with custom damage
+  code. `Damage` is the one method every source passes through.
 
 Every build can report what it applied (`[Definition] Stats: hits 100-200 -> 173.`,
 `[Definition] Loot: UltraRich x30 at 100% -> 30 item(s).`), but those lines are
@@ -624,6 +694,25 @@ that the item was moved to Felucca 0,0.
 Rejected: attaching the graph to the corpse instead. The corpse is an `Item`
 made by the kill, and item graphs have no event binding.
 
+### Mirror Image is the spell, and there is no sequence node
+
+Decided 2026-12-12, at the author's request, after the survey's ranked list was
+built out.
+
+`ability.mirrorImage` (survey #8) is **not** a node. Travesty's `OnDamage`
+(`Scripts/Mobiles/Bosses/Travesty.cs:121-128`) rolls 10 %, then casts
+`Spells.Ninjitsu.MirrorImage` on itself. `ability.castSpell` casts that spell on a
+creature already, so a definition writes `event.onDamaged -> flow.chance ->
+ability.castSpell` with `spell: MirrorImage` and gets relatively the same
+behaviour. What the composition does not copy is the random 20-45 s gap; the node
+takes one cooldown number.
+
+The sequence/phase primitive (survey #9) is **left alone by decision**. The
+survey's reasons stand: `flow.delay` carries no state between steps,
+`TryCooldown` has no group key, and the fourteen timer-heavy bosses need both.
+Nothing is scheduled for it, and no boss behaviour is blocked by its absence
+that a definition could not approximate.
+
 ## Verification
 
 - **Node registry unification, 2026-12-11.** `NodeModel.cs` gained the node
@@ -872,6 +961,46 @@ made by the kill, and item graphs have no event binding.
 - `item.artifact`, `armor.config`, `world.trap` and `world.sign` set whichever
   property the type exposes and warn when it does not; they are best-effort
   rather than schema-checked, and the editor does not validate them.
+- `ability.gaze` copies Medusa's gorgon-lens deflection: a worn helm, shield,
+  neck or ear item with `GorgonLenseCharges` blocks the gaze at its grade's rate
+  (enhanced 100 %, regular 50 %, limited 15 %), spends one charge and sends
+  Medusa's own messages. A shield is a `BaseArmor` in this tree, so its
+  `TwoHanded` slot is read by the armour case. One difference: Medusa sends
+  "your lenses crumble" to every mobile whose charges reach zero, including one
+  that never had lenses; this sends it only when a lens deflected or failed.
+- `ability.gaze` still thaws its victim with a plain `Timer.DelayCall`, so it
+  cannot tell a mobile it froze from one another system froze: the timer clears
+  `Frozen` either way. It adds and removes `BuffIcon.MedusaStone`, as Medusa does
+  for a player, but no client was online to see the icon.
+- `ability.statusEffect`: the paralyze buff icon is not this node's work.
+  `PlayerMobile.Paralyzed` adds and removes `BuffIcon.Paralyze` itself, so a
+  paralysed player sees it the same way the spell does; `Poison`'s own timer adds
+  `BuffIcon.Poison`; a plain `Freeze` shows no buff, because the shard has none
+  for it. Poison still ignores the caster's Poisoning skill, and freeze does not
+  stop attacks.
+- `region.damage` builds a real `Region` at run time, so it is not saved and it
+  loses to a higher-priority region (a town, a guard zone) in `Region.Find`: the
+  constructor's scan covers whoever is already inside, but a mobile that walks in
+  later depends on that region priority. Nothing removes it early except its own
+  duration, which is the only handle the node gives back.
+- `ability.meteorShower` fixes its victim list at the first tick, like the boss's
+  version: walking out does not save you and walking in late is safe. Its fire
+tiles are `CrucibleFireField`, so they stack with a fire field on the same tile.
+- `ability.fireColumn` aims at the creature's `Combatant` and falls back to the way
+  it faces, so a creature with no combatant lays the line in whatever direction
+  its AI left it facing. It takes its tile list from `CrucibleFireField`, so the
+  stacking rule above applies to it too. Its `flash` was not seen on a client:
+  the probe had none.
+- `world.teleport` moves the mobile and nothing else: it does not check that the
+  point has a floor, does not touch the region, and does not send the teleport
+  effect a spell does. `x`, `y` and `z` are world coordinates on the named facet,
+  and an unknown facet name is a warning, not a save error.
+- `world.fireField` has no art choice: `direction` only picks between the two
+tile ids the Stygian Dragon's floor uses (`0x398C` running south, `0x3996`
+running east). Fields laid on the same tile stack, and every copy burns on its
+own timer, so a chain that fires twice on one spot doubles the damage there.
+The tiles are never saved; a copy restored from an old save deletes itself in
+`Deserialize` instead of burning forever without a timer.
 - Think is a fixed interval per attachment with no throttling across creatures.
 - Capabilities are id-only; the parameter schema (threshold, cooldown, radius,
   damage, message, particles) is not implemented.
@@ -925,6 +1054,199 @@ made by the kill, and item graphs have no event binding.
   delay spawns the replacement immediately.
 - `uniqueDelay` is whole seconds: no time-of-day window, no per-facet point, and
   no announcement when the unique appears.
+
+- **Damage events and `ability.castSpell`, 2026-12-12.** `EventSink` gained
+  `MobileDamaged`, `MobileSpellDamaged` and `MobileGaveMelee`; the raises are in
+  `Mobile.Damage`, in the three `SpellHelper.Damage` sites that call
+  `OnDamagedBySpell`, and in `BaseWeapon.OnHit`; `PrototypeGraph` gained four
+  node ids and `PrototypeGraphAttachment` three runners and three handlers.
+  Built with the shard stopped (`shutdown.request`, save then exit), to the
+  repository root: **0 errors, 0 warnings** in 35.6 s. Started the shard again
+  and read `[ContentRegistry] 6887 descriptor(s), 25205 reference(s), 42
+  node(s), 0 error(s), 0 warning(s) from 7 source(s).` with no `[NodeRegistry]`
+  line after it, so `VerifyRegistry` found no drift. Signed in as a Seer and
+  read `GET /api/proto/nodes`: **200, 30,125 bytes, `count` 42,
+  `coverage {"ok":true,"problems":[]}`**; `ability.castSpell` carried `spell`
+  as a required text field with `cooldown` 10, `event.onDamaged` and
+  `event.onSpellDamaged` carried Attacker/Caster (`mobile`), Damage (`number`)
+  and Creature (`creature`), and `event.onGaveMelee` carried Target (`mobile`).
+  A definition that used the new nodes (`event.onDamaged -> item.create` and
+  `event.onThink -> ability.castSpell` with `spell: Heal`) saved **200** with no
+  warnings and deleted **200** with its revision token, so validation reads the
+  new descriptors; the file is gone and only its history snapshot remains.
+- **Not verified at run time (superseded the same day; see the next block):**
+  no creature was spawned, hit, or made to cast when that line was written.
+- **In a running world, 2026-12-12.** A temporary probe script ran on the dev
+  shard with no player online. It activated the sector around Trammel
+  3503,2569 first (creatures only think in an active sector), spawned three
+  definitions, and deleted them and their corpses afterwards. Two Orcs each
+  carried `event.onDamaged` chains (`ability.powerWordKill` and `item.create`),
+  a `event.onSpellDamaged` chain and a `event.onGaveMelee` chain, and were set
+  to fight each other; a third creature carried
+  `event.onThink -> ability.castSpell` with `MagicArrow`. In 40 s:
+  - `event.onDamaged` created 19 items, from sword hits and from the radius
+    kills the chains fired;
+  - `event.onGaveMelee` created 10, one per landed melee hit in the duel;
+  - `event.onSpellDamaged` created 5: one from a direct `SpellHelper.Damage`
+    call and four from arrows the caster's node landed;
+  - `ability.castSpell` started the cast (`state Casting`), spent mana
+    (185 -> 169 -> 166) and its arrow damaged the target. A think that landed
+    while a cast was running printed
+    `[Definition] ability.castSpell: MagicArrow did not start (mana, a busy
+    cast or a dead caster).`, so the failure path was seen too;
+  - the re-entrancy guard held: the two Orcs answered damage with damage for
+    the whole run, and the shard neither crashed nor looped. In that build the
+    skip was a `CrucibleLog.Detail` line, so nothing was printed; the next block
+    made it visible and proved it fires.
+  - **The first attempt showed why the AI rule matters.** With `Mage` as the
+    caster's base type the cast stayed in `Sequencing` with the cursor waiting:
+    `Mage` is a town vendor (`AI_Vendor`), so no AI processed the target and no
+    mana was spent. The same node on `OrcishMage` (`AI_Mage`) cast, spent mana
+    and hit.
+  - **Not measured:** the hook cost. No timing was taken with and without the
+    three subscriptions, and no run had more than three graph creatures.
+- **The guard's skip, seen on the console, 2026-12-12.** The skip is a console
+  line now, not a detail line: the first prints at once, later ones are batched
+  to one line per five seconds with a count. Built with the shard stopped: **0
+  errors, 0 warnings**. A temporary probe spawned two Orcs that each carried
+  `event.onDamaged -> ability.powerWordKill` and `-> item.create`, then damaged
+  one of them once. With no verbose flag the console printed exactly:
+  `[Definition] nx-probe-a: event.onDamaged skipped; the chain that caused it
+  is still running.` The run made exactly **two** items, one from each chain,
+  and the game thread did not stall, so the second creature's chain came back
+  to the first one and was refused there. The probe and its two definitions
+  were deleted afterwards, and the world was left without them.
+- **Delay floor, 2026-12-12.** `flow.delay` now raises any value below one
+  second to `PrototypeGraph.MinDelaySeconds` (1.0), and the descriptor's label
+  reads `Seconds (minimum 1)`. Built with the shard stopped: **0 errors, 0
+  warnings**; the running shard reported `42 node(s), 0 error(s)` and
+  `GET /api/proto/nodes` still answers with the new label. No definition in
+  `Encyclopedia/` uses `flow.delay`, so no chain was run through the floor:
+  **nothing was timed at run time.**
+- **Fire field in a running world, 2026-12-12.** `world.fireField` places a line
+  of tiles whose item is new: `CrucibleFireField` in
+  `Scripts/Crucible/Frameworks/Prototyping/`. `StygianDragon.FireField` was the
+  model but it only hurts players and player-controlled pets, which is right for
+  a boss and wrong for a general hazard, so the new item hurts whatever its
+  owner can harm and keeps that narrow mode behind `targets: players`. Both are
+  unsaved; the new one deletes itself in `Deserialize`, so a save that catches a
+  field down cannot leave a silent tile burning forever.
+  Built with the shard stopped (`shutdown.request`, save then exit): **0 errors,
+  0 warnings** in 10.4 s. The running shard printed
+  `[ContentRegistry] 6887 descriptor(s), 25205 reference(s), 43 node(s), 0
+  error(s), 0 warning(s) from 7 source(s).` and no `[NodeRegistry]` line, so
+  `VerifyRegistry` found no drift. Signed in as a Seer and read
+  `GET /api/proto/nodes`: **200, 31,458 bytes, `count` 43,
+  `coverage {"ok":true,"problems":[]}`**, with `world.fireField` in the World
+  family carrying `length`, `duration`, `damageMin`, `damageMax`, a `targets`
+  choice of `players`/`all`, a `direction` choice of `south`/`east` and a
+  `Fields` ref output.
+  A temporary probe (no player online) activated the sector around Trammel
+  3499,2567 and spawned one definition: an `Orc` with 5,000 hits carrying
+  `event.onThink` (3 s) -> `world.fireField` (`length` 3, `duration` 25,
+  `damageMin` 2, `damageMax` 4, `targets` all). A plain `Orc` with 5,000 hits,
+  frozen, stood one tile south of it, on the line. Over 24 s:
+  - the field count went 6, 6, 9, 9, 12, 15, 15, 18, 21, 21, 24, 27, so the think
+    node laid a new three-tile line every three seconds;
+  - the standing Orc's hits fell **5000 -> 4708** (about 14 a second, more than
+    one tile's 2-4 because the lines overlap), and **4656** by the last sample at
+    31 s;
+  - tiles began to expire after their 25 s: the count was 27 at 24 s and 24 at
+    31 s, and the probe's own lookup through `GetMobilesInRange(0)` found a
+    mobile on the tile it stood on;
+  - the damage came from the item's timer, not from a direct call: an earlier
+    probe iteration that stood the Orc one tile outside the line took no damage
+    at all while the same tiles were alive.
+  The probe definition and its `.json` were deleted afterwards, the tree was
+  rebuilt and the shard started again: 43 nodes, no drift, no leftover tile.
+  - **Not measured:** what `SpellHelper.AdjustField` does when the line lands on
+    a wall or a staircase, the cost of many fields at once, and the `players`
+    mode, which the run did not use (it had no player character).
+  - **Not verified:** that a player standing in the field sees the same damage
+    and the fire sound, and that a client renders the tiles; the probe read hits
+    and item counts only.
+- **Fire column and teleport in a running world, 2026-12-12.** Two more nodes
+  from the survey's ranked list: `ability.fireColumn` (#6, low once the hazard
+  tile existed) and `world.teleport` (half of #7). Built with the shard stopped:
+  **0 errors, 0 warnings** in 11.8 s; the running shard printed
+  `[ContentRegistry] 6889 descriptor(s), 25211 reference(s), 45 node(s), 0
+  error(s), 0 warning(s) from 7 source(s).` with no `[NodeRegistry]` line.
+  A temporary probe spawned two definitions beside a frozen `Orc` with 5,000
+  hits, three tiles south of the first:
+  - `nx-probe-col` (`Orc`, `event.onThink` every 4 s -> `ability.fireColumn`
+    with `length` 6, `duration` 20, damage 2-4, `targets` all, `flash` on,
+    `cooldown` 0) was frozen and given the target as its `Combatant`, so it
+    could not walk over and hit it. Its direction read `South`, the column
+    steps off its own tile first, and the target's tile carried 2, then 4, then
+    6 tiles as columns piled up; the target fell **5000 -> 4887** hits in 23 s
+    and 4868 at 29 s, about 5 a second from tiles alone.
+  - the first attempt aimed at the wrong creature: the caster's AI picked a
+    second NPC as its combatant and laid the line `Left`, away from the target,
+    which took 185 damage from melee instead. Freezing the caster and moving the
+    other NPC away made the tile damage the only source, and the second run is
+    the one above.
+  - `nx-probe-tp` (`Orc`, `event.onThink` every 2 s -> `world.teleport` with
+    `map: Trammel`, 3520/2560/0) moved from 3520,2600 to **3520,2560,0** within
+    the first think and stayed there, so the facet lookup, the coordinate props
+    and the move all work.
+  - the screen flash ran with no client in range (`GetClientsInRange` returned
+    an empty set) and the shard logged no error, but **no client saw it**.
+  Probe script and both definitions were deleted, the tree rebuilt, the shard
+  started again: `6887 descriptor(s), 25205 reference(s), 45 node(s), 0
+  error(s)`, no drift, no leftover tile, and `GET /api/proto/nodes` answered
+  **200, 33,781 bytes, `count` 45** with both new ids in   the World and Abilities
+  families.
+- **The rest of the backlog in a running world, 2026-12-12.** Four more nodes:
+  `ability.statusEffect` (#4), `ability.gaze` (#4), `ability.meteorShower` (#5)
+  and `region.damage` (#7). Two new files back them: `CrucibleMeteorShower.cs`
+  (the tick sequence) and `CrucibleDamageRegion.cs` (a `Region` subclass).
+  Built with the shard stopped: **0 errors, 0 warnings** in 11.9 s; the running
+  shard printed `[ContentRegistry] 6891 descriptor(s), 25217 reference(s), 49
+  node(s), 0 error(s), 0 warning(s) from 7 source(s).` with no `[NodeRegistry]`
+  line. A temporary probe spawned four casters on one sector row, each with a
+  frozen `Orc` with 5,000 hits one tile away, and drove each node from
+  `event.onThink`:
+  - `region.damage` (4x4, 5 damage, 1 s interval, 8 s): the region count went
+    0 -> **1** on the think that made it, the victim fell **5000 -> 4994 -> 4985
+    -> 4976** on one-second ticks, and `regions left=0` after the 8 s, so the
+    region unregistered itself;
+  - `ability.meteorShower` (radius 1, 8 ticks, 100-200 damage, no fire tiles):
+    the victim fell **5000 -> 4918 -> 4783 -> 4645**, one pulse per shower at the
+    halfway tick;
+  - `ability.statusEffect` with `paralyze` and `cooldown` 30: the victim's
+    `Paralyzed` flag went False -> **True** at 3 s and 5 s -> **False** at 7 s, so
+    the four seconds ran out;
+  - `ability.gaze` (4 s, chance 100, `cooldown` 30): the victim's `HueMod` went
+    -1 -> **737** (0x2E1) and `Frozen` true at 3 s and 5 s, then back to **-1** and
+    `Frozen` false at 7 s, so the thaw ran;
+  - no exception reached the console in 30 s, and the probe deleted its mobiles,
+    its tiles and its region afterwards. The tree was rebuilt and the shard
+    started again without the probe: `6887 descriptor(s), 25205 reference(s), 49
+    node(s), 0 error(s)`, no drift, and `GET /api/proto/nodes` answered **200,
+    39,005 bytes, `count` 49** with all four new ids listed.
+  - **Not verified:** poison from `statusEffect`, a region inside a town, a
+    meteor shower over a moving crowd, and the on-screen meteor particles and
+    buff icons (no client was online).
+- **Gorgon lenses and the gaze buff, 2026-12-12.** The rest of survey #4: the
+  lens deflection and the stone buff. Built with the shard stopped: **0 errors, 0
+  warnings**; the running shard reported 49 nodes with no drift.
+  A temporary probe spawned three casters with one `Orc` victim each:
+  - victim 1 wore nothing: the gaze landed, `HueMod` **737** and `Frozen` true at
+    3 s and 5 s, back to **-1** and false at 7 s;
+  - victim 2 wore a `PlateHelm` with `GorgonLenseCharges` 2 and
+    `LenseType.Enhanced`: `HueMod` stayed **-1** while the charges fell **2 -> 1
+    -> 0**, so both gazes deflected; the third gaze at 9 s landed (`HueMod` 737,
+    `Frozen` true), and the victim thawed again by 13 s;
+  - the paralyze victim went `Paralyzed` **True** then **False** again.
+  `BuffInfo.AddBuff` on a clientless creature raised no exception, and the probe
+  deleted its creatures and the helm afterwards. The tree was rebuilt and the
+  shard started again: 49 nodes, no drift.
+  - **Not verified:** the lens messages on screen, the stone icon on a player's
+    buff bar, a lens on a neck or ear item (only the helm path was worn), and a
+    limited-grade lens, whose 15 % rate would need many attempts to see.
+  - **Not measured:** the cooldown path (`cooldown` was 0, so `TryCooldown`
+    always allowed), a column that runs into a wall, and a teleport across
+    facets.
 
 ## Next steps
 

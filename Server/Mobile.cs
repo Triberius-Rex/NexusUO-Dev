@@ -5285,6 +5285,7 @@ namespace Server
 
 				SendDamagePacket(from, amount);
 				OnDamage(amount, from, newHits < 0);
+				EventSink.InvokeMobileDamaged(this, from, amount);
 
 				if (newHits < 0)
 				{

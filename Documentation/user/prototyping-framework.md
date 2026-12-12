@@ -131,7 +131,7 @@ the instance as it is created. Dropping them in is the whole step.
 
 ## The behaviour graph
 
-The palette holds 38 entries in eleven families (one of them, Summon Undead, is an old name
+The palette holds 49 entries in eleven families (one of them, Summon Undead, is an old name
 for Summon Adds). It is read from the shard when the page opens, so it always lists the nodes
 that shard can actually run. There are two ways a node can run, and the difference is the
 whole authoring model.
@@ -141,21 +141,22 @@ whole authoring model.
 `creature.taming`, `creature.tribe`, `loot.pack`, `loot.item`, `loot.gold` and
 `vendor.catalogue`. Drop one in and it applies to the entity being built.
 
-**Event pass** - `event.onDeath`, `event.onThink`, `event.onDoubleClick` and
-`event.onProximity` start a chain when the event fires. Everything after the event has to
-be wired, pin to pin, or it never runs.
+**Event pass** - `event.onDeath`, `event.onThink`, `event.onDoubleClick`,
+`event.onProximity`, `event.onDamaged`, `event.onSpellDamaged` and `event.onGaveMelee`
+start a chain when the event fires. Everything after the event has to be wired, pin to
+pin, or it never runs.
 
 | Family | Nodes | What they are for |
 | --- | --- | --- |
-| Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity` | Start a chain; proximity speaks a random line and passes the mover |
+| Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity`, `onDamaged`, `onSpellDamaged`, `onGaveMelee` | Start a chain; proximity speaks a random line and passes the mover, the damage events pass the attacker and the amount |
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition nearby; the output feeds later nodes |
 | Creatures | `creature.identity`, `creature.taming`, `creature.tribe` | Same setters, on a wired target |
 | Items | `item.create`, `item.resource`, `item.container`, `item.fill`, `item.give`, `item.equip`, `item.artifact` | Create, fill, hand over, equip or set artifact rarity |
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Stats again, plus AI, fight mode and perception range |
 | Equipment | `weapon.config`, `armor.config` | Damage, skill, slayer; armour rating and durability |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | A loot pack, one named item, or coins on the creature |
-| Abilities | `ability.powerWordKill`, `ability.summonAdds` | Radius kill with FX; summon a pool of adds |
-| World | `world.door`, `world.trap`, `world.sign` | Locked door with a key, a trap, a sign |
+| Abilities | `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Cast one named spell; radius kill with FX; summon a pool of adds; a line of fire; a meteor shower; a petrifying look; paralyze, freeze or poison |
+| World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | Locked door with a key, a trap, a sign, a line of burning tiles, a move to a fixed point, a rectangle that damages what stands in it |
 | Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/false pins, delayed continuation, percent gate, loop |
 | Values | `value.random`, `value.constant` | Pure inputs read when something is wired to them |
 | Vendors | `vendor.catalogue` | The stock and buy tables of a `PrototypeVendor` |
@@ -178,6 +179,127 @@ Cautions that catch people:
 - `flow.foreach` needs a list, and only `creature.group` produces one.
 - A definition whose base class already does something on think (`LordSoth`, for one) plus
   the same ability as a graph node runs it **twice**.
+
+## Damage and casting
+
+Three event nodes start a chain from combat. Wire them like any other event.
+
+| Node | Fires when | What it passes |
+| --- | --- | --- |
+| `event.onDamaged` | The creature takes damage from anything: a weapon, a spell, poison, a field, a trap | Attacker (can be empty), Damage, Creature |
+| `event.onSpellDamaged` | A spell damages the creature | Caster, Damage, Creature |
+| `event.onGaveMelee` | The creature's own melee attack lands | Target |
+
+`Damage` is the number the hit asked for, before the creature's own resistances. A
+field that ticks every second fires `event.onDamaged` every second, so gate a
+reactive chain with `flow.chance` or a cooldown. A fatal hit fires `event.onDamaged`
+first and `event.onDeath` after the kill, so put anything that must run once per
+death on `event.onDeath`.
+
+A chain that damages its own creature would fire `event.onDamaged` again, and again
+with no end. The shard stops that: while one chain runs on a creature, a combat
+event caused by that same chain is skipped. Two creatures that hit each other are
+covered too. `onDeath`, `onThink`, `onDoubleClick` and `onProximity` are not held
+back. You can see the refusal in the shard's console:
+`[Definition] <id>: event.onDamaged skipped; the chain that caused it is still
+running.` The first one prints at once, and later ones come as a count, so a busy
+fight does not fill the console with one line per hit.
+
+A **Delay** step starts a new chain after it fires, so the first guard no longer
+covers it. That is why `flow.delay` never waits less than one second: a 0-second
+delay would run the same step again and again as fast as the shard ticks. With the
+floor, a chain that damages its own creature through a delay still repeats, but
+once a second at most. The Delay field says so in its label.
+
+`ability.castSpell` casts one named spell as the creature, on a cooldown. Write the
+spell as `Fireball` or `FireballSpell`; a name that does not resolve reports a
+warning. The node only starts the cast: a spell that needs a target asks the
+creature for one after the cast delay, and the creature's AI chooses it on its next
+think. That makes the AI the deciding factor: a base `Mage` is a town vendor with
+the vendor AI, so its cast waits forever and spends no mana, while `OrcishMage`, or
+any creature given a mage AI with `creature.ai`, casts and hits. Damage follows the
+spell and the creature's skills, so `creature.skills` is where you scale a caster,
+not the node. When a think lands while a cast is still running, the log says the
+spell did not start; that is the cooldown meeting the cast delay, not an error.
+
+## Fire fields
+
+`world.fireField` lays a line of fire tiles from the creature's feet: `length` tiles
+(default 3) towards the `direction` you pick, `south` or `east` (default `south`). Each
+tile burns what stands on it once a second for `duration` seconds (default 25), and once
+more for every step onto it. `damageMin` and `damageMax` are that hit: 2 to 4 fire damage
+by default.
+
+`Targets` is `players` by default, which covers players and player-owned pets and leaves
+other creatures alone, the way the Stygian Dragon's floor does. Set it to `all` for a
+hazard that hurts anything the creature can harm. The creature that laid the field is
+always safe: the tile belongs to it.
+
+The tiles are not saved, and they clean themselves up when the time runs out. A chain that
+fires again lays a new line on the same spot, and the copies stack: three lines on one tile
+burn three times a second. Use a longer think interval or a `flow.chance` gate if that is
+too much. The `Fields` output hands the tiles on, so a later node can delete them.
+
+A creature burning in the field takes damage every second, so it fires `event.onDamaged`
+every second too. Put anything expensive behind a gate.
+
+`ability.fireColumn` lays the same tiles as a line towards the creature's target, the way
+the Stygian Dragon does. It aims at whatever the creature is fighting; with nothing to
+fight it uses the way the creature faces. `length` (default 8), `duration` (default 28),
+`damageMin`, `damageMax` and `Targets` work as they do on the field, `flash` sends a white
+flash to nearby players, and `cooldown` (default 30 seconds) stops it repeating. The line
+starts one tile away from the creature, so the creature never burns itself.
+
+## Teleporting
+
+`world.teleport` moves a creature to a fixed point: `map` (empty keeps the facet the
+creature is on), then `x`, `y` and `z`. Wire a mobile into `Target` to move something other
+than the creature that runs the chain.
+
+The point is used as written. It does not look for a floor, so a wrong `z` drops the
+creature inside the ground or into the air, and a wrong `map` name only reports a warning
+in the console. Test the point by walking to it first.
+
+## Status effects and the gaze
+
+`ability.statusEffect` applies one timed condition to a target: `paralyze` (cannot move
+or attack), `freeze` (cannot move), or `poison` with a `poison` level from `lesser` to
+`lethal`. `duration` is in seconds, `chance` is a percentage, and `cooldown` stops it
+repeating. Wire a mobile into `Target`; with nothing wired it uses the creature's
+combatant. Poison ignores the creature's Poisoning skill, and a freeze does not stop the
+target from hitting back.
+
+`ability.gaze` is Medusa's look: a target in sight is frozen in stone for `duration`
+seconds, with the stone hue and Medusa's stone icon on the buff bar, and then it thaws. It
+needs line of sight, so a wall or a corner blocks it. `chance` and `cooldown` work as
+above. The thaw is a plain timer: if something else froze the same target, the gaze's
+timer still clears that freeze.
+
+Gorgon lenses stop it, the way they stop Medusa: a worn helm, shield, neck item or
+earring with lens charges blocks the gaze at the rate of its grade (enhanced always,
+regular half the time, limited rarely) and spends one charge. Your lenses crumble when the
+charges run out, and then the gaze lands again.
+
+## Meteor shower
+
+`ability.meteorShower` calls down the Stygian Dragon's crimson meteor over a target: one
+strike every quarter second for `ticks` ticks (default 25, about six seconds), then it
+stops. `radius` sets the box around the target (2 is a 4x4 box), `damageMin` and
+`damageMax` are the one damage pulse at the halfway tick, and `fieldChance` is the chance
+per strike to leave a fire tile for `fieldDuration` seconds.
+
+The targets are fixed when the shower starts: running out of the box does not save you,
+and running in late is safe. The fire tiles are the same tiles as `world.fireField`.
+
+## Damage regions
+
+`region.damage` marks a `width` by `height` rectangle around the creature and damages what
+stands in it every `interval` seconds for `duration` seconds, then removes itself. `message`
+is said to each victim on every hit; leave it empty for silence.
+
+The rectangle is a real region while it lasts, so the shard's own enter and exit hooks
+drive it. It is not saved: after a restart it is gone. A rectangle placed inside a town or
+a guard zone can lose to that zone's region, so put it in open ground.
 
 ## Unique definitions
 
