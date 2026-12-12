@@ -379,8 +379,15 @@ A non-stackable item counts as one unit whatever its `Amount` says, because
 - `prizes` replaces the flat `rewards` list: `[{ "item": "tot-major-robe",
 "points": 500 }]`. `EventCollection.RewardOptions` yields the priced prizes, or
 -for a document that predates the field - the old `rewards` list at `required`
-each. `CheapestPrize` is the floor the collector uses to decide whether the
-player can shop yet.
+each. `CheapestPrize` is the floor at which the collector offers its spend tile,
+and the cheapest price any prize can be bought for.
+- `pets` is the other thing a donation event takes: `[{ "type": "Horse",
+"points": 100 }]`, up to ten rows, each naming a creature class or a creature
+definition id. `EventCollection.PointsForPet` returns the best-paying matching
+row; `MatchesPet` compares the definition attachment first and then the exact
+type, the strictness the item rows use, so a lookalike subclass is not taken
+for the row. A summon pays nothing (`PointsForPet` returns 0 for
+`Summoned`), because a summon costs the player nothing to give.
 
 A donation event is the same block with one more flag:
 
@@ -394,6 +401,9 @@ A donation event is the same block with one more flag:
   "prizes": [
     { "item": "tot-major-robe", "points": 500 },
     { "item": "tot-major-blade", "points": 2000 }
+  ],
+  "pets": [
+    { "type": "Horse", "points": 100 }
   ]
 }
 ```
@@ -408,9 +418,44 @@ is configured; a document that uses neither is written back exactly as before.
 A `prizes` element may also be a bare string, which costs `required`, so the
 three shapes load side by side.
 - The collector now speaks in points: "That is worth 25 points. You have 340."
-It opens the prize gump as soon as the balance reaches the cheapest prize, marks
-each button with its price, refuses a prize the player cannot afford, and
-charges that prize's price rather than `required`.
+It never spends anything, and never opens a gump, on its own. The turn-in list
+carries the balance in its title (`Turn in: Gold - you have 340`), and
+`CollectionTurnInGump.FindRedeemable` appends a `Spend 340 points`
+(`CollectionSpendButton`) tile once the balance reaches `CheapestPrize`. A player
+who crosses that price keeps the points and the turn-in list, which is the point
+of a donation drive: saving for a better prize must not be interrupted. The
+prize list (`CollectionRewardGump`) shows the balance in its title and each
+button carries only its price (`Robe (10 pts)`); the player compares the two. It
+refuses a prize the player cannot afford, charges that prize's price rather than
+`required`, and
+after a purchase says what is left and reopens the list only while another prize
+is affordable.
+- A pet is handed over alive, so it takes two clicks. When the event has pet
+rows, `CollectionTurnInGump.FindRedeemable` appends a "Hand me a pet" tile to
+the turn-in gump, with the number of the player's own pets that qualify.
+`FindPets` walks `PlayerMobile.AllFollowers` and keeps a `BaseCreature` that is
+not deleted, not `Summoned`, is controlled by the player, pays more than zero,
+and is not the pet the player is riding. The tile opens `CollectionPetGump`, one
+tile per pet with its points; choosing one opens `ConfirmCallbackGump`, and the
+confirmation deletes the pet, adds the points and returns to the turn-in list
+with the new total in its title, so the player decides when to spend. A pet's name is player-set text and both
+surfaces add it as HTML (the tile label through `TextDefinition.AddHtmlText`,
+the confirmation through `ConfirmCallbackGump`'s body), so `SafeName` drops
+angle brackets. The turn-in header follows the event's shape: an event with only
+pet rows says "Hand me a pet", not "Turn in: treasure".
+- `CanGive` is the single gate both replies go through, and it names the reason
+rather than one generic refusal: the pet is gone, it is not the player's, the
+player is riding it, it is more than ten tiles from the collector, or it is a
+kind the event does not take. A rider is refused, not dismounted: deleting the
+mount would leave the rider in the air, and the dismount itself can fail on
+bad ground. Because `FindPets` leaves the mount out, a rider can reach the pet
+tile with an empty list; that click names the mounting rather than saying the
+player has no pet. The check runs again on the confirmation, so a pet released,
+stabled, killed, mounted or transferred while the prompt was open cannot be
+taken by a gump built before the change.
+- `pets` is written only when at least one row is configured, and the panel
+writes it only in the donation shape, so a kill-drop document keeps the shape
+it had. A pet row may be a bare string, which pays one point.
 - The panel keeps the two shapes apart, because the Treasures shape has no
 prices at all. With **Donation only** clear the number is **Items per reward**
 (the `required` count) and the field is **Rewards**, bare names. A drop row has
@@ -425,8 +470,60 @@ numbers: a priced prize list flattens to names in the kill-drop shape, and a
 classic list is priced at `required` in a donation event. That is deliberate -
 a price the server would ignore is not asked for and not written.
 
-Not in this step: a `pets` table and top-donor prizes. They are the next two
-steps of the same build, and the document shape above leaves room for both.
+#### Top donor prizes
+
+Points buy prizes during the run; these are paid when it ends. `topPrizes` is a
+list of item names in rank order - the first entry is 1st place - and the
+validator caps it at five (`EventCollection.MaxTopPrizes`). A name is a bare
+string; `{ "item": ... }` is accepted too.
+
+```json
+"topPrizes": ["tot-major-robe", "FancyShirt", "Robe"]
+```
+
+- The ranking is by `Donated`, the total a character has handed in, not by the
+balance: buying a prize must not push a donor down the list. `collections.json`
+keeps both now. `TurnedIn` is the balance and `Donated` is new; a file written
+before the field loads its balance as its total. The character's name is
+recorded on each turn-in (`EventCollectionState.Add`) so the payout can name an
+offline winner.
+- `EventAwards.PayOut` runs from `EventEngine.Finish` (the scheduled end) and
+from `TryStop` (an operator ending the run). It does not run when a start
+replaces a live run: a restart is not an ending. Each event has one record in
+`Saves/Events/awards.json` and that record holds a list of paid runs, each with
+its occurrence start. A second end for the same run - a restart reading the
+state file, a stop after the clock expired - finds the run and pays nothing,
+and a later run of the same event adds a run instead of replacing the record.
+That last part was a bug: the record used to hold a single run, so the next
+payout deleted the previous awards, and a prize still held for an offline
+winner went with them. The record keeps the last twenty paid runs, and a run
+whose awards were all handed over is the first to go, so pruning can never drop
+a prize that is still waiting.
+- The ranking is cut to the number of prizes named, so three donors in a
+five-prize event pay three prizes and the empty ranks cost nothing.
+- The prize is built with `EventCollection.TryCreateItem`, the path a bought
+prize takes, so a misspelled 2nd prize logs `2nd prize 'X' is neither ...` and
+the other ranks still pay.
+- A winner who is online gets the item in their backpack and a green message.
+`Place` tries the backpack, then the bank box, and holds the prize only when
+both refuse it; the `BankBox` getter creates the box, so it is never null. A
+prize that goes to the bank says so in the player's message and logs
+`, backpack full so it went to the bank box`. A winner who is offline has the
+award held with no attempt. The item is never left on the ground: the ground is
+not the winner. The order is the one `UltimaStore` uses, except that a purchase
+is cancelled and an event prize waits.
+- The hold is handed over by the event tick. `EventEngine.Tick` calls
+`EventAwards.DeliverPending` while `HasHeld` is true, so the prize arrives on
+the winner's next sign-in, within a second of them entering the world. This
+core has no `EventSink.Login` (see `factions.md`), and the tick is already
+running. A prize that fails to build on delivery is logged once and closed out
+rather than nagging the player forever.
+- Deleting a document drops its award record with its counters: `EventApi`
+calls `EventAwards.Remove` beside `EventCollectionState.Remove`.
+
+The panel field is **Top donor prizes**, a comma list in rank order. It is
+written for both shapes, because the ranking counts what the collector took
+either way.
 
 The drops are rolled in the same `EventSink.MobileDeath` handler that counts
 objectives, but before the objective pass and independent of it: a run with no
@@ -451,8 +548,9 @@ shows the authored item, or the class's own defaults, without a second
 description of it existing anywhere.
 
 Turn-ins are per character, per event, in `Saves/Events/collections.json`
-(`EventCollectionState`): one integer each, written on every turn-in, and
-dropped with the document when it is deleted. The counter is deliberately
+(`EventCollectionState`): a name, the balance and the donated total each,
+written on every turn-in, and dropped with the document when it is deleted. The
+counter is deliberately
 neither `PrototypeQuestState` nor `PointsSystem` — the first records quest
 history and the second is the stock ToT ledger, and a season should be able to
 end without disturbing either.
@@ -629,8 +727,129 @@ what is already typed in the others, because a step keeps all four values.
 - **Counters, not per-player records.** Progress is a number per objective, so
   a run is one small state entry. Which player contributed is exactly the
   participation data the next slice needs, and it is not pretended here.
+- **Points are spent only when the player says so.** Rejected alternative:
+  keeping the automatic jump to the prize list at the cheapest price. It reads as
+  a demand to spend now, it hides the total as soon as the list is open, and it
+  stops a player from saving for a better prize. The spend tile is one extra
+  click and makes the balance and the choice visible.
 
 ## Verification
+
+2026-12-11, spare points and visible totals (donation events):
+
+- **Built:** `dotnet build Scripts/Scripts.csproj -v q -o <temp>` - 0 warnings,
+  0 errors, to a temporary folder while the shard ran. Only
+  `Scripts/Crucible/Frameworks/Events/EventCollector.cs` changed, so the editor
+  page was not rebundled.
+- **Run in game, 2026-12-12, by the owner.** The shard was rebuilt, the
+  `donation-test` event was started through the panel, and the owner walked the
+  collector with goods and a pet. The owner reports: the forced prize window is
+  gone, the turn-in title shows the balance, the `Spend N points` tile opens the
+  prize list, and each prize shows only its price. That is the owner's report;
+  the gumps were not seen by the author of this change.
+  **Not reported on:** a purchase after the label change, the remaining total
+  after a purchase, and the list reopening while another prize is affordable.
+- **The test data is gone.** `POST /api/events/delete` for `donation-test`
+  answered 200 once the editor's own conflict check was satisfied with the
+  `X-Content-Revision: 51f0d07c99453857` header. The file left
+  `Encyclopedia/events/`, the panel's list now holds only `2026-12-09`, and
+  `Saves/Events/collections.json` has no `donation-test` entry, which is
+  `EventCollectionState.Remove` doing its part of the delete. The run had been
+  stopped first, so its collector was already off the zoo floor.
+
+2026-12-12, top donor prizes (step 3 of the donation-event build):
+
+- **Built:** `dotnet build Scripts/Scripts.csproj -v q -o <temp>` - 0 warnings,
+  0 errors, to a temporary folder while the shard ran.
+- **Round trip checked:** a temporary console harness referenced the built
+  assemblies and called `EventDefinitions.ParseDocument` and
+  `EventDefinitions.Serialize`. A document with
+  `"topPrizes": ["Robe", "FancyShirt"]` loaded with both names in order, wrote
+  `topPrizes` back as a two-name array, and reloaded with the same order. A
+  document without the field wrote no `topPrizes` key and kept its `rewards`
+  list, so older documents are untouched.
+- **Not run:** no run has ended with donations, so nothing in the payout path
+  has been exercised: no ranking was read, no prize was given to an online
+  winner, no award was held, and no held prize was handed over on the tick
+  after a sign-in. The balance/donated split in `collections.json` has also
+  not seen a real file yet, because the test event's counters were deleted
+  before this change.
+- **Validation not run in the harness:** the new rank checks live in
+  `EventDefinitions.Validate`, which needs the shard's `ScriptCompiler` (see
+  the 2026-12-11 block), so the five-prize cap and the item check on each rank
+  were read, not run, outside the shard.
+
+2026-12-12, held prizes survive a later payout (fix):
+
+- **Bug:** `awards.json` held one run per event, and `PayOut` wrote the new run
+  over it. So the second payout of the same event deleted the first run's
+  awards, and any prize still held for an offline winner was lost with no line
+  in the activity log. Nothing caught it earlier because no file had been
+  written: the test event was stopped before this change.
+- **Fix:** an event's record now holds a list of paid runs
+  (`AwardRecord.Runs`), and the payout adds a run. The duplicate guard walks the
+  list for the same occurrence start, so a restart still pays nothing twice.
+  `Deliver`, `DeliverPending` and `HasHeld` walk every run, so a hold from an
+  older run is handed over like a new one. `Prune` trims the record to
+  `MaxRuns` (20) and only ever removes a run whose awards are all given, so a
+  waiting prize cannot be pruned away. A file in the first shape still loads:
+  `Load` turns its flat fields into the one run the event had.
+- **Built:** `dotnet build NexusUO.sln` - 0 warnings, 0 errors.
+- **Bank box fallback, added the same day:** the first build of the fix held
+  the prize as soon as the backpack refused it, which is not what the owner
+  asked for. `Place` now tries the backpack, then the bank box, and only then
+  holds. Both the payout and the sign-in handover use it, and both messages and
+  log lines say when a prize went to the bank.
+- **Not run:** no payout has happened, so the multi-run file has not been
+  written, a second run has not been paid beside a held prize, and the handover
+  from an older run has not been seen. The legacy-shape load was read, not
+  tested against a real first-shape file. The bank fallback is built but not
+  seen: no winner with a full backpack has been paid in this session.
+
+2026-12-11, pets (step 2 of the donation-event build):
+
+- **Built:** `dotnet build Scripts/Scripts.csproj -v q -o <temp>` - 0 warnings,
+  0 errors, to a temporary folder while the shard ran.
+- **Round trip checked:** a temporary console harness referenced the built
+  assemblies and called `EventDefinitions.ParseDocument` and
+  `EventDefinitions.Serialize`. A document with `pets: [{ "type": "Horse",
+  "points": 100 }, { "type": "Cat" }]` loaded with two rows, wrote `pets` back
+  with the same two rows, and reloaded with `Horse/100` first; the bare `Cat`
+  row loaded at one point. A document with no `pets` wrote no `pets` key and kept
+  its `rewards` list, so the older shape is untouched.
+- **Run, 2026-12-11, through the web API.** The shard's panel accepted the
+  first real `donationOnly` document with pet rows. Signed in as `BuffyStaff`
+  (Seer), `POST /api/events/save` for `donation-test` - drops `Gold` 1 and
+  `Board` 5, prizes `Robe` 10 and `FancyShirt` 100, pets `Horse` 100 and `Cat` 5,
+  a `collector` step at `4538,1376,Trammel`, facet Trammel - answered 200 with
+  `issues: []`. That is the first time the pet rows passed `IsValidCreature` and
+  the 1-1,000,000 price range inside the shard; the harness could not reach
+  those checks. `POST /api/events/start?id=donation-test` answered 200 with
+  `phase: running` and `stepsFired: 2`, and the activity log reads
+  `placed the collector at (4538, 1376, 23) (Trammel)`. The save rewrote `Gold`
+  without the default `points: 1`, which is the writer's normal shape.
+  **Not run:** no player has opened that collector, so no item, pet, prize or
+  refusal has been exercised through it.
+- **Outside the shard the validator was not exercised.** `EventDefinitions.Validate`
+  needs the shard's assemblies: in a temporary console harness
+  `ScriptCompiler.FindTypeByName` throws a `NullReferenceException` on the first
+  item check, before the pet rows are reached. So the pet checks - a row that is
+  not a creature class or creature definition, a row over 1,000,000 points, an
+  eleventh row - were read, not run, in that harness; the API run above put the
+  good rows through them. A parse cannot produce a bad price either: `Parse`
+  raises any row below 1 to 1.
+- **The riding rule is compiled only.** `FindPets` leaves the mount out of the
+  list and `CanGive` refuses it with its own line. The rebuilt change still gave
+  0 warnings and 0 errors, and the page still bundles; no rider has been refused
+  and no mounted pet has been seen missing from the list.
+- **Not run:** no pet has been handed over, no confirmation has been answered,
+  and no summon or a second player's pet has been refused. Neither pet gump has
+  been opened in the client, and the pet block of the panel has not been opened
+  in a browser. The archive round trip and the validator were the only checks;
+  the delete-and-pay path is compiled, not exercised. What would confirm it:
+  author a `donationOnly` event with a pet row, tame and bring that pet, click
+  the collector, give the pet, and read the points and the missing follower;
+  then try a summon and a pet released to nobody and read the refusal.
 
 2026-12-11, points and prizes (step 1 of the donation-event build):
 
@@ -771,6 +990,59 @@ with the shard running, and the editor's script parses. None of the runtime
 checks above have been run for it: the route and the engine both need a
 restart, and the old binary is still the one serving the page.
 
+2026-12-12, the automatic save took `Saves/Events` with it (fixed):
+
+- **What happens:** `AutoSave.Save` calls `RunBackup` before the world save, and
+  that backup **moves** the whole `Saves/` tree into
+  `Backups/Automatic/Most Recent`; the world save then builds a new `Saves/`
+  from memory. So `state.json`, `awards.json` and `collections.json` leave the
+  live tree at every automatic save (15 minutes here), and the next restart
+  finds them only under `Backups/`. Seen at 21:08 local: `Saves/Events/` was
+  gone, while `Backups/Automatic/Most Recent/Events/` held the awards file.
+- **What it costs:** prizes held for an offline winner are still handed over by
+  a running shard, because the record is in memory. A restart after a save then
+  loses them, which is the same loss the multi-run fix was written against, from
+  a different cause. An unfinished run's state file also leaves the tree, so the
+  run does not resume.
+- **Why it was not obvious:** a save copies `Saves/` into the backup before it
+  writes the new one, so the file is not lost, only moved, and nothing logs a
+  word about a folder changing hands. The earlier test looked like "one run
+  vanished" because of this, not a broken `Load`.
+- **Fixed the way the owner chose:** `AutoSave` now holds `Saves/Events` across
+  the swap and copies it back, beside `Saves/Crucible`. The two names live in
+  `HeldFolders`, the one-time `heldCrucible` local became a set of moved folders,
+  and `HoldAndRestoreTrail` takes the folder's name so its warnings name the
+  folder that failed. `content-backups.md` carries the mechanism.
+- **Verified end to end at 21:30 local:** a run was started and stopped (so
+  `Saves/Events/awards.json` and `state.json` existed), then the shard was
+  stopped with a `shutdown.request`, which saves and therefore runs the backup.
+  Both files were still in `Saves/Events/` afterwards, `Backups/Automatic/Most
+  Recent/Events/` held the same two files, and `Backups/Temp` was empty, so the
+  held copy was put back and then cleaned up. The next boot printed
+  `[Events] held prizes: 1 event(s), 1 run(s) restored from
+  Saves/Events/awards.json.` - the new boot line - which is the first time a run
+  record survived a save and a restart.
+- **Also confirmed in the same hour:** a record saved by the build after the
+  `JsonIgnore` change holds only `Id` and `Runs`, with no empty
+  `OccurrenceStartUtc`/`PaidUtc`/`Awards` at the end.
+
+2026-12-12, two ranks paid on a live shard (runtime):
+
+- A run from 02:33:04 UTC and a **Stop** at 02:34:19 paid both ranks:
+  `1st prize 'FancyShirt' given to Triberius (50000 pts)` and
+  `2nd prize 'Robe' given to Buffy Staff (1000 pts)`. Both winners were online
+  and both packs had room, so both are `GivenUtc` with `HeldUtc: null`, and the
+  log lines carry no "backpack full" note: no bank-box fallback and no hold on
+  this run.
+- The record holds **two runs** for the event, the earlier 02:30:15 one with
+  `Awards: []` and this one with both awards, and it holds them in one file
+  after a save and a restart. That is the multi-run shape working end to end, not
+  a reading of the code.
+- `/api/agent/awards` returned the same two rows and `status` read
+  `"awards":2,"awardsHeld":0`.
+- **Not run:** a winner with a full backpack (bank box), a winner with both full
+  (hold), and a rank three or more with five prizes named.
+
 ## Known gaps and the next step
 
 - **No event to event reference.** Composition does not exist yet (no `run`
@@ -814,6 +1086,13 @@ restart, and the old binary is still the one serving the page.
   unowned creature, so a farm spot can outpace a designed hunting ground even
   at a flat chance. Luck, a per-character cooldown and a daily ceiling are the
   obvious next levers.
+- **A given pet is gone for good.** There is no receipt and no way back: the
+  confirmation is the only warning, and a player who confirms a bonded pet loses
+  it. Holding the pet in a stable instead of deleting it would be a kinder
+  variant, and the row price would then be the only cost.
+- **A pet row is matched by exact type.** A `Horse` row does not take a
+  `WarHorse`, so a line of noble steeds needs one row per class; a definition
+  row is the way to name a whole authored breed.
 - **A turn-in drop is always worth one.** The collector counts items, so a rare
   find cannot be worth three tokens without handing over three copies. A
   per-drop `worth` field is the obvious next change.

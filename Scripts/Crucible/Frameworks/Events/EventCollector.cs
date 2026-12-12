@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 using Server.Gumps;
 using Server.Items;
@@ -88,10 +89,10 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
-        // One entry point for both the first click and the gump replies,
-        // so the player always lands where their counter says they should
-        // be: a reward when they have paid enough, otherwise the list of
-        // tokens they can hand in.
+        // One entry point for both the first click and the gump replies, so
+        // the player always lands on the list of what they can hand in. The
+        // list carries the balance, and a "Spend" tile appears once a prize is
+        // affordable. Points are never spent by reaching a threshold.
         //
         public void Open(PlayerMobile player)
         {
@@ -106,18 +107,17 @@ namespace Server.Crucible.Frameworks.Events
             int points = EventCollectionState.Get(player, m_EventId);
             int cheapest = collection.CheapestPrize;
 
-            if (cheapest > 0 && points >= cheapest)
-            {
-                player.SendGump(new CollectionRewardGump(this, collection));
-                return;
-            }
-
-            ArrayList buttons = CollectionTurnInGump.FindRedeemable(player, collection);
+            ArrayList buttons =
+                CollectionTurnInGump.FindRedeemable(player, collection, points);
 
             if (buttons.Count > 0)
             {
                 player.SendGump(
-                    new CollectionTurnInGump(this, collection, buttons));
+                    new CollectionTurnInGump(
+                        this,
+                        collection,
+                        buttons,
+                        points));
 
                 return;
             }
@@ -131,19 +131,31 @@ namespace Server.Crucible.Frameworks.Events
                         ? $"The cheapest prize is {cheapest}."
                         : "There is nothing to claim yet."));
             }
-            else if (cheapest > 0)
-            {
-                SayTo(
-                    player,
-                    $"Bring me {collection.ItemLabel} and I will give you points " +
-                    $"toward a prize. The cheapest is {cheapest}.");
-            }
             else
             {
-                SayTo(
-                    player,
-                    $"Bring me {collection.ItemLabel} and I will take them.");
+                SayTo(player, AskLine(collection, cheapest));
             }
+        }
+
+        //
+        // What the collector asks for, in one sentence: goods, pets, or both.
+        // A pet-only event would otherwise say "bring me treasure" and leave
+        // the player with nothing to bring.
+        //
+        private static string AskLine(EventCollection collection, int cheapest)
+        {
+            bool goods = collection.TurnInDrops.Any();
+
+            string what = collection.HasPets
+                ? (goods
+                    ? $"Bring me {collection.ItemLabel} or a pet"
+                    : "Bring me a pet")
+                : $"Bring me {collection.ItemLabel}";
+
+            return cheapest > 0
+                ? $"{what} and I will give you points toward a prize. " +
+                  $"The cheapest is {cheapest}."
+                : $"{what} and I will take it.";
         }
 
         public override void Serialize(GenericWriter writer)
@@ -175,35 +187,141 @@ namespace Server.Crucible.Frameworks.Events
         public CollectionTurnInGump(
             EventCollector collector,
             EventCollection collection,
-            ArrayList buttons)
-            : base("Turn in: " + collection.ItemLabel, buttons)
+            ArrayList buttons,
+            int points)
+            : base(TitleFor(collection, points), buttons)
         {
             m_Collector = collector;
             m_Collection = collection;
         }
 
+        //
+        // The header. "Turn in: treasure" reads wrong on an event that takes
+        // only pets, and "treasure" is the fallback label a collection with no
+        // drops reports. The balance goes here because this list is where the
+        // player keeps handing things in, and the counter is not visible
+        // anywhere else while it is open.
+        //
+        private static string TitleFor(EventCollection collection, int points)
+        {
+            bool goods = collection.TurnInDrops.Any();
+
+            string what = !goods
+                ? (collection.HasPets ? "Hand me a pet" : "Turn in")
+                : (collection.HasPets
+                    ? "Hand in what you carry"
+                    : "Turn in: " + collection.ItemLabel);
+
+            return what + " - you have " + PointsText(points);
+        }
+
+        //
+        // "1 point" or "5 points", in the places the player reads a total.
+        //
+        public static string PointsText(int points)
+        {
+            return points + " point" + (points == 1 ? string.Empty : "s");
+        }
+
         public static ArrayList FindRedeemable(
             Mobile player,
-            EventCollection collection)
+            EventCollection collection,
+            int points)
         {
             var buttons = new ArrayList();
 
-            if (player == null ||
-                player.Backpack == null ||
-                collection == null)
+            if (player == null || collection == null)
             {
                 return buttons;
             }
 
-            foreach (Item item in player.Backpack.Items)
+            if (player.Backpack != null)
             {
-                if (collection.IsTurnIn(item))
+                foreach (Item item in player.Backpack.Items)
                 {
-                    buttons.Add(new ItemTileButtonInfo(item));
+                    if (collection.IsTurnIn(item))
+                    {
+                        buttons.Add(new ItemTileButtonInfo(item));
+                    }
                 }
             }
 
+            //
+            // A donation event may also take pets. The tile is there whenever
+            // the event has pet rows, even with none of the player's own
+            // qualifying, so the offer is visible and the click can say why it
+            // was refused.
+            //
+            if (collection.HasPets)
+            {
+                buttons.Add(
+                    new CollectionPetButton(
+                        player is PlayerMobile owner
+                            ? FindPets(owner, collection).Count
+                            : 0));
+            }
+
+            //
+            // The way to the prize list, as a tile the player presses when
+            // they want it. A player who reaches the cheapest prize keeps
+            // their points and keeps handing things in; nothing opens on its
+            // own and nothing is spent early.
+            //
+            int cheapest = collection.CheapestPrize;
+
+            if (cheapest > 0 && points >= cheapest)
+            {
+                buttons.Add(new CollectionSpendButton(points));
+            }
+
             return buttons;
+        }
+
+        //
+        // The player's own followers that the event takes. AllFollowers is the
+        // strict list: a stabled pet, a summon and another player's pet are
+        // not in it, and the control check keeps a re-homed pet out of a gump
+        // that was built before the transfer.
+        //
+        public static List<BaseCreature> FindPets(
+            PlayerMobile player,
+            EventCollection collection)
+        {
+            var pets = new List<BaseCreature>();
+
+            if (player == null || collection == null)
+            {
+                return pets;
+            }
+
+            foreach (Mobile follower in player.AllFollowers)
+            {
+                if (follower is not BaseCreature pet ||
+                    pet.Deleted ||
+                    pet.Summoned ||
+                    pet.ControlMaster != player)
+                {
+                    continue;
+                }
+
+                //
+                // A pet under the player cannot be given: the exchange deletes
+                // it, and deleting the mount leaves the rider in the air. It is
+                // refused rather than dismounted for them, because a rider may
+                // not be able to dismount where they stand.
+                //
+                if (player.Mount == pet)
+                {
+                    continue;
+                }
+
+                if (collection.PointsForPet(pet) > 0)
+                {
+                    pets.Add(pet);
+                }
+            }
+
+            return pets;
         }
 
         public override void HandleButtonResponse(
@@ -211,18 +329,7 @@ namespace Server.Crucible.Frameworks.Events
             int adjustedButton,
             ImageTileButtonInfo buttonInfo)
         {
-            PlayerMobile player = sender.Mobile as PlayerMobile;
-
-            if (player == null || buttonInfo is not ItemTileButtonInfo info)
-            {
-                return;
-            }
-
-            Item item = info.Item;
-
-            if (item == null ||
-                item.Deleted ||
-                !item.IsChildOf(player.Backpack) ||
+            if (sender.Mobile is not PlayerMobile player ||
                 !player.InRange(m_Collector.Location, 7))
             {
                 return;
@@ -241,6 +348,79 @@ namespace Server.Crucible.Frameworks.Events
             }
 
             //
+            // The spend tile opens the prize list. It is a deliberate click,
+            // so the list never replaces the turn-in tiles on its own.
+            //
+            if (buttonInfo is CollectionSpendButton)
+            {
+                int balance = EventCollectionState.Get(
+                    player,
+                    m_Collector.EventId);
+
+                player.CloseGump(typeof(CollectionTurnInGump));
+                player.SendGump(
+                    new CollectionRewardGump(m_Collector, collection, balance));
+
+                return;
+            }
+
+            //
+            // The pet tile leads to its own list and a confirmation. Nothing
+            // is taken from this gump on one click: a pet cannot be given
+            // back.
+            //
+            if (buttonInfo is CollectionPetButton)
+            {
+                List<BaseCreature> pets = FindPets(player, collection);
+
+                player.CloseGump(typeof(CollectionTurnInGump));
+
+                if (pets.Count == 0)
+                {
+                    //
+                    // A rider has a pet the event takes, and it is left off the
+                    // list. Telling them they have none would be false, so the
+                    // mounting is what the collector names.
+                    //
+                    if (player.Mount is BaseCreature mount &&
+                        collection.PointsForPet(mount) > 0)
+                    {
+                        m_Collector.SayTo(
+                            player,
+                            "Get off that pet first. I do not take a pet while " +
+                            "you ride it.");
+                    }
+                    else
+                    {
+                        m_Collector.SayTo(
+                            player,
+                            "You have no pet that I take. Bring one to me first.");
+                    }
+
+                    return;
+                }
+
+                player.SendGump(
+                    new CollectionPetGump(m_Collector, collection, pets));
+
+                return;
+            }
+
+            if (buttonInfo is not ItemTileButtonInfo info)
+            {
+                return;
+            }
+
+            Item item = info.Item;
+
+            if (item == null ||
+                item.Deleted ||
+                !item.IsChildOf(player.Backpack))
+            {
+                return;
+            }
+
+            //
             // Read the value before the item goes: a definition token is
             // recognised by the attachment on the item.
             //
@@ -253,30 +433,305 @@ namespace Server.Crucible.Frameworks.Events
                 m_Collector.EventId,
                 worth);
 
-            int cheapest = collection.CheapestPrize;
-
             m_Collector.SayTo(
                 player,
                 $"That is worth {worth} point{(worth == 1 ? string.Empty : "s")}. " +
                 $"You have {points}.");
 
-            if (cheapest > 0 && points >= cheapest)
-            {
-                player.CloseGump(typeof(CollectionTurnInGump));
-                player.SendGump(new CollectionRewardGump(m_Collector, collection));
-
-                return;
-            }
-
-            ArrayList buttons = FindRedeemable(player, collection);
+            ArrayList buttons = FindRedeemable(player, collection, points);
 
             player.CloseGump(typeof(CollectionTurnInGump));
 
             if (buttons.Count > 0)
             {
                 player.SendGump(
-                    new CollectionTurnInGump(m_Collector, collection, buttons));
+                    new CollectionTurnInGump(
+                        m_Collector,
+                        collection,
+                        buttons,
+                        points));
             }
+        }
+
+        public override void HandleCancel(NetState sender)
+        {
+            if (sender.Mobile is not PlayerMobile player)
+            {
+                return;
+            }
+
+            int points = EventCollectionState.Get(
+                player,
+                m_Collector.EventId);
+
+            m_Collector.SayTo(
+                player,
+                $"You have {points} point{(points == 1 ? string.Empty : "s")}.");
+        }
+    }
+
+    //
+    // The "Hand me a pet" tile in the turn-in gump.
+    //
+    public class CollectionPetButton : ImageTileButtonInfo
+    {
+        public CollectionPetButton(int available)
+            : base(
+                  0x0EED,
+                  0x481,
+                  available > 0
+                      ? $"Hand me a pet ({available} to give)"
+                      : "Hand me a pet")
+        {
+        }
+    }
+
+    //
+    // The "Spend N points" tile in the turn-in gump. It carries the balance
+    // it was built with so the label reads as a total, not a price.
+    //
+    public class CollectionSpendButton : ImageTileButtonInfo
+    {
+        public int Points { get; }
+
+        public CollectionSpendButton(int points)
+            : base(
+                  0x0EED,
+                  0x0021,
+                  $"Spend {CollectionTurnInGump.PointsText(points)}")
+        {
+            Points = points;
+        }
+    }
+
+    //
+    // One pet the player can give, with what it pays.
+    //
+    public class CollectionPetChoiceButton : ImageTileButtonInfo
+    {
+        public Mobile Pet { get; }
+
+        public CollectionPetChoiceButton(Mobile pet, TextDefinition label)
+            : base(0x0EED, 0x481, label)
+        {
+            Pet = pet;
+        }
+    }
+
+    //
+    // The player's own pets that the event takes, one tile each.
+    //
+    // Handing a pet in deletes it for good, so this gump only asks which one;
+    // a confirmation carries the actual exchange. The list is built when the
+    // gump opens and checked again on both replies.
+    //
+    public class CollectionPetGump : BaseImageTileButtonsGump
+    {
+        private readonly EventCollector m_Collector;
+
+        public CollectionPetGump(
+            EventCollector collector,
+            EventCollection collection,
+            List<BaseCreature> pets)
+            : base("Hand me a pet: choose one", BuildButtons(collection, pets))
+        {
+            m_Collector = collector;
+        }
+
+        private static ImageTileButtonInfo[] BuildButtons(
+            EventCollection collection,
+            List<BaseCreature> pets)
+        {
+            var buttons = new List<ImageTileButtonInfo>();
+
+            foreach (BaseCreature pet in pets)
+            {
+                int points = Math.Max(1, collection.PointsForPet(pet));
+
+                buttons.Add(
+                    new CollectionPetChoiceButton(
+                        pet,
+                        $"{SafeName(pet)} ({points} pts)"));
+            }
+
+            return buttons.ToArray();
+        }
+
+        //
+        // A pet's name is text the player can set, and both the tile label and
+        // the confirmation body are added to the gump as HTML. Angle brackets
+        // are dropped so a name cannot break the layout.
+        //
+        private static string SafeName(BaseCreature pet)
+        {
+            string name = string.IsNullOrWhiteSpace(pet.Name)
+                ? pet.GetType().Name
+                : pet.Name;
+
+            return name.Replace('<', ' ').Replace('>', ' ').Trim();
+        }
+
+        public override void HandleButtonResponse(
+            NetState sender,
+            int adjustedButton,
+            ImageTileButtonInfo buttonInfo)
+        {
+            PlayerMobile player = sender.Mobile as PlayerMobile;
+
+            if (player == null ||
+                buttonInfo is not CollectionPetChoiceButton button ||
+                !player.InRange(m_Collector.Location, 10))
+            {
+                return;
+            }
+
+            EventCollection collection =
+                EventEngine.LiveCollection(m_Collector.EventId);
+
+            if (collection == null)
+            {
+                m_Collector.SayTo(player, "The collection has closed.");
+
+                return;
+            }
+
+            Mobile pet = button.Pet;
+
+            if (!CanGive(player, pet, collection, out string refusal))
+            {
+                m_Collector.SayTo(player, refusal);
+
+                return;
+            }
+
+            int worth = Math.Max(1, collection.PointsForPet(pet));
+
+            string name = pet is BaseCreature creature
+                ? SafeName(creature)
+                : "the pet";
+
+            player.CloseGump(typeof(CollectionPetGump));
+
+            player.SendGump(
+                new ConfirmCallbackGump(
+                    player,
+                    "Hand me a pet",
+                    $"You give {name} away for good. It " +
+                    $"cannot be recovered, and you get {worth} " +
+                    $"point{(worth == 1 ? string.Empty : "s")} for it.",
+                    pet,
+                    null,
+                    Offer));
+        }
+
+        //
+        // The confirmation reply. Everything is checked again: the pet can
+        // be released, stabled, killed or transferred while the prompt is
+        // open, and the run can end before the player answers.
+        //
+        private void Offer(Mobile from, object state)
+        {
+            if (from is not PlayerMobile player || state is not Mobile pet)
+            {
+                return;
+            }
+
+            EventCollection collection =
+                EventEngine.LiveCollection(m_Collector.EventId);
+
+            if (collection == null)
+            {
+                m_Collector.SayTo(player, "The collection has closed.");
+
+                return;
+            }
+
+            if (!CanGive(player, pet, collection, out string refusal))
+            {
+                m_Collector.SayTo(player, refusal);
+
+                return;
+            }
+
+            int worth = Math.Max(1, collection.PointsForPet(pet));
+
+            pet.Delete();
+
+            int points = EventCollectionState.Add(
+                player,
+                m_Collector.EventId,
+                worth);
+
+            m_Collector.SayTo(
+                player,
+                $"That pet is worth {worth} " +
+                $"point{(worth == 1 ? string.Empty : "s")}. You have {points}.");
+
+            //
+            // Back to the turn-in list, not the prize list: the points are
+            // saved and the player chooses when to spend them.
+            //
+            ArrayList buttons = CollectionTurnInGump.FindRedeemable(
+                player,
+                collection,
+                points);
+
+            if (buttons.Count > 0)
+            {
+                player.SendGump(
+                    new CollectionTurnInGump(
+                        m_Collector,
+                        collection,
+                        buttons,
+                        points));
+            }
+        }
+
+        //
+        // Whether the pet can be taken right now, with the line to say when it
+        // cannot. A rider is refused with its own line: the pet is theirs and
+        // near, so the generic refusal would read as a bug to them.
+        //
+        private bool CanGive(
+            PlayerMobile player,
+            Mobile pet,
+            EventCollection collection,
+            out string refusal)
+        {
+            refusal = null;
+
+            if (pet is not BaseCreature creature || creature.Deleted)
+            {
+                refusal = "That pet is gone.";
+                return false;
+            }
+
+            if (creature.ControlMaster != player)
+            {
+                refusal = "That pet is not yours to give.";
+                return false;
+            }
+
+            if (player.Mount == creature)
+            {
+                refusal = "Get off that pet first. I do not take a pet " +
+                          "while you ride it.";
+                return false;
+            }
+
+            if (!creature.InRange(m_Collector.Location, 10))
+            {
+                refusal = "Bring that pet closer to me first.";
+                return false;
+            }
+
+            if (collection.PointsForPet(creature) <= 0)
+            {
+                refusal = "I do not take that kind of pet.";
+                return false;
+            }
+
+            return true;
         }
 
         public override void HandleCancel(NetState sender)
@@ -326,8 +781,12 @@ namespace Server.Crucible.Frameworks.Events
 
         public CollectionRewardGump(
             EventCollector collector,
-            EventCollection collection)
-            : base("Choose a reward", BuildButtons(collection))
+            EventCollection collection,
+            int points)
+            : base(
+                   "Spend points - you have " +
+                   CollectionTurnInGump.PointsText(points),
+                   BuildButtons(collection))
         {
             m_Collector = collector;
             m_Collection = collection;
@@ -371,14 +830,20 @@ namespace Server.Crucible.Frameworks.Events
                 }
 
                 string label = string.IsNullOrWhiteSpace(name) ? id : name;
+                int price = Math.Max(1, prize.Points);
 
+                //
+                // The price only. The balance is in the title, so the list
+                // stays a list of prizes and not a second set of totals the
+                // player has to read on every row.
+                //
                 buttons.Add(
                     new CollectionRewardButton(
                         id,
                         prize.Points,
                         itemId,
                         hue,
-                        $"{label} ({prize.Points} pts)"));
+                        $"{label} ({price} pts)"));
             }
 
             return buttons.ToArray();
@@ -450,18 +915,22 @@ namespace Server.Crucible.Frameworks.Events
                 m_Collector.EventId,
                 button.Points);
 
-            m_Collector.SayTo(
-                player,
-                $"Take the {item.Name ?? button.DefinitionId}, and thank you.");
-
             int remaining = EventCollectionState.Get(
                 player,
                 m_Collector.EventId);
 
+            m_Collector.SayTo(
+                player,
+                $"Take the {item.Name ?? button.DefinitionId}, and thank you. " +
+                $"You have " + CollectionTurnInGump.PointsText(remaining) + " left.");
+
+            player.CloseGump(typeof(CollectionRewardGump));
+
             if (collection.CheapestPrize > 0 &&
                 remaining >= collection.CheapestPrize)
             {
-                player.SendGump(new CollectionRewardGump(m_Collector, collection));
+                player.SendGump(
+                    new CollectionRewardGump(m_Collector, collection, remaining));
             }
         }
 
@@ -472,10 +941,14 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            int points = EventCollectionState.Get(
+                player,
+                m_Collector.EventId);
+
             m_Collector.SayTo(
                 player,
-                $"Come back when you have more points. The cheapest prize " +
-                $"is {m_Collection.CheapestPrize}.");
+                $"You have " + CollectionTurnInGump.PointsText(points) + ". " +
+                $"The cheapest prize is {m_Collection.CheapestPrize}.");
         }
     }
 }

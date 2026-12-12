@@ -5,6 +5,7 @@ using System.Linq;
 using Server.Crucible.Frameworks.Prototyping;
 using Server.Engines.XmlSpawner2;
 using Server.Items;
+using Server.Mobiles;
 
 namespace Server.Crucible.Frameworks.Events
 {
@@ -82,6 +83,41 @@ namespace Server.Crucible.Frameworks.Events
     }
 
     //
+    // One kind of pet a donation event takes, and what it pays.
+    //
+    // A pet is worth more than a pile of goods, so it gets its own row: a
+    // horse and a dragon cannot be the same donation. The row names a
+    // creature class or a creature definition id, and the pet is matched by
+    // its exact type, the strictness the item rows use, so a lookalike
+    // subclass is not taken for the row.
+    //
+    public sealed class EventPet
+    {
+        public string Type { get; set; } = string.Empty;
+
+        public int Points { get; set; } = 1;
+
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(Type);
+
+        public string TypeLabel
+        {
+            get
+            {
+                string name = (Type ?? string.Empty).Trim();
+
+                if (name.Length == 0)
+                {
+                    return "pet";
+                }
+
+                string label = EventCollection.DisplayName(name);
+
+                return string.IsNullOrWhiteSpace(label) ? name : label;
+            }
+        }
+    }
+
+    //
     // A collection an event run turns on: kills drop one or more item
     // definitions, and the collector the run places takes the ones marked
     // for turn-in in exchange for a reward.
@@ -96,6 +132,8 @@ namespace Server.Crucible.Frameworks.Events
     {
         public const int MaxRewards = 10;
         public const int MaxDrops = 10;
+        public const int MaxPets = 10;
+        public const int MaxTopPrizes = 5;
         public const int MaxRequired = 100;
         public const int MaxRegions = 24;
         public const double MinChance = EventCollectionDrop.MinChance;
@@ -156,6 +194,36 @@ namespace Server.Crucible.Frameworks.Events
 
         public List<EventPrize> Prizes { get; } =
             new List<EventPrize>();
+
+        //
+        // The pets the collector takes and what each kind pays. A donation
+        // event is about what a player gives up, and a pet is one of the
+        // things RunUO already let a donation box take, so the same shape
+        // serves here.
+        //
+        public List<EventPet> Pets { get; } =
+            new List<EventPet>();
+
+        public IEnumerable<EventPet> PetOptions =>
+            Pets.Where(pet => pet != null && pet.IsConfigured);
+
+        public bool HasPets => Pets.Any(pet => pet != null && pet.IsConfigured);
+
+        //
+        // The prizes for the biggest donors, in rank order: the first entry
+        // is for first place, the fifth for fifth. The other prizes are bought
+        // with points at any time; these are paid once, when the run ends, so
+        // they are the reason to keep giving after a prize is affordable. An
+        // empty list turns the payout off.
+        //
+        public List<string> TopPrizes { get; } = new List<string>();
+
+        public IEnumerable<string> TopPrizeOptions =>
+            TopPrizes.Where(item => !string.IsNullOrWhiteSpace(item))
+                     .Select(item => item.Trim());
+
+        public bool HasTopPrizes =>
+            TopPrizes.Any(item => !string.IsNullOrWhiteSpace(item));
 
         //
         // The prizes the collector offers and what each costs. A document
@@ -222,7 +290,7 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         public bool IsConfigured =>
-            Drops.Any(drop => drop != null && drop.IsConfigured);
+            Drops.Any(drop => drop != null && drop.IsConfigured) || HasPets;
 
         //
         // Whether a kill at this place counts for the season. Null-safe: a
@@ -345,7 +413,25 @@ namespace Server.Crucible.Frameworks.Events
                 drops = "no drops";
             }
 
-            return $"{drops} per kill in {where}, {Required} per reward";
+            //
+            // A donation event rolls no kill drops, so its line says the items
+            // are accepted rather than that they fall.
+            //
+            string line = DonationOnly
+                ? $"{drops} accepted in {where}, {Required} per reward"
+                : $"{drops} per kill in {where}, {Required} per reward";
+
+            string pets = string.Join(
+                ", ",
+                Pets.Where(pet => pet != null && pet.IsConfigured)
+                    .Select(pet => $"'{pet.TypeLabel}' for {pet.Points} pts"));
+
+            if (pets.Length > 0)
+            {
+                line += $"; pets: {pets}";
+            }
+
+            return line;
         }
 
         //
@@ -423,6 +509,34 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
+        // What this pet is worth when the collector takes it. The
+        // best-paying matching row wins, for the same reason the item
+        // version does: two rows may name the same creature. A summon is
+        // never takeable because it costs the player nothing to give.
+        //
+        public int PointsForPet(Mobile pet)
+        {
+            if (pet is not BaseCreature creature ||
+                creature.Deleted ||
+                creature.Summoned)
+            {
+                return 0;
+            }
+
+            int best = 0;
+
+            foreach (EventPet row in PetOptions)
+            {
+                if (MatchesPet(creature, row.Type))
+                {
+                    best = Math.Max(best, Math.Max(1, row.Points));
+                }
+            }
+
+            return best;
+        }
+
+        //
         // Tokens are recognised by the attachment the spawner puts on every
         // definition-built entity. Comparing the definition id is what stops
         // a plain gold ring satisfying a ring-shaped token.
@@ -458,6 +572,40 @@ namespace Server.Crucible.Frameworks.Events
             Type type = ScriptCompiler.FindTypeByName(name, true);
 
             return type != null && item.GetType() == type;
+        }
+
+        //
+        // The pet half of the same lookup. A definition-built creature is
+        // recognised by the attachment the spawner stamps, and a class name
+        // by exact type equality.
+        //
+        public static bool MatchesPet(Mobile pet, string definitionOrClass)
+        {
+            if (pet == null ||
+                pet.Deleted ||
+                string.IsNullOrWhiteSpace(definitionOrClass))
+            {
+                return false;
+            }
+
+            string name = definitionOrClass.Trim();
+
+            if (IsDefinitionName(name))
+            {
+                var attachment = XmlAttach.FindAttachment(
+                    pet,
+                    typeof(PrototypeAttachment)) as PrototypeAttachment;
+
+                return attachment != null &&
+                       string.Equals(
+                           attachment.DefinitionId,
+                           name,
+                           StringComparison.OrdinalIgnoreCase);
+            }
+
+            Type type = ScriptCompiler.FindTypeByName(name, true);
+
+            return type != null && pet.GetType() == type;
         }
 
         //
@@ -497,6 +645,49 @@ namespace Server.Crucible.Frameworks.Events
             if (!IsItemClass(name))
             {
                 reason = "is neither an item definition nor an item class name.";
+                return false;
+            }
+
+            return true;
+        }
+
+        //
+        // The creature half of IsValidItem, with the same rule that the
+        // check must not build anything: a pet row names a creature class or
+        // a creature definition, and nothing is tamed in order to find out.
+        //
+        public static bool IsValidCreature(string typeName, out string reason)
+        {
+            reason = null;
+
+            string name = (typeName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                reason = "is empty.";
+                return false;
+            }
+
+            if (DefinitionSpawner.TryFind(name, out _))
+            {
+                if (DefinitionSpawner.DefinitionKind(name) != "creature")
+                {
+                    reason = "is not a creature definition.";
+                    return false;
+                }
+
+                return true;
+            }
+
+            Type type = ScriptCompiler.FindTypeByName(name, true);
+
+            if (type == null ||
+                !typeof(BaseCreature).IsAssignableFrom(type) ||
+                type.IsAbstract ||
+                type.GetConstructor(Type.EmptyTypes) == null)
+            {
+                reason = "is neither a creature definition nor a tameable " +
+                         "creature class name.";
                 return false;
             }
 

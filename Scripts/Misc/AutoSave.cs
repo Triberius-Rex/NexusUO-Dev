@@ -18,17 +18,21 @@ namespace Server.Misc
         };
 
         //
+        // Folders under Saves/ that are not world state. The backup moves the
+        // whole Saves/ tree aside and World.Save writes none of these back, so
+        // each one is held from the moved tree and copied back, or it is gone
+        // from the live shard at every save. The Crucible trail restarted its
+        // log that way, and the event state did worse: after one save
+        // Saves/Events was empty, so held prizes and an unfinished run were
+        // lost on the next restart.
+        //
+        private static readonly string[] HeldFolders = { "Crucible", "Events" };
+
+        //
         // How many dated content folders are kept. The fifth week's save
         // deletes the oldest, so the window rolls instead of growing.
         //
         private const int WeeklyContentKept = 4;
-
-        //
-        // How the audit trail is named in the console. Path.Combine so the
-        // separator matches every other path in these warnings instead of the
-        // forward slash a literal "Saves/Crucible" would print on Windows.
-        //
-        private static readonly string Trail = Path.Combine("Saves", "Crucible");
 
         private static readonly TimeSpan m_Delay;
         private static readonly TimeSpan m_Warning;
@@ -210,26 +214,29 @@ namespace Server.Misc
                 Directory.CreateDirectory(root);
 
             string tempRoot = Path.Combine(Core.BaseDirectory, $"{rootFolder}/Temp");
-            string heldCrucible = Path.Combine(tempRoot, "Crucible");
 
             if (Directory.Exists(tempRoot))
             {
                 //
                 // A held copy only outlives its own run when the copy back
-                // failed, so finding one here means the trail could not be
+                // failed, so finding one here means that folder could not be
                 // restored last time. Move it somewhere durable before Temp/ is
                 // cleared: deleting it would destroy the only remaining copy at
                 // the moment it is needed for recovery.
                 //
-                if (Directory.Exists(heldCrucible))
-                    Preserve(heldCrucible, rootFolder, "Crucible");
+                foreach (string name in HeldFolders)
+                {
+                    string heldCopy = Path.Combine(tempRoot, name);
+
+                    if (Directory.Exists(heldCopy))
+                        Preserve(heldCopy, rootFolder, name);
+                }
 
                 Directory.Delete(tempRoot, true);
             }
 
             string mostRecent = Path.Combine(root, m_Backups[m_Backups.Length - 1]);
             string saves = Path.Combine(Core.BaseDirectory, "Saves");
-            string crucible = Path.Combine(saves, "Crucible");
             string pending = Path.Combine(root, "Saves-Pending");
 
             //
@@ -266,7 +273,7 @@ namespace Server.Misc
             // promotion and the retention are unchanged, and Saves/ simply
             // stays live for the world save to overwrite.
             //
-            bool movedCrucible = false;
+            var movedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (Directory.Exists(saves))
             {
@@ -274,7 +281,11 @@ namespace Server.Misc
                 {
                     MoveWithRetry(saves, pending, 6);
 
-                    movedCrucible = Directory.Exists(Path.Combine(pending, "Crucible"));
+                    foreach (string name in HeldFolders)
+                    {
+                        if (Directory.Exists(Path.Combine(pending, name)))
+                            movedFolders.Add(name);
+                    }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
@@ -329,8 +340,8 @@ namespace Server.Misc
 
                                 movedChildren.Add(name);
 
-                                if (name == "Crucible")
-                                    movedCrucible = true;
+                                if (IsHeldFolder(name))
+                                    movedFolders.Add(name);
                             }
                             catch (Exception childError) when (
                                 childError is IOException || childError is UnauthorizedAccessException)
@@ -386,33 +397,42 @@ namespace Server.Misc
             }
 
             //
-            // The Crucible audit trail and its version history travel with
-            // Saves/, but they are not world state: World.Save does not write
-            // them back once the move above has taken them, so the live trail
-            // has to be put back or the log restarts after every backup.
+            // The Crucible audit trail, its version history and the event state
+            // travel with Saves/, but they are not world state: World.Save does
+            // not write them back once the move above has taken them, so each
+            // live copy has to be put back or it is gone after every backup. The
+            // audit trail restarted; the event state lost its held prizes and its
+            // unfinished runs, which the next restart then paid out from an empty
+            // record.
             //
             // The copy is held from the moved tree and copied back after the
             // promotion, which keeps it continuous on disk while the backup
-            // keeps the log as it stood at that save. Holding it before the
-            // move would leave a stale copy behind whenever the move was
-            // refused.
+            // keeps it as it stood at that save. Holding it before the move
+            // would leave a stale copy behind whenever the move was refused.
             //
-            // A copied backup needs no hold: the move never took the live
-            // trail, so copying it back would overwrite whatever the shard
-            // appended while the copy was running.
+            // A copied backup needs no hold: the move never took the live copy,
+            // so copying it back would overwrite whatever the shard wrote while
+            // the copy was running.
             //
-            bool holdCrucible =
-                movedCrucible && Directory.Exists(Path.Combine(pending, "Crucible"));
+            var restoredFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            bool trailRestored = false;
-
-            if (holdCrucible)
+            foreach (string name in HeldFolders)
             {
-                holdCrucible = HoldAndRestoreTrail(
-                    Path.Combine(pending, "Crucible"),
-                    heldCrucible,
-                    crucible,
-                    out trailRestored);
+                if (!movedFolders.Contains(name) ||
+                    !Directory.Exists(Path.Combine(pending, name)))
+                {
+                    continue;
+                }
+
+                bool held = HoldAndRestoreTrail(
+                    Path.Combine(pending, name),
+                    Path.Combine(tempRoot, name),
+                    Path.Combine(saves, name),
+                    Path.Combine("Saves", name),
+                    out bool whole);
+
+                if (held && whole)
+                    restoredFolders.Add(name);
             }
 
             string[] existing = Directory.GetDirectories(root);
@@ -472,7 +492,7 @@ namespace Server.Misc
             if (Directory.Exists(pending))
                 MoveOrCopyTree(pending, mostRecent);
 
-            if (holdCrucible && trailRestored)
+            foreach (string name in restoredFolders)
             {
                 //
                 // Cleaning up is not part of restoring it (that happens above,
@@ -485,14 +505,18 @@ namespace Server.Misc
                 // restore keeps the held copy in Temp/, which the next run moves
                 // to Recovered/ instead of deleting it with the rest of Temp/.
                 //
+                string heldCopy = Path.Combine(tempRoot, name);
+
                 try
                 {
-                    if (Directory.Exists(heldCrucible))
-                        Directory.Delete(heldCrucible, true);
+                    if (Directory.Exists(heldCopy))
+                        Directory.Delete(heldCopy, true);
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine($"WARNING: the held copy of {Trail} could not be cleaned up: {e.Message}");
+                    Console.WriteLine(
+                        $"WARNING: the held copy of {Path.Combine("Saves", name)} could not be cleaned up: {e.Message}");
+
                     Diagnostics.ExceptionLogging.LogException(e);
                 }
             }
@@ -796,7 +820,8 @@ namespace Server.Misc
             string source,
             string held,
             string live,
-            out bool trailRestored)
+            string label,
+            out bool restored)
         {
             bool heldOk = false;
             bool restoredOk = false;
@@ -812,7 +837,7 @@ namespace Server.Misc
                     }
                     catch (Exception e)
                     {
-                        Console.WriteLine($"WARNING: could not hold {Trail} for the backup: {e.Message}");
+                        Console.WriteLine($"WARNING: could not hold {label} for the backup: {e.Message}");
                         Diagnostics.ExceptionLogging.LogException(e);
 
                         return;
@@ -832,14 +857,30 @@ namespace Server.Misc
                     }
                     catch (Exception e)
                     {
-                        Console.WriteLine($"WARNING: {Trail} was not restored after the backup: {e.Message}");
+                        Console.WriteLine($"WARNING: {label} was not restored after the backup: {e.Message}");
                         Diagnostics.ExceptionLogging.LogException(e);
                     }
                 });
 
-            trailRestored = restoredOk;
+            restored = restoredOk;
 
             return heldOk;
+        }
+
+        //
+        // True for a Saves/ child that the backup holds and puts back. The child
+        // loop compares names, and Windows does not, so the comparison is made
+        // here instead of with ==.
+        //
+        private static bool IsHeldFolder(string name)
+        {
+            foreach (string held in HeldFolders)
+            {
+                if (string.Equals(held, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         private static void Preserve(string source, string rootFolder, string label)

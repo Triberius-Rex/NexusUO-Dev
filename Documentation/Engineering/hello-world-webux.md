@@ -687,3 +687,50 @@ the second sheet's `main`, `.page-title`, `.info-card` and `.footer` — applies
 only below 900px. The pages look right because the first sheet defines the
 classes they use, and closing the block would change desktop layout. Worth a
 separate pass with a visual check on status and home.
+
+## Backlog: ideas from other admin tools (not built)
+
+2026-12-12. `Luke-Tomasello/UOAdmin` was read and compared with this panel. It is
+a Windows console client (GPL-3.0, created 2026-12-09) that logs a staff
+character into each shard over the game protocol, sends `[...` staff commands,
+prints the system messages the shard sends back, and can serve a localhost-only
+MCP endpoint plus a read-only WebSocket event stream. The tool itself does not
+fit here: this panel is served from inside the shard, so a protocol client that
+logs in would duplicate it, and its multi-shard profiles, focus and DPAPI
+password cache exist for an operator who runs several shards. Three of its ideas
+are worth taking later, in this order.
+
+1. **A local agent bridge.** UOAdmin lets a local program read the shard and run
+   one line at a time, behind a mode the operator sets at the keyboard. The panel
+   had no equivalent: the only machine-readable routes are content ones, and
+   `/api/journal/entries` is the content audit trail, not the shard's runtime
+   output. **Built 2026-12-12** as the read-only half, in `agent-bridge.md`:
+   `/api/agent/status|events|log|awards|players`, behind a loopback check and the
+   token in `Config/Agent.token`, modelled on `DiscordApi`. The allowlisted action
+   and the journal read are still open; the action is item 3 below.
+2. **A live shard feed page.** UOAdmin tags each shard line by kind (`[Command]`,
+   `[Exception]`, `[Connection]`) and lets the operator mute patterns such as the
+   world-save line. The panel shows none of that: `journal.html` is the content
+   audit, and `CrucibleLog` writes warnings to the console only, while
+   `Logs/Exceptions` is on disk with no page. A page over a bounded in-memory
+   ring of shard lines, with kind tags and a mute list, is the useful half.
+   Ballpark: a small ring buffer, one route, one page.
+3. **A narrow command box.** `commands.html` is a reference table and `[Kestrel`
+   only opens a browser, so nothing in the panel can run `[Events status`. UOAdmin
+   sends any staff command and shows the reply; inside the process the command
+   system can be called directly, but the reply goes to a character, so output
+   needs capturing for the signed-in staff session. Keep it to the Crucible
+   commands (events, quests, spawn) rather than every command, and leave out
+   target-based commands, which need a client to click.
+
+Rejected now, with the reason: the protocol login and packet layer (the panel is
+inside the shard), multi-shard focus and aliases (one shard), the DPAPI password
+cache (the panel signs in with game accounts), and the UOGateway readiness probe
+(`shutdown.request` and the auto-restart work already cover stopping and
+starting). Licensing is not an obstacle: this repository is GPL-3.0 as well, so
+code may be taken; the plan above takes the ideas, not the code.
+
+Comparison done so far is a read of the README and a read of this panel's routes;
+no trial of UOAdmin against this shard was made. Of the three items, only the
+read-only half of the first is built, as `agent-bridge.md`, and it has no action
+route: items 2 and 3 are still just plans.

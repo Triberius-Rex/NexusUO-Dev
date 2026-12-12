@@ -680,9 +680,25 @@
 
                     <div id="evDrops" class="ev-drops"></div>
 
+                    <div id="evPetBlock">
+                        <div class="ev-section-head">
+                            <h3>Pets</h3>
+                            <button type="button" id="evAddPet" class="ev-btn secondary">
+                                Add pet
+                            </button>
+                        </div>
+
+                        <div id="evPets" class="ev-drops"></div>
+                    </div>
+
                     <label class="ev-full">
                         <span id="evPrizeLabel">Prizes (item or class name, then its price in points: item:points)</span>
                         <input type="text" id="evCollectRewards" placeholder="artifact-a:500, Robe:100">
+                    </label>
+
+                    <label class="ev-full">
+                        <span>Top donor prizes (rank 1 first, up to five)</span>
+                        <input type="text" id="evCollectTop" placeholder="FancyShirt, artifact-a">
                     </label>
 
                     <p class="ev-hint">
@@ -696,14 +712,20 @@
                         and no price on a reward. A donation event is the other
                         shape: every drop carries points and every prize its price.
                         The Donation only tick switches the panel between the two,
-                        and a document is saved in one shape or the other. An
+                        and a document is saved in one shape or the other. Its Pets
+                        rows are creatures a player may hand in alive, each with its
+                        own points; the pet is deleted for good, so only pets the
+                        player owns and brings along can be given. An
                         unticked drop is loot the player keeps, so a season can mix wearable finds
                         with turn-in pieces. A drop or a reward may name an item
                         definition id or a compiled item class, so a season can
                         mix authored treasures with plain items. A definition is
                         matched by the id the spawner stamps on the item, so a
                         lookalike cannot be passed off as one; a class name is
-                        matched by the item's exact type.
+                        matched by the item's exact type. Top donor prizes are
+                        paid when the run ends, to the five characters who gave
+                        the most, first place first; a winner who is offline
+                        gets the prize on their next sign-in.
                     </p>
                 </div>
 
@@ -1339,6 +1361,76 @@
                 return collection.items;
             }
 
+            function collectionPets() {
+                if (!collection) {
+                    collection = { items: [], rewards: [], pets: [] };
+                }
+
+                if (!collection.pets) {
+                    collection.pets = [];
+                }
+
+                return collection.pets;
+            }
+
+            //
+            // Pet rows: a creature class or definition id, and what handing
+            // that pet over pays. The list is only edited in the donation
+            // shape, because a kill-drop season has nothing to hand in.
+            //
+            function renderPets() {
+                var target = el("evPets");
+                target.innerHTML = "";
+
+                if (!collection) {
+                    return;
+                }
+
+                var pets = collectionPets();
+
+                pets.forEach(function (pet, index) {
+                    var row = document.createElement("div");
+                    row.className = "ev-drop";
+
+                    var type = document.createElement("input");
+                    type.type = "text";
+                    type.setAttribute("list", "evCreatureList");
+                    type.placeholder = "creature definition id or class name";
+                    type.value = pet.type || "";
+                    type.addEventListener("input", function () {
+                        pets[index].type = type.value;
+                    });
+                    row.appendChild(type);
+
+                    var points = document.createElement("input");
+                    points.type = "number";
+                    points.className = "ev-drop-points";
+                    points.min = "1";
+                    points.max = "1000000";
+                    points.step = "1";
+                    points.title = "Points for one of these pets";
+                    points.value = pet.points || 1;
+                    points.addEventListener("input", function () {
+                        pets[index].points = parseInt(points.value, 10) || 1;
+                    });
+                    row.appendChild(points);
+
+                    var remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "ev-step-remove";
+                    remove.textContent = "×";
+                    remove.title = "Remove pet";
+                    remove.addEventListener("click", function () {
+                        pets.splice(index, 1);
+                        renderPets();
+                        applyCollectionView();
+                    });
+                    row.appendChild(remove);
+
+                    target.appendChild(row);
+                });
+            }
+
             function renderDrops() {
                 var target = el("evDrops");
                 target.innerHTML = "";
@@ -1547,9 +1639,11 @@
                     "evCollectRegions",
                     "evCollectRequired",
                     "evCollectRewards",
+                    "evCollectTop",
                     "evCollectAllowCrafted",
                     "evCollectDonationOnly",
-                    "evAddDrop"
+                    "evAddDrop",
+                    "evAddPet"
                 ];
 
                 fields.forEach(function (id) {
@@ -1562,6 +1656,12 @@
                     rows[i].disabled = !on;
                 }
 
+                var petRows = el("evPets").querySelectorAll("input, button");
+
+                for (var k = 0; k < petRows.length; k++) {
+                    petRows[k].disabled = !on;
+                }
+
                 //
                 // The two shapes of a collection. A kill-drop season counts
                 // items toward one flat ratio and has no prices anywhere; a
@@ -1570,6 +1670,12 @@
                 // price is never asked for where the server ignores it.
                 //
                 var donation = donationMode();
+
+                //
+                // Pets are a donation-only row: a kill-drop season hands
+                // nothing in, so its document carries no pet list.
+                //
+                el("evPetBlock").style.display = donation ? "" : "none";
 
                 var pointsBoxes = el("evDrops").querySelectorAll(".ev-drop-points");
 
@@ -1658,11 +1764,28 @@
                 el("evCollectAllowCrafted").checked =
                     on ? collection.allowCrafted !== false : true;
 
+                el("evCollectTop").value = on
+                    ? (collection.topPrizes || [])
+                        .map(function (entry) {
+                            return typeof entry === "string"
+                                ? entry
+                                : ((entry && entry.item) || "");
+                        })
+                        .map(function (entry) {
+                            return (entry || "").trim();
+                        })
+                        .filter(function (entry) {
+                            return entry.length > 0;
+                        })
+                        .join(", ")
+                    : "";
+
                 if (on) {
                     collectionDrops();
                 }
 
                 renderDrops();
+                renderPets();
                 applyCollectionView();
             }
 
@@ -1702,7 +1825,21 @@
                     map: el("evCollectMap").value || "",
                     regions: selectedCollectionRegions(),
                     required: required,
-                    allowCrafted: !!el("evCollectAllowCrafted").checked
+                    allowCrafted: !!el("evCollectAllowCrafted").checked,
+
+                    //
+                    // The end-of-run payout: names only, in rank order, the
+                    // first one for 1st place. Read for both shapes, because
+                    // the ranking counts what the collector took either way.
+                    //
+                    topPrizes: el("evCollectTop").value
+                        .split(",")
+                        .map(function (entry) {
+                            return entry.trim();
+                        })
+                        .filter(function (entry) {
+                            return entry.length > 0;
+                        })
                 };
 
                 if (!donation) {
@@ -1738,6 +1875,17 @@
                 // price, which is what the older comma list meant.
                 //
                 collectionDocument.donationOnly = true;
+                collectionDocument.pets = collectionPets()
+                    .map(function (pet) {
+                        return {
+                            type: (pet.type || "").trim(),
+                            points: parseInt(pet.points, 10) || 1
+                        };
+                    })
+                    .filter(function (pet) {
+                        return pet.type.length > 0;
+                    });
+
                 collectionDocument.prizes = el("evCollectRewards").value
                     .split(",")
                     .map(function (entry) {
@@ -2187,6 +2335,20 @@
                 });
 
                 renderDrops();
+                applyCollectionView();
+            });
+            el("evAddPet").addEventListener("click", function () {
+                if (collectionPets().length >= 10) {
+                    note("A collection takes at most ten kinds of pet.");
+                    return;
+                }
+
+                collectionPets().push({
+                    type: "",
+                    points: 1
+                });
+
+                renderPets();
                 applyCollectionView();
             });
             el("evAddObjective").addEventListener("click", function () {

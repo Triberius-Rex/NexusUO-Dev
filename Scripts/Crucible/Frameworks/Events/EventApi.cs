@@ -531,6 +531,7 @@ namespace Server.Crucible.Frameworks.Events
                     "deleted");
 
                 EventCollectionState.Remove(id);
+                EventAwards.Remove(id);
 
                 ContentRegistry.Current.Remove(
                     EventContentSource.Prefix + id);

@@ -146,6 +146,8 @@ document for each.
   ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
 - **Discord status** — `/api/discord/status`, guarded by a shared token, for a bot to poll
   ([discord-status.md](Documentation/Engineering/discord-status.md)).
+- **Agent bridge** — `/api/agent/*`, read-only live shard state as JSON, loopback and token only,
+  for a local tool or test script ([agent-bridge.md](Documentation/Engineering/agent-bridge.md)).
 - **Journal and map** — the content change trail
   ([content-audit.md](Documentation/Engineering/content-audit.md)) and the world map with a density
   overlay ([map-rendering.md](Documentation/Engineering/map-rendering.md)).

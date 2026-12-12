@@ -712,14 +712,21 @@ namespace Server.Crucible.Frameworks.Kestrel
             }
 
             //
+            // Two paths check for themselves instead of a session.
+            //
             // /api/discord/ is the shard status a Discord bot polls. A bot has
             // no game account, so the endpoint checks the token from
-            // Config/Discord.cfg itself instead of a session, and stays closed
-            // until Discord.Enabled and Discord.Token are both set.
+            // Config/Discord.cfg itself, and stays closed until
+            // Discord.Enabled and Discord.Token are both set.
+            //
+            // /api/agent/ is the read-only bridge for a tool on this machine.
+            // AgentAccess requires the loopback address and the token from
+            // Config/Agent.token, so an account is not what it is for.
             //
             return path.StartsWith("/css/", StringComparison.OrdinalIgnoreCase) ||
                    path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase) ||
-                   path.StartsWith("/api/discord/", StringComparison.OrdinalIgnoreCase);
+                   path.StartsWith("/api/discord/", StringComparison.OrdinalIgnoreCase) ||
+                   path.StartsWith("/api/agent/", StringComparison.OrdinalIgnoreCase);
         }
 
         private static readonly object _apiLock = new object();

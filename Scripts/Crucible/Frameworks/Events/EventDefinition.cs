@@ -587,7 +587,7 @@ namespace Server.Crucible.Frameworks.Events
                     }
                 }
 
-                if (!turnInDrop)
+                if (!turnInDrop && !collection.HasPets)
                 {
                     issues.Add(
                         "note: no collection drop counts toward the reward, " +
@@ -664,6 +664,69 @@ namespace Server.Crucible.Frameworks.Events
                             $"cost between 1 and {EventCollection.MaxPrizePoints} " +
                             "points.");
                     }
+                }
+
+                if (collection.Pets.Count > EventCollection.MaxPets)
+                {
+                    issues.Add(
+                        "error: a collection may take at most " +
+                        $"{EventCollection.MaxPets} kinds of pet.");
+                }
+
+                foreach (EventPet pet in collection.Pets)
+                {
+                    if (pet == null || !pet.IsConfigured)
+                    {
+                        continue;
+                    }
+
+                    if (!EventCollection.IsValidCreature(
+                            pet.Type,
+                            out string petReason))
+                    {
+                        issues.Add(
+                            $"error: collection pet '{pet.Type}' {petReason}");
+                    }
+
+                    if (pet.Points < 1 ||
+                        pet.Points > EventCollection.MaxPrizePoints)
+                    {
+                        issues.Add(
+                            $"error: points for pet '{pet.Type}' must be " +
+                            $"between 1 and {EventCollection.MaxPrizePoints}.");
+                    }
+                }
+
+                //
+                // The end-of-run payout: at most five item names, in rank
+                // order. Each one is checked the same way a prize is, because
+                // the payout builds it with the same code.
+                //
+                int topCount = 0;
+
+                foreach (string topItem in collection.TopPrizes)
+                {
+                    if (string.IsNullOrWhiteSpace(topItem))
+                    {
+                        continue;
+                    }
+
+                    topCount++;
+
+                    if (!EventCollection.IsValidItem(
+                            topItem,
+                            out string topReason))
+                    {
+                        issues.Add(
+                            $"error: top donor prize '{topItem}' {topReason}");
+                    }
+                }
+
+                if (topCount > EventCollection.MaxTopPrizes)
+                {
+                    issues.Add(
+                        "error: a collection may name at most " +
+                        $"{EventCollection.MaxTopPrizes} top donor prizes.");
                 }
 
                 bool collector = false;
@@ -890,6 +953,38 @@ namespace Server.Crucible.Frameworks.Events
                         foreach (string reward in collection.Rewards)
                         {
                             writer.WriteStringValue(reward.Trim());
+                        }
+
+                        writer.WriteEndArray();
+                    }
+
+                    if (collection.HasPets)
+                    {
+                        writer.WriteStartArray("pets");
+
+                        foreach (EventPet pet in collection.Pets)
+                        {
+                            if (pet == null || !pet.IsConfigured)
+                            {
+                                continue;
+                            }
+
+                            writer.WriteStartObject();
+                            writer.WriteString("type", pet.Type.Trim());
+                            writer.WriteNumber("points", Math.Max(1, pet.Points));
+                            writer.WriteEndObject();
+                        }
+
+                        writer.WriteEndArray();
+                    }
+
+                    if (collection.HasTopPrizes)
+                    {
+                        writer.WriteStartArray("topPrizes");
+
+                        foreach (string topItem in collection.TopPrizeOptions)
+                        {
+                            writer.WriteStringValue(topItem);
                         }
 
                         writer.WriteEndArray();
@@ -1263,6 +1358,80 @@ namespace Server.Crucible.Frameworks.Events
                                 Item = prizeId,
                                 Points = Math.Max(1, prizePoints)
                             });
+                    }
+                }
+
+                //
+                // "pets" is the pet half of a donation event: { type, points }
+                // rows, where a bare string pays one point. A row names a
+                // creature class or a creature definition id, and a supplied
+                // pet is matched by its exact type.
+                //
+                if (collection.TryGetProperty("pets", out JsonElement pets) &&
+                    pets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement pet in pets.EnumerateArray())
+                    {
+                        string petType = null;
+                        int petPoints = 1;
+
+                        if (pet.ValueKind == JsonValueKind.String)
+                        {
+                            petType = pet.GetString();
+                        }
+                        else if (pet.ValueKind == JsonValueKind.Object)
+                        {
+                            petType = StringOf(pet, "type");
+                            petPoints = IntOf(pet, "points", 1);
+                        }
+
+                        petType = (petType ?? string.Empty).Trim();
+
+                        if (petType.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        entry.Pets.Add(
+                            new EventPet
+                            {
+                                Type = petType,
+                                Points = Math.Max(1, petPoints)
+                            });
+                    }
+                }
+
+                //
+                // "topPrizes" is the end-of-run payout: item names in rank
+                // order, the first for first place. A bare string carries all
+                // a rank needs, so the list stays readable in the file; an
+                // object is accepted as `{ "item": "..." }` for symmetry with
+                // the prize rows.
+                //
+                if (collection.TryGetProperty("topPrizes", out JsonElement topPrizes) &&
+                    topPrizes.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement top in topPrizes.EnumerateArray())
+                    {
+                        string topItem = null;
+
+                        if (top.ValueKind == JsonValueKind.String)
+                        {
+                            topItem = top.GetString();
+                        }
+                        else if (top.ValueKind == JsonValueKind.Object)
+                        {
+                            topItem = StringOf(top, "item");
+                        }
+
+                        topItem = (topItem ?? string.Empty).Trim();
+
+                        if (topItem.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        entry.TopPrizes.Add(topItem);
                     }
                 }
 

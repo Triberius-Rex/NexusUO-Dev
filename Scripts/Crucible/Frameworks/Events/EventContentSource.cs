@@ -219,6 +219,30 @@ namespace Server.Crucible.Content
                         "collection.prizes[" + (i + 1) + "]",
                         true);
                 }
+
+                //
+                // A pet row may name a creature definition, which is a
+                // content reference like any other; deleting that definition
+                // must be refused while an event still takes the pet.
+                //
+                for (int i = 0; i < collection.Pets.Count; i++)
+                {
+                    EventPet pet = collection.Pets[i];
+
+                    if (pet == null ||
+                        !pet.IsConfigured ||
+                        !EventCollection.IsDefinitionName(pet.Type))
+                    {
+                        continue;
+                    }
+
+                    Add(
+                        descriptor,
+                        Trim(pet.Type),
+                        ContentKind.Creature,
+                        "collection.pets[" + (i + 1) + "]",
+                        true);
+                }
             }
 
             return descriptor;

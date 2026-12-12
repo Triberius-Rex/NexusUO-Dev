@@ -54,6 +54,7 @@ namespace Server.Crucible.Frameworks.Events
         {
             LoadState();
             EventCollectionState.Load();
+            EventAwards.Load();
 
             // Kills are the only objective signal the shard pushes rather
             // than one this system polls; arrivals are checked on the tick.
@@ -210,6 +211,14 @@ namespace Server.Crucible.Frameworks.Events
             runtime.Outcome = "stopped";
 
             Note(definition.Id, "stopped", true);
+
+            //
+            // A stop is a run ending, so the top donors are paid here too.
+            // The awards file remembers the run, so the scheduled end that
+            // follows cannot pay it a second time.
+            //
+            EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
+
             SaveState();
 
             return true;
@@ -430,6 +439,17 @@ namespace Server.Crucible.Frameworks.Events
                 PollObjectives(definition, now);
             }
 
+            //
+            // A top-donor prize cannot be posted to a character who is not
+            // there. Held prizes are handed over on the first tick that finds
+            // the winner online, which is their next sign-in. This core has no
+            // login event to hang it on, and the tick is already running.
+            //
+            if (EventAwards.HasHeld)
+            {
+                EventAwards.DeliverPending();
+            }
+
             Prune();
         }
 
@@ -479,6 +499,8 @@ namespace Server.Crucible.Frameworks.Events
                     ? "run finished"
                     : $"run finished ({outcome})",
                 true);
+
+            EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
 
             SaveState();
         }
@@ -1366,6 +1388,15 @@ namespace Server.Crucible.Frameworks.Events
         //  LOG
         // ============================================================
         //
+
+        //
+        // The award path writes to the same activity list the panel shows, so
+        // a payout is never only in the console.
+        //
+        public static void LogNote(string id, string message, bool ok)
+        {
+            Note(id, message, ok);
+        }
 
         private static void Note(string id, string message, bool ok)
         {

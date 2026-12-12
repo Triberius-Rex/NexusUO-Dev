@@ -1,0 +1,49 @@
+{
+  "kind": "event",
+  "id": "top-prize-test",
+  "name": "Top Prize Test",
+  "description": "Two-character test of the top-donor payout.",
+  "durationMinutes": 180,
+  "repeatMinutes": 0,
+  "enabled": true,
+  "collection": {
+    "items": [
+      {
+        "item": "Gold",
+        "chance": 0.001,
+        "turnIn": true
+      },
+      {
+        "item": "Board",
+        "chance": 0.001,
+        "turnIn": true,
+        "points": 5
+      }
+    ],
+    "map": "Trammel",
+    "required": 10,
+    "donationOnly": true,
+    "prizes": [
+      {
+        "item": "Robe",
+        "points": 10
+      }
+    ],
+    "topPrizes": [
+      "FancyShirt",
+      "Robe"
+    ]
+  },
+  "steps": [
+    {
+      "atMinutes": 0,
+      "kind": "announce",
+      "text": "Top prize test is open at the Moonglow Zoo. Hand goods to the collector."
+    },
+    {
+      "atMinutes": 0,
+      "kind": "collector",
+      "where": "4538,1376,Trammel"
+    }
+  ]
+}

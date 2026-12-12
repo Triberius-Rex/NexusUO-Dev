@@ -113,12 +113,15 @@ kills drop tokens, and a **Place a collector** step puts the NPC that trades the
   no price here: every counted item is worth one.
 - **Rewards** is up to ten item or class names, comma separated, for example
   `tot-major-robe, Robe`. A price written after a name is ignored, because this
-  shape has no prices.
+  shape has no prices. This shape takes no pets, so the Pets rows are hidden and
+  are not saved.
 
 A stack counts once for each item in it, so 10 gold coins count as 10 and a pile
-of boards counts once per board. Points are counted per character, per event,
-and the collector shows your balance and the reward list as soon as you can
-afford the cheapest reward.
+of boards counts once per board. Points are counted per character, per event.
+The turn-in list shows your balance in its title, and a **Spend N points**
+button appears when you can afford the cheapest prize. Nothing is spent until
+you press that button, so you can keep handing things in and save for a bigger
+prize.
 
 ## Run a donation event
 
@@ -136,12 +139,48 @@ players hand goods in for points.
    in it: 5,000 gold at 1 point is 5,000 points.
 4. In **Prizes**, list what players can buy and its price, for example
    `tot-major-robe:500`. A name with no price takes the default price.
-5. Validate, then start. The collector appears at the location in the step.
+5. To take pets as well, press **Add pet** and fill a row: the creature class
+   or definition id, then what one of them pays. For example `Horse` for 100
+   points. Ten rows at most. Leave the list empty if the event takes goods only.
+6. To reward the biggest donors, fill **Top donor prizes** with item names in
+   rank order: the first name is the 1st prize, the second the 2nd prize, and
+   so on. Five names at most. Leave it empty when no top prize is paid.
+7. Validate, then start. The collector appears at the location in the step.
 
-A player double-clicks the collector, picks the item, and gets its points. When
-their balance reaches a prize price they pick the prize and it goes to their
-backpack. Untick **Donation only** to go back to the flat ratio: the prices and
-the drop points go away. When the run ends, the collector is removed with the
+A player double-clicks the collector, picks the item, and gets its points. The
+title of the list shows the running total. When the total reaches the cheapest
+prize, a **Spend N points** button appears at the end of the list: press it to
+see the prizes.
+
+Each prize shows its price, for example `Robe (10 pts)`. The title of the list
+shows your total, so compare the two. Choosing a prize takes its price off your
+balance and puts the item in your backpack. The collector tells you what is
+left, and the prize list stays open while you can still afford something.
+Close it to hand more things in.
+
+**Top donor prizes** are paid when the run ends: at its duration, or when you
+press **Stop**. The biggest donors are ranked by everything they handed in, so
+buying a prize does not cost rank. The 1st name goes to the 1st donor, the 2nd
+name to the 2nd donor, and so on. A rank with no donor is skipped. A winner who
+is online gets the item in their backpack at once. If the backpack is full, the
+item goes to their bank box. A prize that fits in neither is held until they
+make room, and a winner who is offline gets it on their next sign-in: the award
+waits in `Saves/Events/awards.json`. A world save keeps that file: the 15-minute
+save moves the save folder into a backup, and the bridge copies the event files
+back, so a held prize survives both the save and a restart. A restart does not pay
+the same run twice, and a later run of the same event does not throw away a prize that is still held from
+an earlier run.
+
+A player gives a pet the same way. The turn-in list has a **Hand me a pet**
+button, with the number of their own pets this event takes. The next page shows
+one button per pet, with what it pays. Choosing one asks for a confirmation,
+because the pet is deleted and cannot be returned. The points are added when
+that player confirms, and the turn-in list returns with the new total. Only pets the player controls and brings to the collector
+can be given: a pet left in the stable, a summon and another player's pet are
+refused, and so is a pet more than ten steps away. A pet you are riding is
+refused too, and it is left off the list: get off it first. A pet row matches
+the exact creature: a `Horse` row does not take a `WarHorse`. Untick **Donation only** to go back to the flat ratio: the prices,
+the drop points and the pet rows go away. When the run ends, the collector is removed with the
 rest of the run's placements, and leftover points cannot be spent.
 
 A drop the player cannot carry goes to their bank box, then the ground at their

@@ -16,7 +16,7 @@ save, so the existing rotation carries them with the save they belong to.
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores `Saves/Crucible`, and calls `CopyContent`; `CopyContent` copies the two trees into the snapshot; `CopyWeeklyContent` and `PruneWeeklyContent` keep the four week window in `Backups/Content/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
+| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`), and calls `CopyContent`; `CopyContent` copies the two trees into the snapshot; `CopyWeeklyContent` and `PruneWeeklyContent` keep the four week window in `Backups/Content/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
 | `Encyclopedia/` | The authored documents: definitions and quests as `Encyclopedia/<id>.json`, events as `Encyclopedia/events/<id>.json` |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
 
@@ -53,9 +53,10 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
    rotation, so a refused move never costs an existing backup. When the
    container refuses, move its children into `Saves-Pending` one at a time and
    copy only a child that refuses as well, then carry on;
-4. hold `Saves-Pending/Crucible` in `Temp/Crucible`;
-5. copy the held trail straight back to `Saves/Crucible`, so the live log is
-   restored before anything else in the run can fail;
+4. hold `Saves-Pending/Crucible` and `Saves-Pending/Events` in `Temp/`, one
+   sub-folder each (`HeldFolders`);
+5. copy each held folder straight back to `Saves/`, so the live log and the
+   event state are restored before anything else in the run can fail;
 6. rotate the three names in `m_Backups` — "Most Recent" → "Second Backup" →
    "Third Backup" → deleted. The oldest is renamed into `Temp/Oldest-<utc>`
    first, because `Temp/` is already holding the trail and cannot itself be the
@@ -66,18 +67,23 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
 
 `World.Save` recreates the rest of `Saves/` afterwards.
 
-`Saves/Crucible` is the exception to that move. The content audit trail and its
-version history are written by `ContentAudit`, not by `World.Save`, so a plain
-move carried them into the backup and left the live tree without them: the log
-restarted from the first save after every backup, and the folder only reappeared
-when something saved again. `Backup` holds `Saves-Pending/Crucible` in
-`Temp/Crucible` while the rotation runs, copies it back to `Saves/Crucible` once
-the promotion succeeds, and then deletes the held copy. The trail is therefore
-continuous on disk *and* present in every backup. Only a *move* needs the hold:
-a `Crucible` that was copied never left the live tree, so nothing is copied back
-over whatever the shard appended while the copy ran.
+`Saves/Crucible` and `Saves/Events` are the exceptions to that move. The content
+audit trail and its version history are written by `ContentAudit`, and the event
+state and its held prizes by `EventEngine`, `EventCollectionState` and
+`EventAwards` - none of them by `World.Save` - so a plain move carried them into
+the backup and left the live tree without them. The trail's log restarted after
+every backup and only reappeared when something saved again. The event state did
+worse: `Saves/Events` was empty after the 15-minute save, so an unfinished run
+could not resume and a prize held for an offline winner was lost on the next
+restart. `Backup` holds `Saves-Pending/Crucible` and `Saves-Pending/Events` in
+`Temp/` while the rotation runs, copies each back once the promotion succeeds,
+and then deletes the held copy. Both folders are therefore continuous on disk
+*and* present in every backup. Only a *move* needs the hold: a folder that was
+copied never left the live tree, so nothing is copied back over whatever the
+shard appended while the copy ran. `HeldFolders` is the list, so a third folder
+to keep is one line.
 
-The hold and the copy back run inside `ContentAudit.WithLock`, the lock
+Both holds and both copies back run inside `ContentAudit.WithLock`, the lock
 `ContentAudit.Record` appends under. Before that, a content save that landed
 between the two copies wrote its line into the fresh `Saves/Crucible` and the
 copy back overwrote it: the line was in neither the log nor the backup. The
@@ -239,6 +245,16 @@ to the shard root.
 
 ## Verification status
 
+- **`Saves/Events` held like `Saves/Crucible`, seen on 2026-12-12 at 21:30.** The
+  shard wrote `Saves/Events/awards.json` and `state.json` by running an event and
+  stopping it, then a `shutdown.request` stopped it through `AutoSave.Save` and
+  so through `Backup`. After that save both files were still in `Saves/Events/`,
+  the same two were in `Backups/Automatic/Most Recent/Events/`, and
+  `Backups/Temp` was empty, which is the held copy put back and then deleted.
+  The next boot printed `[Events] held prizes: 1 event(s), 1 run(s) restored`.
+  Not seen: the refused-move path with `Events` in it (the container move
+  succeeded every time), a failed hold or copy back for `Events`, and the
+  `Preserve` of a leftover `Temp/Events` into `Recovered/`.
 - **Built only: the weekly window.** `dotnet build Scripts/Scripts.csproj` to a
   temp output on 2026-12-09 gave 0 warnings and 0 errors. The running shard
   predates it, so no weekly folder has been written. Not seen: a folder appearing

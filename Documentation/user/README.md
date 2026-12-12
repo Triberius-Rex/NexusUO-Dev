@@ -37,6 +37,7 @@ engineering page.
 | sign in to the web panel as a Seer guest, and know what that opens | [web-access.md](web-access.md) |
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
+| read live shard state from a tool on the shard machine | [agent-bridge.md](agent-bridge.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
 | take, verify or restore a backup | [content-backups.md](content-backups.md) |
 | stop the shard safely before a rebuild, without its console | [shutdown-request.md](shutdown-request.md) |

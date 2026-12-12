@@ -1,0 +1,691 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using Server.Items;
+using Server.Mobiles;
+
+namespace Server.Crucible.Frameworks.Events
+{
+    //
+    // The prizes a donation event owes its biggest donors.
+    //
+    // Points buy prizes at the collector during the run. These are the other
+    // half: when the run ends, the characters who gave the most, counting
+    // everything they handed in and not what is left after a purchase, are
+    // paid once each, first place first.
+    //
+    // A winner is often offline at the end of a run, and an item cannot be
+    // posted to a character who is not there. So the award is written to
+    // Saves/Events/awards.json and handed over on the winner's next sign-in.
+    // Handing over means the backpack first, then the bank box, and a hold
+    // only while both are full.
+    //
+    // The file holds every run an event has paid, not just the last one. A
+    // record per event with a single run was wrong: a second payout replaced
+    // the first, and a prize still held for an offline winner went with it.
+    // Each run carries its occurrence start, which is what stops a restart
+    // from paying the same run twice.
+    //
+    public static class EventAwards
+    {
+        // How many paid runs one event keeps, once its awards are handed over.
+        private const int MaxRuns = 20;
+
+        public static string FilePath =>
+            Path.Combine(
+                Core.BaseDirectory,
+                "Saves",
+                "Events",
+                "awards.json");
+
+        private static readonly Dictionary<string, AwardRecord> _records =
+            new Dictionary<string, AwardRecord>(StringComparer.OrdinalIgnoreCase);
+
+        //
+        // Called when a run ends, never when one is replaced: an operator
+        // restarting a run has not finished it, so nothing is paid.
+        //
+        public static void PayOut(EventDefinition definition, DateTime occurrence)
+        {
+            if (definition == null || definition.Collection == null)
+            {
+                return;
+            }
+
+            EventCollection collection = definition.Collection;
+
+            var prizes = new List<string>();
+
+            foreach (string item in collection.TopPrizeOptions)
+            {
+                if (prizes.Count >= EventCollection.MaxTopPrizes)
+                {
+                    break;
+                }
+
+                prizes.Add(item);
+            }
+
+            if (prizes.Count == 0)
+            {
+                return;
+            }
+
+            if (!_records.TryGetValue(definition.Id, out AwardRecord record))
+            {
+                record = new AwardRecord { Id = definition.Id };
+                _records[definition.Id] = record;
+            }
+
+            //
+            // A run that is already in the record has been paid. A restart
+            // picking up a state file, or a stop after the clock expired, ends
+            // the same run again and must pay nothing.
+            //
+            foreach (AwardRun paidRun in record.Runs)
+            {
+                if (paidRun.OccurrenceStartUtc == occurrence)
+                {
+                    return;
+                }
+            }
+
+            var run = new AwardRun
+            {
+                OccurrenceStartUtc = occurrence,
+                PaidUtc = DateTime.UtcNow
+            };
+
+            // The run joins the record before it is filled, so the file keeps
+            // it even if no donor is left to pay.
+            record.Runs.Add(run);
+            Prune(record);
+
+            List<EventDonor> ranking =
+                EventCollectionState.Ranking(definition.Id, prizes.Count);
+
+            if (ranking.Count == 0)
+            {
+                EventEngine.LogNote(
+                    definition.Id,
+                    "run ended with no donations, so no top prize was paid",
+                    true);
+
+                Save();
+
+                return;
+            }
+
+            for (int i = 0; i < ranking.Count && i < prizes.Count; i++)
+            {
+                EventDonor donor = ranking[i];
+                string itemName = prizes[i];
+                int rank = i + 1;
+                string rankLabel = Ordinal(rank);
+                string name = string.IsNullOrWhiteSpace(donor.Name)
+                    ? "a departed donor"
+                    : donor.Name;
+
+                if (!EventCollection.TryCreateItem(
+                        itemName,
+                        out Item prize,
+                        out string error))
+                {
+                    EventEngine.LogNote(
+                        definition.Id,
+                        $"{rankLabel} prize '{itemName}' {error}",
+                        false);
+
+                    continue;
+                }
+
+                var award = new Award
+                {
+                    Serial = donor.Serial,
+                    Name = name,
+                    Rank = rank,
+                    Points = donor.Donated,
+                    Item = itemName
+                };
+
+                Mobile online = World.FindMobile(donor.Serial);
+                DropResult where = DropResult.Held;
+
+                if (online != null)
+                {
+                    where = Place(online, prize);
+                }
+                else
+                {
+                    prize.Delete();
+                }
+
+                if (online != null && where != DropResult.Held)
+                {
+                    award.GivenUtc = DateTime.UtcNow;
+
+                    online.SendMessage(
+                        0x35,
+                        $"You gave the most to '{definition.Name}'. " +
+                        $"As {rankLabel} donor ({donor.Donated} points) you " +
+                        $"receive {EventCollection.DisplayName(itemName)}." +
+                        BankSuffix(where));
+
+                    EventEngine.LogNote(
+                        definition.Id,
+                        $"{rankLabel} prize '{itemName}' given to {name} " +
+                        $"({donor.Donated} pts)" + BankNote(where),
+                        true);
+                }
+                else
+                {
+                    award.HeldUtc = DateTime.UtcNow;
+
+                    if (online != null)
+                    {
+                        online.SendMessage(
+                            0x22,
+                            $"Your {rankLabel}-place prize for " +
+                            $"'{definition.Name}' is held until you make " +
+                            "room: your backpack and your bank box are both " +
+                            "full.");
+                    }
+
+                    EventEngine.LogNote(
+                        definition.Id,
+                        $"{rankLabel} prize '{itemName}' held for {name} " +
+                        $"({donor.Donated} pts) until the next sign-in",
+                        true);
+                }
+
+                run.Awards.Add(award);
+            }
+
+            Save();
+        }
+
+        //
+        // Hands over whatever is held for this character, across every run of
+        // every event. Safe to call again: a given award is never given twice.
+        //
+        public static void Deliver(Mobile player)
+        {
+            if (player == null || player.Deleted)
+            {
+                return;
+            }
+
+            bool changed = false;
+
+            foreach (KeyValuePair<string, AwardRecord> pair in _records)
+            {
+                foreach (AwardRun run in pair.Value.Runs)
+                {
+                    foreach (Award award in run.Awards)
+                    {
+                        if (award.Serial != player.Serial.Value ||
+                            award.GivenUtc.HasValue)
+                        {
+                            continue;
+                        }
+
+                        if (!EventCollection.TryCreateItem(
+                                award.Item,
+                                out Item prize,
+                                out string error))
+                        {
+                            // A name that does not build will not build next
+                            // time either. It is logged once and closed out, so
+                            // the player is not nagged by a broken document.
+                            award.GivenUtc = DateTime.UtcNow;
+                            changed = true;
+
+                            EventEngine.LogNote(
+                                pair.Key,
+                                $"held prize '{award.Item}' for {award.Name} " +
+                                $"{error} and was dropped",
+                                false);
+
+                            continue;
+                        }
+
+                        DropResult where = Place(player, prize);
+
+                        if (where == DropResult.Held)
+                        {
+                            if (!award.HeldUtc.HasValue)
+                            {
+                                award.HeldUtc = DateTime.UtcNow;
+                                changed = true;
+                            }
+
+                            player.SendMessage(
+                                0x22,
+                                "Your event prize is still held: your " +
+                                "backpack and bank box are both full. Make " +
+                                "room and sign in again.");
+
+                            continue;
+                        }
+
+                        award.GivenUtc = DateTime.UtcNow;
+                        changed = true;
+
+                        player.SendMessage(
+                            0x35,
+                            $"Your {Ordinal(award.Rank)}-place prize from " +
+                            $"'{EventName(pair.Key)}' is in your " +
+                            (where == DropResult.Bank
+                                ? "bank box."
+                                : "backpack."));
+
+                        EventEngine.LogNote(
+                            pair.Key,
+                            $"held {Ordinal(award.Rank)} prize '{award.Item}' " +
+                            $"given to {award.Name} on sign-in" +
+                            BankNote(where),
+                            true);
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                Save();
+            }
+        }
+
+        //
+        // Every award the file holds, oldest run first, for a read-only view:
+        // the agent bridge answers /api/agent/awards from this. Nothing here
+        // changes the record.
+        //
+        public static List<AwardSnapshot> Snapshot()
+        {
+            var list = new List<AwardSnapshot>();
+
+            foreach (KeyValuePair<string, AwardRecord> pair in _records)
+            {
+                foreach (AwardRun run in pair.Value.Runs)
+                {
+                    foreach (Award award in run.Awards)
+                    {
+                        list.Add(
+                            new AwardSnapshot
+                            {
+                                EventId = pair.Key,
+                                OccurrenceStartUtc = run.OccurrenceStartUtc,
+                                Rank = award.Rank,
+                                Name = award.Name,
+                                Serial = award.Serial,
+                                Points = award.Points,
+                                Item = award.Item,
+                                GivenUtc = award.GivenUtc,
+                                HeldUtc = award.HeldUtc
+                            });
+                    }
+                }
+            }
+
+            return list;
+        }
+
+        public sealed class AwardSnapshot
+        {
+            public string EventId { get; set; } = string.Empty;
+
+            public DateTime OccurrenceStartUtc { get; set; }
+
+            public int Rank { get; set; }
+
+            public string Name { get; set; } = string.Empty;
+
+            public int Serial { get; set; }
+
+            public int Points { get; set; }
+
+            public string Item { get; set; } = string.Empty;
+
+            public DateTime? GivenUtc { get; set; }
+
+            public DateTime? HeldUtc { get; set; }
+        }
+
+        //
+        // A deleted document has no awards left to pay, so its record goes
+        // with it.
+        //
+        public static void Remove(string eventId)
+        {
+            if (!string.IsNullOrWhiteSpace(eventId) &&
+                _records.Remove(eventId.Trim()))
+            {
+                Save();
+            }
+        }
+
+        //
+        // True while any prize waits for a winner. The tick reads this before
+        // it walks the file, so a quiet shard pays nothing for the feature.
+        //
+        public static bool HasHeld
+        {
+            get
+            {
+                foreach (KeyValuePair<string, AwardRecord> pair in _records)
+                {
+                    foreach (AwardRun run in pair.Value.Runs)
+                    {
+                        foreach (Award award in run.Awards)
+                        {
+                            if (!award.GivenUtc.HasValue)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        //
+        // Hands over held prizes to every winner who is online now. Called from
+        // the event tick, so a prize held for an offline winner arrives on their
+        // next sign-in without a login hook.
+        //
+        public static void DeliverPending()
+        {
+            var waiting = new List<int>();
+
+            foreach (KeyValuePair<string, AwardRecord> pair in _records)
+            {
+                foreach (AwardRun run in pair.Value.Runs)
+                {
+                    foreach (Award award in run.Awards)
+                    {
+                        if (!award.GivenUtc.HasValue &&
+                            !waiting.Contains(award.Serial))
+                        {
+                            waiting.Add(award.Serial);
+                        }
+                    }
+                }
+            }
+
+            foreach (int serial in waiting)
+            {
+                Mobile player = World.FindMobile(serial);
+
+                if (player != null && !player.Deleted && player.NetState != null)
+                {
+                    Deliver(player);
+                }
+            }
+        }
+
+        public static void Load()
+        {
+            _records.Clear();
+
+            try
+            {
+                if (!File.Exists(FilePath))
+                {
+                    return;
+                }
+
+                AwardFile file =
+                    JsonSerializer.Deserialize<AwardFile>(
+                        File.ReadAllText(FilePath));
+
+                if (file == null || file.Events == null)
+                {
+                    Console.WriteLine(
+                        "[Events] held prizes: the file has no event list, so " +
+                        "nothing was restored.");
+
+                    return;
+                }
+
+                int runs = 0;
+
+                foreach (AwardRecord entry in file.Events)
+                {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.Id))
+                    {
+                        continue;
+                    }
+
+                    // The first version of this file held one run at the top
+                    // level of each event. A file written then still loads: its
+                    // flat fields become the one run the event has.
+                    if ((entry.Runs == null || entry.Runs.Count == 0) &&
+                        entry.Awards != null &&
+                        entry.Awards.Count > 0)
+                    {
+                        entry.Runs = new List<AwardRun>
+                        {
+                            new AwardRun
+                            {
+                                OccurrenceStartUtc =
+                                    entry.OccurrenceStartUtc ?? DateTime.MinValue,
+                                PaidUtc = entry.PaidUtc ?? DateTime.MinValue,
+                                Awards = entry.Awards
+                            }
+                        };
+                    }
+
+                    entry.Awards = null;
+                    entry.Runs ??= new List<AwardRun>();
+
+                    _records[entry.Id] = entry;
+                    runs += entry.Runs.Count;
+                }
+
+                //
+                // One line at boot, so a restart that lost held prizes is
+                // visible in the console instead of only in the file.
+                //
+                Console.WriteLine(
+                    $"[Events] held prizes: {_records.Count} event(s), " +
+                    $"{runs} run(s) restored from Saves/Events/awards.json.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[Events] could not read held prizes: {ex.Message}");
+            }
+        }
+
+        //
+        // Keeps the file small without ever dropping a prize that is still
+        // waiting for someone. Given runs go first, oldest first.
+        //
+        private static void Prune(AwardRecord record)
+        {
+            while (record.Runs.Count > MaxRuns)
+            {
+                int oldest = -1;
+
+                for (int i = 0; i < record.Runs.Count; i++)
+                {
+                    AwardRun candidate = record.Runs[i];
+
+                    if (candidate.Awards != null &&
+                        candidate.Awards.Exists(award => !award.GivenUtc.HasValue))
+                    {
+                        continue;
+                    }
+
+                    if (oldest < 0 ||
+                        candidate.OccurrenceStartUtc <
+                        record.Runs[oldest].OccurrenceStartUtc)
+                    {
+                        oldest = i;
+                    }
+                }
+
+                if (oldest < 0)
+                {
+                    return;
+                }
+
+                record.Runs.RemoveAt(oldest);
+            }
+        }
+
+        private static string EventName(string id)
+        {
+            EventDefinition definition = EventDefinitions.Load(id);
+
+            return definition == null || string.IsNullOrWhiteSpace(definition.Name)
+                ? id
+                : definition.Name;
+        }
+
+        private static string Ordinal(int rank)
+        {
+            switch (rank)
+            {
+                case 1: return "1st";
+                case 2: return "2nd";
+                case 3: return "3rd";
+                default: return rank + "th";
+            }
+        }
+
+        //
+        // Puts the item in the backpack, or in the bank box when the backpack
+        // is full. A character with no room in either keeps the award held
+        // instead: the item is built again on sign-in, so this copy is thrown
+        // away rather than left on the ground for someone else to take.
+        //
+        private static DropResult Place(Mobile player, Item item)
+        {
+            Container pack = player.Backpack;
+
+            if (pack != null && pack.TryDropItem(player, item, false))
+            {
+                return DropResult.Backpack;
+            }
+
+            BankBox bank = player.BankBox;
+
+            if (bank != null && bank.TryDropItem(player, item, false))
+            {
+                return DropResult.Bank;
+            }
+
+            item.Delete();
+
+            return DropResult.Held;
+        }
+
+        private static string BankSuffix(DropResult where)
+        {
+            return where == DropResult.Bank
+                ? " Your backpack was full, so it is in your bank box."
+                : string.Empty;
+        }
+
+        private static string BankNote(DropResult where)
+        {
+            return where == DropResult.Bank
+                ? ", backpack full so it went to the bank box"
+                : string.Empty;
+        }
+
+        private enum DropResult
+        {
+            Backpack,
+            Bank,
+            Held
+        }
+
+        private static void Save()
+        {
+            try
+            {
+                var file = new AwardFile();
+
+                foreach (KeyValuePair<string, AwardRecord> pair in _records)
+                {
+                    file.Events.Add(pair.Value);
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+
+                string temporary = FilePath + ".tmp";
+
+                File.WriteAllText(
+                    temporary,
+                    JsonSerializer.Serialize(
+                        file,
+                        new JsonSerializerOptions { WriteIndented = true }));
+
+                File.Move(temporary, FilePath, true);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[Events] could not write held prizes: {ex.Message}");
+            }
+        }
+
+        private sealed class AwardFile
+        {
+            public List<AwardRecord> Events { get; set; } =
+                new List<AwardRecord>();
+        }
+
+        private sealed class AwardRecord
+        {
+            public string Id { get; set; } = string.Empty;
+
+            public List<AwardRun> Runs { get; set; } = new List<AwardRun>();
+
+            // Read-only legacy fields: the first file shape had one run here,
+            // and Load turns that shape into a run. A null one is not written,
+            // so a record saved now holds its runs and nothing else.
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public DateTime? OccurrenceStartUtc { get; set; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public DateTime? PaidUtc { get; set; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public List<Award> Awards { get; set; }
+        }
+
+        private sealed class AwardRun
+        {
+            public DateTime OccurrenceStartUtc { get; set; }
+
+            public DateTime PaidUtc { get; set; }
+
+            public List<Award> Awards { get; set; } = new List<Award>();
+        }
+
+        private sealed class Award
+        {
+            public int Serial { get; set; }
+
+            public string Name { get; set; } = string.Empty;
+
+            public int Rank { get; set; }
+
+            public int Points { get; set; }
+
+            public string Item { get; set; } = string.Empty;
+
+            public DateTime? GivenUtc { get; set; }
+
+            public DateTime? HeldUtc { get; set; }
+        }
+    }
+}

@@ -6,7 +6,27 @@ using System.Text.Json;
 namespace Server.Crucible.Frameworks.Events
 {
     //
-    // How many tokens each character has handed in for each event.
+    // One character's standing in an event's collection.
+    //
+    // `Donated` is everything the character has ever handed in and never goes
+    // down. `Balance` is what is left to spend. Ranking uses `Donated`, so
+    // buying a prize does not push a donor down the list: the points were
+    // given, and the gift is what the ranking is about.
+    //
+    public sealed class EventDonor
+    {
+        public int Serial { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public int Donated { get; set; }
+
+        public int Balance { get; set; }
+    }
+
+    //
+    // How many points each character has handed in for each event, and how
+    // many are left to spend.
     //
     // JSON in Saves/Events/ for the same reason the run state is JSON: it
     // is one small file an operator can read during a live event, and it
@@ -23,8 +43,8 @@ namespace Server.Crucible.Frameworks.Events
                 "Events",
                 "collections.json");
 
-        private static readonly Dictionary<string, Dictionary<int, int>> _counts =
-            new Dictionary<string, Dictionary<int, int>>(
+        private static readonly Dictionary<string, Dictionary<int, Count>> _counts =
+            new Dictionary<string, Dictionary<int, Count>>(
                 StringComparer.OrdinalIgnoreCase);
 
         public static int Get(Mobile player, string eventId)
@@ -34,18 +54,18 @@ namespace Server.Crucible.Frameworks.Events
                 return 0;
             }
 
-            if (!_counts.TryGetValue(eventId.Trim(), out Dictionary<int, int> players))
+            if (!_counts.TryGetValue(eventId.Trim(), out Dictionary<int, Count> players))
             {
                 return 0;
             }
 
-            return players.TryGetValue(player.Serial.Value, out int count)
-                ? count
+            return players.TryGetValue(player.Serial.Value, out Count count)
+                ? count.Balance
                 : 0;
         }
 
         //
-        // Adds one turn-in and returns the new total, which is what the
+        // Adds a turn-in and returns the new balance, which is what the
         // collector says back to the player.
         //
         public static int Add(Mobile player, string eventId, int amount)
@@ -57,27 +77,34 @@ namespace Server.Crucible.Frameworks.Events
 
             string id = eventId.Trim();
 
-            if (!_counts.TryGetValue(id, out Dictionary<int, int> players))
+            if (!_counts.TryGetValue(id, out Dictionary<int, Count> players))
             {
-                players = new Dictionary<int, int>();
+                players = new Dictionary<int, Count>();
                 _counts[id] = players;
             }
 
-            players.TryGetValue(player.Serial.Value, out int current);
+            if (!players.TryGetValue(player.Serial.Value, out Count count))
+            {
+                count = new Count();
+                players[player.Serial.Value] = count;
+            }
 
-            int total = Math.Max(0, current + Math.Max(1, amount));
+            int paid = Math.Max(1, amount);
 
-            players[player.Serial.Value] = total;
+            count.Balance = Math.Max(0, count.Balance + paid);
+            count.Donated = Math.Max(0, count.Donated + paid);
+            count.Name = player.Name ?? string.Empty;
 
             Save();
 
-            return total;
+            return count.Balance;
         }
 
         //
-        // Takes the price of a reward off the counter. Returns false when
+        // Takes the price of a reward off the balance. Returns false when
         // the player cannot pay, so a caller never hands out a reward it
-        // could not charge for.
+        // could not charge for. The donated total is not touched: a prize
+        // bought does not undo the gift.
         //
         public static bool Spend(Mobile player, string eventId, int amount)
         {
@@ -88,18 +115,69 @@ namespace Server.Crucible.Frameworks.Events
 
             string id = eventId.Trim();
 
-            if (!_counts.TryGetValue(id, out Dictionary<int, int> players) ||
-                !players.TryGetValue(player.Serial.Value, out int current) ||
-                current < amount)
+            if (!_counts.TryGetValue(id, out Dictionary<int, Count> players) ||
+                !players.TryGetValue(player.Serial.Value, out Count count) ||
+                count.Balance < amount)
             {
                 return false;
             }
 
-            players[player.Serial.Value] = current - amount;
+            count.Balance -= amount;
 
             Save();
 
             return true;
+        }
+
+        //
+        // The donors of one event, biggest giver first, cut to `limit` rows.
+        // A tie is broken by serial so two callers always read the same order.
+        // The name comes from the last turn-in, because the ranking is read
+        // after the run has ended and an offline character cannot be asked.
+        //
+        public static List<EventDonor> Ranking(string eventId, int limit)
+        {
+            var ranked = new List<EventDonor>();
+
+            if (string.IsNullOrWhiteSpace(eventId) ||
+                !_counts.TryGetValue(eventId.Trim(), out Dictionary<int, Count> players))
+            {
+                return ranked;
+            }
+
+            foreach (KeyValuePair<int, Count> pair in players)
+            {
+                if (pair.Value.Donated <= 0)
+                {
+                    continue;
+                }
+
+                ranked.Add(
+                    new EventDonor
+                    {
+                        Serial = pair.Key,
+                        Name = pair.Value.Name ?? string.Empty,
+                        Donated = pair.Value.Donated,
+                        Balance = pair.Value.Balance
+                    });
+            }
+
+            ranked.Sort(
+                delegate (EventDonor left, EventDonor right)
+                {
+                    int byPoints = right.Donated.CompareTo(left.Donated);
+
+                    return byPoints != 0
+                        ? byPoints
+                        : left.Serial.CompareTo(right.Serial);
+                });
+
+            if (limit > 0 && ranked.Count > limit)
+            {
+                ranked.RemoveRange(limit, ranked.Count - limit);
+            }
+
+            return ranked;
         }
 
         //
@@ -148,16 +226,33 @@ namespace Server.Crucible.Frameworks.Events
                         continue;
                     }
 
-                    var players = new Dictionary<int, int>();
+                    var players = new Dictionary<int, Count>();
 
                     if (entry.Players != null)
                     {
                         foreach (CollectionPlayer player in entry.Players)
                         {
-                            if (player != null && player.TurnedIn > 0)
+                            if (player == null ||
+                                (player.TurnedIn <= 0 && player.Donated <= 0))
                             {
-                                players[player.Serial] = player.TurnedIn;
+                                continue;
                             }
+
+                            players[player.Serial] =
+                                new Count
+                                {
+                                    Name = player.Name ?? string.Empty,
+                                    Balance = Math.Max(0, player.TurnedIn),
+
+                                    // A file written before the donated total
+                                    // existed has only the balance, which was
+                                    // the total before prizes could be bought.
+                                    Donated = Math.Max(
+                                        0,
+                                        player.Donated > 0
+                                            ? player.Donated
+                                            : player.TurnedIn)
+                                };
                         }
                     }
 
@@ -177,17 +272,19 @@ namespace Server.Crucible.Frameworks.Events
             {
                 var file = new CollectionFile();
 
-                foreach (KeyValuePair<string, Dictionary<int, int>> pair in _counts)
+                foreach (KeyValuePair<string, Dictionary<int, Count>> pair in _counts)
                 {
                     var entry = new CollectionEntry { Id = pair.Key };
 
-                    foreach (KeyValuePair<int, int> player in pair.Value)
+                    foreach (KeyValuePair<int, Count> player in pair.Value)
                     {
                         entry.Players.Add(
                             new CollectionPlayer
                             {
                                 Serial = player.Key,
-                                TurnedIn = player.Value
+                                Name = player.Value.Name ?? string.Empty,
+                                TurnedIn = player.Value.Balance,
+                                Donated = player.Value.Donated
                             });
                     }
 
@@ -214,6 +311,15 @@ namespace Server.Crucible.Frameworks.Events
             }
         }
 
+        private sealed class Count
+        {
+            public string Name { get; set; } = string.Empty;
+
+            public int Balance { get; set; }
+
+            public int Donated { get; set; }
+        }
+
         private sealed class CollectionFile
         {
             public List<CollectionEntry> Events { get; set; } =
@@ -232,7 +338,11 @@ namespace Server.Crucible.Frameworks.Events
         {
             public int Serial { get; set; }
 
+            public string Name { get; set; } = string.Empty;
+
             public int TurnedIn { get; set; }
+
+            public int Donated { get; set; }
         }
     }
 }
