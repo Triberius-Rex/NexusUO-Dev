@@ -20,9 +20,9 @@ does now — but the port was the easy part, and the project kept going in a dif
 than a fork usually takes.
 
 **This is not a technological fork.** The engine is still TrueUO's: **15 C# files in `Server/`
-differ from upstream** — fourteen modified, +680/−40, and one new, a 168-line login throttle —
-which is 16 paths with `Server.csproj`, or 0.26 % of upstream's C# files. The changes are the
-Linux portability layer, four event hooks, a region-path fix, one config-backed constant, a
+differ from upstream** — fourteen modified, +722/−40, and one new, a 168-line login throttle —
+which is 16 paths with `Server.csproj`, or 0.25 % of upstream's C# files. The changes are the
+Linux portability layer, seven event hooks, a region-path fix, one config-backed constant, a
 console writer that feeds the shard-feed page, and the throttle. Everything else is new
 work sitting *beside* the core rather than inside it, which is what keeps a future upstream merge
 a merge and not an archaeology project.
@@ -57,16 +57,16 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 | | |
 | --- | --- |
-| Engine divergence | 15 C# files against upstream — 14 modified (+680/−40) plus a new 168-line throttle — **0.26 %** of upstream's C# files |
-| Crucible (server side) | 59 files, 24,851 lines: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 90 files — 89 source at 43,375 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
-| Web console | 13 pages; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 42 engineering documents, one per distributed system, plus 32 end-user guides |
-| Tests | 56 unit tests in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion |
+| Engine divergence | 15 C# files against upstream — 14 modified (+722/−40) plus a new 168-line throttle — **0.25 %** of upstream's C# files |
+| Crucible (server side) | 61 files, 31,757 lines: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 93 files — 92 source at 45,309 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Web console | 16 HTML files: 13 routed pages plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
+| Documentation | 43 engineering documents, one per distributed system, plus 32 end-user pages |
+| Tests | 66 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price |
 
 ## The distance to TrueUO
 
-Measured 2026-12-12 on the tree at `30e527f`, against `TrueUO/TrueUO` `master` `7827f45`
+Measured 2026-12-13 on the tree at `8d08792`, against `TrueUO/TrueUO` `master` `7827f45`
 (2026-12-06), with a fresh clone made that day. Upstream had not moved since the November
 import and is still at that commit, so every difference below is this tree's work and none of
 it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
@@ -75,20 +75,20 @@ it is upstream drift. The method, the commands, the limits and the way to repeat
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,818 files (6,371 `.cs`) |
-| Identical paths | 6,327 |
-| Paths that differ | **511** = 7.9 %: 402 new, 89 modified, 20 removed |
-| `.cs` paths that differ | **353** of 6,098 = 5.8 % |
-| Engine core (`Server/`) | **15 `.cs`**: 14 modified (+680/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.26 %** |
-| Lines in new files | +397,655 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **65.6 %** of every new line |
+| Our tree | 6,841 files (6,390 `.cs`) |
+| Identical paths | 6,319 |
+| Paths that differ | **542** = 8.4 %: 425 new, 97 modified, 20 removed |
+| `.cs` paths that differ | **379** of 6,390 = 5.9 % |
+| Engine core (`Server/`) | **15 `.cs`**: 14 modified (+722/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.25 %** |
+| Lines in new files | +403,552 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **64.7 %** of every new line |
 
-Read the last row first. Strip the spawn XML and the favicon and the fork is about 128,000 lines of
+Read the last row first. Strip the spawn XML and the favicon and the fork is about 136,000 lines of
 code, tools and documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 401 new paths land beside upstream untouched, so the work is the 89
+**What a merge would cost:** 425 new paths land beside upstream untouched, so the work is the 97
 modified paths — 16 of them engine paths, every hunk additive or guarded. Upstream moved two commits
 and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
@@ -141,6 +141,10 @@ document for each.
   per-altar toggle ([champion-system.md](Documentation/Engineering/champion-system.md)), and the
   Ultima Store's hard-coded catalog became a JSON file regenerated from the stock registration
   table ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
+- **Condemned housing** — the IDOC cycle from live UO: the house sign counts down the last decay
+  stage, the house collapses into a fence of loot barrels on its own floor outline, and a ledger,
+  a plot region and a broker carry the raffle for the plot
+  ([idoc.md](Documentation/Engineering/idoc.md)).
 - **Character profiles** — RunUO's MyRunUO rebuilt on the live world: your characters plus a
   directory of every player build, strongest first, so a template can be read and a popular build
   spotted; no MySQL tables and no second sign-in
@@ -148,8 +152,8 @@ document for each.
 
 **The web console**
 
-- **Kestrel inside the process** — 13 pages, HTTPS on `:5001` with `:5000` redirecting once a
-  certificate is set, session cookies, three access levels and a sidebar that hides what a page
+- **Kestrel inside the process** — 13 routed pages, HTTPS on `:5001` with `:5000` redirecting once
+  a certificate is set, session cookies, three access levels and a sidebar that hides what a page
   cannot open
   ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
 - **Discord status** — `/api/discord/status`, guarded by a shared token, for a bot to poll
@@ -168,12 +172,12 @@ document for each.
 - **Backups, load order, Linux** — the backup rotation ([content-backups.md](Documentation/Engineering/content-backups.md)),
   script load order and how to disable a file ([script-index.md](Documentation/Engineering/script-index.md)),
   and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
-- **Config reference** — 33 files and 164 keys, with the two ways a setting is silently ignored
-  ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 56 unit tests in `Server.Tests` cover the rules that break quietly: password
+- **Config reference** — 34 files and 189 live keys, with the two ways a setting is silently
+  ignored ([config.md](Documentation/Engineering/config.md)).
+- **Tests** — 66 test methods in `Server.Tests` cover the rules that break quietly: password
   hashing, the sign-in limit, session cookies, the faction switch, the Discord token, content
-  revisions, tribe declarations, script-index duplicates, the profile skill rules and the spawn
-  converter.
+  revisions, tribe declarations, script-index duplicates, the profile skill rules, web access
+  rules, backup retention and the spawn converter.
 
 ## Requirements
 
@@ -283,6 +287,7 @@ One file name per system, in two trees:
 | [event-engine.md](Documentation/Engineering/event-engine.md) | Timed events with phases and rewards |
 | [quest-engine.md](Documentation/Engineering/quest-engine.md) | Quests, objectives and hand-off to a player |
 | [champion-system.md](Documentation/Engineering/champion-system.md) | The champion spawn, and the Horror of Krynn additions |
+| [idoc.md](Documentation/Engineering/idoc.md) | The condemned-housing cycle: decay stages, the barrel fence, the plot ledger and the raffle |
 | [death-knight.md](Documentation/Engineering/death-knight.md) | The Death Knight encounter |
 | [tribes.md](Documentation/Engineering/tribes.md) | Opposition pairings |
 | [tribe-tools.md](Documentation/Engineering/tribe-tools.md) | The tribe pairing editor |
@@ -321,7 +326,7 @@ carry the same grant:
 - **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
   later**. They came in with the TrueUO import, which ships them the same way.
 - **20 inherited RunUO files** say GPL **v2 or later**.
-- **About 6,350 files** carry no header. They take the notice that shipped with TrueUO, which says
+- **About 6,376 files** carry no header. They take the notice that shipped with TrueUO, which says
   "version 2 … or any later version", and GPL v2 §9 gives the recipient that choice when no
   version is specified.
 

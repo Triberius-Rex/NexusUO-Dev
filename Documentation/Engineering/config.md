@@ -222,6 +222,10 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
   not claim that a changed value was seen to work. Where a value would cost a restart to
   prove (loot budgets, champion pacing, vendor economy), the page describes the reader
   and leaves the trial to the operator.
+- **Recounted, 2026-12-13:** 34 `.cfg` files and 189 live keys
+  (`grep -h '^[^#@[:space:]]' Config/*.cfg | grep -c '='`, which leaves out comments and `@`
+  entries). `Config/Idoc.cfg` and the backup-retention keys in `Config/AutoSave.cfg` are the
+  additions since the 2026-12-09 pass; both are listed in `Documentation/user/config.md`.
 - **Cleanup, 2026-12-09:** the five `Archives*` keys, `PlayerCaps.StatCap` and
   `VetRewards.AgeCheckOnUse` are deleted from their files, and `SocketOptions.Port` is
   back to a `2593` fallback. The three files now hold 3, 11 and 5 keys; the tree is 160

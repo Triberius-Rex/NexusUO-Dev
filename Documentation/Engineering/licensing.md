@@ -3,7 +3,7 @@
 ## Purpose
 
 The repository is published under GPL v3, but its files do not all carry the same grant: 8 say
-v3-or-later, 20 say v2-or-later, and about 6,350 carry no header at all. This document records what
+v3-or-later, 20 say v2-or-later, and about 6,376 carry no header at all. This document records what
 is actually in the tree, where the unlabelled content came from, why v3 is the label that covers
 it, and which questions are still open.
 
@@ -24,7 +24,7 @@ Counted with `grep -rl 'GNU General Public License' --include='*.cs' Server Scri
 | --- | --- | --- |
 | RunUO-era gumps (`Server/Gumps/*`) | 20 | GPL **v2 or later** |
 | ModernUO (`Server/HashUtility.cs`, `Server/Logging/{ILogger,LogFactory,SerilogLogger}.cs`, `Server/Timer/{Timer,Timer.DelayCall,Timer.DelayStateCall,Timer.TimerWheel}.cs`) | 8 | GPL **v3 or later** |
-| Everything else | ~6,350 | no header; takes the v2-or-later notice TrueUO shipped |
+| Everything else | ~6,376 | no header; takes the v2-or-later notice TrueUO shipped |
 
 ## Upstream: what TrueUO licenses
 
@@ -218,6 +218,10 @@ it has: re-export the spawn data and update the numbers here.
 
 ## Verification status
 
+- **Recounted, 2026-12-13:** `grep -rL 'GNU General Public License' --include='*.cs' Server Scripts`
+  lists 6,376 files without a header, out of 6,404 `.cs` in those trees. The 28 with a header are
+  still 20 v2-or-later and 8 v3-or-later. The bulk is the work added since 2026-12-08, so the
+  v2-or-later notice still covers every file in it.
 - **Checked by inspection**, 2026-12-08: every `.cs` file's license header enumerated; the two
   header variants counted (20 v2-or-later, 8 v3-or-later); `LICENSE` restored to the v2 text.
 - **Checked against upstream**, same day: `TrueUO/TrueUO` is public with GitHub reporting GPL-2.0 and

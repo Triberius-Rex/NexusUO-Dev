@@ -90,6 +90,7 @@ were missing, check the type first: `True` and `False`, a whole number, a decima
 | `AutoSave.cfg` | The periodic world save, its warning, and how much backup is kept | 9 |
 | `AutoRestart.cfg` | The daily restart and its backup | 5 |
 | `Housing.cfg` | How many houses one account may own | 1 |
+| `Idoc.cfg` | Condemned houses, the loot barrels, the barrel fence and the plot raffle | 23 |
 | `Loot.cfg` | Random loot budgets and property limits | 8 |
 | `Vendors.cfg` | Vendor restocking, prices and bribe decay | 7 |
 | `DailyRares.cfg` | The daily rare item spawner | 1 |
@@ -470,6 +471,37 @@ A restart on a clock, with an extra backup before it.
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |
 | `Housing.AccountHouseLimit` | `1` | How many houses one account may own | live; only the newest house refreshes itself |
+
+#### `Idoc.cfg`
+
+A condemned house, its collapse and the raffle for the empty plot. The workflow
+is in [idoc.md](idoc.md).
+
+| Key | Default | What it does | Notes |
+| --- | --- | --- | --- |
+| `Idoc.Enabled` | `True` | Turns the system on | `False` keeps the old behaviour: the house is deleted and its contents fall on the ground |
+| `Idoc.Delete.AccountBound` | `True` | Removes account-bound items instead of packing them | live |
+| `Idoc.Delete.HouseOnly` | `True` | Removes house-only items such as addons, doors, signs and teleporters | live |
+| `Idoc.Delete.CommodityDeeds` | `True` | Removes commodity deeds | live |
+| `Idoc.Delete.Stackable` | `True` | Removes stackable items | live |
+| `Idoc.Delete.GozaMats` | `True` | Removes goza mats and their deeds | live |
+| `Idoc.Delete.BankChecks` | `True` | Removes bank checks | live |
+| `Idoc.Delete.HeavyItems` | `True` | Removes items at or above `Idoc.HeavyItemStones` | live |
+| `Idoc.Delete.LinkedAttendants` | `True` | Removes an attendant that is linked to a removed item | live |
+| `Idoc.Delete.VetRewards` | `True` | Removes veteran reward items | live |
+| `Idoc.Delete.WaterContainers` | `True` | Removes water barrels and water containers at or above the stone limit | live |
+| `Idoc.HeavyItemStones` | `255` | Weight, in stones, at which an item counts as heavy | live; 255 matches the live shard |
+| `Idoc.BarrelHits` | `300` | Hits a loot barrel or fence barrel takes | live; hits divided by `BarrelDamagePerHit` is the number of hits to break it |
+| `Idoc.BarrelDamagePerHit` | `10` | Damage one hit does to a barrel | live |
+| `Idoc.FenceHours` | `1` | Hours the barrel fence stays around the plot | live |
+| `Idoc.FenceArmMinutes` | `1` | Minutes before a fence barrel can be broken | live |
+| `Idoc.Raffle.MinHours` | `24` | Shortest raffle | live |
+| `Idoc.Raffle.MaxHours` | `48` | Longest raffle | live; never below `MinHours` |
+| `Idoc.Raffle.CloseMinutes` | `30` | Minutes before the draw when ticket sales close | live |
+| `Idoc.Raffle.ClaimDays` | `3` | Days the winner has to claim the plot | live |
+| `Idoc.Raffle.NoEntryHours` | `24` | Hours before an unsold or unclaimed plot opens to normal placement | live |
+| `Idoc.Raffle.StartingTicketPrice` | `5000` | Gold for the first ticket an account buys | live; bank gold and platinum both pay |
+| `Idoc.Raffle.TicketPriceMultiplier` | `1.15` | Factor added for each ticket the account already bought | live; the next ticket costs the starting price times this, once per ticket held in any open raffle |
 
 #### `Loot.cfg`
 

@@ -1,14 +1,14 @@
 # Divergence audit
 
-*Last measured 2026-12-12 on the tree at `30e527f` plus the staged documentation files. The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-13 on the tree at `8d08792`. The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
 ## Purpose and the problem it solves
 
-The README says the engine is "15 C# files against upstream, +680/−40, plus a new
-168-line throttle, 0.26 %". The licence page
-says about 6,350 files carry no header. Both statements are measurements, and both are easy to
+The README says the engine is "15 C# files against upstream, +722/−40, plus a new
+168-line throttle, 0.25 %". The licence page
+says about 6,376 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
 
@@ -27,8 +27,8 @@ It also answers the question a file count cannot: is the difference ours, or has
 | --- | --- |
 | `Documentation/Engineering/divergence-audit.md` | This page: the method, the rules, the constants |
 | Working note, outside the repository | The dated passes: sections 1–9 as measured, section 10 current. A clone has the method and the figures in `README.md`, not the pass-by-pass history |
-| `README.md` | Quotes the audit in four places: the engine sentence, the "Status at a glance" table,
-  the "The distance to TrueUO" section, the repository layout line |
+| `README.md` | Quotes the audit in several places: the engine sentence, the "Status at a glance" table,
+  the "The distance to TrueUO" section, the merge-cost paragraph and the licence count |
 | `.freebuff/divergence.ps1` | Local helper for the upstream comparison. Ignored by git, so a clone does not have it |
 | `Server/`, `Scripts/`, `Documentation/`, `Spawns/`, `Encyclopedia/` | The trees being counted; nothing here is changed by the audit |
 
@@ -51,8 +51,9 @@ stands.
 Since the import, upstream has taken two commits that touch one file
 (`Scripts/Services/Pathing/Movement.cs`, one character), so in the 2026-12-10 pass every
 difference was ours and none of it was upstream drift. The 2026-12-11 pass found `master` still at
-`7827f45` (2026-12-06), and the 2026-12-12 pass found the same commit in a fresh clone, so that was
-true again. Check it again before quoting a number: if upstream has moved, the new pass must say so.
+`7827f45` (2026-12-06), and the 2026-12-12 and 2026-12-13 passes found the same commit in a fresh
+clone, so that was true again. Check it again before quoting a number: if upstream has moved, the
+new pass must say so.
 
 ## How it is counted
 
@@ -99,8 +100,9 @@ Two different numbers, which is why both are stated:
 - **Churn** — `git diff --numstat` against the import, which reports added and deleted lines and
   prints `-` for a binary, so binaries contribute nothing.
 
-`Spawns/AccurateSpawn.xml` is measured both ways: 72.2 % of every line the tracked diff has added
-at the 2026-12-10 pass, and 65.9 % of the lines in new files today. The two percentages differ because the denominators do.
+`Spawns/AccurateSpawn.xml` is measured both ways: 72.2 % of every line the tracked diff had added
+at the 2026-12-10 pass, and 64.7 % of the lines in new files at the 2026-12-13 pass. The two
+percentages differ because the denominators do.
 
 ### 5. Percentages
 
@@ -195,25 +197,31 @@ the same machine.
 
 ## Verification status
 
-**Current, measured 2026-12-12.** These are the only figures on this page that describe the tree
+**Current, measured 2026-12-13.** These are the only figures on this page that describe the tree
 today, and the only ones `README.md` quotes. Every dated record below them is history.
 
 - **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made that day: 6,436 paths,
   6,097 `.cs`. It has not moved since the November import, so every difference is ours.
-- **Our tree:** `30e527f` plus the staged documentation: 6,818 paths, 6,371 `.cs`.
-- **Paths that differ:** 511 = 7.9 % — 402 new, 89 modified, 20 removed. 6,327 identical.
-- **`.cs` that differ:** 353 of 6,098 = 5.8 %.
-- **Engine core:** **15 `.cs`** — fourteen modified at **+680/−40**, plus `LoginThrottle.cs`
-  (168 lines, new) — and `Server.csproj` with it: 16 paths, **0.26 %** of upstream's `.cs`.
-  `Server/Main.cs` is +462/−22 of the churn; the history commit's own part is +2/−2 for the
-  shard-feed console writer.
-- **Lines in new files:** 397,655, of which `Spawns/AccurateSpawn.xml` is 261,017 (65.6 %). The total was re-summed after the node-vocabulary change on the same day: six new files under `Scripts/Crucible/Frameworks/Prototyping/` gained 893 lines between them (302 for the combat events and `ability.castSpell`, 169 for `CrucibleFireField.cs`, 205 for `CrucibleMeteorShower.cs`, 217 for `CrucibleDamageRegion.cs`), and the later node passes added 694 lines to `PrototypeGraph.cs` and `NodeContentSource.cs` (175, then 402, then 117). No path changed bucket.
-- **Outside those trees:** 44 new `.cs` beyond Crucible, factions and tests; 59 modified `.cs`
+- **Our tree:** `8d08792`, 48 commits: 6,841 paths, 6,390 `.cs`.
+- **Paths that differ:** 542 = 8.4 % — 425 new, 97 modified, 20 removed. 6,319 identical.
+- **`.cs` that differ:** 379 of 6,390 = 5.9 %.
+- **Engine core:** **15 `.cs`** — fourteen modified at **+722/−40**, plus `LoginThrottle.cs`
+  (168 lines, new) — and `Server.csproj` with it: 16 paths, **0.25 %** of upstream's `.cs`.
+  `Server/Main.cs` is +462/−22 of the churn and `Server/EventSink.cs` +105/−4 for the event hooks.
+- **Lines in new files:** 403,552, of which `Spawns/AccurateSpawn.xml` is 261,017 (64.7 %).
+  `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
+  `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200; the rest is code, pages and
+  documentation.
+- **Outside those trees:** 58 new `.cs` beyond Crucible, factions and tests; 66 modified `.cs`
   outside `Server/`.
-- **What moved since the 2026-12-11 pass:** 21 new paths — the agent bridge and command box
-  (5 `.cs`, 1 page, 1 config file), the shard feed and history API (`ShardFeed.cs`, `FeedApi.cs`,
-  `HistoryApi.cs`, 1 page), `EventAwards.cs`, `Encyclopedia/events/top-prize-test.json` and 8
-  documentation pages.
+- **What moved since the 2026-12-12 pass:** 31 paths — 23 new and 8 that moved from identical to
+  modified. The new work is the condemned-housing system (16 files: `Config/Idoc.cfg`, `Condemn.cs`,
+  `IdocStage.cs`, ten files under `Scripts/Multis/Houses/Idoc/`, two documentation pages and one
+  test), backup retention (`BackupRetention.cs`, its test and the `AutoSave.cfg` keys),
+  `Server.Tests/WebAccessRulesTests.cs`, the two `AssemblyInfo.cs` files and
+  `Server/Crucible/Pages/mobile-bar.html`. The IDOC work changes `BaseHouse.cs`, `HouseSign.cs` and
+  `DynamicDecay.cs`, and the backup retention changes `Scripts/Misc/AutoSave.cs`; `git diff --stat`
+  names the rest of the eight.
 
 ### Why the engine count reads 13, 14 or 15 in older records
 
@@ -225,16 +233,23 @@ saying which is which:
   deleted paths together, against the import commit.
 - **Thirteen modified plus the throttle (a 2026-12-11 re-check).** The same import diff read as
   14 `.cs`: thirteen modified, +667/−29, and the new `LoginThrottle.cs`.
-- **Fourteen modified plus the throttle (2026-12-12, current).** The byte compare against upstream,
-  where a path counts only if its bytes differ. Its 14th file is
+- **Fourteen modified plus the throttle (2026-12-12 and 2026-12-13, current).** The byte compare
+  against upstream, where a path counts only if its bytes differ. Its 14th file is
   `Server/Timer/Timer.TimerWheel.cs`, one line each way, which the earlier re-check found
   identical: 14 modified `.cs`, 15 `.cs` with `LoginThrottle.cs`, 16 paths with `Server.csproj`.
+  The churn rose from +680 to +722 between those two passes, because `Server/EventSink.cs` gained
+  the damage and melee events and `Server/Mobile.cs` raises them.
 
 Only the current block above describes today. The records that follow are kept as measured, and
 none of their engine figures is a measurement of the tree as it stands.
 
 ### Past passes
 
+- **2026-12-13, upstream.** The clone was still `7827f45`. 542 paths differ (425 new, 97 modified,
+  20 removed), 6,319 identical, 379 `.cs` differing; engine 14 modified at +722/−40 plus the
+  throttle, 16 paths, 0.25 %. Our tree: `8d08792`, 6,841 files, 6,390 `.cs`. New files: 403,552
+  lines, of which `Spawns/AccurateSpawn.xml` is 261,017 (64.7 %). New `.cs` outside Crucible,
+  factions and tests: 58. Modified `.cs` outside `Server/`: 66.
 - **2026-12-10, import baseline.** The commands above ran on a clean tree at
   `e6a8145`, 29 commits: 428 paths differ from `edebd10`, +357,909/−6,824; 312 `.cs` touched; engine
   core 14 paths, +574/−19; `Documentation/` 57 files, +13,870.
@@ -277,6 +292,8 @@ none of their engine figures is a measurement of the tree as it stands.
   - `.gitignore` hides `*.json`, so `Spawns/all_spawns.json` and any other authored JSON outside
     `Encyclopedia/` and the three tracked `Data/*.json` files are invisible to the audit;
   - the eight ignored `Scripts/Custom` scripts are on disk and in no list;
+  - `Tools/` and `Documentation/Engineering/ghost-site.md` are git-ignored, so the website client
+    and its page exist on this machine and in no clone, and the audit never sees them;
   - the PowerShell helper was run for the upstream side only; the import figures on this page were
     checked with `git` commands, not with that script.
 
@@ -288,9 +305,10 @@ none of their engine figures is a measurement of the tree as it stands.
 - **The dated passes are outside the repository.** A clone can read this page and the summary in
   `README.md`, but not the pass-by-pass tables. If they are lost, the method still reproduces the
   current numbers.
-- **Quoted numbers rot.** Four places in `README.md` carry them. The next step for any pass is to
-  update, in one change: a new section in the report, the "Last measured" line here, and the README
-  rows.
+- **Quoted numbers rot.** Several places in `README.md` carry them: the engine sentence, the
+  "Status at a glance" table, the distance table, the merge-cost paragraph and the licence count.
+  The next step for any pass is to update, in one change: a new section in the report, the
+  "Last measured" line here, and those README places.
 - **The audit counts size, not meaning.** One XML file dominates every percentage, and a 200-line
   page weighs less than a 261,000-line data file in every table here. Read the names, not only the
   totals.
