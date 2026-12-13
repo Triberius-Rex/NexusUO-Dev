@@ -35,6 +35,126 @@ namespace Server.Crucible.Frameworks.Prototyping
         public static string StorageDirectory =>
             Path.Combine(Core.BaseDirectory, FolderName);
 
+        //
+        // Every kind has its own folder, so a quest is not listed beside the
+        // creature it sends you to kill. The names are the kind plus an "s".
+        //
+        // Only the kinds that have a writer appear here: the Lab writes
+        // creatures and items, the quest engine writes quests.
+        //
+        // Events also live in a folder of their own, but not through this
+        // table: EventDefinition.Directory owns Encyclopedia/events/ and
+        // nothing else writes there. There is no encounter tooling yet, so
+        // there is no encounters folder.
+        //
+        // A kind that is not named here is written in the folder itself,
+        // which is where every kind lived before the split.
+        //
+        public static string FolderForKind(string kind)
+        {
+            if (Same(kind, "creature"))
+            {
+                return "creatures";
+            }
+
+            if (Same(kind, "item"))
+            {
+                return "items";
+            }
+
+            if (Same(kind, "quest"))
+            {
+                return "quests";
+            }
+
+            return string.Empty;
+        }
+
+        public static string KindDirectory(string kind)
+        {
+            string folder = FolderForKind(kind);
+
+            return folder.Length == 0
+                ? StorageDirectory
+                : Path.Combine(StorageDirectory, folder);
+        }
+
+        //
+        // Where a definition document may be, in the order the search
+        // uses: the kind folders first, then the folder itself, which still
+        // holds documents written before the split.
+        //
+        // events/ is deliberately absent. The event engine owns that folder,
+        // its documents are not definitions, and neither the Lab nor the
+        // content registry may list them.
+        //
+        public static List<string> DocumentDirectories()
+        {
+            var directories = new List<string>();
+
+            directories.Add(KindDirectory("creature"));
+            directories.Add(KindDirectory("item"));
+            directories.Add(KindDirectory("quest"));
+            directories.Add(StorageDirectory);
+
+            return directories;
+        }
+
+        //
+        // Every definition document, sorted by path, one entry per id: a
+        // document found in its kind folder hides a stale copy of the same
+        // id in the folder itself.
+        //
+        public static List<string> DocumentFiles()
+        {
+            var files = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string directory in DocumentDirectories())
+            {
+                if (!System.IO.Directory.Exists(directory))
+                {
+                    continue;
+                }
+
+                foreach (string file in
+                         System.IO.Directory.GetFiles(directory, "*.json"))
+                {
+                    if (seen.Add(Path.GetFileNameWithoutExtension(file)))
+                    {
+                        files.Add(file);
+                    }
+                }
+            }
+
+            files.Sort(StringComparer.OrdinalIgnoreCase);
+            return files;
+        }
+
+        //
+        // The full path of a definition document, or null when there is
+        // none. The id must already be free of path separators.
+        //
+        public static string FindFile(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return null;
+            }
+
+            foreach (string directory in DocumentDirectories())
+            {
+                string candidate = Path.Combine(directory, id + ".json");
+
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
         // ============================================================
         //  LOOKUP
         // ============================================================
@@ -61,33 +181,20 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return false;
             }
 
-            string candidate = Path.Combine(StorageDirectory, id + ".json");
+            path = FindFile(id);
 
-            if (!File.Exists(candidate))
-            {
-                return false;
-            }
-
-            path = candidate;
-            return true;
+            return path != null;
         }
 
         public static List<string> DefinitionIds()
         {
             var ids = new List<string>();
 
-            if (!System.IO.Directory.Exists(StorageDirectory))
-            {
-                return ids;
-            }
-
-            foreach (string file in
-                     System.IO.Directory.GetFiles(StorageDirectory, "*.json"))
+            foreach (string file in DocumentFiles())
             {
                 ids.Add(Path.GetFileNameWithoutExtension(file));
             }
 
-            ids.Sort(StringComparer.OrdinalIgnoreCase);
             return ids;
         }
 

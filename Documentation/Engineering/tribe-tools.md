@@ -173,7 +173,7 @@ Runtime checklist for the next start:
 - **No concurrency guard.** Save overwrites the file; a hand edit made between
   the page loading and Save is lost. The file's mtime is not compared.
 - **Warnings re-run on every `state`.** `DefinitionUsage` reads every file in
-  `Encyclopedia/` per request (14 today). Fine at that size, not a pattern to
+  every kind folder under `Encyclopedia/` per request (14 today). Fine at that size, not a pattern to
   copy at a thousand.
 - **No in-page history.** A save is recorded in the journal and as a snapshot under
   `Saves/Crucible/history/tribe/tribes/`, but the page cannot show or restore

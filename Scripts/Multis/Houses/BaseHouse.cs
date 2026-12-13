@@ -30,6 +30,13 @@ namespace Server.Multis
         [CommandProperty(AccessLevel.GameMaster)]
         public DateTime NextDecayStage { get; set; }
 
+        /// <summary>
+        /// Test aid for the [IdocStage command: the house decays even when its
+        /// owner is active. Not saved, so a restart clears it.
+        /// </summary>
+        [CommandProperty(AccessLevel.GameMaster)]
+        public bool ForceDecay { get; set; }
+
         public void ResetDynamicDecay()
         {
             m_CurrentStage = DecayLevel.Ageless;
@@ -50,6 +57,55 @@ namespace Server.Multis
         {
             for (int i = 0; i < AllHouses.Count; ++i)
                 AllHouses[i].CheckDecay();
+        }
+
+        /// <summary>
+        /// Sends the sign tooltip again once a second, so the countdown moves while
+        /// a player holds the mouse over the sign. A client keeps the last tooltip
+        /// it got, and it ignores the small "the tooltip changed" notice, so the
+        /// whole list goes out to every player near the sign. Only a house in the
+        /// last stage is touched; every other house returns at once.
+        /// </summary>
+        public static void SignCountdown_OnTick()
+        {
+            for (int i = 0; i < AllHouses.Count; ++i)
+            {
+                BaseHouse house = AllHouses[i];
+
+                if (house.Deleted || house.m_CurrentStage != DecayLevel.IDOC)
+                    continue;
+
+                HouseSign sign = house.Sign;
+
+                if (sign == null || sign.Deleted)
+                    continue;
+
+                sign.InvalidateProperties();
+                SendSignProperties(sign);
+            }
+        }
+
+        private static void SendSignProperties(HouseSign sign)
+        {
+            IPooledEnumerable<NetState> eable = sign.GetClientsInRange(18);
+            Point3D worldLoc = sign.GetWorldLocation();
+
+            try
+            {
+                foreach (NetState ns in eable)
+                {
+                    Mobile m = ns.Mobile;
+
+                    if (m != null && m.Player && m.CanSee(sign) && m.InUpdateRange(worldLoc))
+                    {
+                        sign.SendPropertiesTo(m);
+                    }
+                }
+            }
+            finally
+            {
+                eable.Free();
+            }
         }
 
         [CommandProperty(AccessLevel.GameMaster)]
@@ -152,7 +208,7 @@ namespace Server.Multis
             {
                 DecayLevel result;
 
-                if (!CanDecay)
+                if (!ForceDecay && !CanDecay)
                 {
                     ResetDynamicDecay();
                     LastRefreshed = DateTime.UtcNow;
@@ -185,7 +241,7 @@ namespace Server.Multis
 
         public virtual bool RefreshDecay()
         {
-            if (DecayType == DecayType.Condemned)
+            if (DecayType == DecayType.Condemned || ForceDecay)
                 return false;
 
             DecayLevel oldLevel = DecayLevel;
@@ -226,6 +282,21 @@ namespace Server.Multis
             PlayerBarkeepers.IterateReverse(barKeep => barKeep.Delete());
         }
 
+        /// <summary>
+        /// Condemns nothing by itself: it marks the house as collapsed and runs
+        /// the collapse path now. The [Condemn command calls OnCondemned first.
+        /// </summary>
+        public void ForceCollapse()
+        {
+            if (Deleted || m_Region == null)
+                return;
+
+            m_CurrentStage = DecayLevel.Collapsed;
+            NextDecayStage = DateTime.MinValue;
+
+            Decay_Sandbox();
+        }
+
         private void Decay_Sandbox()
         {
             if (Deleted)
@@ -233,12 +304,22 @@ namespace Server.Multis
                 return;
             }
 
-            _ = new TempNoHousingRegion(this, null);
-
             Rectangle3D[] recs = m_Region.Area;
             Map map = Map;
 
             KillVendors();
+
+            if (IdocSettings.Enabled)
+            {
+                // Pack the contents into barrels and open the plot raffle. The
+                // house structure itself goes with Delete below.
+                IdocCollapse.Collapse(this, recs, map);
+
+                Delete();
+                return;
+            }
+
+            _ = new TempNoHousingRegion(this, null);
 
             Timer.DelayCall(TimeSpan.FromMilliseconds(250), () => OnAfterDecay(recs, map));
 
@@ -1076,6 +1157,7 @@ namespace Server.Multis
             SecureFlag = 2;
 
             Timer.DelayCall(TimeSpan.FromMinutes(1.0), TimeSpan.FromMinutes(1.0), Decay_OnTick);
+            Timer.DelayCall(TimeSpan.FromSeconds(1.0), TimeSpan.FromSeconds(1.0), SignCountdown_OnTick);
         }
 
         public virtual int GetAosCurLockdowns()
@@ -2367,6 +2449,13 @@ namespace Server.Multis
 
         public void OnCondemned()
         {
+            // A condemned house becomes private and loses every access list.
+            Public = false;
+
+            CoOwners?.Clear();
+            Friends?.Clear();
+            Access?.Clear();
+
             for (var index = 0; index < PlayerVendors.Count; index++)
             {
                 Mobile playerVendor = PlayerVendors[index];

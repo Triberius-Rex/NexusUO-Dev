@@ -828,7 +828,7 @@ carried a node marker but no matching entry, so no respawn was queued.
 `CreateEntity(SpawnEntry)` in `JsonSpawnerEngine`:
 
 0. `DefinitionSpawner.TryCreateDefinitionEntity(entry.TemplateName, …)` — if
-   `Encyclopedia/<id>.json` exists, the definition is built instead: base type,
+   `Encyclopedia/creatures/<id>.json` or `Encyclopedia/items/<id>.json` exists, the definition is built instead: base type,
    overrides, capabilities, suppressions, full stats and authored loot. Returns
    `false` when the name is not a definition, so class names fall through.
 1. `ScriptCompiler.FindTypeByName(entry.TemplateName)` — compiled assemblies only.
@@ -1335,7 +1335,7 @@ creatures start on the node's centre tile and only spread out by walking. See
   now covers. That rule is built, not run: run `[SpawnPurge` (dry run) and read
   the `home=` column before confirming.
 - `SurfaceCache` is cleared by `Reload()`/`ResetAndReload()`, not when an
-  `Encyclopedia/*.json` definition is edited in the Prototyping Lab. A definition
+  `Encyclopedia/**/*.json` definition is edited in the Prototyping Lab. A definition
   whose base type changes water-to-land keeps its old surface until the next
   reload; the classification is cached per template name, and the probe behind it
   is built once per boot. A name that does not resolve at all is not cached, so a

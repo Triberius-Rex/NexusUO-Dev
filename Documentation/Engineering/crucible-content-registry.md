@@ -63,14 +63,16 @@ Server (Crucible primitives):
 
 Scripts (content contributors, beside the systems that own the content):
 
-- `DefinitionContentSource.cs` — `Encyclopedia/*.json`, plus `Describe` used by the
-  save API.
+- `DefinitionContentSource.cs` — every definition document under `Encyclopedia/`
+  (`DefinitionSpawner.DocumentFiles`: the kind folders `creatures/`, `items/`
+  and `quests/`, then any flat file), plus `Describe` used by the
+  save API. `events/` is not read here; `EventContentSource` owns it.
 - `SpawnContentSource.cs` — `Spawns/all_spawns.json`.
 - `NodeContentSource.cs` — the node vocabulary `PrototypeGraph` executes.
 - `CapabilityContentSource.cs` — the external capability view.
 - `EventContentSource.cs` — `Encyclopedia/events/*.json`, prefixed `event:`.
-- `QuestContentSource.cs` — documents in `Encyclopedia/` whose `kind` is `quest`,
-  prefixed `quest:`.
+- `QuestContentSource.cs` — documents under `Encyclopedia/` whose `kind` is
+  `quest` (today `Encyclopedia/quests/`), prefixed `quest:`.
 - `RegionContentSource.cs` — the regions `Region.Load` created, prefixed
   `region:`.
 - `ContentDependencies.cs` — "what depends on this id", from the graph alone.

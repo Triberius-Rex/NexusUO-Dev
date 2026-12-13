@@ -26,18 +26,12 @@ namespace Server.Crucible.Content
 
         public void Contribute(ContentRegistry registry, NodeRegistry nodes)
         {
-            string directory = DefinitionSpawner.StorageDirectory;
-
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-            {
-                return;
-            }
-
-            string[] files = Directory.GetFiles(directory, "*.json");
-
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-            foreach (string file in files)
+            //
+            // The kind folders first, then the folder itself for documents
+            // written before the split. events/ is not here: the event engine
+            // owns it and reports its own documents.
+            //
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 try
                 {

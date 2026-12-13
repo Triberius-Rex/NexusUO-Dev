@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 
 using Server.Crucible.Content;
 using Server.Crucible.Definitions;
+using Server.Crucible.Frameworks.Prototyping;
 using Server.Crucible.Kestrel;
 using Server.Items;
 using Server.Mobiles;
@@ -102,14 +103,18 @@ namespace Server.Crucible.Frameworks.Quests
         private static object ListQuests()
         {
             var entries = new List<QuestListEntry>();
-            string directory = QuestDefinitions.Directory;
+            string directory = DefinitionSpawner.StorageDirectory;
 
             if (!Directory.Exists(directory))
             {
                 return new { ok = true, entries };
             }
 
-            foreach (string file in Directory.GetFiles(directory, "*.json"))
+            //
+            // The kind folders, then the folder itself for quests written
+            // before the split. The kind check below keeps the rest out.
+            //
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 JsonElement root;
 
@@ -194,11 +199,9 @@ namespace Server.Crucible.Frameworks.Quests
                     return;
                 }
 
-                string file = Path.Combine(
-                    QuestDefinitions.Directory,
-                    id + ".json");
+                string file = DefinitionSpawner.FindFile(id);
 
-                if (!File.Exists(file))
+                if (file == null)
                 {
                     await WriteJson(
                         context,
@@ -290,15 +293,24 @@ namespace Server.Crucible.Frameworks.Quests
                     return;
                 }
 
+                //
+                // A quest is written in the quests folder whatever folder it
+                // was read from, so a document saved before the split moves
+                // on this save. The revision belongs to the file that exists.
+                //
+                string existing = DefinitionSpawner.FindFile(id);
+
                 string file = Path.Combine(
                     QuestDefinitions.Directory,
                     id + ".json");
+
+                string revisionFile = existing ?? file;
 
                 string expectedRevision =
                     ContentAudit.ExpectedRevision(context);
 
                 if (!ContentAudit.Matches(
-                        file,
+                        revisionFile,
                         expectedRevision,
                         out string currentRevision))
                 {
@@ -315,9 +327,9 @@ namespace Server.Crucible.Frameworks.Quests
                     return;
                 }
 
-                bool existed = File.Exists(file);
+                bool existed = existing != null;
 
-                ContentAudit.Snapshot("quest", id, file);
+                ContentAudit.Snapshot("quest", id, revisionFile);
 
                 Directory.CreateDirectory(QuestDefinitions.Directory);
 
@@ -328,6 +340,19 @@ namespace Server.Crucible.Frameworks.Quests
 
                 File.WriteAllText(temporary, json);
                 File.Move(temporary, file, true);
+
+                //
+                // One id, one file: drop the older copy so no lookup can find
+                // a stale quest beside the saved one.
+                //
+                if (existed &&
+                    !string.Equals(
+                        existing,
+                        file,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(existing);
+                }
 
                 string revision = ContentAudit.Revision(file);
 
@@ -413,11 +438,9 @@ namespace Server.Crucible.Frameworks.Quests
                 return;
             }
 
-            string file = Path.Combine(
-                QuestDefinitions.Directory,
-                id + ".json");
+            string file = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(file))
+            if (file == null)
             {
                 await WriteJson(
                     context,
@@ -519,14 +542,15 @@ namespace Server.Crucible.Frameworks.Quests
         private static List<string> FindQuesters(string questId)
         {
             var questers = new List<string>();
-            string directory = QuestDefinitions.Directory;
+            string directory = DefinitionSpawner.StorageDirectory;
 
             if (!Directory.Exists(directory))
             {
                 return questers;
             }
 
-            foreach (string file in Directory.GetFiles(directory, "*.json"))
+            // A quester may be a creature or an item, so both folders count.
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 try
                 {
@@ -580,12 +604,11 @@ namespace Server.Crucible.Frameworks.Quests
         private static object Catalog()
         {
             var definitions = new List<DefinitionEntry>();
-            string directory = QuestDefinitions.Directory;
+            string directory = DefinitionSpawner.StorageDirectory;
 
             if (Directory.Exists(directory))
             {
-                foreach (string file in
-                         Directory.GetFiles(directory, "*.json"))
+                foreach (string file in DefinitionSpawner.DocumentFiles())
                 {
                     try
                     {

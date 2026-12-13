@@ -19,7 +19,7 @@ down until somebody noticed. On Windows the same code worked, because
 | --- | --- |
 | `Scripts/Misc/AutoRestart.cs` | `Enabled`, `Hour`, `Minutes`, `Frequency`, `RestartTime`; the one second timer, the one minute warning, `TimedShutdown`, the `[Restart` and `[Shutdown` commands |
 | `Server/Main.cs` | `Core.Kill(bool restart)`, `Core.StartSelf()`, `Core.ExePath`, `Core.Arguments`, `Core.BaseDirectory` |
-| `Config/AutoRestart.cfg` | `Enabled`, `Hour`, `Minute`, `Frequency`, `LegacySaveBackup` |
+| `Config/AutoRestart.cfg` | `Enabled`, `Hour`, `Minute`, `Frequency` |
 
 ## How it works
 
@@ -28,7 +28,7 @@ down until somebody noticed. On Windows the same code worked, because
    already passed today, and starts the timer.
 2. `OnTick` runs every second. At `RestartTime - 1 minute` it broadcasts one
    warning and returns. At `RestartTime` it calls
-   `AutoSave.Save(LegacySaveBackup)`, sets `Restarting = true` and calls
+   `AutoSave.Save()`, sets `Restarting = true` and calls
    `TimedShutdown(true)`.
 3. `TimedShutdown` broadcasts "going down in about 10 seconds" and waits
    `RestartDelay`. Then it calls `Core.Kill(restart)`.

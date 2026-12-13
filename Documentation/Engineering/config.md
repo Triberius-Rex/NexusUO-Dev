@@ -40,6 +40,7 @@ different words, and neither was obvious enough from reading a `.cfg` file.
 | `Config/Server.cfg` | `Config.Get("Server.Port", 2593)` |
 | `Config/AutoSave.cfg` | `Config.Get("AutoSave.Enabled", true)` |
 | `Config/Accounts.cfg` | `Config.Get("Accounts.RestrictDeletion", true)` |
+| `Config/Idoc.cfg` | `Config.Get("Idoc.Enabled", true)`, `Config.Get("Idoc.Raffle.StartingTicketPrice", 5000)` |
 
 A subdirectory extends the scope: `Config/Server/Network.cfg` yields
 `Server.Network.<Key>`.

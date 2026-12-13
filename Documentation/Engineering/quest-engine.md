@@ -7,7 +7,8 @@ Quests in this fork are **classes**. `BaseQuest` subclasses live under
 a `MondainQuester` whose `Quests` property returns `Type[]`. Adding a quest
 means writing a class, a quester class, and rebuilding the shard.
 
-This engine makes a quest a **document** in `Encyclopedia/`, the same store the
+This engine makes a quest a **document** in `Encyclopedia/quests/`, the same
+store the
 Prototyping Lab uses for creatures, so a quest can be authored and tested
 without a compiled class. It does not replace the stock engine: the existing
 quests keep running exactly as they did, and a data quest uses the stock gumps,
@@ -34,7 +35,7 @@ engine.
 
 | Path | Role |
 | --- | --- |
-| `Scripts/Crucible/Frameworks/Quests/QuestDefinition.cs` | Document model, `Encyclopedia/*.json` loader, validation |
+| `Scripts/Crucible/Frameworks/Quests/QuestDefinition.cs` | Document model, the `Encyclopedia/quests/` loader (`DefinitionSpawner.FindFile`), validation |
 | `Scripts/Crucible/Frameworks/Quests/PrototypeQuest.cs` | `BaseQuest` subclass that builds objectives/rewards from a document and saves itself |
 | `Scripts/Crucible/Frameworks/Quests/SlayDefinitionObjective.cs` | `SlayObjective` that matches a definition id, not a CLR type |
 | `Scripts/Crucible/Frameworks/Quests/ObtainTypeObjective.cs` | `ObtainObjective` that counts carried items on the quest slice |
@@ -47,7 +48,7 @@ engine.
 | `Scripts/Crucible/Frameworks/Quests/QuestApi.cs` | JSON API behind the WebUX builder |
 | `Server/Crucible/Core/ContentAudit.cs` | Revision tokens, previous-version snapshots and the audit line for every quest save |
 | `Server/Crucible/Pages/quest-engine.html` | The Quest Engine builder page |
-| `Encyclopedia/<id>.json` | The documents (`"kind": "quest"`) |
+| `Encyclopedia/quests/<id>.json` | The documents (`"kind": "quest"`) |
 | `Saves/Quests/PrototypeQuests.bin` | Runtime history, written on world save |
 
 ## Save protection
@@ -60,9 +61,11 @@ with `409` and the current token. The previous file is copied to
 
 ## Quest document
 
-A file is a quest only when `"kind"` is `"quest"`; every other document in
-`Encyclopedia/` is ignored. `id` comes from the file name, as it does for
-creatures.
+A file is a quest only when `"kind"` is `"quest"`, and quests live in
+`Encyclopedia/quests/` beside the other kind folders. `QuestDefinitions.All`
+reads every definition document (`DefinitionSpawner.DocumentFiles`) and keeps
+the quests, so a quest written before the split is still offered. `id` comes
+from the file name, as it does for creatures.
 
 ```json
 {
@@ -137,8 +140,9 @@ creatures.
 
 ### Loading
 
-`QuestDefinitions.Load(id)` reads `DefinitionSpawner.StorageDirectory` +
-`<id>.json` and caches the parsed document against the file's
+`QuestDefinitions.Load(id)` asks `DefinitionSpawner.FindFile` for the document -
+`Encyclopedia/quests/<id>.json` first, then the other kind folders and the flat
+`Encyclopedia/` - and caches the parsed document against the file's
 `File.GetLastWriteTimeUtc`, exactly like `PrototypeGraph.Load`. A changed file is
 re-read on the next offer; `[PrototypeQuest reload` clears the cache explicitly.
 Non-quest files are cached as `null` so every `All()` scan does not re-parse the
@@ -279,7 +283,8 @@ it started. Cycles are not rejected: `requires` is checked when offering and
 `InChain` falls back to name order for anything a `next` walk cannot reach,
 which keeps a half-written chain listable while it is being authored.
 
-`Encyclopedia/circle-of-rot-1-bones.json`, `-2-writ.json` and `-3-site.json`
+`Encyclopedia/quests/circle-of-rot-1-bones.json`, `-2-writ.json` and
+`-3-site.json`
 are a worked example: obtain ten bones, deliver a sealed writ back to the giver,
 then stand in the old grave field and break the circle by killing the keeper it
 raises. The second step requires the first; the third
@@ -379,8 +384,10 @@ survives the spawn, and `PrototypeQuester` serialises it with the NPC.
 ## WebUX builder
 
 `/quest-engine` authors the same documents in the browser. It is not a second
-store: a save writes `Encyclopedia/<id>.json` and then calls
-`QuestDefinitions.Reload()`, so a quester offers the edit on its next offer.
+store: a save writes `Encyclopedia/quests/<id>.json` and then calls
+`QuestDefinitions.Reload()`, so a quester offers the edit on its next offer. A
+document saved before the split is rewritten into `quests/` on that save, and
+the flat copy is removed.
 
 | Route | Method | Role |
 | --- | --- | --- |
@@ -540,6 +547,23 @@ and the comma-separated `requires` list as those document fields.
   namespace; the group guard now rejects value types generically instead of
   naming those three. **Not verified at runtime:** no quest has been completed
   with a definition reward since, and its reward gump has not been opened.
+- **One folder per kind, 2026-12-12.** Quests moved to `Encyclopedia/quests/`
+  with the rest of the split (the decision is in `prototyping-framework.md`),
+  and `QuestDefinitions` now finds a document through
+  `DefinitionSpawner.FindFile` instead of joining `Encyclopedia/<id>.json`.
+  Built with the shard stopped: **0 errors, 0 warnings**. Running,
+  `GET /api/quests/list` returned the **3 quests** and `GET /api/quests/catalog`
+  **17** definitions an objective can target.
+  - A copy of a quest placed flat in `Encyclopedia/` was read through
+    `/api/quests/entry?id=legacy-quest` (**200**) and saved (**200**): the file
+    appeared at `Encyclopedia/quests/legacy-quest.json` and the flat copy was
+    gone. The probe was deleted through the API (**200**).
+  - The first attempt at that save answered **400** with `objective 1:
+    definition 'circle-keeper' does not exist.`, which found one path still
+    joined by hand in `QuestDefinitions.TryResolveDefinition`. It now uses
+    `FindFile`, and the same save answered 200.
+  - **Not verified:** `/quest-engine` was not opened in a browser, and no
+    `[PrototypeQuest` command was run against the new layout.
 
 ## Known gaps
 

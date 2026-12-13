@@ -1289,6 +1289,7 @@ namespace Server.Mobiles
             GiftGiving.OnLogin(this);
             GiftOfLifeSpell.OnLogin(this);
             HouseRegion.OnLogin(this);
+            IdocHold.Deliver(this);
             HumilityProofGump.OnLogin(this);
             KhaldunTastyTreat.OnLogin(this);
             LampRoomRegion.OnLogin(this);

@@ -18,6 +18,13 @@ namespace Server.Misc
         };
 
         //
+        // A second history is a second copy of the same three worlds. A
+        // failed-save copy is a fallback, not history, so it keeps one slot
+        // and replaces it. Three kept worlds stay three kept worlds.
+        //
+        private static readonly string[] m_SingleBackup = { "Most Recent" };
+
+        //
         // Folders under Saves/ that are not world state. The backup moves the
         // whole Saves/ tree aside and World.Save writes none of these back, so
         // each one is held from the moved tree and copied back, or it is gone
@@ -32,7 +39,45 @@ namespace Server.Misc
         // How many dated content folders are kept. The fifth week's save
         // deletes the oldest, so the window rolls instead of growing.
         //
-        private const int WeeklyContentKept = 4;
+        //
+        // How many daily definition snapshots are kept in DailyBackups/. A
+        // snapshot is Encyclopedia/ plus Data/, about 2.5 MB here, so a month
+        // costs about 75 MB and outlives the three world snapshots by weeks.
+        //
+        public const int DefaultContentDaysKept = 30;
+
+        //
+        // How much one backup folder may hold, in whole megabytes, and how
+        // many crash copies and failed-restore copies are kept. The rotation
+        // keeps three world snapshots whatever the budget allows, so the
+        // budget can only remove the oldest snapshots, never the newest.
+        //
+        // A snapshot is 63 to 73 MB here, so the three of them are over
+        // 200 MB before anything else. Backups/Crashed gained a 55 MB copy on
+        // every crash and Backups/Recovered a copy on every failed restore,
+        // and nothing ever removed either one: those two are what grew without
+        // end, and the count below is the part that always applies.
+        //
+        public const int DefaultBackupMaxMB = 1024;
+
+        private static readonly int m_BackupMaxMB;
+        private static readonly int m_KeepCrashed;
+        private static readonly int m_KeepRecovered;
+        private static readonly int m_ContentDaysKept;
+
+        //
+        // Whether a save takes a snapshot at all, and how close together two
+        // snapshots may be. A snapshot is a full copy of the world, so its
+        // cost grows with the world while its value is the same whether it is
+        // taken every save or once an hour. A demo that wipes the world every
+        // hour needs none of them; a large shard wants few, not many.
+        //
+        // Zero means "every save", which is the behaviour before these keys.
+        //
+        private static readonly bool m_BackupsEnabled;
+        private static readonly TimeSpan m_BackupFrequency;
+
+        private static DateTime m_LastBackup = DateTime.MinValue;
 
         private static readonly TimeSpan m_Delay;
         private static readonly TimeSpan m_Warning;
@@ -47,6 +92,14 @@ namespace Server.Misc
 
             m_Delay = Config.Get("AutoSave.Frequency", TimeSpan.FromMinutes(5.0));
             m_Warning = Config.Get("AutoSave.WarningTime", TimeSpan.Zero);
+
+            m_BackupMaxMB = Config.Get("AutoSave.BackupMaxMB", DefaultBackupMaxMB);
+            m_KeepCrashed = Config.Get("AutoSave.KeepCrashedCopies", 3);
+            m_KeepRecovered = Config.Get("AutoSave.KeepRecoveredCopies", 3);
+            m_ContentDaysKept = Config.Get("AutoSave.ContentDaysKept", DefaultContentDaysKept);
+
+            m_BackupsEnabled = Config.Get("AutoSave.BackupsEnabled", true);
+            m_BackupFrequency = Config.Get("AutoSave.BackupFrequency", TimeSpan.Zero);
 
             m_Timer = Timer.DelayCall(m_Delay - m_Warning, m_Delay, Tick);
             m_Timer.Stop();
@@ -78,7 +131,7 @@ namespace Server.Misc
         // that refuses saving, or the save failed. A stop path reads this through
         // TrySave, which reports the failure and lets the caller stay up.
         //
-        public static bool Save(bool saveLegacyBackup = false)
+        public static bool Save()
         {
             if (AutoRestart.Restarting || CreateWorld.WorldCreating)
                 return false;
@@ -93,19 +146,31 @@ namespace Server.Misc
             //
             World.WaitForWriteCompletion();
 
-            RunBackup("Backups");
+            //
+            // The snapshot is the expensive part of a save: it copies the whole
+            // world. Whether it runs is therefore a schedule decision, not a
+            // save decision, and both keys below default to the old behaviour
+            // (a snapshot on every save).
+            //
+            if (ShouldBackup() && RunBackup("Backups", m_Backups))
+                m_LastBackup = DateTime.UtcNow;
 
-            if (saveLegacyBackup)
-            {
-                World.Save(true, new BackupStrategy());
-                RunBackup("DailyBackups");
-            }
+            //
+            // The definitions change by hand, a few times a week, and a world
+            // snapshot is gone after three saves. DailyBackups is that second
+            // scale: one dated copy of Encyclopedia/ and Data/ per day, kept
+            // for a month, so a bad document found next week is still here.
+            // It holds no world, because a world restore comes from the three
+            // snapshots in Backups/.
+            //
+            if (m_BackupsEnabled)
+                CopyDailyContent();
 
             bool saveSuccessful = World.Save(true, new ThreadedSaveStrategy());
 
             if (!saveSuccessful)
             {
-                RunBackup("FailedSaves");
+                RunBackup("FailedSaves", m_SingleBackup);
                 saveSuccessful = World.Save(true, new BackupStrategy());
             }
 
@@ -165,18 +230,51 @@ namespace Server.Misc
             return false;
         }
 
-        private static void RunBackup(string folder)
+        //
+        // The result says whether a snapshot was promoted, so the caller can
+        // leave the clock where it was after a failure and try again on the
+        // next save instead of waiting out the whole interval.
+        //
+        private static bool RunBackup(string folder, string[] slots)
         {
             try
             {
-                if (!Backup(folder))
+                if (!Backup(folder, slots))
+                {
                     Console.WriteLine($"WARNING: Automatic backup FAILED to {folder}");
+
+                    return false;
+                }
+
+                return true;
             }
             catch (Exception e)
             {
                 Console.WriteLine("WARNING: Automatic backup FAILED to folder {0}:\n{1}", folder, e);
                 Diagnostics.ExceptionLogging.LogException(e);
+
+                return false;
             }
+        }
+
+        //
+        // True when this save takes a snapshot. BackupsEnabled=False skips the
+        // rotation entirely and the save still writes Saves/; a demo that
+        // throws the world away does not need a copy of it. BackupFrequency
+        // spaces the copies out: with one hour set, a shard that saves every
+        // fifteen minutes copies four times less often and the three kept
+        // snapshots cover three hours instead of forty-five minutes.
+        //
+        private static bool ShouldBackup()
+        {
+            if (!m_BackupsEnabled)
+                return false;
+
+            if (m_BackupFrequency <= TimeSpan.Zero)
+                return true;
+
+            return m_LastBackup == DateTime.MinValue ||
+                   DateTime.UtcNow - m_LastBackup >= m_BackupFrequency;
         }
 
         private static void Tick()
@@ -203,9 +301,9 @@ namespace Server.Misc
             }
         }
 
-        private static bool Backup(string rootFolder)
+        private static bool Backup(string rootFolder, string[] slots)
         {
-            if (m_Backups.Length == 0)
+            if (slots.Length == 0)
                 return false;
 
             string root = Path.Combine(Core.BaseDirectory, $"{rootFolder}/Automatic");
@@ -235,7 +333,7 @@ namespace Server.Misc
                 Directory.Delete(tempRoot, true);
             }
 
-            string mostRecent = Path.Combine(root, m_Backups[m_Backups.Length - 1]);
+            string mostRecent = Path.Combine(root, slots[slots.Length - 1]);
             string saves = Path.Combine(Core.BaseDirectory, "Saves");
             string pending = Path.Combine(root, "Saves-Pending");
 
@@ -439,9 +537,9 @@ namespace Server.Misc
 
             bool anySuccess = existing.Length == 0;
 
-            for (int i = 0; i < m_Backups.Length; ++i)
+            for (int i = 0; i < slots.Length; ++i)
             {
-                DirectoryInfo dir = Match(existing, m_Backups[i]);
+                DirectoryInfo dir = Match(existing, slots[i]);
 
                 if (dir == null)
                 {
@@ -452,7 +550,7 @@ namespace Server.Misc
                 {
                     try
                     {
-                        dir.MoveTo(Path.Combine(root, m_Backups[i - 1]));
+                        dir.MoveTo(Path.Combine(root, slots[i - 1]));
 
                         anySuccess = true;
                     }
@@ -489,6 +587,8 @@ namespace Server.Misc
                 }
             }
 
+            RemoveStaleSlots(root, slots);
+
             if (Directory.Exists(pending))
                 MoveOrCopyTree(pending, mostRecent);
 
@@ -524,7 +624,7 @@ namespace Server.Misc
             if (Directory.Exists(mostRecent))
                 CopyContent(mostRecent);
 
-            CopyWeeklyContent();
+            PruneBackups(rootFolder);
 
             return anySuccess;
         }
@@ -557,21 +657,18 @@ namespace Server.Misc
         }
 
         //
-        // One dated copy of the authored content per week, kept in a four week
-        // window. The anchor is the most recent Sunday at 00:00 local time, so
-        // the first save after it writes Backups/Content/<that Sunday>/ and
-        // every later save in the same week finds the folder and does nothing.
-        // The folder is named for the anchor, not the save, so a restart-heavy
-        // week still leaves one. On the fifth week the oldest folder goes, so
-        // the window rolls and the tree does not grow without end.
+        // One dated copy of the authored content per day, kept in a rolling
+        // window. The name is today's date, so the first save after midnight
+        // writes DailyBackups/<yyyy-MM-dd>/ and every later save that day finds
+        // the folder and does nothing: a restart-heavy day still leaves one.
+        // It is a definition snapshot only - Encyclopedia/ and Data/ - because
+        // a world restore comes from Backups/, and a crashed shard is restored
+        // from there once it is stopped.
         //
-        private static void CopyWeeklyContent()
+        private static void CopyDailyContent()
         {
-            DateTime now = DateTime.Now;
-            DateTime anchor = now.Date.AddDays(-(int)now.DayOfWeek);
-
-            string root = Path.Combine(Core.BaseDirectory, "Backups", "Content");
-            string target = Path.Combine(root, anchor.ToString("yyyy-MM-dd"));
+            string root = Path.Combine(Core.BaseDirectory, "DailyBackups");
+            string target = Path.Combine(root, DateTime.Now.ToString("yyyy-MM-dd"));
 
             if (Directory.Exists(target))
                 return;
@@ -589,27 +686,27 @@ namespace Server.Misc
                 CopyFolder("Data", staging);
 
                 //
-                // Rename last, so a half-written folder never wears the week's
+                // Rename last, so a half-written folder never wears the day's
                 // name and never blocks the next attempt.
                 //
                 Directory.Move(staging, target);
             }
             catch (Exception e)
             {
-                Console.WriteLine($"WARNING: the weekly content copy failed: {e.Message}");
+                Console.WriteLine($"WARNING: the daily content copy failed: {e.Message}");
                 Diagnostics.ExceptionLogging.LogException(e);
                 return;
             }
 
-            PruneWeeklyContent(root);
+            PruneDailyContent(root);
         }
 
         //
-        // Delete the oldest dated folders until WeeklyContentKept are left. A
+        // Delete the oldest dated folders until ContentDaysKept are left. A
         // name that is not yyyy-MM-dd is not ours and is never touched, and the
         // sort is ordinal because the name sorts by date as it stands.
         //
-        private static void PruneWeeklyContent(string root)
+        private static void PruneDailyContent(string root)
         {
             string[] folders;
 
@@ -619,7 +716,7 @@ namespace Server.Misc
             }
             catch (Exception e)
             {
-                Console.WriteLine($"WARNING: the weekly content folders could not be listed: {e.Message}");
+                Console.WriteLine($"WARNING: the daily content folders could not be listed: {e.Message}");
                 Diagnostics.ExceptionLogging.LogException(e);
                 return;
             }
@@ -641,7 +738,7 @@ namespace Server.Misc
 
             dated.Sort(StringComparer.Ordinal);
 
-            while (dated.Count > WeeklyContentKept)
+            while (dated.Count > m_ContentDaysKept)
             {
                 string oldest = dated[0];
                 dated.RemoveAt(0);
@@ -650,11 +747,11 @@ namespace Server.Misc
                 {
                     Directory.Delete(oldest, true);
 
-                    Console.WriteLine($"Weekly content backup: removed {Path.GetFileName(oldest)}.");
+                    Console.WriteLine($"Daily content backup: removed {Path.GetFileName(oldest)}.");
                 }
                 catch (Exception e)
                 {
-                    Console.WriteLine($"WARNING: the weekly content backup {Path.GetFileName(oldest)} could not be removed: {e.Message}");
+                    Console.WriteLine($"WARNING: the daily content backup {Path.GetFileName(oldest)} could not be removed: {e.Message}");
                     Diagnostics.ExceptionLogging.LogException(e);
                 }
             }
@@ -904,6 +1001,88 @@ namespace Server.Misc
                 Console.WriteLine($"WARNING: could not preserve the {label} copy: {e.Message}");
                 Diagnostics.ExceptionLogging.LogException(e);
             }
+        }
+
+        //
+        // The rotation keeps three world snapshots, which is bounded but not
+        // small: at 63 to 73 MB a snapshot the set alone is over 200 MB.
+        // Beside it, Backups/Crashed wrote a copy on every crash and
+        // Backups/Recovered one on every failed restore, and nothing removed
+        // either. A demo shard that restarts every hour would write another
+        // one of those for the smallest fault and never clean it up.
+        //
+        // Two rules here: a count on the copies, which always applies, and a
+        // size on the whole folder, which removes the oldest copies and stops
+        // there. No world snapshot is ever removed, so the three saves stay on
+        // disk whatever the cap says. Every removal is one console line,
+        // because a backup that disappears without a word is worse than a full
+        // disk.
+        //
+        private static void PruneBackups(string rootFolder)
+        {
+            BackupRetention.Prune(
+                Path.Combine(Core.BaseDirectory, rootFolder),
+                m_BackupMaxMB,
+                m_KeepCrashed,
+                m_KeepRecovered,
+                rootFolder);
+        }
+
+        //
+        // A slot that is no longer in the list is a copy this change stopped
+        // making: `DailyBackups` used to hold three worlds and now holds one.
+        // Without this, the two old folders would sit there for ever, which is
+        // the duplication this rule exists to remove. `Saves-Pending` is a
+        // slot's work in progress, not a stale name, so it is left alone.
+        //
+        private static void RemoveStaleSlots(string root, string[] slots)
+        {
+            string[] folders;
+
+            try
+            {
+                folders = Directory.GetDirectories(root);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"WARNING: backup retention could not list {root}: {e.Message}");
+                Diagnostics.ExceptionLogging.LogException(e);
+
+                return;
+            }
+
+            foreach (string folder in folders)
+            {
+                string name = Path.GetFileName(folder);
+
+                if (string.Equals(name, "Saves-Pending", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool known = false;
+
+                foreach (string slot in slots)
+                {
+                    if (string.Equals(name, slot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        known = true;
+                        break;
+                    }
+                }
+
+                if (!known)
+                    BackupRetention.RemoveFolder(folder, RelativePath(folder));
+            }
+        }
+
+        private static string RelativePath(string folder)
+        {
+            string root = Core.BaseDirectory;
+
+            return folder.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+                ? folder.Substring(root.Length).TrimStart(
+                    Path.DirectorySeparatorChar,
+                    Path.AltDirectorySeparatorChar)
+                : folder;
         }
 
         //

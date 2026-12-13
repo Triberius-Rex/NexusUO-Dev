@@ -4,13 +4,15 @@
 browser builder needs Seer; the in-game commands need GameMaster.
 
 A quest here is a **document**, not a compiled class. You write it in the Quest Builder at
-`/quest-engine`, it is saved as `Encyclopedia/<id>.json`, and any quest giver whose `QuestIds` names
+`/quest-engine`, it is saved as `Encyclopedia/quests/<id>.json`, and any quest giver whose `QuestIds` names
 it will offer it. Nothing needs rebuilding and the shard does not need restarting.
 
 ## What you are editing
 
-- `Encyclopedia/<id>.json` - one file per quest, with `"kind": "quest"`. The **file name is the
-  quest id**, so `circle-of-rot-1-bones.json` is quest `circle-of-rot-1-bones`.
+- `Encyclopedia/quests/<id>.json` - one file per quest, with `"kind": "quest"`. The **file name is
+  the quest id**, so `circle-of-rot-1-bones.json` is quest `circle-of-rot-1-bones`. Every kind has
+  its own folder under `Encyclopedia/`; a quest saved before the split still loads from
+  `Encyclopedia/` itself and moves into `quests/` on its next save.
 - `Saves/Quests/PrototypeQuests.bin` - the shard's record of who finished what and who is locked out
   and until when. You never edit this; two commands read and clear it.
 - `/quest-engine` - the builder. It writes the same files, so a hand edit and a browser save are the
@@ -108,7 +110,7 @@ A chain is three fields on independent documents, not a container:
 - **Requires** - comma-separated quest ids this character must have **completed** first.
 - **Next quest** - offered automatically, on the spot, when this quest is rewarded.
 
-The worked example in `Encyclopedia/` is `circle-of-rot-1-bones` (obtain ten bones),
+The worked examples in `Encyclopedia/quests/` are `circle-of-rot-1-bones` (obtain ten bones),
 `circle-of-rot-2-writ` (deliver the sealed writ back to the giver) and `circle-of-rot-3-site` (stand
 in the old grave field and kill the keeper the ambush raises). Step two requires step one; step three
 requires both.

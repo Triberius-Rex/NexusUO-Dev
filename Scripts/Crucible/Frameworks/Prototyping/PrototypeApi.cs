@@ -42,12 +42,15 @@ namespace Server.Crucible.Frameworks.Prototyping
         private static readonly Regex IdPattern =
             new Regex("^[a-z0-9][a-z0-9_-]{1,63}$", RegexOptions.Compiled);
 
+        //
+        // What the Lab can build. Encounters and events have their own
+        // systems and their own editors, so a document of those kinds is
+        // refused here rather than written where nothing reads it.
+        //
         private static readonly string[] Kinds =
         {
             "creature",
-            "item",
-            "encounter",
-            "event"
+            "item"
         };
 
         private static readonly JsonSerializerOptions WriteOptions =
@@ -76,9 +79,6 @@ namespace Server.Crucible.Frameworks.Prototyping
             return path != null &&
                    path.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
         }
-
-        private static string StorageDirectory =>
-            Path.Combine(Core.BaseDirectory, "Encyclopedia");
 
         public async Task HandleAsync(HttpContext context, string path)
         {
@@ -813,16 +813,9 @@ namespace Server.Crucible.Frameworks.Prototyping
 
         private static object GetEntryList()
         {
-            string directory = StorageDirectory;
-
-            if (!Directory.Exists(directory))
-            {
-                return new { ok = true, entries = Array.Empty<object>() };
-            }
-
             var entries = new List<EntrySummary>();
 
-            foreach (string file in Directory.GetFiles(directory, "*.json"))
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 try
                 {
@@ -830,6 +823,19 @@ namespace Server.Crucible.Frameworks.Prototyping
                            JsonDocument.Parse(File.ReadAllText(file)))
                     {
                         JsonElement root = document.RootElement;
+
+                        //
+                        // The folder also holds quest documents, which the
+                        // quest engine owns. The Lab authors creatures and
+                        // items only, so a quest is left out of the list.
+                        //
+                        if (string.Equals(
+                                StringOf(root, "kind"),
+                                "quest",
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
 
                         entries.Add(
                             new EntrySummary
@@ -1394,9 +1400,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                     return;
                 }
 
-                string file = Path.Combine(StorageDirectory, id + ".json");
+                string file = DefinitionSpawner.FindFile(id);
 
-                if (!File.Exists(file))
+                if (file == null)
                 {
                     await WriteJson(
                         context,
@@ -1499,13 +1505,27 @@ namespace Server.Crucible.Frameworks.Prototyping
                     return;
                 }
 
-                string file = Path.Combine(StorageDirectory, id + ".json");
+                string kind = StringOf(root, "kind").Trim().ToLowerInvariant();
+
+                //
+                // The document's own kind picks the folder, so a creature and
+                // a quest can never share one. A document written to the
+                // folder itself before the split moves on its next save, and
+                // the revision belongs to whichever file exists now.
+                //
+                string existing = DefinitionSpawner.FindFile(id);
+
+                string file = Path.Combine(
+                    DefinitionSpawner.KindDirectory(kind),
+                    id + ".json");
+
+                string revisionFile = existing ?? file;
 
                 string expectedRevision =
                     ContentAudit.ExpectedRevision(context);
 
                 if (!ContentAudit.Matches(
-                        file,
+                        revisionFile,
                         expectedRevision,
                         out string currentRevision))
                 {
@@ -1522,11 +1542,11 @@ namespace Server.Crucible.Frameworks.Prototyping
                     return;
                 }
 
-                bool existed = File.Exists(file);
+                bool existed = existing != null;
 
-                ContentAudit.Snapshot("definition", id, file);
+                ContentAudit.Snapshot("definition", id, revisionFile);
 
-                Directory.CreateDirectory(StorageDirectory);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
 
                 string temporary = file + ".tmp";
 
@@ -1534,6 +1554,19 @@ namespace Server.Crucible.Frameworks.Prototyping
 
                 File.WriteAllText(temporary, json);
                 File.Move(temporary, file, true);
+
+                //
+                // The kind folder wins. Remove the older copy so one id has
+                // one file, which is what every lookup assumes.
+                //
+                if (existed &&
+                    !string.Equals(
+                        existing,
+                        file,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(existing);
+                }
 
                 string revision = ContentAudit.Revision(file);
 
@@ -2364,9 +2397,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            string file = Path.Combine(StorageDirectory, id + ".json");
+            string file = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(file))
+            if (file == null)
             {
                 await WriteJson(
                     context,
@@ -2452,9 +2485,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            string file = Path.Combine(StorageDirectory, id + ".json");
+            string file = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(file))
+            if (file == null)
             {
                 await WriteJson(
                     context,
@@ -2510,9 +2543,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            string file = Path.Combine(StorageDirectory, id + ".json");
+            string file = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(file))
+            if (file == null)
             {
                 await WriteJson(
                     context,

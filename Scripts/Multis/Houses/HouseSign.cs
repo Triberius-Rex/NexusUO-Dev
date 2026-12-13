@@ -91,8 +91,31 @@ namespace Server.Multis
                         level = DecayLevel.IDOC;
 
                     list.Add(1062028, $"#{1043009 + (int)level}"); // Condition: This structure is ...
+
+                    if (level == DecayLevel.IDOC)
+                    {
+                        TimeSpan left = m_Owner.NextDecayStage - DateTime.UtcNow;
+
+                        if (left > TimeSpan.Zero)
+                            list.Add($"Collapse in: {FormatTimeLeft(left)}");
+                    }
                 }
             }
+        }
+
+        /// <summary>
+        /// Counts down in hours until the last hour, then in minutes, then in
+        /// seconds. Only the last decay stage shows it.
+        /// </summary>
+        public static string FormatTimeLeft(TimeSpan span)
+        {
+            if (span.TotalHours >= 1.0)
+                return $"{(int)span.TotalHours} hour(s)";
+
+            if (span.TotalMinutes >= 1.0)
+                return $"{(int)span.TotalMinutes} minute(s)";
+
+            return $"{Math.Max(1, (int)Math.Ceiling(span.TotalSeconds))} second(s)";
         }
 
         public void ShowSign(Mobile m)

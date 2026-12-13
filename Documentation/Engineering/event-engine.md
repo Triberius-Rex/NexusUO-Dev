@@ -69,9 +69,10 @@ write. See `content-audit.md`.
 uses, so a hand edit or a web save is picked up without a restart.
 
 A document is tagged `"kind": "event"` and anything else in the folder is
-ignored (and logged as rejected). The tag is belt and braces: the quest loader
-only scans `Encyclopedia/` itself, so the subfolder already keeps the two stores
-apart.
+ignored (and logged as rejected). The tag is belt and braces: after the kind
+split, `DefinitionSpawner.DocumentDirectories()` names `creatures/`, `items/`
+and `quests/` plus `Encyclopedia/` itself and leaves `events/` out, so the
+definition readers never see an event document.
 
 ### The document
 
@@ -683,9 +684,11 @@ what is already typed in the others, because a step keeps all four values.
   (`PrototypeGraph`'s switch over node ids), the quest objective kinds and the editor
   palettes are three separate lists today; that is why adding a node touches
   several files. Events start with one table read by all three consumers.
-- **`Encyclopedia/events/`, not the flat root.** `QuestDefinitions.All` reads
-  every `*.json` in `Encyclopedia/`; a flat event document would be parsed as a
-  quest and rejected on every load with a console line.
+- **`Encyclopedia/events/`, not the flat root.** At the time, `QuestDefinitions.All`
+  read every `*.json` in `Encyclopedia/`; a flat event document would have been
+  parsed as a quest and rejected on every load with a console line. Since the
+  kind split, `DefinitionSpawner.DocumentDirectories()` keeps `events/` out of
+  the definition readers altogether.
 - **JSON run state, not the quest store's binary format.** The quest file holds
   player history that must survive; this file holds "which run is in progress",
   which is disposable and easier to inspect during a live event. It lives under

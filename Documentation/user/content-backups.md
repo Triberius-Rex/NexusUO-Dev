@@ -37,39 +37,121 @@ Next to the shard executable:
 | `Backups/Automatic/Third Backup/` | the oldest kept |
 | `Backups/Temp/` | scratch space used during a backup |
 | `Backups/Recovered/<name>-<utc>/` | a copy kept because part of a backup or restore failed |
-| `DailyBackups/Automatic/` | the same layout, written when a scheduled restart saves with `AutoRestart.LegacySaveBackup` enabled |
-| `FailedSaves/Automatic/` | the same layout, written when a normal save fails |
-| `Backups/Content/<yyyy-MM-dd>/` | one weekly copy of `Encyclopedia/` and `Data/`, kept for four weeks |
+| `DailyBackups/<yyyy-MM-dd>/` | `Encyclopedia/` and `Data/` as they stood that day: one folder per day, thirty kept |
+| `FailedSaves/Automatic/Most Recent/` | one copy of the save that failed, replaced on the next failure |
 
 `Most Recent/` holds the **contents** of `Saves/`, not a `Saves` subfolder: after a
 rotation it contains `Accounts`, `Items`, `Mobiles` and so on directly, with
 `Encyclopedia/` and `Data/` beside them.
 
-Rotation keeps three. With the default save interval of fifteen minutes that is roughly
-forty-five minutes of history, so a mistake noticed an hour later is already gone.
+`Backups` keeps three worlds and no more. `FailedSaves` keeps one copy, replaced on the
+next failure, because a fallback is not a history. `DailyBackups` keeps definitions, not
+worlds; the next section covers it.
 
 The weekly copies below cover the longer gap.
 
-## Weekly content copies
+## Daily definition copies
 
-The three world backups cover minutes. The authored documents change more slowly, so a
-fourth kind of copy is taken once a week:
+The three world backups cover minutes. The authored documents change more slowly, so
+`DailyBackups` keeps them at a daily scale:
 
-- the first save after **Sunday 00:00** writes `Backups/Content/<that Sunday>/` with
-  `Encyclopedia/` and `Data/` inside it;
-- every later save in the same week does nothing, so there is one folder per week however
-  often the shard restarts;
-- four folders are kept. When a fifth week begins, the oldest folder is deleted first, so
-  the window always holds the last four weeks.
+- the first save of the day writes `DailyBackups/<today>/` with `Encyclopedia/` and
+  `Data/` inside it;
+- every later save that day does nothing, so a day with fifty restarts still leaves one
+  folder;
+- thirty folders are kept. When day thirty-one begins, the oldest folder is deleted
+  first, so the window always holds the last thirty days.
 
-The folder is named for the Sunday, for example `Backups/Content/2026-12-06/`. To put a
+It holds no world. A world restore comes from `Backups/Automatic`, which you use with the
+shard stopped. Before this change a scheduled restart also wrote a second world copy
+there, and three kept worlds sat beside three copies of the same worlds.
+
+The folder is named for the day, for example `DailyBackups/2026-12-12/`. To put a
 document back, stop the shard, copy the file from that folder into the live
-`Encyclopedia/`, and start the shard again.
+`Encyclopedia/`, and start the shard again. To keep a different number of days, set
+`AutoSave.ContentDaysKept` in `Config/AutoSave.cfg`.
 
 `Encyclopedia/` is also under Git now: a document there is no longer ignored, so
 `git status` lists a change you made, `git diff` shows it and `git checkout` reverts it.
 The two cover different mistakes — Git tells you what changed, the weekly folder gives
 back what was there.
+
+## Keeping the folder small
+
+Three world saves are kept. Each one is large: on the development shard a
+snapshot is 63 to 73 MB, so `Backups/Automatic` alone is over 200 MB. Two other
+folders used to grow without any limit:
+
+- `Backups/Crashed/` gets a copy on every crash, about 55 MB each;
+- `Backups/Recovered/` gets a copy when a backup or restore fails.
+
+The shard now removes the oldest of those on every save. It keeps the newest
+three of each, and it also caps the whole folder at 1024 MB. When the folder is
+over the cap, it removes old crash copies and failed-restore copies. **A world
+save is never removed**, however low you set the cap: if the copies are gone and
+the folder is still over, the shard prints a warning and keeps the three saves.
+
+Each removal prints one line, for example:
+
+```
+Backup retention: removed Backups/Recovered/Crucible-20261208T080332Z (1.2 MB).
+```
+
+Change the limits in `Config/AutoSave.cfg` and restart the shard:
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `BackupMaxMB` | `1024` | Largest one backup folder may grow, in megabytes. It removes only crash and failed-restore copies. `0` turns the cap off |
+| `KeepCrashedCopies` | `3` | Crash copies kept |
+| `KeepRecoveredCopies` | `3` | Failed-restore copies kept |
+
+### How often a copy is taken
+
+A snapshot is a full copy of the world, so its cost grows as the world grows.
+Two settings decide when that cost is paid:
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `BackupsEnabled` | `True` | `False` saves the world but copies nothing |
+| `BackupFrequency` | `0` | Smallest gap between two snapshots, `dd:hh:mm:ss`; `0` takes one on every save |
+
+With `BackupFrequency=01:00:00` and a save every fifteen minutes, the shard
+copies once an hour. The world is still saved every fifteen minutes, so a crash
+costs at most fifteen minutes of play, and the three kept snapshots now cover
+three hours instead of forty-five minutes. One copy an hour costs a quarter of
+one copy every fifteen minutes.
+
+A demo sandbox that resets its world every hour needs neither the history nor
+the copies. Set `BackupsEnabled=False` there: the disk then holds only the live
+world.
+
+### The size cap
+
+The cap applies to `Backups`. `DailyBackups` holds definitions, not a world, and
+is capped by `ContentDaysKept` instead. On a small host, set `BackupMaxMB` to
+what you can spare, for example `300`; the three world saves stay whatever you
+set, so the folder can stay over the number.
+
+The shard then keeps fewer than three world saves and says so on the console
+when it removes one. The newest save is always kept, even when that leaves the
+folder over the cap. Keep a copy of `Saves/` somewhere off the machine if you
+need more than that.
+
+## Which copy to restore a definition from
+
+Three copies hold definitions, and each one has a job:
+
+| Copy | How far back | How to use it |
+| --- | --- | --- |
+| **History** button in the editor | the last 25 versions of that one document | Click **Restore**. It is a normal save, so the Journal records it |
+| `Backups/Automatic/Most Recent/` | the last three world saves, minutes apart | Stop the shard, then copy the file out of `Most Recent/Encyclopedia/` or `Most Recent/Data/` |
+| `DailyBackups/<date>/` | the last 30 days, one folder per day | The disaster copy. Stop the shard and copy the old file over the live one by hand |
+
+The first one is the normal rollback: it keeps the trail, it refuses a stale tab, and it
+needs no stop. The second is for "the file is wrong and the editor will not take the old
+version". The daily folder is the record you fall back on when both of those are gone or
+wrong too, for example after a bad restore, a wiped folder, or a change nobody noticed
+for a week. Nothing restores it for you: you copy the file.
 
 ## Making a backup
 

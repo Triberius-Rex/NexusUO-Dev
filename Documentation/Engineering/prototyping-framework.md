@@ -27,7 +27,7 @@ working.
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendorCommands.cs` | `[VendorStock` editor for that catalogue |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Routes `/prototyping-lab`, Seer-only access |
 | `Server/Crucible/Core/ContentAudit.cs` | Revision tokens, previous-version snapshots and the audit line for every content save |
-| `Encyclopedia/<id>.json` | One file per definition (created on first save) |
+| `Encyclopedia/creatures/<id>.json`, `Encyclopedia/items/<id>.json` | One file per definition (created on first save), in the folder its `kind` names. `Encyclopedia/quests/` holds quests and `Encyclopedia/events/` events. A document still flat in `Encyclopedia/` is read (`DefinitionSpawner.FindFile`) and moves into its folder on the next save |
 
 ## Definition document (version 2)
 
@@ -341,7 +341,7 @@ spawn node has no command user to show a message to.
 | `GET /api/proto/dependencies[?id=]` | Content graph edges, or one id's dependencies and dependants |
 | `GET /api/proto/registry` | Content registry counts, sources and validation issues |
 | `GET /api/proto/properties?type=X` | Property groups for a base type, with the value a fresh instance carries and the abilities its constructor grants |
-| `GET /api/proto/entries` | Saved definitions with name, kind, base type, capability count |
+| `GET /api/proto/entries` | Saved definitions with name, kind, base type, capability count. Quest documents share the folder and are left out |
 | `GET /api/proto/entry?id=` | Full definition document |
 | `POST /api/proto/entry` | Validate and save (atomic temp-file write); reference `warnings` come back in the response |
 | `POST /api/proto/delete?id=` | Delete, refusing while the content graph or another definition references it |
@@ -528,7 +528,8 @@ serves every custom merchant.
 - `remove <n>` uses the 1-based order `list` prints; `clear` empties both
   lists.
 - `reload [definitionId]` replaces the catalogue with the one in that
-  definition's `vendor.catalogue` node, read from `Encyclopedia/<id>.json`.
+  definition's `vendor.catalogue` node, read through
+  `DefinitionSpawner.FindFile`, so from whatever folder the document is in.
   Without an id it uses the `PrototypeAttachment.DefinitionId` the spawner
   stamped on the vendor. This exists because the catalogue is serialized with
   the mobile: a merchant placed before its definition had a catalogue (or
@@ -587,6 +588,41 @@ prices feed `GetSellPriceFor`, which still adjusts for item quality,
 exceptional quality and weapon/armour durability bonuses.
 
 ## Design decisions
+
+### One folder per kind, not one flat folder
+
+Creatures, items and quests all sat flat in `Encyclopedia/`, so the folder was a
+mixed list and every reader had to open a document to learn what it was. Events
+had already taken a subfolder. Every kind that has a writer now has a folder of
+its own - `creatures/`, `items/`, `quests/` and `events/` - and
+`DefinitionSpawner` owns the rule in `FolderForKind`, `KindDirectory`,
+`DocumentDirectories`, `DocumentFiles` and `FindFile`.
+
+Only the kinds with a writer get a folder. Encounters have no editor yet, so
+there is no `encounters/` folder, and the Lab's kind menu offers only **Creature**
+and **Item**: `PrototypeApi.Kinds` refuses anything else, so a document of
+another kind cannot be saved into a folder that nothing reads.
+
+`DocumentFiles` reads the kind folders and then `Encyclopedia/` itself, so a
+document written before the split still loads, and one id that exists in two
+places resolves to the kind folder. A save writes to the kind folder and deletes
+the older flat copy, so the layout heals one document at a time instead of
+needing a migration step.
+
+Rejected alternatives:
+
+- **One flat folder, filtered by `kind` in every reader.** Every reader already
+did that, and every new reader had to remember to. The folder is the cheapest
+place to put the rule.
+- **No legacy read.** The Linux box was pulled with the old layout, so its flat
+  files would have stopped resolving, silently. Reading the flat folder costs
+  one extra directory check per lookup.
+- **A migration script.** It would have to run on every machine and cannot run
+  while the shard is up; the save path already rewrites a document, so it can
+  move it at the same time.
+
+`events/` is left out of `DocumentDirectories()` on purpose: the event engine
+owns that folder and its documents are not definitions.
 
 ### One ledger, not three
 
@@ -932,6 +968,34 @@ that a definition could not approximate.
   alike; only `[AddToPack` puts an item inside. This matches `AddTarget`'s
   `packs` argument being null; the check was not repeated after `Walk` was
   extracted.
+- **Quest documents kept out of the Lab list, running shard, 2026-12-12.**
+  `Encyclopedia/` held 14 flat documents, before the kind split: 10 `creature`,
+  1 `item` and 3 `quest`
+  (`circle-of-rot-1-bones`, `-2-writ`, `-3-site`). `GET /api/proto/entries`
+  answered **200, 1,636 bytes, 11 entries - 10 `creature` and 1 `item`**, with no
+  `"kind":"quest"` among them, so the "Load definition..." menu no longer offers
+  a quest. `GET /api/quests/list` still returned the three quests, so the quest
+  page is unchanged, and `/prototyping-lab` answered **200**. The menu itself was
+  not opened in a browser; the list above is the payload it builds from.
+- **One folder per kind, 2026-12-12.** The 14 documents were moved by hand - 10
+  to `Encyclopedia/creatures/`, 1 to `Encyclopedia/items/`, 3 to
+  `Encyclopedia/quests/`; the 2 event documents were already in `events/`, and
+  the flat folder then held no `.json`. Built with the shard stopped: **0
+  errors, 0 warnings**. Restarted, `[ContentRegistry]` reported **6885
+  descriptor(s), 25203 reference(s), 49 node(s), 0 error(s), 0 warning(s)**, the
+  same numbers as before the split, so no document was lost or counted twice.
+  Signed in as a Seer, `GET /api/proto/entries` answered **11 entries - 10
+  `creature`, 1 `item`** and `GET /api/quests/list` **3 quests**.
+  - Legacy read, running shard: a creature document with a new id, placed flat
+    in `Encyclopedia/`, was read by `GET /api/proto/entry?id=legacy-probe`
+    (**200**, with a revision), and saving it answered **200**: the file
+    appeared at `Encyclopedia/creatures/legacy-probe.json` and the flat copy was
+    gone. A quest copy did the same through `/api/quests/entry` (**200**,
+    `Encyclopedia/quests/legacy-quest.json`, flat copy gone). Both probes were
+    deleted through the API (200); the folders then held 10 / 1 / 3 / 2 with no
+    flat `.json`.
+  - **Not verified:** no page was opened in a browser for this change, and
+    `[PrototypeSpawn` and `[PrototypeQuest` were not run.
 - **Not verified:** double-click, think and proximity chains after the registry
   change (they read the same table, but no run has exercised them), and the
   no-corpse fallback warning, which needs a chain that asks for a corpse outside

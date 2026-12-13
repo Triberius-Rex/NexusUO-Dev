@@ -12,13 +12,14 @@ Enabled=True
 Hour=12
 Minute=0
 Frequency=24
-LegacySaveBackup=True
 ```
 
 - `Hour` and `Minute` are the first restart of the day, in 24 hour time.
 - `Frequency` is how many hours between restarts. `24` means once a day at that
   time.
-- `LegacySaveBackup` also writes the old single-file backup at each save.
+
+The restart saves the world into the same three snapshots in
+`Backups/Automatic` as any other save. It writes no separate world copy.
 
 Restart the shard once after the edit; the file is read at startup only.
 

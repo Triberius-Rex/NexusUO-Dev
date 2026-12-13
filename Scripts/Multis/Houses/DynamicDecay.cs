@@ -10,7 +10,8 @@ namespace Server.Multis
         {
             m_Stages = new Dictionary<DecayLevel, DecayStageInfo>();
 
-            Register(DecayLevel.LikeNew, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
+            // Six stages at least five days from Like New to IDOC, as on the live shard.
+            Register(DecayLevel.LikeNew, TimeSpan.FromDays(1), TimeSpan.FromDays(1));
             Register(DecayLevel.Slightly, TimeSpan.FromDays(1), TimeSpan.FromDays(2));
             Register(DecayLevel.Somewhat, TimeSpan.FromDays(1), TimeSpan.FromDays(2));
             Register(DecayLevel.Fairly, TimeSpan.FromDays(1), TimeSpan.FromDays(2));

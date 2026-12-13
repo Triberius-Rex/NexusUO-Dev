@@ -128,7 +128,13 @@ namespace Server.Crucible.Frameworks.Quests
             public QuestDefinition Definition;
         }
 
-        public static string Directory => DefinitionSpawner.StorageDirectory;
+        //
+        // Quests have their own folder. A quest written before the split is
+        // still found by DefinitionSpawner.FindFile, and the save routes move
+        // it here.
+        //
+        public static string Directory =>
+            DefinitionSpawner.KindDirectory("quest");
 
         public static QuestDefinition Load(string id)
         {
@@ -139,9 +145,9 @@ namespace Server.Crucible.Frameworks.Quests
 
             id = id.Trim().ToLowerInvariant();
 
-            string path = Path.Combine(Directory, id + ".json");
+            string path = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(path))
+            if (path == null)
             {
                 return null;
             }
@@ -203,13 +209,11 @@ namespace Server.Crucible.Frameworks.Quests
         {
             var definitions = new List<QuestDefinition>();
 
-            if (!System.IO.Directory.Exists(Directory))
-            {
-                return definitions;
-            }
-
-            foreach (string file in
-                     System.IO.Directory.GetFiles(Directory, "*.json"))
+            //
+            // Every kind folder, plus the folder itself for documents written
+            // before the split. The kind check below keeps the non-quests out.
+            //
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 QuestDefinition definition =
                     Load(Path.GetFileNameWithoutExtension(file));
@@ -613,8 +617,7 @@ namespace Server.Crucible.Frameworks.Quests
                 return;
             }
 
-            if (!File.Exists(
-                    Path.Combine(Directory, id + ".json")))
+            if (DefinitionSpawner.FindFile(id) == null)
             {
                 issues.Add($"{field} '{id}' does not exist in {Directory}.");
             }
@@ -859,11 +862,10 @@ namespace Server.Crucible.Frameworks.Quests
                 return false;
             }
 
-            string path = Path.Combine(
-                Directory,
-                id.Trim().ToLowerInvariant() + ".json");
+            string path = DefinitionSpawner.FindFile(
+                id.Trim().ToLowerInvariant());
 
-            if (!File.Exists(path))
+            if (path == null)
             {
                 error = $"definition '{id}' does not exist.";
                 return false;

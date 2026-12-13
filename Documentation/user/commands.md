@@ -92,7 +92,7 @@ authoring surface; these are the in-game controls.
 
 ## Quests
 
-Quest documents live in `Encyclopedia/<id>.json`.
+Quest documents live in `Encyclopedia/quests/<id>.json`.
 
 | Command | Access | What it does |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Quest documents live in `Encyclopedia/<id>.json`.
 
 | Command | Access | What it does |
 | --- | --- | --- |
-| `[PrototypeSpawn <definition id> [x y [z]] [facet]` | GameMaster | Spawns a creature or item from `Encyclopedia/<id>.json`. With no coordinates it targets like `[add`; with coordinates it spawns there directly. |
+| `[PrototypeSpawn <definition id> [x y [z]] [facet]` | GameMaster | Spawns a creature or item from `Encyclopedia/creatures/<id>.json` or `Encyclopedia/items/<id>.json`. With no coordinates it targets like `[add`; with coordinates it spawns there directly. |
 | `[PrototypeInfo <template>` | GameMaster | Reports whether a name resolves to a compiled class or an encyclopedia definition, which kind it is, and which opposition group the creature fights in. |
 | `[VendorStock add <itemType> <price> [amount] [stack]` | GameMaster | Adds a line to what the vendor sells (`amount` defaults to 10), then target the vendor. |
 | `[VendorStock sell <itemType\|*> <price>` | GameMaster | Adds a line to what the vendor buys (`*` means any item), then target the vendor. |
@@ -242,6 +242,13 @@ directory of every player character on the shard, with its full skills. See
 | `[xmlfind` | GameMaster | Searches spawners, items and creatures by type, name and properties. |
 | `[xmlset <property> <value>` | Administrator | Then target: sets a property by name on the object you target. |
 | `[Unfirewall [address]` | Administrator | With no argument it lists the firewall entries. With an address, a range (`10.0.0.0/24`) or a pattern (`10.0.0.*`), it removes that entry so the address can connect again. |
+
+## Housing
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[Condemn` | Administrator | Then target a house sign. The house is condemned (made private, friends and co-owners cleared) and collapsed at once, through the same path the decay tick uses. The contents are packed into barrels, the fence goes up and the plot raffle starts. **Destructive:** the house is gone. Use it on a test house. |
+| `[IdocStage [time]` | Administrator | Then target a house sign. With no time the house moves one decay stage forward, and the use past In Danger of Collapsing collapses it. With a time such as `2h`, `45m` or `30s` the house goes to In Danger of Collapsing with that much time left and falls when it runs out. The command condemns the house and makes it decay even for an active owner. The countdown shows on mouse over. |
 
 ## Cautions
 

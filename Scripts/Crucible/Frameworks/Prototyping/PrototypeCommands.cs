@@ -49,7 +49,8 @@ namespace Server.Crucible.Frameworks.Prototyping
 
         [Usage("PrototypeSpawn <definition id> [x y [z]] [facet]")]
         [Description(
-            "Spawns a creature or item from Encyclopedia/<id>.json. With no " +
+            "Spawns a creature or item from Encyclopedia/creatures/ or " +
+            "Encyclopedia/items/. With no " +
             "coordinates it targets like [Add; with coordinates it spawns " +
             "there directly.")]
         private static void PrototypeSpawn_OnCommand(CommandEventArgs e)
@@ -70,11 +71,9 @@ namespace Server.Crucible.Frameworks.Prototyping
             }
 
             string id = e.GetString(0).Trim().ToLowerInvariant();
-            string path = Path.Combine(
-                DefinitionSpawner.StorageDirectory,
-                id + ".json");
+            string path = DefinitionSpawner.FindFile(id);
 
-            if (!File.Exists(path))
+            if (path == null)
             {
                 from.SendMessage(33, $"No definition named '{id}' in Encyclopedia/.");
                 return;

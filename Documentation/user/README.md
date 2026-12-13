@@ -45,6 +45,7 @@ engineering page.
 | stop the shard safely before a rebuild, without its console | [shutdown-request.md](shutdown-request.md) |
 | restart the shard on a schedule, or by hand | [auto-restart.md](auto-restart.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
+| watch a house decay, break open its barrels, or win its plot in a raffle | [idoc.md](idoc.md) |
 
 `commands.md` is the master command list and the copy served at `/commands`. The other pages
 describe a system's workflow and only repeat a command where the flow needs it; when the two

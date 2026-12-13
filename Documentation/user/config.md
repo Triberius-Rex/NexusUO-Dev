@@ -87,7 +87,7 @@ were missing, check the type first: `True` and `False`, a whole number, a decima
 | `PlayerCaps.cfg` | Stat and skill caps for players and pets | 11 |
 | `TestCenter.cfg` | Test-centre mode for a development shard | 1 |
 | `General.cfg` | Help-page text, item decay, where murderers may travel | 5 |
-| `AutoSave.cfg` | The periodic world save and its warning | 3 |
+| `AutoSave.cfg` | The periodic world save, its warning, and how much backup is kept | 9 |
 | `AutoRestart.cfg` | The daily restart and its backup | 5 |
 | `Housing.cfg` | How many houses one account may own | 1 |
 | `Loot.cfg` | Random loot budgets and property limits | 8 |
@@ -444,6 +444,12 @@ The timer that saves the world, and the warning players get first.
 | `AutoSave.Enabled` | `True` | Turns the periodic save on | live |
 | `AutoSave.Frequency` | `5 minutes` | Time between saves | live; `dd:hh:mm:ss`, the file and its comment say 15 minutes |
 | `AutoSave.WarningTime` | `0` | Warning given to players before the save | live; `dd:hh:mm:ss`, the file says 15 seconds |
+| `AutoSave.BackupsEnabled` | `True` | Takes a backup snapshot on each save | live; `False` saves the world without copying it |
+| `AutoSave.BackupFrequency` | `0` | Smallest gap between two snapshots | live; `dd:hh:mm:ss`, `0` means every save |
+| `AutoSave.BackupMaxMB` | `1024` | Largest one backup folder may grow, in megabytes | live; removes old crash and failed-restore copies only, never a world save; `0` turns the cap off |
+| `AutoSave.ContentDaysKept` | `30` | Dated definition snapshots kept in `DailyBackups` | live; each holds `Encyclopedia/` and `Data/` |
+| `AutoSave.KeepCrashedCopies` | `3` | Crash copies kept in `Backups/Crashed` | live; each is about 55 MB |
+| `AutoSave.KeepRecoveredCopies` | `3` | Failed-restore copies kept in `Backups/Recovered` | live |
 The old `Archives*` block was removed from this file, because no code read it. Backups
 are covered by `AutoRestart.cfg` and by the copy of `Saves/` you should keep yourself;
 see [content-backups.md](content-backups.md).
@@ -458,7 +464,6 @@ A restart on a clock, with an extra backup before it.
 | `AutoRestart.Hour` | `12` | Hour of the first restart, 0 to 23 | live |
 | `AutoRestart.Minute` | `0` | Minute of the restart | live |
 | `AutoRestart.Frequency` | `24` | Hours between restarts after the first | live; 24 is once a day |
-| `AutoRestart.LegacySaveBackup` | `True` | Writes a backup in the old single-file format before the restart | live |
 
 #### `Housing.cfg`
 

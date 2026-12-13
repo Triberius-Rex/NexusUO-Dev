@@ -17,7 +17,8 @@ pipeline, so widening it means adding cases, not replacing scaffolding.
    `Longsword`) if you want an item instead.
 3. Name it, override `Name` / `Hue` / `HitsMax` / `Fame` / `Karma`, add a
    capability such as `DragonBreath`, suppress one you do not want.
-4. **Save** — the definition is written to `Encyclopedia/<id>.json`.
+4. **Save** — the definition is written to `Encyclopedia/creatures/<id>.json`, or
+   `Encyclopedia/items/<id>.json` when the kind is `item`.
 5. **Spawn in world** — the creature appears within three tiles of your
    character, hostile, and attacks. From the client, `[PrototypeSpawn <id>`
    does the same thing.
@@ -30,7 +31,7 @@ pipeline, so widening it means adding cases, not replacing scaffolding.
 [PrototypeSpawn <definition id> [x y [z]] [facet]
 ```
 
-GameMaster and above. The id is the file name in `Encyclopedia/` (lower case,
+GameMaster and above. The id is the file name inside the kind folder (lower case,
 `-`/`_`), e.g. `[PrototypeSpawn bloodfang-chieftain`.
 
 - No coordinates: opens a target cursor, like `[Add`. Click the ground, an
@@ -54,7 +55,9 @@ directly; the HTTP route is the one that needs the thread hop.
 
 `POST /api/proto/spawn?id=<id>[&map=&x=&y=&z=&aggro=0]`
 
-1. Validates the id and that `Encyclopedia/<id>.json` exists. `x`, `y` and `z`
+1. Validates the id and that a document with it exists in one of the kind
+   folders under `Encyclopedia/` (`creatures/`, `items/`, `quests/`), or in
+   `Encyclopedia/` itself for a file written before the split. `x`, `y` and `z`
    are optional, but when present they must parse as integers; an unparseable
    value returns 400 rather than quietly spawning at the character. `x` without
    `y` (or the reverse) is also a 400.
@@ -169,7 +172,7 @@ design, edits are snapshots for future spawns.
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeApi.cs` | `spawn` route, game-thread hop, character lookup |
 | `Server/Crucible/Pages/prototyping-lab.html` | **Spawn in world** button |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeCommands.cs` | `[PrototypeSpawn` command |
-| `Encyclopedia/<id>.json` | The definition being spawned |
+| `Encyclopedia/<kind>/<id>.json` | The definition being spawned |
 
 ## Verification
 

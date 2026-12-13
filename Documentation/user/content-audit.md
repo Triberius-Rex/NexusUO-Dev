@@ -130,6 +130,10 @@ is still there:
    if it has one.
 4. Save.
 
+If the version you need is not in the history folder at all, the wider copies are in
+`DailyBackups/` (one folder per day, 30 days) and in the world backups; see
+`content-backups.md` for which one to use.
+
 Saving through the editor is deliberate: a recovery is then audited like any other
 change, the revision moves forward, and an open tab elsewhere is refused instead of
 quietly overwriting your recovery. Copying the history file straight over the live

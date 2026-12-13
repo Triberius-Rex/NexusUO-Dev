@@ -141,14 +141,7 @@ namespace Server.Crucible.Frameworks.Tribes
             var usage = new Dictionary<string, List<string>>(
                 StringComparer.OrdinalIgnoreCase);
 
-            string directory = DefinitionSpawner.StorageDirectory;
-
-            if (!Directory.Exists(directory))
-            {
-                return usage;
-            }
-
-            foreach (string file in Directory.GetFiles(directory, "*.json"))
+            foreach (string file in DefinitionSpawner.DocumentFiles())
             {
                 string id = Path.GetFileNameWithoutExtension(file);
 

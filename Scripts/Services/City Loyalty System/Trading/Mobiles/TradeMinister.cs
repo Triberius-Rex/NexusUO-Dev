@@ -3,6 +3,7 @@ using Server.Gumps;
 using Server.Items;
 using Server.Misc;
 using Server.Mobiles;
+using Server.Multis;
 using Server.Network;
 using Server.Targeting;
 using System;
@@ -85,6 +86,26 @@ namespace Server.Engines.CityLoyalty
 
             list.Add(new TradeOrderEntry(from, this));
             list.Add(new TurnInEntry(from, this));
+            list.Add(new CondemnedHousingEntry(from));
+        }
+
+        private class CondemnedHousingEntry : ContextMenuEntry
+        {
+            public Mobile Player { get; }
+
+            // A context entry carries a cliloc number, never a string, and the
+            // client has no text for "Condemned Housing". 1165138 is its own
+            // "Condemned Housing" line, without HTML.
+            public CondemnedHousingEntry(Mobile player) : base(1165138, 6)
+            {
+                Player = player;
+            }
+
+            public override void OnClick()
+            {
+                if (Player != null && !Player.Deleted)
+                    Player.SendGump(new CondemnedHousingGump(Player));
+            }
         }
 
         private class TradeOrderEntry : ContextMenuEntry

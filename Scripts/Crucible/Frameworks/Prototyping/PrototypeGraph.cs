@@ -210,11 +210,10 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return null;
             }
 
-            string path = Path.Combine(
-                DefinitionSpawner.StorageDirectory,
-                definitionId.Trim().ToLowerInvariant() + ".json");
+            string path = DefinitionSpawner.FindFile(
+                definitionId.Trim().ToLowerInvariant());
 
-            if (!File.Exists(path))
+            if (path == null)
             {
                 return null;
             }

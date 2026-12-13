@@ -6,7 +6,7 @@ for the in-game commands.
 
 ## What a definition is
 
-A definition is a JSON file in `Encyclopedia/` that describes one creature or item: which
+A definition is a JSON file under `Encyclopedia/` that describes one creature or item: which
 compiled class it is built from, then what it changes about that class. The compiled class
 is still the creature - its AI, its death behaviour, its loot hooks all still run. The
 definition layers name, stats, resistances, capabilities, loot and optional scripted
@@ -25,16 +25,21 @@ two authors from overwriting each other.
 
 | Rule | Detail |
 | --- | --- |
-| File | `Encyclopedia/<id>.json`, one definition per file |
+| File | `Encyclopedia/creatures/<id>.json` or `Encyclopedia/items/<id>.json`, one definition per file |
 | Id | 2-64 characters of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit |
 | Defaults to | The id is the file name and the name other content uses to refer to it |
-| Kind | `creature` or `item`, and the base type has to match it |
+| Kind | `creature` or `item`, and the base type has to match it. The kind also picks the folder |
+
+A `creature` is saved in `Encyclopedia/creatures/` and an `item` in `Encyclopedia/items/`.
+Quests and events have their own folders beside them, so each kind keeps its own list. A file
+saved before this split still loads from `Encyclopedia/` itself, and its next save moves it
+into the right folder and removes the old copy.
 
 Because the id is lower-case and punctuation-free, `Orcish Necromancer` is
 `orcish-necromancer`. Pick the id before saving: renaming later means a delete and a
 re-save, and every spawn node, vendor line or quest that names the old id stops resolving.
 
-`*.json` is git-ignored in this repository, so `Encyclopedia/*.json` is **not** in version
+`*.json` is git-ignored in this repository, so `Encyclopedia/**/*.json` is **not** in version
 control. Keep your own copy of anything you care about; the shard's own backups cover
 `Encyclopedia/` and `Data/`.
 
@@ -99,7 +104,7 @@ through an override or an identity node.
 
 ## A complete example
 
-`Encyclopedia/orcbrawler.json`, trimmed to its shape:
+`Encyclopedia/creatures/orcbrawler.json`, trimmed to its shape:
 
 ```json
 {
@@ -335,7 +340,7 @@ and a sell table (what it buys: type, price):
   } }
 ```
 
-The merchant spawns stocked. `Encyclopedia/junk-merchant.json` is a working example, with a
+The merchant spawns stocked. `Encyclopedia/creatures/junk-merchant.json` is a working example, with a
 proximity node that greets players.
 
 ### Editing a merchant in game

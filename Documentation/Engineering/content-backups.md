@@ -16,8 +16,8 @@ save, so the existing rotation carries them with the save they belong to.
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`), and calls `CopyContent`; `CopyContent` copies the two trees into the snapshot; `CopyWeeklyContent` and `PruneWeeklyContent` keep the four week window in `Backups/Content/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
-| `Encyclopedia/` | The authored documents: definitions and quests as `Encyclopedia/<id>.json`, events as `Encyclopedia/events/<id>.json` |
+| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`), and calls `CopyContent`; `m_Backups` is the three-slot world history and `m_SingleBackup` the one-slot list `DailyBackups` and `FailedSaves` use; `RemoveStaleSlots` deletes a folder whose slot a change removed; `CopyContent` copies the two trees into the snapshot; `CopyDailyContent` and `PruneDailyContent` keep the dated definition folders in `DailyBackups/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
+| `Encyclopedia/` | The authored documents, one folder per kind: `creatures/`, `items/`, `quests/` and `events/`. `CopyFolder` walks it recursively, so a new kind folder is backed up without a code change |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
 
 At the time of writing `Encyclopedia/` is 16 files (61 KB) and `Data/` is 259
@@ -105,39 +105,150 @@ the "Most Recent" slot was already occupied.
 the next rotation carries them without any further bookkeeping: three world
 backups, three matching content snapshots.
 
-`DailyBackups` and `FailedSaves` go through the same `RunBackup` → `Backup` path,
-so they get the same content copy. A failed save therefore also preserves what
-was live at the moment it failed.
+`FailedSaves` goes through the same `RunBackup` → `Backup` path, so it gets the
+same content copy. A failed save therefore also preserves what was live at the
+moment it failed. `DailyBackups` does not: it holds definitions only.
 
-### The weekly content window
+### The daily definition snapshots
 
-Three rotations cover three saves, which is minutes of history. `Encyclopedia/`
-changes less often than the world but is hand-written, so a bad document found a
-week later has already rolled out of every folder. `CopyWeeklyContent()` runs
-from `Backup()` after a promotion and writes `Backups/Content/<yyyy-MM-dd>/`
-with `Encyclopedia/` and `Data/` inside it.
+Three world rotations cover three saves, which is minutes of history.
+`Encyclopedia/` changes less often but is hand-written, so a bad document found
+a week later has already rolled out of every world snapshot. `CopyDailyContent()`
+runs from `Save()` when `AutoSave.BackupsEnabled` is `True` and writes
+`DailyBackups/<yyyy-MM-dd>/` with `Encyclopedia/` and `Data/` inside it.
 
-The date is the most recent Sunday at 00:00 local time, not the date of the
-save:
+It holds no world. A world restore after a crash comes from `Backups/`, which is
+used with the shard stopped anyway, so a second world history beside it was a
+second copy of the same three worlds for no extra protection.
 
-- the first save after that moment finds no folder and writes one;
-- every later save in the same week finds the folder and returns at once;
-- a week with many restarts still leaves one folder, because the name comes
-  from the anchor and not from the save.
+The date is today's local date:
+
+- the first save of the day finds no folder and writes one;
+- every later save that day finds the folder and returns at once;
+- a day with many restarts still leaves one folder.
 
 The copy is written into `<date>.partial` and renamed to `<date>` only after
 `CopyFolder` has finished, the same rule as `Saves-Pending`: a folder that wears
-the week's name must be complete, or the next save would skip an empty one. A
+the day's name must be complete, or the next save would skip an empty one. A
 run that fails leaves the `.partial` behind, and the next save deletes it and
 starts again.
 
-`PruneWeeklyContent(root)` runs after the rename. It lists the folders in
-`Backups/Content/`, keeps the names that parse as `yyyy-MM-dd`, sorts them
+`PruneDailyContent(root)` runs after the rename. It lists the folders in
+`DailyBackups/`, keeps the names that parse as `yyyy-MM-dd`, sorts them
 ordinally — the name already sorts by date — and deletes the oldest until
-`WeeklyContentKept` (4) remain. The fifth week is therefore the one that costs
-the first, and the tree stays at four folders. A name that is not a date is not
-ours and is never touched. A folder that will not delete is one console line;
-the window is a convenience, not a precondition for the save.
+`AutoSave.ContentDaysKept` (30) remain. A name that is not a date is not ours
+and is never touched. A folder that will not delete is one console line; the
+window is a convenience, not a precondition for the save. At about 2.5 MB a
+folder, thirty days cost about 75 MB.
+
+### Retention: the count and the size cap
+
+The three world slots are bounded, but they are not small. A snapshot is 63 to
+73 MB here, so `Backups/Automatic` alone measured 219 MB on 2026-12-12. Two
+folders beside them had no limit at all: `CrashGuard.Backup` wrote a 55 MB copy
+under `Backups/Crashed/<stamp>/` on every crash, and `Preserve` wrote one under
+`Backups/Recovered/<label>-<stamp>/` on every failed restore. Neither was ever
+cleared. The whole tree that day was 570 MB (219 MB `Automatic`, 55 MB
+`Crashed`, 79 MB `Recovered`, 214 MB `DailyBackups`) against a 67 MB live
+world.
+
+### Three layers of definition recovery
+
+The copies overlap on purpose, and each answers a different question:
+
+| Layer | Owner | Window | Restored by |
+| --- | --- | --- | --- |
+| One document's versions | `Saves/Crucible/history/<kind>/<id>/` | 25 versions | the editor's History button, which restores through its own save route |
+| The world snapshots | `Backups/Automatic/Most Recent`, `Second`, `Third` | three saves | a manual copy with the shard stopped; each snapshot carries `Encyclopedia/` and `Data/` |
+| The daily definitions | `DailyBackups/<yyyy-MM-dd>/` | `AutoSave.ContentDaysKept` (30) | a manual copy with the shard stopped; nothing in the panel reads it |
+
+The ordering is the point. The History button is the ordinary rollback: it is audited,
+it refuses a stale tab, and it is what a staff member uses first. A world snapshot
+answers "the live file is wrong and the editor refuses the old version", at the cost of
+a stop. The daily folder is the record of last resort, used when both the live tree and
+the three snapshots are wrong too, and it is deliberately the only one with no route:
+the recovery is a file copy, and the operator sees every step of it. Rejected: a restore
+button for `DailyBackups`, which would put a 30-day-old document over the live one from
+a page that cannot show its diff.
+
+### One history, one fallback
+
+Only `Backups` is a world history. `FailedSaves` (the copy kept when a save
+fails) is a fallback: `m_SingleBackup` holds just `"Most Recent"`, so the next
+failure replaces the copy instead of adding one.
+
+Before 2026-12-12 a scheduled restart wrote the world twice, once as the old
+`.bin` format and once in the current format, and rotated both sets: three kept
+worlds beside three more copies of the same three worlds. `Save(bool
+saveLegacyBackup)` and `AutoRestart.LegacySaveBackup` are gone. A restart now
+writes the world once, and a restore after a crash uses `Backups/`, which needs
+the shard stopped anyway.
+
+Shrinking a slot list leaves old folders behind, because a rotation only looks
+for the names it is given. `RemoveStaleSlots(root, slots)` runs after the
+rotation and deletes any folder under `Automatic/` that is not a slot and not
+`Saves-Pending`, printing one retention line for each. On 2026-12-12 it took
+`DailyBackups/Automatic` from 214 MB to 73 MB on the first scheduled restart
+after the change; that folder was then removed by hand, because `DailyBackups`
+now holds dated definition folders.
+
+`PruneBackups(rootFolder)` runs at the end of `Backup()`, so it runs for
+`Backups` and `FailedSaves`. It applies two rules:
+
+- **A count, always.** `Crashed/` keeps the newest
+  `AutoSave.KeepCrashedCopies` (3), and `Recovered/` the newest
+  `AutoSave.KeepRecoveredCopies` (3). `PruneOldest` orders them by folder write
+  time, because the crash name (`M-d-yyyy-HH-mm-ss`) and the recovered name
+  (`yyyyMMddTHHmmssZ`) do not sort by date as text.
+- **A size, when over budget.** `AutoSave.BackupMaxMB` (1024) caps one backup
+  folder, measured by summing file lengths under it. Over budget,
+  `SacrificeOrder` removes the oldest crash copy, then the oldest recovered
+  copy, and stops there: no world snapshot is on the list. When the copies are
+  gone and the folder is still over, the shard prints one warning naming the
+  size it reached and keeps every save.
+
+The rule lives in `BackupRetention` (`Scripts/Misc/BackupRetention.cs`), not in
+`AutoSave`. `Prune` takes the folder and the three limits as parameters, so a
+test can run it on a scratch tree: touching `AutoSave` from a test would run its
+static constructor, which starts the autosave timer and needs a running shard.
+`BackupRetention` is `internal`, exposed to the tests by
+`[assembly: InternalsVisibleTo("Server.Tests")]` in `Scripts/AssemblyInfo.cs`,
+the same arrangement `Server/Crucible/Core/ContentAudit.cs` uses.
+`Server.Tests/BackupRetentionTests.cs` holds two facts: a 1 MB cap over 3 MB of
+snapshots removes both crash copies and both recovered copies and leaves all
+three slots, and an 8 MB cap over 10 MB of files removes only the two crash
+copies. As a check that the test can fail, `Second Backup` and `Third Backup`
+were put back into `SacrificeOrder` for one run on 2026-12-12: it failed with
+`the size cap removed the world snapshot 'Second Backup'`.
+
+Every removal prints one line, `Backup retention: removed
+Backups/Crashed/6-12-2026-20-19-59 (55.0 MB).` A run that reaches the budget
+prints one line with the new size; a run that cannot prints a warning naming
+the size it reached and says the newest snapshot is kept. The cap never fails a
+save: each call catches and logs, and `Backup` returns its usual answer.
+
+### How often a snapshot is taken
+
+`Save()` used to run the rotation on every call, so the cost of a save was
+proportional to the world: a 67 MB live world meant a 73 MB copy every fifteen
+minutes, and a scheduled restart added a second full save and a second
+rotation. Two keys now separate the two decisions:
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `AutoSave.BackupsEnabled` | `True` | `False` skips `RunBackup("Backups")`; `World.Save` still runs |
+| `AutoSave.BackupFrequency` | `0` | Smallest gap between snapshots; `0` keeps one per save |
+
+`ShouldBackup()` compares `m_LastBackup`, which advances only when `RunBackup`
+promoted a snapshot, so a failed backup tries again on the next save instead of
+waiting out the interval. Both keys default to the behaviour before them.
+
+What the keys do not change is the shape of the cost: a snapshot is still a
+full copy, so the floor is the kept snapshots times the world. At 500 MB a
+snapshot that is 1.5 GB for `Backups`. `BackupMaxMB` caps the ceiling;
+`BackupFrequency` lowers the writes.
+Going below the floor needs compression or a delta, and both change the restore
+path, so neither belongs in this change.
 
 A backup folder holds the *contents* of `Saves/`, not a `Saves/` subfolder: after
 a rotation, `Most Recent/` contains `Accounts`, `Items`, `Mobiles` and the rest
@@ -236,6 +347,67 @@ to the shard root.
 - **Staging folder, rename last.** A half-written folder that already wears the
   week's name is worse than no folder: every later save in that week skips it.
   Rejected: copying straight into the dated folder.
+- **Definitions get their own daily scale.** A world snapshot lasts three
+  saves, which is minutes; a hand-written definition needs a week or a month,
+  and it is small (2.5 MB). `DailyBackups` is that scale, and it does not carry
+  a world: the world has its own three copies, and a restore needs the shard
+  stopped either way.
+- **A fallback keeps one copy, not three.** The value of a failed-save copy is
+  the most recent one: nobody restores a failed save from three failures ago.
+  Rotating it made every failure add a full world copy, which is the
+  duplication the cap could otherwise only hide.
+- **The old single-file world format is gone from the save path.** It wrote the
+  same world twice per scheduled restart, for a format the shard no longer
+  reads as its primary save. Rejected: keeping it as a third copy - that is the
+  duplication this page exists to prevent.
+- **A size cap on top of the rotation, not a fourth rotation.** The rotation
+  already answers "how many saves do I keep"; it does not answer "how much disk
+  may this use". A demo shard with an hourly restart makes the second question
+  the one that matters, and a count alone cannot answer it because a snapshot
+  grows with the world.
+- **Count the copies, cap the folder.** A crash copy and a failed-restore copy
+  are useful for a day and worthless after a week, so their count is the rule
+  that always applies. The size budget then covers the case the count cannot:
+  a world that grows past what the demo host can spare.
+- **The copy is scheduled, not implied by the save.** Durability and history
+  are different needs: a crash wants the last fifteen minutes on disk, a
+  restore wants a few points an hour apart. Binding them meant the history cost
+  the same as the durability, so a world that doubled doubled both.
+  `BackupFrequency` lets the save stay frequent and the copies stay rare.
+- **`BackupsEnabled=False` still saves.** The rejected alternative was
+  `AutoSave.Enabled=False`, which stops the world write and loses everything
+  since the last save. A demo needs the write and not the copy.
+- **Defaults keep the old behaviour.** `True` and `0` take a snapshot on every
+  save, so an existing shard changes nothing until an operator sets a value.
+  Changing the default rate here would silently shorten the history on every
+  installed shard.
+- **A failed backup does not consume the interval.** `RunBackup` returns
+  whether a snapshot was promoted, and only then does `m_LastBackup` move. A
+  refused move (the 2026-12-08 failure) therefore retries on the next save
+  instead of leaving the shard without history for the next interval.
+- **The cap is per root folder, not per disk.** `BackupMaxMB` is measured and
+  enforced once per root, so `Backups` and `FailedSaves` are measured on their
+  own. `DailyBackups` is not measured by it at all: it holds definitions and is
+  capped by `ContentDaysKept`. A single budget across all three
+  would need the sizes of trees that the current save does not touch, and a
+  root's budget is the one an operator can reason about. The consequence is
+  printed in the user page: the disk can hold about twice the value.
+- **The cap may not touch a world snapshot.** A cap that can delete the second
+  and third saves turns one wrong number in a config file into a lost history,
+  which is the opposite of what a backup guard is for. The cap therefore
+  removes only the two copy folders, and a budget it cannot reach is a warning,
+  not a deletion.
+- **No snapshot is removed for the budget.** The first version protected only
+  `Most Recent` and removed `Third` then `Second`; a 2 MB test on 2026-12-12 did
+  exactly that and left one generation. That is not a size guard, it is a
+  shorter history, and it must not be reachable from a config value.
+- **Delete on the spot, not at startup.** A shard that runs for a month would
+  never prune at startup, which is the same reason `PruneDailyContent` runs
+  on the save that writes a folder.
+- **Rejected: differencing snapshots.** A delta would cut 73 MB to a few MB,
+  but it needs a base copy, a chain that can be broken by one missing file, and
+  a restore path that understands the chain. The rotation and a budget are far
+  less machinery for a demo host.
 - **`Encyclopedia/` is no longer ignored by Git.** `*.json` hid every authored
   document, so a bad save of `ubersquirrel.json` had no diff and no revert. The
   rule `!/Encyclopedia/**` puts them under source control; `Spawns/` stays
@@ -244,6 +416,93 @@ to the shard root.
   changed, the window restores what was.
 
 ## Verification status
+
+- **The whole `Server.Tests` suite passed after the move, 2026-12-12.**
+  `dotnet test Server.Tests/Server.Tests.csproj` reported `Passed! - Failed: 0,
+  Passed: 71, Skipped: 0, Total: 71` in 1 s, with the shard still running. That
+  run covers the two `BackupRetentionTests` facts and every other fact in the
+  assembly, so the new `Scripts/AssemblyInfo.cs` and the code moved out of
+  `AutoSave` broke nothing else. The test build writes to `Scripts/bin` and
+  `Server.Tests/bin`, not to the root, so it does not lock `NexusUO.exe`.
+- **The count rule ran on a real save, 2026-12-12.** `Backups/Recovered` held
+  five folders from the shared-`try` bug of 2026-12-08. The rebuilt shard was
+  stopped with `shutdown.request`, so the stop's `AutoSave.Save()` ran
+  `Backup()` and then `PruneBackups("Backups")`. The console printed
+  `Backup retention: removed Backups\Recovered\Crucible-20261208T080332Z
+  (4.4 MB).` and the same line for `...T080356Z`; the three newest folders were
+  kept and `Backups` went from 350 MB to 341 MB. No line appeared for
+  `Crashed/`, which held one folder against a limit of three.
+- **Superseded: the size rule below removed snapshots.** The cap no longer
+  removes a world snapshot, by decision on 2026-12-12.
+- **The size rule ran too, and it took real snapshots with it.** To reach the
+  branch without inventing a 1 GB folder, `AutoSave.BackupMaxMB` was set to `2`
+  for one run. The cap applies to **each root folder the save touches**, not
+  only to the folder under test, so the stop's save pruned `Backups` itself:
+  it removed the crash copy (54.2 MB), the three recovered folders (69.4 MB),
+  `Third Backup` (68.1 MB) and `Second Backup` (72.1 MB), kept
+  `Automatic/Most Recent` (74.1 MB), and printed
+  `WARNING: backup retention (Backups) can only reach 74.1 MB of 2 MB; the
+  newest world snapshot is kept.` The setting was restored to `1024` and two
+  saves were run, so the three slots are whole again (222 MB). `DailyBackups`
+  was not touched by that run: it is written only when a restart saves with
+  `LegacySaveBackup` enabled, so its root was not part of the stop's save.
+  What this proves: the sacrifice order, the size measurement, the message, the
+  warning when the budget cannot be met, and that `Most Recent` survives. What
+  it also proves: a small `BackupMaxMB` trims the world rotation to one save,
+  so the value is an operator decision, not a default to leave low.
+- **Superseded by the daily definition snapshots: the fallback test below.** It
+  recorded the one-slot `DailyBackups` world copy, which no longer exists.
+- **A 2 MB cap removed no snapshot, 2026-12-12.** This is the setting that,
+  one build earlier, deleted `Third Backup` and `Second Backup`. With the built
+  change running and the shard restarted, one stop save over 219 MB of snapshots
+  printed `WARNING: backup retention (Backups) is 216.7 MB and cannot reach 2
+  MB; only crash and failed-restore copies are removed, so the world snapshots
+  stay.` and deleted nothing: `Most Recent`, `Second Backup` and `Third Backup`
+  were all present afterwards and the save took 0.40 s. The key was set back to
+  `1024`. **Not seen:** the size rule removing a crash or recovered copy under
+  the new order, because neither folder exists on this shard any more; the
+  count rule that removes them was seen on 2026-12-12.
+- **The daily definition snapshot, seen on 2026-12-12.** With the built change
+  running and the shard restarted, one `shutdown.request` save produced
+  `DailyBackups/2026-12-12/Encyclopedia/` and `DailyBackups/2026-12-12/Data/`,
+  2.5 MB together, and no world copy: `Backups/Automatic` kept its three folders
+  at 219 MB and no `Backups/Content` folder was written. The boot dump printed
+  `AutoSave.ContentDaysKept=30`, so the key resolved. The stale world folder
+  `DailyBackups/Automatic` and the weekly `Backups/Content/2026-12-06` were
+  deleted by hand, because both came from code that no longer runs. **Not
+  seen:** the day rollover writing a second folder, and the prune at
+  thirty-one folders; both are read from the code.
+- **One fallback slot, seen on a scheduled restart, 2026-12-12 at 14:32.**
+  `AutoRestart.Enabled` was set to `True`, `LegacySaveBackup` to `True`, and the
+  restart time two minutes ahead. The shard saved with the legacy strategy,
+  ran `Backup("DailyBackups", m_SingleBackup)`, and printed
+  `Backup retention: removed DailyBackups/Automatic\Second Backup (70.3 MB).`
+  and the same line for `Third Backup`, then restarted itself: `Exiting...done`,
+  a second boot, and `KestrelHost: Listening on https://0.0.0.0:5001`.
+  `DailyBackups` went from 214 MB to 73 MB and holds one `Most Recent`;
+  `Backups/Automatic` kept its three folders at 222 MB. Both keys were then set
+  back to `Enabled=False` and `LegacySaveBackup=False`.
+- **`BackupsEnabled=False` ran on a real save, 2026-12-12.** The key was set
+  to `False`, the shard restarted, and `shutdown.request` ran its stop save. The
+  console printed `World: Saving...` and `Save finished in 0.24 seconds.`,
+  `Saves/Mobiles/Mobiles.bin` took the moment of the save, and the three folders
+  under `Backups/Automatic` kept their earlier times, so the world was written
+  and nothing was copied. The key was then set back to `True`.
+- **`BackupFrequency=01:00:00` let the first save through.** With the interval
+  set to an hour, the restart's stop save promoted a new `Most Recent` and
+  rolled the set (14:23:01, 14:21:57, 14:19:25), which is the "due" branch of
+  `ShouldBackup` after a restart. **Not seen:** the skip branch, that is a
+  second save inside the hour writing no snapshot, because one process could not
+  produce two saves in a short window here. The key is back at `0`.
+- **Not seen:** `PruneBackups("FailedSaves")`, because a save that succeeds
+  never runs `Backup("FailedSaves")`; the scratch tree built to test it was
+  therefore never pruned and has been deleted. Also not seen: a folder that
+  refuses deletion, and a `Content/` folder removed by the size rule.
+- **Built:** `dotnet build NexusUO.sln -o %LOCALAPPDATA%/Temp/nexusuo-build-retention`
+  while the shard ran: 0 errors, the one `NETSDK1194` output warning. Then
+  `dotnet build NexusUO.sln --no-incremental -v q` with the shard stopped:
+  0 warnings, 0 errors into the repository root, and the shard started on it,
+  so the retention code is in the running binary.
 
 - **`Saves/Events` held like `Saves/Crucible`, seen on 2026-12-12 at 21:30.** The
   shard wrote `Saves/Events/awards.json` and `state.json` by running an event and
@@ -255,14 +514,6 @@ to the shard root.
   Not seen: the refused-move path with `Events` in it (the container move
   succeeded every time), a failed hold or copy back for `Events`, and the
   `Preserve` of a leftover `Temp/Events` into `Recovered/`.
-- **Built only: the weekly window.** `dotnet build Scripts/Scripts.csproj` to a
-  temp output on 2026-12-09 gave 0 warnings and 0 errors. The running shard
-  predates it, so no weekly folder has been written. Not seen: a folder appearing
-  on the first save after Sunday 00:00, the `.partial` rename, the fifth week
-  removing the oldest, or a folder that refuses deletion. To check without
-  waiting a month, make four dated folders under `Backups/Content/` by hand and
-  run one save: the oldest should go and the new dated folder should appear.
-
 - **Built only.** `dotnet build NexusUO.sln -o %LOCALAPPDATA%\Temp\nexus-backup`
   gave 0 errors (the usual `NETSDK1194` warning for an out-of-tree solution
   build). The shard was running, so nothing was written to the real output
