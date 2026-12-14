@@ -1,13 +1,13 @@
 # Divergence audit
 
-*Last measured 2026-12-13 on the tree at `8d08792`. The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-14 on the tree at `3263f1e`. The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
 ## Purpose and the problem it solves
 
-The README says the engine is "15 C# files against upstream, +722/−40, plus a new
-168-line throttle, 0.25 %". The licence page
+The README says the engine is "16 C# files against upstream, +879/−40, plus a new
+168-line throttle, 0.26 %". The licence page
 says about 6,376 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
@@ -29,7 +29,10 @@ It also answers the question a file count cannot: is the difference ours, or has
 | Working note, outside the repository | The dated passes: sections 1–9 as measured, section 10 current. A clone has the method and the figures in `README.md`, not the pass-by-pass history |
 | `README.md` | Quotes the audit in several places: the engine sentence, the "Status at a glance" table,
   the "The distance to TrueUO" section, the merge-cost paragraph and the licence count |
-| `.freebuff/divergence.ps1` | Local helper for the upstream comparison. Ignored by git, so a clone does not have it |
+| `.freebuff/divergence.ps1` | Local helper for the upstream comparison. It takes `-Ours`,
+  `-Upstream` and `-OutDir`, each with a default, refuses to run when either tree is missing, and
+  prints both commits and the working-tree state before the counts. Ignored by git, so a clone
+  does not have it |
 | `Server/`, `Scripts/`, `Documentation/`, `Spawns/`, `Encyclopedia/` | The trees being counted; nothing here is changed by the audit |
 
 There is no product code behind this page. The audit reads files and runs `git`; it does not build,
@@ -178,6 +181,11 @@ the same machine.
   file may not reference an ignored type; check that before removing another definition.
 - **State the commit when quoting a number.** A measurement belongs to a tree. The 2026-12-10 pass
   measured `040d0d0` and the tree moved one README commit to `e6a8145` with no change to any count.
+- **The two large binaries stay as they are.** Decided by the project owner on 2026-12-14.
+  `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` stays tracked because a fresh clone cannot
+  build `Scripts` without it and the spawn-manager page renders its map with it.
+  `Spawns/all_spawns.json` stays ignored because players import their own spawn definitions
+  during `[BuildWorld`. Neither is a candidate for removal, and neither is a gap.
 
 ## Rejected alternatives
 
@@ -197,24 +205,47 @@ the same machine.
 
 ## Verification status
 
-**Current, measured 2026-12-13.** These are the only figures on this page that describe the tree
+**Current, measured 2026-12-14.** These are the only figures on this page that describe the tree
 today, and the only ones `README.md` quotes. Every dated record below them is history.
 
-- **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made that day: 6,436 paths,
+- **Upstream baseline:** `7827f45` (2026-12-06), from a fresh fetch made that day: 6,436 paths,
   6,097 `.cs`. It has not moved since the November import, so every difference is ours.
-- **Our tree:** `8d08792`, 48 commits: 6,841 paths, 6,390 `.cs`.
-- **Paths that differ:** 542 = 8.4 % — 425 new, 97 modified, 20 removed. 6,319 identical.
-- **`.cs` that differ:** 379 of 6,390 = 5.9 %.
-- **Engine core:** **15 `.cs`** — fourteen modified at **+722/−40**, plus `LoginThrottle.cs`
-  (168 lines, new) — and `Server.csproj` with it: 16 paths, **0.25 %** of upstream's `.cs`.
-  `Server/Main.cs` is +462/−22 of the churn and `Server/EventSink.cs` +105/−4 for the event hooks.
-- **Lines in new files:** 403,552, of which `Spawns/AccurateSpawn.xml` is 261,017 (64.7 %).
-  `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
-  `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200; the rest is code, pages and
-  documentation.
-- **Outside those trees:** 58 new `.cs` beyond Crucible, factions and tests; 66 modified `.cs`
+- **Our tree:** `3263f1e`, 50 commits, clean: 6,879 paths, 6,420 `.cs`.
+- **Paths that differ:** 581 = 9.0 % — 463 new, 98 modified, 20 removed. 6,318 identical.
+- **`.cs` that differ:** 410 of 6,420 = 6.4 % (326 new, 81 modified, 3 removed).
+- **Engine core:** **16 `.cs`** — fifteen modified at **+879/−40**, plus `LoginThrottle.cs`
+  (168 lines, new) — and `Server.csproj` (+11/−3) with it: 17 paths, **0.26 %** of upstream's
+  `.cs`. `Server/Main.cs` is +462/−22 of the churn, `Server/EventSink.cs` +105/−4 for the event
+  hooks and `Server/Network/Compression.cs` +157 for the Huffman decoder.
+- **Lines in new files:** 414,851, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
+  alone is 261,017 (62.9 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
+  `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200, and it is tracked on purpose:
+  `Scripts.csproj` references it and `Web/SpawnMapRenderer.cs` draws the spawn-manager map with
+  it. The rest is code, pages and documentation.
+- **Outside those trees:** 84 new `.cs` beyond Crucible, factions and tests; 66 modified `.cs`
   outside `Server/`.
-- **What moved since the 2026-12-12 pass:** 31 paths — 23 new and 8 that moved from identical to
+- **The 20 removed paths, named.** Every one is accounted for, and no product code was lost:
+  - eight vendor `.dll` files: `zlibwapi32.dll`, `zlibwapi64.dll`, the root
+    `Microsoft.Win32.SystemEvents.dll` and five copies under `runtimes/`;
+  - the TrueUO project files, which this fork replaced: `TrueUO.sln`, `TrueUO.sln.DotSettings`,
+    `Application/TrueUO.cs`, `Application/TrueUO.csproj`, `Application/trueuo.ico`,
+    `TrueUO.deps.json`, `TrueUO.runtimeconfig.json` and `.travis.yml`;
+  - `Data/Binary/Bounds.bin`, which `[GenBounds` writes and `Server/ItemBounds.cs` only reads;
+  - `Data/SpawnDefinitions.xml`, 21 lines, retired on 2026-12-08; `SpawnGroup`'s static
+    constructor returns when the file is missing;
+  - the two Crystal portal gump files, merged into `CrystalPortal.cs` and
+    `CorruptedCrystalPortal.cs`.
+
+  The three removed `.cs` are `Application/TrueUO.cs` and those two gump files. `Bounds.bin` is
+  absent on this machine too, so boot prints `Warning: Data/Binary/Bounds.bin does not exist`
+  (line 225 of the 2026-12-14 boot log) and every tile bound stays empty until `[GenBounds` runs.
+- **What moved since the 2026-12-13 pass:** two commits, 66 paths, +11,591/−130 — 38 new and 28
+  modified. The new work is `Headless/` (17 files, 5,284 lines), the spawn engine's scheduling
+  (`SpawnSchedule.cs` 577 lines, `JsonSpawnerScheduleGump.cs` 403, and 393 lines in
+  `Server/Crucible/Pages/spawn-manager.html`), seven camps, eleven IDOC housing files, five
+  commands, `Scripts/Misc/BackupRetention.cs`, and `Server/Network/Compression.cs` (+157, the
+  Huffman decoder), which is what took the engine from 15 to 16 `.cs`.
+- **What moved at the 2026-12-13 pass:** 31 paths — 23 new and 8 that moved from identical to
   modified. The new work is the condemned-housing system (16 files: `Config/Idoc.cfg`, `Condemn.cs`,
   `IdocStage.cs`, ten files under `Scripts/Multis/Houses/Idoc/`, two documentation pages and one
   test), backup retention (`BackupRetention.cs`, its test and the `AutoSave.cfg` keys),
@@ -223,7 +254,7 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   `DynamicDecay.cs`, and the backup retention changes `Scripts/Misc/AutoSave.cs`; `git diff --stat`
   names the rest of the eight.
 
-### Why the engine count reads 13, 14 or 15 in older records
+### Why the engine count reads 13, 14, 15 or 16 in older records
 
 One number was asked of three different measurements, so the history cannot be lined up without
 saying which is which:
@@ -239,12 +270,21 @@ saying which is which:
   identical: 14 modified `.cs`, 15 `.cs` with `LoginThrottle.cs`, 16 paths with `Server.csproj`.
   The churn rose from +680 to +722 between those two passes, because `Server/EventSink.cs` gained
   the damage and melee events and `Server/Mobile.cs` raises them.
+- **Fifteen modified plus the throttle (2026-12-14, current).** The newest modified file is
+  `Server/Network/Compression.cs`, +157/−0: the decode half of the Huffman table, written so the
+  headless client can read our own packets. That makes 16 `.cs`, +879/−40, and 17 paths with
+  `Server.csproj`, at 0.26 %.
 
 Only the current block above describes today. The records that follow are kept as measured, and
 none of their engine figures is a measurement of the tree as it stands.
 
 ### Past passes
 
+- **2026-12-14, upstream.** The clone was still `7827f45`. 581 paths differ (463 new, 98 modified,
+  20 removed), 6,318 identical, 410 `.cs` differing; engine 15 modified at +879/−40 plus the
+  throttle, 17 paths, 0.26 %. Our tree: `3263f1e`, 6,879 files, 6,420 `.cs`. New files: 414,851
+  lines, of which `Spawns/AccurateSpawn.xml` is 261,017 (62.9 %). New `.cs` outside Crucible,
+  factions and tests: 84. Modified `.cs` outside `Server/`: 66.
 - **2026-12-13, upstream.** The clone was still `7827f45`. 542 paths differ (425 new, 97 modified,
   20 removed), 6,319 identical, 379 `.cs` differing; engine 14 modified at +722/−40 plus the
   throttle, 16 paths, 0.25 %. Our tree: `8d08792`, 6,841 files, 6,390 `.cs`. New files: 403,552
@@ -290,7 +330,9 @@ none of their engine figures is a measurement of the tree as it stands.
   - the upstream comparison is case-sensitive path matching on Windows, so a case-only rename
     would be missed;
   - `.gitignore` hides `*.json`, so `Spawns/all_spawns.json` and any other authored JSON outside
-    `Encyclopedia/` and the three tracked `Data/*.json` files are invisible to the audit;
+    `Encyclopedia/` and the three tracked `Data/*.json` files are invisible to the audit. That is
+    deliberate: the shard writes `Spawns/`, and players import their own definitions during
+    `[BuildWorld`;
   - the eight ignored `Scripts/Custom` scripts are on disk and in no list;
   - `Tools/` and `Documentation/Engineering/ghost-site.md` are git-ignored, so the website client
     and its page exist on this machine and in no clone, and the audit never sees them;

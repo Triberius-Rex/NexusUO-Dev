@@ -19,11 +19,12 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: **15 C# files in `Server/`
-differ from upstream** — fourteen modified, +722/−40, and one new, a 168-line login throttle —
-which is 16 paths with `Server.csproj`, or 0.25 % of upstream's C# files. The changes are the
+**This is not a technological fork.** The engine is still TrueUO's: **16 C# files in `Server/`
+differ from upstream** — fifteen modified, +879/−40, and one new, a 168-line login throttle —
+which is 17 paths with `Server.csproj`, or 0.26 % of upstream's C# files. The changes are the
 Linux portability layer, seven event hooks, a region-path fix, one config-backed constant, a
-console writer that feeds the shard-feed page, and the throttle. Everything else is new
+console writer that feeds the shard-feed page, the throttle, and the decode half of the
+compression table, which lets the headless client read our own packets back. Everything else is new
 work sitting *beside* the core rather than inside it, which is what keeps a future upstream merge
 a merge and not an archaeology project.
 
@@ -57,16 +58,16 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 | | |
 | --- | --- |
-| Engine divergence | 15 C# files against upstream — 14 modified (+722/−40) plus a new 168-line throttle — **0.25 %** of upstream's C# files |
-| Crucible (server side) | 61 files, 31,757 lines: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 93 files — 92 source at 45,309 lines, plus one committed `Ultima.dll`: spawn engine, prototyping, events, quests, tribes, character profiles |
+| Engine divergence | 16 C# files against upstream — 15 modified (+879/−40) plus a new 168-line throttle — **0.26 %** of upstream's C# files |
+| Crucible (server side) | 61 files, 32,155 lines: framework host, content registry, Discord status, Kestrel web layer |
+| Crucible (script side) | 94 source files at 46,882 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles |
 | Web console | 16 HTML files: 13 routed pages plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 43 engineering documents, one per distributed system, plus 32 end-user pages |
-| Tests | 66 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price |
+| Documentation | 48 engineering documents, one per distributed system, plus 37 end-user pages |
+| Tests | 80 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price, headless packet lengths |
 
 ## The distance to TrueUO
 
-Measured 2026-12-13 on the tree at `8d08792`, against `TrueUO/TrueUO` `master` `7827f45`
+Measured 2026-12-14 on the tree at `3263f1e`, against `TrueUO/TrueUO` `master` `7827f45`
 (2026-12-06), with a fresh clone made that day. Upstream had not moved since the November
 import and is still at that commit, so every difference below is this tree's work and none of
 it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
@@ -75,21 +76,21 @@ it is upstream drift. The method, the commands, the limits and the way to repeat
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,841 files (6,390 `.cs`) |
-| Identical paths | 6,319 |
-| Paths that differ | **542** = 8.4 %: 425 new, 97 modified, 20 removed |
-| `.cs` paths that differ | **379** of 6,390 = 5.9 % |
-| Engine core (`Server/`) | **15 `.cs`**: 14 modified (+722/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = **0.25 %** |
-| Lines in new files | +403,552 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **64.7 %** of every new line |
+| Our tree | 6,879 files (6,420 `.cs`) |
+| Identical paths | 6,318 |
+| Paths that differ | **581** = 9.0 %: 463 new, 98 modified, 20 removed |
+| `.cs` paths that differ | **410** of 6,420 = 6.4 % |
+| Engine core (`Server/`) | **16 `.cs`**: 15 modified (+879/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = 17 paths, **0.26 %** |
+| Lines in new files | +414,851 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **62.9 %** of every new line |
 
-Read the last row first. Strip the spawn XML and the favicon and the fork is about 136,000 lines of
+Read the last row first. Strip the spawn XML, the favicon and the committed `Ultima.dll` and the fork is about 135,500 lines of
 code, tools and documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 425 new paths land beside upstream untouched, so the work is the 97
-modified paths — 16 of them engine paths, every hunk additive or guarded. Upstream moved two commits
+**What a merge would cost:** 463 new paths land beside upstream untouched, so the work is the 98
+modified paths — 17 of them engine paths, every hunk additive or guarded. Upstream moved two commits
 and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
 
@@ -244,8 +245,9 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 15 C# files diverged from upstream
+Server/              engine core (TrueUO), 16 C# files diverged from upstream
 Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
+Headless/            protocol client for automated in-game checks
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
 Scripts/Services/    ported services: Factions

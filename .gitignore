@@ -80,14 +80,17 @@
 
 # The Ultima SDK that Scripts.csproj references. Leaving it to *.dll above made
 # every fresh clone fail to build Scripts with CS0246 on 'Ultima', so this one
-# binary is tracked on purpose. Provenance: Documentation/Engineering/linux-portability.md.
+# binary is tracked on purpose. The WebUX spawn manager also renders its map
+# with it (Scripts/Crucible/Frameworks/SpawnEngine/Web/SpawnMapRenderer.cs).
+# Provenance: Documentation/Engineering/linux-portability.md.
 !/Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll
 
 # Include Data Files
 !/Data/*
 
 # Include the authored definitions, so a bad save of a document has a diff and a
-# revert. Spawns/ stays ignored: it is written by the shard, not by hand.
+# revert. Spawns/ stays ignored: it is written by the shard, not by hand, and
+# players import their own spawn definitions into it during [BuildWorld.
 !/Encyclopedia/**
 
 # Build output anywhere (covers projects added later)
