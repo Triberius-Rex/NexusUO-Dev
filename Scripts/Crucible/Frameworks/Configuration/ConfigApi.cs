@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
 
+using Server.Crucible.Audit;
 using Server.Crucible.Frameworks.Agent;
 using Server.Crucible.Kestrel;
 
@@ -233,6 +234,15 @@ namespace Server.Crucible.Frameworks.Configuration
                     request.UseDefault,
                     out error))
             {
+                PanelAudit.Record(
+                    Actor(context),
+                    Address(context),
+                    "POST",
+                    "/api/config/save",
+                    "refused",
+                    (request.Path ?? String.Empty) + ": " +
+                    (request.Key ?? String.Empty));
+
                 await AgentHttp.WriteAsync(
                     context,
                     new { ok = false, error },
@@ -240,6 +250,19 @@ namespace Server.Crucible.Frameworks.Configuration
 
                 return;
             }
+
+            //
+            // The key and the file, never the value: a config file holds the
+            // Discord token and the agent token.
+            //
+            PanelAudit.Record(
+                Actor(context),
+                Address(context),
+                "POST",
+                "/api/config/save",
+                "ok",
+                (request.Path ?? String.Empty) + ": " +
+                (request.Key ?? String.Empty));
 
             await AgentHttp.WriteAsync(
                 context,
@@ -252,6 +275,18 @@ namespace Server.Crucible.Frameworks.Configuration
                     useDefault = request.UseDefault,
                     message = "Saved. Restart the shard to apply it."
                 });
+        }
+
+        private static string Actor(HttpContext context)
+        {
+            WebSession session = WebSessions.FromRequest(context);
+
+            return session == null ? "-" : session.Username;
+        }
+
+        private static string Address(HttpContext context)
+        {
+            return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         }
 
         private sealed class ConfigSaveRequest

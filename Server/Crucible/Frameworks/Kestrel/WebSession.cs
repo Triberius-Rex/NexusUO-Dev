@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 
 using Microsoft.AspNetCore.Http;
@@ -14,7 +15,18 @@ namespace Server.Crucible.Kestrel
     //
     public sealed class WebSession
     {
+        //
+        // The raw token, held only by the request that created the session, so
+        // Attach can put it in the cookie. A session restored from the file
+        // has no token: its key is the hash.
+        //
         public string Token { get; set; }
+
+        //
+        // The SHA-256 hex of the token. This is the dictionary key and the only
+        // thing the session file holds.
+        //
+        public string Hash { get; set; }
 
         public string Username { get; set; }
 
@@ -22,16 +34,53 @@ namespace Server.Crucible.Kestrel
 
         public DateTime CreatedUtc { get; set; }
 
+        //
+        // The idle timeout: every request pushes it out by Lifetime. A session
+        // that sits unused for that long ends whatever its absolute limit is.
+        //
         public DateTime ExpiresUtc { get; set; }
 
-        public bool IsExpired => DateTime.UtcNow >= ExpiresUtc;
+        //
+        // The absolute timeout: CreatedUtc plus AbsoluteLifetime. A request
+        // cannot push this one out, so a stolen cookie stops working after a
+        // week even if it is used every hour.
+        //
+        public DateTime HardExpiresUtc { get; set; }
+
+        //
+        // When this session was last written to the file, so an idle timeout
+        // that moves by seconds does not cause a write per request.
+        //
+        public DateTime SavedUtc { get; set; }
+
+        public bool IsExpired =>
+            DateTime.UtcNow >= ExpiresUtc || DateTime.UtcNow >= HardExpiresUtc;
 
         public bool CanUseTools =>
             AccessLevel >= WebSessions.MinimumAccess;
     }
 
+    //
+    // What the account table says about the owner of a restored session. The
+    // table lives in Scripts and Server cannot reference it, so Scripts hands
+    // WebSessions this shape through AccountResolver at start up.
+    //
+    public sealed class SessionAccount
+    {
+        public string Username { get; set; }
+
+        public AccessLevel AccessLevel { get; set; }
+    }
+
     public static class WebSessions
     {
+        //
+        // Set by Scripts/Crucible/Frameworks/Kestrel/WebSessionAccounts.cs.
+        // Answers null when the account is gone or banned. While it is null,
+        // LoadFromDisk leaves the file alone rather than signing everybody out.
+        //
+        public static Func<string, SessionAccount> AccountResolver { get; set; }
+
         public const string CookieName = "crucible_web";
 
         //
@@ -59,6 +108,24 @@ namespace Server.Crucible.Kestrel
 
         public static readonly TimeSpan Lifetime = TimeSpan.FromHours(12);
 
+        //
+        // A signed-in session ends after this long even if it is used without a
+        // break. Seven days is longer than a rebuild cycle and shorter than a
+        // month of a forgotten tab.
+        //
+        public static readonly TimeSpan AbsoluteLifetime = TimeSpan.FromDays(7);
+
+        //
+        // How far the idle timeout must move before the file is rewritten. Every
+        // request slides it, and a write per request would put disk I/O on every
+        // page load for no gain.
+        //
+        private static readonly TimeSpan PersistEvery = TimeSpan.FromMinutes(10);
+
+        //
+        // Keyed by the token hash, so a session loaded from disk can be found
+        // from the cookie without the token itself ever being stored.
+        //
         private static readonly ConcurrentDictionary<string, WebSession> _sessions =
             new ConcurrentDictionary<string, WebSession>(StringComparer.Ordinal);
 
@@ -78,40 +145,134 @@ namespace Server.Crucible.Kestrel
                 .Replace('/', '_')
                 .TrimEnd('=');
 
+            DateTime now = DateTime.UtcNow;
+
             var session = new WebSession
             {
                 Token = token,
+                Hash = SessionStore.Hash(token),
                 Username = username,
                 AccessLevel = accessLevel,
-                CreatedUtc = DateTime.UtcNow,
-                ExpiresUtc = DateTime.UtcNow + Lifetime
+                CreatedUtc = now,
+                ExpiresUtc = now + Lifetime,
+                HardExpiresUtc = now + AbsoluteLifetime,
+                SavedUtc = now
             };
 
-            _sessions[token] = session;
+            _sessions[session.Hash] = session;
+
+            Persist();
 
             return session;
         }
 
+        //
+        // Reads Saves/Crucible/web-sessions.json and puts back every session
+        // that is still inside both timeouts and whose account still exists. The
+        // rank comes from the account, not from the file, so a demotion or a
+        // deleted account takes effect at the next start.
+        //
+        // Called once, from KestrelHost.Start, after the accounts are loaded.
+        //
+        public static int LoadFromDisk()
+        {
+            List<StoredSession> rows = SessionStore.Read();
+
+            if (rows.Count == 0)
+            {
+                return 0;
+            }
+
+            if (AccountResolver == null)
+            {
+                //
+                // Scripts has not registered the account lookup yet. The rows
+                // are still valid, so the file is left as it is and the next
+                // start can use them.
+                //
+                Console.WriteLine(
+                    "WARNING: the web session file was not read because the " +
+                    "account lookup is not registered yet.");
+
+                return 0;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            int kept = 0;
+            int dropped = 0;
+
+            foreach (StoredSession row in rows)
+            {
+                if (row.ExpiresUtc <= now || now >= row.CreatedUtc + AbsoluteLifetime)
+                {
+                    dropped++;
+                    continue;
+                }
+
+                SessionAccount account = Resolve(row.Username);
+
+                if (account == null)
+                {
+                    dropped++;
+                    continue;
+                }
+
+                var session = new WebSession
+                {
+                    Token = null,
+                    Hash = row.Hash,
+                    Username = account.Username,
+                    AccessLevel = account.AccessLevel,
+                    CreatedUtc = row.CreatedUtc,
+                    ExpiresUtc = row.ExpiresUtc,
+                    HardExpiresUtc = row.CreatedUtc + AbsoluteLifetime,
+                    SavedUtc = now
+                };
+
+                _sessions[session.Hash] = session;
+
+                kept++;
+            }
+
+            if (dropped > 0)
+            {
+                Persist();
+            }
+
+            return kept;
+        }
+
         public static WebSession Find(string token)
         {
-            if (String.IsNullOrEmpty(token))
+            string hash = SessionStore.Hash(token);
+
+            if (hash == null)
             {
                 return null;
             }
 
-            if (!_sessions.TryGetValue(token, out WebSession session))
+            if (!_sessions.TryGetValue(hash, out WebSession session))
             {
                 return null;
             }
 
             if (session.IsExpired)
             {
-                Remove(token);
+                Remove(session);
 
                 return null;
             }
 
-            session.ExpiresUtc = DateTime.UtcNow + Lifetime;
+            DateTime now = DateTime.UtcNow;
+
+            session.ExpiresUtc = now + Lifetime;
+
+            if (now - session.SavedUtc >= PersistEvery)
+            {
+                session.SavedUtc = now;
+
+                Persist();
+            }
 
             return session;
         }
@@ -126,11 +287,26 @@ namespace Server.Crucible.Kestrel
             return Find(context.Request.Cookies[CookieName]);
         }
 
+        public static void Remove(WebSession session)
+        {
+            if (session == null || String.IsNullOrEmpty(session.Hash))
+            {
+                return;
+            }
+
+            if (_sessions.TryRemove(session.Hash, out _))
+            {
+                Persist();
+            }
+        }
+
         public static void Remove(string token)
         {
-            if (!String.IsNullOrEmpty(token))
+            string hash = SessionStore.Hash(token);
+
+            if (hash != null && _sessions.TryRemove(hash, out _))
             {
-                _sessions.TryRemove(token, out _);
+                Persist();
             }
         }
 
@@ -230,13 +406,48 @@ namespace Server.Crucible.Kestrel
                 return;
             }
 
+            bool removed = false;
+
             foreach (var pair in _sessions)
             {
-                if (pair.Value.IsExpired)
+                if (pair.Value.IsExpired && _sessions.TryRemove(pair.Key, out _))
                 {
-                    Remove(pair.Key);
+                    removed = true;
                 }
             }
+
+            if (removed)
+            {
+                Persist();
+            }
+        }
+
+        private static SessionAccount Resolve(string username)
+        {
+            Func<string, SessionAccount> resolver = AccountResolver;
+
+            if (resolver == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return resolver(username);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(
+                    "WARNING: the account lookup failed for a stored session (" +
+                    e.Message + ").");
+
+                return null;
+            }
+        }
+
+        private static void Persist()
+        {
+            SessionStore.Write(_sessions.Values);
         }
     }
 }

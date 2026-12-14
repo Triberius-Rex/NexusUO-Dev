@@ -256,7 +256,70 @@ directly. `Encyclopedia/` and `Data/` therefore sit beside them, and a restore i
 one folder — copy its contents back into `Saves/`, and the two content trees back
 to the shard root.
 
+### Kept copies and the queued restore
+
+A rotation deletes the snapshot somebody wanted, and a manual restore is a copy
+with no undo. Two additions answer those separately.
+
+**A kept copy.** `BackupStore.Keep(reason)` copies the live `Saves/` contents,
+`Encyclopedia/` and `Data/` into
+`Backups/Kept/kept-<reason>-<yyyyMMddTHHmmssZ>/`. It is outside every rotation, and
+`BackupRetention` never sees it: its rules only look at `Crashed/`, `Recovered/`
+and the three slots under `Automatic/`. The name carries the reason and the UTC
+time, so the folder answers "why is this here" without a manifest. Three words
+reach it: `[KeepBackup <reason>`, `POST /api/backups/keep`, and the panel it will
+have when a page exists.
+
+**A queued restore.** A restore cannot run while this process holds the world
+open, so it is a file read at start:
+
+| Step | Where |
+| --- | --- |
+| Write the request | `[RestoreLater <folder>` or `POST /api/backups/restore` |
+| Read it | `BackupStore.RunPending()`, from `Core.Setup` |
+| Keep the world in use | `Keep("before-restore")` — the undo |
+| Replace `Saves/` | delete the folder, copy the chosen snapshot into it |
+| Restore content | copy the snapshot's `Encyclopedia/` and `Data/` over the live ones |
+| Remove the request | only after the copy succeeded |
+
+The order is the point. `before-restore` is written first, so a restore always
+has an undo, and a request that cannot keep the world does not run at all. A
+failure after `Saves/` was cleared leaves the request in place, because the next
+start is the only place a retry can happen.
+
+The list is ordered by each folder's write time, newest first. The name starts
+with the reason and ends with the stamp, so two reasons do not sort together by
+time, which is why the order is read rather than derived from the name.
+
+What a request may name is matched against the folders that exist:
+`BackupStore.Normalize` accepts a kept folder name or one of
+`Most Recent`, `Second Backup` and `Third Backup`, and `Resolve` checks that the
+resolved path sits inside `Backups/`. A path with `..` or a drive letter cannot be
+named, so a mistyped request refuses instead of picking a folder at random.
+
+`BackupStore` lives in `Server`, not `Scripts`, because `Core.Setup` has to call
+it before `World.Load()` and `Server` cannot reference `Scripts`. The commands
+are in `Scripts/Misc/BackupCommands.cs` and the routes in
+`Scripts/Crucible/Frameworks/Kestrel/BackupApi.cs`; both only call into it.
+
 ## Decisions
+
+- **A kept copy is a copy, not a fourth rotation slot.** A fourth slot would be
+  pruned on its own schedule; the whole point of a kept copy is that nothing
+  deletes it. The cost is that `Backups/Kept/` grows for ever, so each copy is
+  about the size of a snapshot (63 to 73 MB here) and keeping one is deliberate.
+- **The restore runs at start, not from the request.** `Saves/` is open, the
+  world is in memory and `World.Save` would write it straight back over a tree
+  replaced underneath it. A start has no world loaded, no save pending and no
+  player connected.
+- **`before-restore` is kept before the replacement, not after.** After it, the
+  world it was supposed to save is already gone.
+- **A bad name refuses and the file stays.** Deleting it would lose the record of
+  what somebody asked for; leaving it means the next start says the same thing
+  once, which is the reminder that it was never applied.
+- **The kept copy is made from the live trees, not from a snapshot.** A person
+  keeps what is on disk now, which may be newer than the last automatic save. The
+  copy is not atomic with the save; it is a copy of the files as they are.
 
 - **Move `Saves/` aside before rotating.** The rotation deletes the oldest
   folder, so rotating first meant a refused move still cost a backup — the
@@ -682,6 +745,13 @@ to the shard root.
   a definition deleted an hour ago is gone as soon as three saves have passed.
   That is the intended coupling; anything longer wants a separate archive, not a
   longer rotation.
-- **No restore path.** This preserves files; it does not put them back. A restore
-  is still a manual copy, and a command that stages a backup folder for review
-  before overwriting is the obvious next step.
+- ~~No restore path.~~ **Closed 2026-12-14:** the restore is queued with
+  `[RestoreLater` or `POST /api/backups/restore` and runs at the next start, after
+  the world in use is kept as `kept-before-restore-<utc>`. What is still missing
+  is a page for it and a browser check.
+- **The kept copies are unverified.** No `[KeepBackup` has run: it needs a client
+  with an Administrator character. One run is the check, and the folder to look
+  for is `Backups/Kept/kept-<reason>-<utc>/`.
+- **A successful restore is unverified.** The refusal path was seen on 2026-12-14
+  (a request naming `Kept/not-a-folder` was ignored and left in place); the copy
+  path has not run on this shard, because it replaces the live world.

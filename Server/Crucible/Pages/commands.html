@@ -332,6 +332,7 @@
                 <a href="#content-generators">Content generators</a>
                 <a href="#factions">Factions</a>
                 <a href="#ultima-store">Ultima Store</a>
+                <a href="#backups">Backups</a>
                 <a href="#diagnostics">Diagnostics</a>
                 <a href="#stock-commands-you-will-need">Stock commands you will need</a>
                 <a href="#cautions">Cautions</a>
@@ -510,6 +511,17 @@
 <tr><td><code>[PrivateChar</code></td><td>Player</td><td>Hides your character from the directory. Other signed-in players no longer see it; you still see it on your own page.</td></tr>
 <tr><td><code>[PublicChar</code></td><td>Player</td><td>Puts your character back in the directory after <code>[PrivateChar</code>.</td></tr>
 </tbody></table></div></article>
+<article class="cmd-section" id="backups"><h2>Backups</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[KeepBackup &lt;reason&gt;</code></td><td>Administrator</td><td>Copies the world, <code>Encyclopedia/</code> and <code>Data/</code> into <code>Backups/Kept/kept-&lt;reason&gt;-&lt;utc&gt;/</code>. The rotation never deletes it.</td></tr>
+<tr><td><code>[RestoreSetup</code></td><td>Administrator</td><td>Lists every folder a restore may name, and says whether one is already queued.</td></tr>
+<tr><td><code>[RestoreLater &lt;folder&gt;</code></td><td>Administrator</td><td>Queues a restore of that folder for the next start. The world it replaces is kept first as <code>kept-before-restore-&lt;utc&gt;</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>See <code>Documentation/user/content-backups.md</code> for the folders and the steps.</p></article>
 <article class="cmd-section" id="diagnostics"><h2>Diagnostics</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>

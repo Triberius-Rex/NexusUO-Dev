@@ -131,6 +131,21 @@ namespace Server.Crucible.Frameworks.Kestrel
                 })
                 .Build();
 
+            //
+            // Sessions from the last run are read here, after the accounts are
+            // loaded and before the first request: a rebuild no longer signs
+            // every staff member out. The rank is read from the account, so a
+            // demotion takes effect at the next start.
+            //
+            int restoredSessions = WebSessions.LoadFromDisk();
+
+            if (restoredSessions > 0)
+            {
+                Console.WriteLine(
+                    "KestrelHost: " + restoredSessions +
+                    " web session(s) restored from " + SessionStore.FilePath + ".");
+            }
+
             _running = true;
 
             Console.WriteLine(
@@ -157,6 +172,39 @@ namespace Server.Crucible.Frameworks.Kestrel
             }
 
             await _host.RunAsync();
+        }
+
+        //
+        // The panel's own pages carry their script and style in a <style> or
+        // <script> block and load nothing from another host, so the policy can
+        // say 'self' and leave 'unsafe-inline' as the only concession. A host
+        // added to a page later needs its entry here, or the browser refuses it
+        // and the page shows a blank box where the picture was.
+        //
+        private const string ContentSecurityPolicy =
+            "default-src 'self'; " +
+            "img-src 'self' data:; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "script-src 'self' 'unsafe-inline'; " +
+            "connect-src 'self'; " +
+            "font-src 'self'; " +
+            "object-src 'none'; " +
+            "base-uri 'none'; " +
+            "form-action 'self'; " +
+            "frame-ancestors 'none'";
+
+        //
+        // Framing is refused twice on purpose: X-Frame-Options is what an old
+        // browser reads, and frame-ancestors in the policy is what a current one
+        // reads. nosniff stops a browser from guessing a type and running a
+        // text file as a script.
+        //
+        private static void ApplySecurityHeaders(HttpContext context)
+        {
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
         }
 
         //
@@ -187,6 +235,13 @@ namespace Server.Crucible.Frameworks.Kestrel
         private static async Task HandleRequestAsync(
             HttpContext context)
         {
+            //
+            // Every answer carries these, including the plain HTTP redirect
+            // below: the panel cannot be framed by another site, and its pages
+            // load only from itself.
+            //
+            ApplySecurityHeaders(context);
+
             //
             // A request that arrives over plain HTTP leaves with a redirect
             // before it reaches a page, an API or the sign in form.
@@ -579,6 +634,16 @@ namespace Server.Crucible.Frameworks.Kestrel
                 // opposition table every creature consults: same rank as
                 // the other content builders.
                 return WebSessions.LabMinimumAccess;
+            }
+
+            //
+            // A queued restore replaces Saves/ at the next start, which is the
+            // whole world, so these routes sit with the config page: Owner only.
+            // A kept copy also writes a full world to disk.
+            //
+            if (path.StartsWith("/api/backups/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.OwnerMinimumAccess;
             }
 
             //

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 
 using Server.Accounting;
+using Server.Crucible.Audit;
 using Server.Crucible.Kestrel;
 
 namespace Server.Crucible.Frameworks.Kestrel.Auth
@@ -131,6 +132,14 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             //
             if (LoginThrottle.IsLocked(address, out TimeSpan cooldown))
             {
+                PanelAudit.Record(
+                    "-",
+                    address,
+                    "POST",
+                    "/api/auth/login",
+                    "refused",
+                    "sign-in throttled: the address is cooling down");
+
                 int minutes = Math.Max(
                     1,
                     (int)Math.Ceiling(cooldown.TotalMinutes));
@@ -169,6 +178,19 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             {
                 LoginThrottle.RecordFailure(address);
 
+                //
+                // The account name is recorded and the password never is: the
+                // summary is written here from named values, not from the
+                // request body.
+                //
+                PanelAudit.Record(
+                    username ?? "-",
+                    address,
+                    "POST",
+                    "/api/auth/login",
+                    "refused",
+                    failure ?? result.Error);
+
                 await WriteJsonAsync(
                     context,
                     401,
@@ -189,6 +211,14 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             Console.WriteLine(
                 $"[Web Auth] {session.Username} signed in from {address}.");
 
+            PanelAudit.Record(
+                session.Username,
+                address,
+                "POST",
+                "/api/auth/login",
+                "ok",
+                "signed in as " + session.AccessLevel);
+
             await WriteJsonAsync(
                 context,
                 200,
@@ -206,7 +236,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
             if (session != null)
             {
-                WebSessions.Remove(session.Token);
+                WebSessions.Remove(session);
             }
 
             WebSessions.Clear(context);

@@ -412,6 +412,13 @@ namespace Server
         {
             HandleClosed();
 
+            //
+            // The lock is released before the replacement process starts: that
+            // process takes the lock as its first act, and this one is still
+            // alive here. Without this an auto restart would refuse to come up.
+            //
+            WorldLock.Release();
+
             if (restart)
             {
                 StartSelf();
@@ -719,6 +726,14 @@ namespace Server
             ScriptCompiler.Invoke("Configure");
 
             Region.Load();
+
+            //
+            // A queued restore runs here: the lock is held and nothing has read
+            // the world yet, so the shard loads the restored tree instead of a
+            // half-swapped one. See BackupStore.
+            //
+            BackupStore.RunPending();
+
             World.Load();
             
             ScriptCompiler.Invoke("Initialize");

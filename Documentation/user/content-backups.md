@@ -181,6 +181,49 @@ For a spawn database problem, restore your own copy of `Spawns/all_spawns.json` 
 run `[JsonReload`; do not use `[MigrateSpawns` to "fix" it, because that rebuilds the file
 from the XML and discards hand edits.
 
+## Keeping one on purpose
+
+Three world slots keep minutes. When you want a copy that stays, keep one:
+
+| You type | What happens |
+| --- | --- |
+| `[KeepBackup before the patch` | `Backups/Kept/kept-before-the-patch-<utc>/` holds the world, `Encyclopedia/` and `Data/` |
+| `[RestoreSetup` | Lists every folder a restore may name, and says whether one is already queued |
+| `[RestoreLater kept-before-the-patch-<utc>` | Queues a restore of that folder for the next start |
+
+All three are Administrator. A kept copy is never deleted by the rotation, so
+remove old ones by hand when the disk gets tight: each is the size of a world,
+63 to 73 MB here.
+
+## Restoring with the queued restore
+
+A restore cannot run while the shard holds the world open, so it runs at the next
+start:
+
+1. In game, run `[RestoreSetup` and copy the folder name you want.
+2. Run `[RestoreLater <folder>`. It writes `Backups/restore-request.json`.
+3. Stop the shard in the usual way: `shutdown nosave` in the console, or the
+   `shutdown.request` file.
+4. Start the shard. Before it loads the world, the console prints:
+
+   ```
+   [Restore] kept-before-the-patch-20261214T055252Z is now the world. The world it replaced is Backups/Kept/kept-before-restore-20261214T061500Z.
+   ```
+
+5. Sign in and check the world.
+
+The world the restore replaced is kept first, and its name is in that line. To go
+back, queue a restore of that folder the same way.
+
+Two rules to know:
+
+- A name the panel does not recognise refuses and writes nothing. The boot log
+  then says the request names a folder that is not a backup, and the request stays
+  so you can correct it. Delete `Backups/restore-request.json` when you no longer
+  want it.
+- A restore that fails to keep the world first does not run. The world in use is
+  left alone and the request stays for the next start.
+
 ## Reading a failed save
 
 - `WARNING: Automatic backup FAILED to Backups` on the console means the snapshot was not

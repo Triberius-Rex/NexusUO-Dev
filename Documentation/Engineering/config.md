@@ -101,6 +101,46 @@ that no code reads; the last column names the ones that do nothing.
 | `Chat.cfg` | chat system | 3 | — |
 | `Email.cfg` | SMTP | 8 | — (read, but the connection is never built; see below) |
 
+## The system switches
+
+Eighteen keys end in `Enabled`. Sixteen files hold one bare `Enabled` each;
+`AutoSave.cfg` and `Accounts.cfg` add a second switch of their own. An earlier
+note on `upstream-review.md` said seventeen; the count below comes from
+`Config/*.cfg` on 2026-12-14. Other booleans exist (`Accounts.AutoCreateAccounts`,
+`Staff.UseColoring`, `Kestrel.RedirectHttpToHttps`), but they are settings, not
+whole-system switches, so they are not in this list. The per-key detail is in
+`Documentation/user/config.md`.
+
+Every one of the eighteen is read once, at start, into a static field or
+property, so a change takes effect at the next start. `Config.Get` reads the
+in-memory table loaded at boot, never the file again.
+
+| Switch | File (shipped) | On means | Off means |
+| --- | --- | --- | --- |
+| `Agent.Enabled` | `Agent.cfg` (True) | The read-only `/api/agent/*` addresses answer a tool on the same machine, with the token from `Config/Agent.token` | The addresses answer nothing; a missing token does the same |
+| `Accounts.PasswordCommandEnabled` | `Accounts.cfg` (False) | `[password` is registered at Player rank, so a player can change their own password | The command is never registered; staff can still set a password |
+| `AutoSave.Enabled` | `AutoSave.cfg` (True) | The save timer writes the world every `Frequency` (15 minutes) after a warning | The timer writes nothing. A save asked for by `shutdown`, `restart` or `shutdown.request` still runs; `[SetSaves` changes the value in the running shard |
+| `AutoSave.BackupsEnabled` | `AutoSave.cfg` (True) | A due save copies `Saves/`, `Encyclopedia/` and `Data/` into the three-slot rotation | The world is saved and no snapshot is taken, so the disk holds only the live world |
+| `AutoRestart.Enabled` | `AutoRestart.cfg` (False) | The shard saves and starts itself again at `Hour`:`Minute`, every `Frequency` hours | No timed restart; the shard runs until somebody stops it |
+| `Champions.Enabled` | `Champions.cfg` (true) | Champion spawns work and rotate between Felucca and T2A | All champion spawns are removed at start |
+| `Chat.Enabled` | `Chat.cfg` (True) | The chat system answers; `Help` and the other channels work | Chat packets are refused, and a chat attempt says the system is disabled |
+| `CityLoyalty.Enabled` | `CityLoyalty.cfg` (True) | Elections, citizenship, banners and trade deals work | Nothing starts the system. A loyalty system that already ran is not undone by this key; the stones have to be removed by hand |
+| `DailyRares.Enabled` | `DailyRares.cfg` (True) | At start, each daily rare is placed unless one already exists at that spot | No daily rares are placed |
+| `Discord.Enabled` | `Discord.cfg` (True) | `/api/discord/status` answers a bot with the token from `Config/Discord.token` | The address answers nothing; a missing token does the same |
+| `Factions.Enabled` | `Factions.cfg` (True) | The faction war runs: join stones, sigils, elections | Neither the faction war nor VvV runs. While `VvV.Enabled=True` this key is ignored and the console says so, because only one of the two may run |
+| `Honesty.Enabled` | `Honesty.cfg` (True) | The Honesty virtue works; up to `MaxGeneration` (1000) items are placed | No Honesty items are placed and the virtue does nothing |
+| `Idoc.Enabled` | `Idoc.cfg` (True) | A condemned house collapses into barrels behind a fence, and its plot enters the raffle | The old behaviour: the house is deleted and its contents are left on the ground. No barrels, no raffle |
+| `MyRunUO.Enabled` | `MyRunUO.cfg` (True) | The profile pages and the character directory answer a signed-in web account | Those routes answer nothing |
+| `Store.Enabled` | `Store.cfg` (True) | The Ultima Store opens and spends its currency | The store does not open |
+| `TestCenter.Enabled` | `TestCenter.cfg` (False) | The shard runs in test-centre mode; the `@` default of `Accounts.RestrictDeletion` follows it | Normal play |
+| `VetRewards.Enabled` | `VetRewards.cfg` (True) | Veteran rewards are granted by account age, one level per `RewardInterval` (30 days) | No veteran rewards |
+| `VvV.Enabled` | `VvV.cfg` (false) | Vice vs Virtue runs on Felucca, with Silver and the sigil rules | VvV is off. This is also what lets `Factions.Enabled` take effect |
+
+What the list shows, and why candidate 6 of `upstream-review.md` differs: every
+one of these eighteen removes a whole subsystem, and each needs a restart. None
+of them can stop a single item, spell or skill. That per-type switch is the
+feature-flag candidate, deferred on 2026-12-14.
+
 ## Keys that do nothing
 
 Found by searching every key against its `Config.Get` call site on 2026-12-09. The first

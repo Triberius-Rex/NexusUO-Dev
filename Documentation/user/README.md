@@ -41,7 +41,10 @@ engineering page.
 | watch the shard's console in a browser tab | [shard-feed.md](shard-feed.md) |
 | run an event or quest command from the browser and read the reply | [command-box.md](command-box.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
-| take, verify or restore a backup | [content-backups.md](content-backups.md) |
+| take, verify or restore a backup, or keep one forever | [content-backups.md](content-backups.md) |
+| know why the panel cannot be framed or signed out by a restart | [web-security.md](web-security.md) |
+| find out who signed in, ran a command or changed a setting | [panel-audit.md](panel-audit.md) |
+| understand a "World lock" line, or start after a crash | [world-lock.md](world-lock.md) |
 | stop the shard safely before a rebuild, without its console | [shutdown-request.md](shutdown-request.md) |
 | restart the shard on a schedule, or by hand | [auto-restart.md](auto-restart.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |

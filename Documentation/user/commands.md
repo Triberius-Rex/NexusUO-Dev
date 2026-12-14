@@ -205,6 +205,16 @@ directory of every player character on the shard, with its full skills. See
 | `[PrivateChar` | Player | Hides your character from the directory. Other signed-in players no longer see it; you still see it on your own page. |
 | `[PublicChar` | Player | Puts your character back in the directory after `[PrivateChar`. |
 
+## Backups
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[KeepBackup <reason>` | Administrator | Copies the world, `Encyclopedia/` and `Data/` into `Backups/Kept/kept-<reason>-<utc>/`. The rotation never deletes it. |
+| `[RestoreSetup` | Administrator | Lists every folder a restore may name, and says whether one is already queued. |
+| `[RestoreLater <folder>` | Administrator | Queues a restore of that folder for the next start. The world it replaces is kept first as `kept-before-restore-<utc>`. |
+
+See [content-backups.md](content-backups.md).
+
 ## Diagnostics
 
 | Command | Access | What it does |

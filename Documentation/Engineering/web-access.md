@@ -15,7 +15,8 @@ deliberately leaves closed. The reader page is `../user/web-access.md`.
 | File | Owns |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `AuthorizeAsync` (the gate every request passes), `RequiredAccess` (the one place page and API levels live), `HideInaccessibleLinks` (removes sidebar entries the account cannot open) |
-| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.MinimumAccess` (GameMaster), `WebSessions.LabMinimumAccess` (Seer), `WebSessions.OwnerMinimumAccess` (Owner), `Lifetime` (12 hours), `Create` (copies the account level into the session) |
+| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.MinimumAccess` (GameMaster), `WebSessions.LabMinimumAccess` (Seer), `WebSessions.OwnerMinimumAccess` (Owner), `Lifetime` (12 hours idle), `AbsoluteLifetime` (7 days), `Create` (copies the account level into the session), `LoadFromDisk` (reads the sessions back at start) |
+| `Server/Crucible/Frameworks/Kestrel/SessionStore.cs` | `Saves/Crucible/web-sessions.json`: the hash of each token, never the token |
 | `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | Sign in against the game account, sign out |
 | `Scripts/Gumps/AdminGump.cs` | Where the operator changes an account's level: `[Admin`, Accounts, the account, **Change Access Level** |
 | `Documentation/user/README.md` | The route table with the lowest access per page |
@@ -102,8 +103,9 @@ page and the account list.
 
 ## Known gaps and next step
 
-- **Sessions live in memory.** A restart signs every guest out, and there is no list of who is
-  signed in. A page for the operator that lists live sessions would be the next useful addition.
+- ~~Sessions live in memory.~~ **Closed 2026-12-14:** each session is written to `Saves/Crucible/web-sessions.json`
+  as a SHA-256 hash and read back at start, with a 12-hour idle timeout and a 7-day absolute one. See
+  `web-security.md`. There is still no page that lists who is signed in.
 - **The panel has no read-only rank**, so a guest who only wants to look needs a level that can
   also save.
 - **Next step:** raise one test account to Seer, sign in, and walk the five Creation pages. Record

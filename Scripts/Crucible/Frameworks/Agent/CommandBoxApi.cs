@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
 
+using Server.Crucible.Audit;
 using Server.Crucible.Kestrel;
 
 namespace Server.Crucible.Frameworks.Agent
@@ -124,6 +125,18 @@ namespace Server.Crucible.Frameworks.Agent
                     () => AgentCommands.Run(
                         AgentCommands.ReadLine(body),
                         session.AccessLevel));
+
+                //
+                // The line typed into the box is the one panel action that left
+                // no trace anywhere that outlives the process.
+                //
+                PanelAudit.Record(
+                    session.Username,
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    "POST",
+                    "/api/console/run",
+                    result.Ok ? "ok" : "refused",
+                    result.Line);
 
                 await AgentHttp.WriteAsync(context, result);
 

@@ -44,6 +44,11 @@
 # deleted by the shard as soon as it is read.
 /shutdown.request
 
+# The one-shard-per-folder lock. It holds the process id, the host name and the
+# start time of the shard that owns this folder, and the next start takes it
+# over when that process is gone.
+/world.lock
+
 # Personal systems, kept out of the repository on purpose. The files stay on this
 # machine only, so a fresh clone builds without them.
 /Scripts/Custom/AnkhOfDevotion.cs

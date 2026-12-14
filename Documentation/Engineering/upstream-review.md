@@ -8,9 +8,11 @@ This page is the answer with proof: three upstream repositories were downloaded,
 read and compared with our tree, candidate by candidate, and every claim carries
 a path.
 
-It is a planning page. Nothing in it is built, and the shard owner deferred the
-work on 2026-12-13 ("ignore it for now"), so the page exists to stop a repeat
-survey being done from scratch.
+It is a planning page. Nothing in it is built yet. The shard owner deferred the
+work on 2026-12-13 ("ignore it for now") and reviewed candidates 6 to 10 on
+2026-12-14, one at a time; each of those now carries a verdict in
+"Decisions on candidates 6 to 10". The page exists to stop a repeat survey being
+done from scratch.
 
 ## File map
 
@@ -67,11 +69,11 @@ only a ModernUO candidate is "adapt the code".
 | 3 | Settings edited from one spec table | UOJS `server/src/admin/settings.ts` | `SettingSpec[]` | M | Write ours |
 | 4 | Spawner modes as data: wave, stages, hours, season | UOJS `server/src/world/spawner-spec.ts` | 408 lines | M | Write ours |
 | 5 | Metrics ring and a stall-versus-CPU split | UOJS `admin/history.ts`, `/api/performance` | `Metrics.take`, 720 samples | M | Write ours |
-| 6 | Feature flags that block items, spells and skills by type | ModernUO `Engines/FeatureFlags/` | 5 files | M | **Adapt the code** |
-| 7 | Security headers and sessions that survive a restart | UOJS `admin-server.ts`, `WebSession` | small | S | Write ours |
-| 8 | Panel action audit with secrets stripped | UOJS `AuditLog`, `withoutSecrets` | small | S-M | Write ours |
-| 9 | One server per world: a lock file | UOJS `storage/world-lock.ts` | 80 lines | S | Write ours |
-| 10 | Backups: "kept for a reason", queued undoable restore | UOJS `storage/backups.ts` | small | S-M | Write ours |
+| 6 | Feature flags that block items, spells and skills by type | ModernUO `Engines/FeatureFlags/` | 5 files | M | **Adapt the code** - deferred 2026-12-14 |
+| 7 | Security headers and sessions that survive a restart | UOJS `admin-server.ts`, `WebSession` | small | S | Write ours - built 2026-12-14 |
+| 8 | Panel action audit with secrets stripped | UOJS `AuditLog`, `withoutSecrets` | small | S-M | Write ours - built 2026-12-14 |
+| 9 | One server per world: a lock file | UOJS `storage/world-lock.ts` | 80 lines | S | Write ours - built 2026-12-14 |
+| 10 | Backups: "kept for a reason", queued undoable restore | UOJS `storage/backups.ts` | small | S-M | Write ours - built 2026-12-14 |
 | 11 | Movement step pacing: queue a request, do not refuse it | UOJS `world/step-pacer.ts` | 96 lines | M, needs a client test | Write ours |
 | 12 | Wall-clock event scheduler | ModernUO `dev-docs/event-scheduler.md` | doc plus a 1 s timer | M | **Adapt the code** |
 | 13 | Jail records with a release time | ModernUO `Systems/JailSystem/` | 4 files, 638 lines | S | **Adapt the code** |
@@ -293,6 +295,113 @@ tree has no such guard: a search of `Server` for a mutex, `world.lock` or
 "already running" finds nothing. Two `NexusUO.exe` processes in the same folder
 would write saves over each other.
 
+## Decisions on candidates 6 to 10
+
+The shard owner read each candidate on 2026-12-14 and decided it one at a time.
+A candidate not listed here is still undecided.
+
+### 6. Feature flags - deferred, to be revisited
+
+Deferred on 2026-12-14. The caller wants the full design revisited once the
+rest of the ecosystem has matured, so this is not a rejection.
+
+The reason for the deferral is the fit, not the effort. Some content would gain
+from a per-type switch, for reasons this page does not cover, and some would
+not, and the caller cannot judge the second part until the shard has more
+content to switch. The itemised review of every switch we already have is the
+input to that revisit.
+
+The shape to return to is the full design ModernUO uses: a named flag with an
+`Enabled` value in a settings file, a block list beside each flag of the gumps,
+items, spells and skills it stops, and an admin gump to flip it.
+
+The cost is in the hooks, not the flags. ModernUO's files give the flag model;
+they do not give our entry points, which are `Item.OnDoubleClick`
+(`Server/Item.cs:4942`), `Mobile.OnDoubleClick` (`Server/Mobile.cs:11460`), the
+spell cast path and skill use. Those four need a check each before a type can be
+blocked.
+
+The existing 17 `Enabled` switches in `Config/*.cfg` stay as they are: they turn
+a whole system on or off and need a restart, which a per-type flag does not
+replace.
+
+### 7. Security headers and restart-proof sessions - built 2026-12-14
+
+Built on 2026-12-14; see `web-security.md`.
+
+Accepted as one change in two parts, headers first.
+
+- **Headers.** A search of `Server/Crucible` for `X-Frame-Options`,
+  `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy`
+  finds nothing, so the panel can be framed today. Only a few routes set
+  `Cache-Control: no-store` by hand. The headers go in one place that every
+  answer passes through.
+- **Sessions.** `WebSession.cs` holds them in one `ConcurrentDictionary` with a
+  12-hour sliding lifetime, so a rebuild signs every staff member out. The file
+  that survives a restart holds a SHA-256 hash of each token and the account
+  name, never the token itself, and the account's rank is read again when the
+  file is loaded, so a session cannot outlive a demotion or a deleted account.
+
+### 8. Panel action audit - built 2026-12-14
+
+Built on 2026-12-14; see `panel-audit.md`.
+
+Accepted: one append-only `Saves/Crucible/panel-audit.jsonl` with the time, the
+actor, the address, the method, the path, the outcome and a summary each route
+builds itself. Not a copy of the request.
+
+What has no record today: a console-box run (`command-box.md` names this as its
+own gap), a config save (`ConfigApi.SaveAsync` writes the file and answers, and
+logs nothing), and a sign-in, which reaches the shard feed only and the feed
+holds 500 lines in memory. `ContentAudit` already covers the four content
+editors, so it is left alone.
+
+The secrets are real: `/api/auth/login` takes a password, and
+`/api/config/save` takes values from files that hold a Discord token and an
+agent token. Redacting a raw body puts the password in the file first and
+removes it second; building the summary from named fields means it never enters.
+
+### 9. One server per world - built 2026-12-14
+
+Built on 2026-12-14; see `world-lock.md`.
+
+Accepted: `world.lock` holds the process id, the host name and the start time.
+A second shard in the same folder is refused with that reason, and a lock whose
+process is gone is taken over with a line that says so.
+
+A search of the tree for `Mutex` or `world.lock` finds no guard, so two
+`NexusUO.exe` processes in one folder would both load the world and write saves
+over each other. The entry point is `Application/NexusUO.cs:7`, which calls
+`Core.Setup` then `Core.Run`, so the lock is taken before the configuration is
+read and released on the way out.
+
+`auto-restart.md` records the same fault from the other side: with a supervisor
+and the restart timer both active, two shards can load the world on one port.
+This lock is what turns that race into a refusal with a reason in the log.
+
+### 10. Backups - built 2026-12-14
+
+Built on 2026-12-14; see `content-backups.md`.
+
+Accepted as both parts: a kept copy outside the rotation, and a restore request
+that runs at the next start.
+
+What we have today: `AutoSave` rotates three world slots by name and deletes the
+oldest, `FailedSaves` keeps one, `Crashed` and `Recovered` keep three each, and
+`DailyBackups` holds 30 days of definitions only. `content-backups.md` ends with
+"No restore path. This preserves files; it does not put them back." A rotation
+deletes the one snapshot a person wanted, and a manual restore is a copy with no
+undo.
+
+- **A kept copy** lives in `Backups/Kept/<reason>-<utc>`, outside the three
+  slots, so the rotation cannot reach it. It stays out of the sacrifice list
+  `BackupRetention` uses, which keeps removing only crash and recovered copies.
+- **A queued restore** is a request file naming one folder. It runs after the
+  lock is taken and before the world is loaded, keeps the world it replaced as
+  a kept copy named `before-restore`, and then moves the chosen folder up. One
+  request at a time, and a folder that cannot be read refuses the restore
+  instead of leaving the shard without a world.
+
 ## Rejected, with the reason
 
 - **ServUO `Services/XmlSpawner`** (99 files) - replaced by the JSON spawn engine;
@@ -361,7 +470,13 @@ here so the same mistake is not repeated.
 ## Known gaps and next step
 
 - The page names 16 candidates and measures none of them. That is deliberate: the
-  work was deferred on 2026-12-13.
+  work was deferred on 2026-12-13, and only the owner's 2026-12-14 review has
+  moved anything.
+- Candidates 6 was deferred on 2026-12-14 and is to be revisited once the
+  ecosystem has matured. Candidates 7, 8, 9 and 10 were accepted and built the
+  same day.
+- The effort figures for 6 remain estimates. The four that were built were small
+  enough that the estimate was not the hard part: the hook points were.
 - The 3 to 5 costs are line estimates from reading the paths, not a trial build.
   In particular the `hours` gate (300-500 lines) assumes the fill paths do not
   need restructuring once the gate is in place; that is the first thing a spike
@@ -369,6 +484,6 @@ here so the same mistake is not repeated.
 - Nothing here is a commitment. `node-survey.md` item 9 (a sequence primitive)
   stays closed by decision; candidate 4 is a cheaper answer to the same gap and
   does not reopen it.
-- Next step, when the owner picks one: start with candidate 2 (camps) for content,
-  or candidate 1 (headless client) if the aim is to stop unverified systems
-  accumulating. Candidate 6 is the only one that starts with code we may copy.
+- Next step: candidates 1 to 5 and 11 to 16 are still undecided. Candidate 1
+  (headless client) remains the answer to unverified systems. Candidate 6 returns
+  when the shard has enough content to be worth switching per type.
