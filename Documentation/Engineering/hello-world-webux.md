@@ -106,6 +106,10 @@ reload inside the hand-off, and the save route re-reads the document and upserts
   stricter because they write the same authored-content store: a definition is
   an arbitrary compiled type plus a behaviour graph and loot, and a quest names
   those definitions and moves rewards into the world.
+- Owner only (`WebSessions.OwnerMinimumAccess`): `/config` and `/api/config/*`, the
+  settings editor. It writes the files the shard reads at start up, and a wrong
+  value there can stop the next boot or lock the panel, so it sits above every
+  other page rather than with the builders.
 
 All three staff areas write content definitions; player-visible pages do not. A
 lower-ranked account stays signed in - the Lab page or the Quest Builder sends

@@ -314,6 +314,10 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "console.html";
                     break;
 
+                case "/config":
+                    pageFile = "config.html";
+                    break;
+
                 //
                 // One page file serves every guide: the address picks
                 // the article, so each tool has its own link and the
@@ -575,6 +579,18 @@ namespace Server.Crucible.Frameworks.Kestrel
                 // opposition table every creature consults: same rank as
                 // the other content builders.
                 return WebSessions.LabMinimumAccess;
+            }
+
+            //
+            // The config page edits the files the shard reads at start up.
+            // A wrong value in one of them can stop the next boot or lock
+            // every account out of the panel, so it sits above every other
+            // page: Owner only, which also refuses Developer and CoOwner.
+            //
+            if (path.Equals("/config", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/config/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.OwnerMinimumAccess;
             }
 
             //

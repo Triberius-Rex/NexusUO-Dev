@@ -10,8 +10,9 @@ one safely. The second lists every file and every key in it.
 
 Every setting is a plain text file in `Config/` at the shard root, one file per area:
 `Server.cfg`, `AutoSave.cfg`, `Accounts.cfg`, `Loot.cfg`, `PlayerCaps.cfg`,
-`Champions.cfg` and so on. Nothing else overrides them; there is no database table and
-no web page that changes them.
+`Champions.cfg` and so on. Nothing else overrides them; there is no database table. An
+Owner account can change most of them in the web panel, at `/config`; some are file-only,
+as the page says. The rest of this page covers the files themselves.
 
 The format, also described in `Config/README.md`:
 
@@ -69,6 +70,34 @@ changes nothing. Stop the shard, edit, start it again.
 A value the shard cannot parse is not reported by name. If a system behaves as if the key
 were missing, check the type first: `True` and `False`, a whole number, a decimal, or
 `dd:hh:mm:ss`.
+
+## Changing a setting on the web panel
+
+The panel has a settings page at `/config`. It needs an **Owner** account: it is the one
+page above Seer, because a wrong value there can stop the next start.
+
+1. Sign in, then open **Config** in the Operations group of the menu.
+2. Pick a file on the left. Each row is one setting, with the comment from the file as
+   its help text.
+3. Type the new value and press **Save**, or press Enter in the field. A saved line shows
+   `Saved. Restart the shard to apply it.`
+4. Restart the shard. Nothing changes before that, because every setting is read once at
+   start up.
+
+The `use the built-in default` tick adds or removes the `@` in front of the key. Leave it
+ticked to keep the value on disk and run the default instead.
+
+Only the value changes. Comments, blank lines and the order of the keys stay as they were,
+so the file still reads the same in an editor.
+
+Before each save, the page copies the file to `Config/Backups`, named with the file and the
+UTC time. If a change must be undone, copy the backup back and restart.
+
+Some rows are marked **by hand** and have no field. Those keys are not offered because a
+wrong value can stop the shard, stop the panel or lock every account out:
+`Kestrel.cfg`, `AutoRestart.cfg` and `DataPath.cfg` whole, and `Server.Port`,
+`Accounts.ProtectPasswords`, `AutoSave.Frequency` and the four `Client.Allow*` switches.
+Edit those in the file, as described above.
 
 ## Files at a glance
 

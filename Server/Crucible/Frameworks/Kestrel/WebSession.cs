@@ -49,6 +49,14 @@ namespace Server.Crucible.Kestrel
         //
         public static AccessLevel LabMinimumAccess = AccessLevel.Seer;
 
+        //
+        // The config page writes files the shard reads at start up, and a
+        // wrong value can stop the next boot or lock every account out of
+        // the panel. Owner is the top of the rank order, so Developer and
+        // CoOwner are refused as well. See Documentation/Engineering/config.md.
+        //
+        public static AccessLevel OwnerMinimumAccess = AccessLevel.Owner;
+
         public static readonly TimeSpan Lifetime = TimeSpan.FromHours(12);
 
         private static readonly ConcurrentDictionary<string, WebSession> _sessions =

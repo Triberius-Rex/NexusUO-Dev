@@ -15,7 +15,7 @@ deliberately leaves closed. The reader page is `../user/web-access.md`.
 | File | Owns |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `AuthorizeAsync` (the gate every request passes), `RequiredAccess` (the one place page and API levels live), `HideInaccessibleLinks` (removes sidebar entries the account cannot open) |
-| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.MinimumAccess` (GameMaster), `WebSessions.LabMinimumAccess` (Seer), `Lifetime` (12 hours), `Create` (copies the account level into the session) |
+| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.MinimumAccess` (GameMaster), `WebSessions.LabMinimumAccess` (Seer), `WebSessions.OwnerMinimumAccess` (Owner), `Lifetime` (12 hours), `Create` (copies the account level into the session) |
 | `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | Sign in against the game account, sign out |
 | `Scripts/Gumps/AdminGump.cs` | Where the operator changes an account's level: `[Admin`, Accounts, the account, **Change Access Level** |
 | `Documentation/user/README.md` | The route table with the lowest access per page |
@@ -44,8 +44,11 @@ and `Find` extends it on each request.
 `LabMinimumAccess` = Seer. Seer is above GameMaster, so the GameMaster pages (`/spawn-manager`,
 `/spawn`, `/journal` and their APIs) are open too.
 
-Nothing in the panel asks for Administrator. `RequiredAccess` has no rule above Seer, so raising
-a guest higher adds no page.
+Nothing in the panel asks for Administrator. The only rule above Seer is `/config` and
+`/api/config/`, which return `WebSessions.OwnerMinimumAccess` = Owner: that page writes the
+files the shard reads at start up, and a wrong value there can stop the next boot or lock the
+panel. Raising a guest from Seer to Administrator still adds no page; Owner adds the settings
+page and the account list.
 
 ### What Seer leaves closed
 

@@ -75,6 +75,7 @@ password as the game client.
 | `/journal` | Content change audit | GameMaster |
 | `/feed` | Live shard console feed | GameMaster |
 | `/console` | Command box | GameMaster |
+| `/config` | Settings editor for `Config/*.cfg` | Owner |
 | `/spawn-manager` (alias `/spawn`) | Spawn map, node list and editor | GameMaster |
 
 `/commands` and `/documentation` are hand-kept copies of markdown in this tree, not rendered

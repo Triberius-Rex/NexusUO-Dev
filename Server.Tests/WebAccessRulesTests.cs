@@ -69,6 +69,19 @@ namespace Server.Tests
         }
 
         //
+        // The config page writes files the shard reads at start up, so it
+        // sits above every other page: Owner, not the first staff rank.
+        //
+        [Fact]
+        public void ConfigPageIsOwnerOnly()
+        {
+            Assert.Equal(WebSessions.OwnerMinimumAccess, RequiredFor("/config"));
+            Assert.Equal(WebSessions.OwnerMinimumAccess, RequiredFor("/api/config/files"));
+            Assert.Equal(WebSessions.OwnerMinimumAccess, RequiredFor("/api/config/save"));
+            Assert.Equal(AccessLevel.Owner, RequiredFor("/config"));
+        }
+
+        //
         // The filter compares the session level with the required one, so this
         // ordering is the whole rule.
         //

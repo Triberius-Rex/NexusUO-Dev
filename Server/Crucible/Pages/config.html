@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Hello World - Config</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .cfg-layout {
+            display: grid;
+            grid-template-columns: 250px minmax(0, 1fr);
+            gap: 2.5rem;
+
+            margin-top: 2rem;
+
+            align-items: start;
+        }
+
+        .cfg-files {
+            position: sticky;
+            top: 2rem;
+
+            display: flex;
+            flex-direction: column;
+            gap: .15rem;
+
+            background: var(--card-background);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+
+            padding: .9rem;
+
+            max-height: calc(100vh - 4rem);
+            overflow-y: auto;
+        }
+
+        .cfg-files-title {
+            color: var(--secondary-text);
+
+            text-transform: uppercase;
+            letter-spacing: .18em;
+            font-size: .72rem;
+
+            margin: .2rem .7rem .6rem;
+        }
+
+        .cfg-file {
+            background: transparent;
+            border: 0;
+            border-radius: 10px;
+
+            color: var(--secondary-text);
+
+            cursor: pointer;
+            font: inherit;
+
+            padding: .45rem .7rem;
+
+            text-align: left;
+        }
+
+        .cfg-file:hover {
+            color: var(--accent-color);
+            background: rgba(255, 255, 255, .04);
+        }
+
+        .cfg-file.active {
+            color: var(--accent-color);
+            background: rgba(255, 255, 255, .06);
+        }
+
+        .cfg-file span {
+            display: block;
+            font-size: .9rem;
+        }
+
+        .cfg-file small {
+            color: var(--secondary-text);
+            display: block;
+            font-size: .72rem;
+            letter-spacing: .04em;
+            margin-top: .1rem;
+        }
+
+        .cfg-file.locked span {
+            color: var(--secondary-text);
+            text-decoration: line-through;
+        }
+
+        .cfg-head {
+            display: flex;
+            align-items: baseline;
+            gap: .8rem;
+
+            flex-wrap: wrap;
+
+            margin: 0 0 .3rem;
+        }
+
+        .cfg-head h2 {
+            margin: 0;
+        }
+
+        .cfg-meta {
+            color: var(--secondary-text);
+            font-size: .82rem;
+        }
+
+        .cfg-note {
+            background: rgba(242, 204, 96, .07);
+            border: 1px solid rgba(242, 204, 96, .35);
+            border-radius: 12px;
+
+            color: #f2cc60;
+            font-size: .88rem;
+            line-height: 1.6;
+
+            margin: 1rem 0 1.6rem;
+            padding: .8rem 1rem;
+        }
+
+        .cfg-row {
+            border-top: 1px solid var(--card-border);
+
+            padding: 1.1rem 0;
+        }
+
+        .cfg-row:first-of-type {
+            border-top: 0;
+        }
+
+        .cfg-key {
+            color: var(--accent-color);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .92rem;
+        }
+
+        .cfg-badge {
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+
+            color: var(--secondary-text);
+            font-family: inherit;
+            font-size: .7rem;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+
+            margin-left: .5rem;
+            padding: .1rem .5rem;
+        }
+
+        .cfg-help {
+            color: var(--secondary-text);
+            font-size: .84rem;
+            line-height: 1.6;
+
+            margin: .35rem 0 .7rem;
+        }
+
+        .cfg-edit {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .6rem;
+        }
+
+        .cfg-edit input[type="text"] {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--text-color);
+            flex: 1 1 20rem;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .9rem;
+            padding: .6rem .8rem;
+        }
+
+        .cfg-edit input[type="text"]:focus {
+            border-color: var(--accent-color);
+            outline: none;
+        }
+
+        .cfg-tick {
+            color: var(--secondary-text);
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+
+            font-size: .82rem;
+        }
+
+        .cfg-button {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: var(--text-color);
+            cursor: pointer;
+            font: inherit;
+            font-size: .82rem;
+            padding: .35rem .9rem;
+        }
+
+        .cfg-button:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .cfg-status {
+            color: var(--secondary-text);
+            font-size: .8rem;
+            min-height: 1.2em;
+            width: 100%;
+        }
+
+        .cfg-status.ok {
+            color: #7ee787;
+        }
+
+        .cfg-status.bad {
+            color: #ff7b72;
+        }
+
+        .cfg-locked {
+            color: var(--secondary-text);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .88rem;
+
+            margin: .2rem 0 0;
+        }
+
+        @media (max-width: 900px) {
+            .cfg-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .cfg-files {
+                position: static;
+                max-height: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My Characters
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
+        <a href="/config" class="active">
+            Config
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Owner Only
+    </div>
+
+    <h1>
+        Config <span>Files</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Change the settings in <code>Config/*.cfg</code> from the browser. A
+        save changes the value on one line and leaves every comment blank line
+        and key order as it found it.
+    </p>
+
+    <div class="cfg-note" id="cfgNote">
+        A saved value is written to the file. The running shard keeps the old
+        one, because every setting is read once at start up. Restart the shard
+        to apply a change.
+    </div>
+
+    <p class="cfg-meta" id="cfgCount">
+        Loading the files...
+    </p>
+
+    <div class="cfg-layout">
+
+        <nav class="cfg-files" id="cfgFiles">
+            <div class="cfg-files-title">
+                Files
+            </div>
+        </nav>
+
+        <section id="cfgBody">
+            <p>Loading...</p>
+        </section>
+
+    </div>
+
+    <section class="section">
+
+        <h2>What This Page Does Not Offer</h2>
+
+        <p>
+            Some settings stay in the file for you to edit by hand, because a
+            wrong value can stop the next start or lock every account out. They
+            are struck through in the list and marked in the file view.
+            <code>Kestrel.cfg</code>, <code>AutoRestart.cfg</code> and
+            <code>DataPath.cfg</code> are whole files of this kind, and so are
+            the game port, the password mode, the save frequency and the four
+            client switches.
+        </p>
+
+        <p>
+            Every save copies the file to <code>Config/Backups</code> first, so
+            a change can always be undone by hand.
+        </p>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+    (function () {
+
+        const files = document.getElementById("cfgFiles");
+        const body = document.getElementById("cfgBody");
+        const count = document.getElementById("cfgCount");
+
+        let loaded = [];
+        let current = null;
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function load() {
+
+            count.textContent = "Loading the files...";
+
+            fetch("/api/config/files", { credentials: "same-origin" })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+
+                    if (!data || !data.ok) {
+                        count.textContent = "";
+                        body.innerHTML =
+                            "<p class=\"cfg-status bad\">" +
+                            esc(data && data.error ? data.error : "The files could not be read.") +
+                            "</p>";
+
+                        return;
+                    }
+
+                    loaded = data.files || [];
+
+                    count.textContent =
+                        data.editableKeys + " editable keys in " +
+                        data.editableFiles + " files, and " +
+                        data.lockedKeys + " more set by hand.";
+
+                    renderFiles();
+
+                    if (loaded.length > 0) {
+                        show(loaded[0].path);
+                    }
+                })
+                .catch(function () {
+                    count.textContent = "";
+                    body.innerHTML =
+                        "<p class=\"cfg-status bad\">The shard did not answer.</p>";
+                });
+        }
+
+        function renderFiles() {
+
+            files.innerHTML = "<div class=\"cfg-files-title\">Files</div>";
+
+            loaded.forEach(function (file) {
+
+                const button = document.createElement("button");
+
+                button.type = "button";
+                button.className = "cfg-file" + (file.editable ? "" : " locked");
+                button.dataset.path = file.path;
+
+                if (current === file.path) {
+                    button.classList.add("active");
+                }
+
+                button.innerHTML =
+                    "<span>" + esc(file.path) + "</span>" +
+                    "<small>" +
+                    (file.editable
+                        ? file.values.length + " keys"
+                        : "set by hand") +
+                    "</small>";
+
+                button.addEventListener("click", function () {
+                    show(file.path);
+                });
+
+                files.appendChild(button);
+            });
+        }
+
+        function find(path) {
+            for (let index = 0; index < loaded.length; index++) {
+                if (loaded[index].path === path) {
+                    return loaded[index];
+                }
+            }
+
+            return null;
+        }
+
+        function show(path) {
+
+            current = path;
+
+            renderFiles();
+
+            const file = find(path);
+
+            if (!file) {
+                body.innerHTML = "<p>Unknown file.</p>";
+
+                return;
+            }
+
+            let html = "";
+
+            html += "<div class=\"cfg-head\">";
+            html += "<h2>" + esc(file.path) + "</h2>";
+            html += "<span class=\"cfg-meta\">Read as <code>" +
+                esc(file.scope) + ".*</code> &middot; " +
+                file.count + " keys</span>";
+            html += "</div>";
+
+            if (!file.editable) {
+                body.innerHTML =
+                    html +
+                    "<div class=\"cfg-note\">" + esc(file.reason) + "</div>" +
+                    "<p>Open the file in an editor to change it.</p>";
+
+                return;
+            }
+
+            if (file.values.length === 0) {
+                body.innerHTML = html + "<p>This file holds no settings.</p>";
+
+                return;
+            }
+
+            html += "<p class=\"cfg-meta\">A change needs a restart. " +
+                "The <code>@</code> tick keeps the value on disk and runs the " +
+                "built-in default instead.</p>";
+
+            file.values.forEach(function (value) {
+
+                html += "<div class=\"cfg-row\">";
+
+                html += "<div class=\"cfg-key\">" + esc(value.fullKey);
+
+                if (value.useDefault) {
+                    html += "<span class=\"cfg-badge\">default</span>";
+                }
+
+                if (!value.editable) {
+                    html += "<span class=\"cfg-badge\">by hand</span>";
+                }
+
+                html += "</div>";
+
+                if (value.help) {
+                    html += "<p class=\"cfg-help\">" + esc(value.help) + "</p>";
+                }
+
+                if (!value.editable) {
+                    html += "<p class=\"cfg-locked\">" +
+                        esc(value.reason) + "</p>";
+                    html += "</div>";
+
+                    return;
+                }
+
+                html += "<div class=\"cfg-edit\">";
+
+                html += "<input type=\"text\" spellcheck=\"false\" maxlength=\"512\" " +
+                    "data-key=\"" + esc(value.key) + "\" " +
+                    "value=\"" + esc(value.value) + "\">";
+
+                html += "<label class=\"cfg-tick\">" +
+                    "<input type=\"checkbox\" data-default=\"" + esc(value.key) + "\"" +
+                    (value.useDefault ? " checked" : "") + "> " +
+                    "use the built-in default</label>";
+
+                html += "<button type=\"button\" class=\"cfg-button\" " +
+                    "data-save=\"" + esc(value.key) + "\">Save</button>";
+
+                html += "<p class=\"cfg-status\" data-status=\"" +
+                    esc(value.key) + "\"></p>";
+
+                html += "</div>";
+                html += "</div>";
+            });
+
+            body.innerHTML = html;
+
+            body.querySelectorAll("[data-save]").forEach(function (button) {
+                button.addEventListener("click", function () {
+                    save(file.path, button.dataset.save);
+                });
+            });
+
+            body.querySelectorAll("input[data-key]").forEach(function (input) {
+                input.addEventListener("keydown", function (event) {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        save(file.path, input.dataset.key);
+                    }
+                });
+            });
+        }
+
+        function save(path, key) {
+
+            const input = body.querySelector(
+                "input[data-key=\"" + key.replace(/"/g, "\\\"") + "\"]");
+            const tick = body.querySelector(
+                "input[data-default=\"" + key.replace(/"/g, "\\\"") + "\"]");
+            const note = body.querySelector(
+                "[data-status=\"" + key.replace(/"/g, "\\\"") + "\"]");
+
+            if (!input || !tick || !note) {
+                return;
+            }
+
+            note.className = "cfg-status";
+            note.textContent = "Saving...";
+
+            fetch("/api/config/save", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    path: path,
+                    key: key,
+                    value: input.value,
+                    useDefault: tick.checked
+                })
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+
+                    if (!data || !data.ok) {
+                        note.className = "cfg-status bad";
+                        note.textContent =
+                            data && data.error
+                                ? data.error
+                                : "The value was not saved.";
+
+                        return;
+                    }
+
+                    note.className = "cfg-status ok";
+                    note.textContent = data.message;
+
+                    const file = find(path);
+
+                    if (file) {
+                        file.values.forEach(function (value) {
+                            if (value.key === key) {
+                                value.value = data.value;
+                                value.useDefault = data.useDefault;
+                            }
+                        });
+                    }
+                })
+                .catch(function () {
+                    note.className = "cfg-status bad";
+                    note.textContent = "The shard did not answer.";
+                });
+        }
+
+        load();
+
+    })();
+
+</script>
+
+</body>
+</html>

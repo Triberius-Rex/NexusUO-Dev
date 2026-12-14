@@ -92,6 +92,8 @@
 # revert. Spawns/ stays ignored: it is written by the shard, not by hand, and
 # players import their own spawn definitions into it during [BuildWorld.
 !/Encyclopedia/**
+# Copies the Owner-only config page writes before each save.
+/Config/Backups/
 
 # Build output anywhere (covers projects added later)
 bin/

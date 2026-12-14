@@ -251,14 +251,29 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
 - The cleanup is source only until the shard is stopped and rebuilt into the repository
   root; the running binary still has the `2595` fallback.
 
-## Planned: a config page in the web panel, 2026-12-13
+## The config page in the web panel, built 2026-12-14
 
-Requested, not built, and held until the spawn-schedule test is confirmed: a page
-in the web panel, for the Owner account only, that edits every argument in
-`Config/**/*.cfg`, so an operator starts a shard, sets its options in the browser,
-and restarts to apply them. Thirty-four files and 189 live keys are the scope.
+A page at `/config`, for an Owner account only, that edits the settings in
+`Config/**/*.cfg` in the browser, so an operator starts a shard, sets its options
+there and restarts. Thirty-four files and 189 live keys are the scope; seventeen of
+those keys stay file-only.
 
-What it must do:
+| Path | What lives there |
+| --- | --- |
+| `Server/ConfigEditor.cs` | `ConfigEditor.Read`, `Find`, `TryWrite`, `ConfigDocument`, `ConfigValue`, `LockedFiles`, `LockedKeys`, `Backup` |
+| `Scripts/Crucible/Frameworks/Configuration/ConfigApi.cs` | `/api/config/files` (GET) and `/api/config/save` (POST); the Owner check, repeated |
+| `Server/Crucible/Pages/config.html` | The page: file list, one row per key, the `@` tick, a Save per row |
+| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `/config` route; `RequiredAccess` returns `OwnerMinimumAccess` for `/config` and `/api/config/` |
+| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.OwnerMinimumAccess`, the only rule above Seer |
+| `Server.Tests/WebAccessRulesTests.cs` | `ConfigPageIsOwnerOnly` |
+| `.gitignore` | `/Config/Backups/`, where a save puts its copy |
+
+The namespace is `Server.Crucible.Frameworks.Configuration`, not `...Config`: a
+namespace called `Server.Crucible.Frameworks.Config` shadows `Server.Config` for
+every file under that tree, and `Config.Get` stops resolving (`CS0234`, measured on
+the first build).
+
+What it does:
 
 - List every file under `Config/`, then every `Key=Value` in the file, with the
   `#` comment above the key as its help text.
@@ -322,9 +337,40 @@ Hard parts, in order:
    must hold Owner to open it at all, and a bad write can lock that same account
    out of the panel, which is why the backup comes first.
 
+### Verification, 2026-12-14
+
+- **Built:** `dotnet build NexusUO.sln --no-incremental -v q` -> 0 warnings, 0 errors.
+  `dotnet test Server.Tests/Server.Tests.csproj --filter "ConfigEditorTests|WebAccessRulesTests"`
+  -> 20 passed.
+- **The editor, run against a copy of the real `Config/` folder** in the test output, so the
+  repository's files are untouched. Six tests cover: 30+ files read with `Loot.MaxProps` editable
+  and `Server.Port` locked with a reason; `Kestrel.cfg` carries a count and no values; a save
+  changes one line and leaves every other line byte-identical, including the comment count and the
+  line count; the `@` tick adds and removes the sign and reads back as a default; each save leaves
+  `Config/Backups/Loot.cfg.<stamp>.bak` holding the old value; and a locked file, a locked key, a
+  line break, a 513-character value, `../Config/...` and an unknown file are all refused with a
+  message.
+- **Run:** the shard was restarted on that build. Signed out, `/config` answers `302` to
+  `/login?next=%2Fconfig`, and `/api/config/files` answers `401` with `Not signed in.`.
+- **Not verified:** the page in a browser as an Owner account. No Owner sign-in was made for this
+  pass, so the rendered list, the Save button and the tick were not seen, and the JSON round trip
+  from the page to `ConfigApi` was not exercised.
+
+### Gaps
+
+- **No type check.** A value is refused only when it is too long or holds a line break.
+  `True`, `1` and `true` are all accepted, and a key that wants `dd:hh:mm:ss` takes anything.
+  The file carries no types; the 189 rows in `Documentation/user/config.md` are the map a
+  second pass would need.
+- **A saved value does not reach the running shard.** `Config.Load()` runs once and each
+  reader keeps the value it asked for, so the page writes the file and the operator restarts.
+- **The page trusts the session cookie alone.** The POST carries no second token; `SameSite=Lax`
+  and the Owner gate are the protection, the same as the other write pages.
+
 ## Next step
 
-Rebuild into the repository root at the next restart, then decide on
+Sign in as an Owner and walk the page once: change one value, check the line and the copy in
+`Config/Backups`, then restart and watch the key apply. After that, decide on
 `@RestrictDeletion=True` in `Config/Accounts.cfg` and whether to call `Email.Configure()` at
 start up. The second needs a decision on what a failed send should log: one line per
 send, or one line at start up and silence after it.

@@ -45,7 +45,7 @@ The panel copies your access level **when you sign in** and holds it for the ses
 
 ## What Seer unlocks
 
-Seer covers everything the panel offers. The whole list:
+Seer covers almost everything the panel offers:
 
 | Page | What you do there |
 | --- | --- |
@@ -71,6 +71,8 @@ below it, GameMaster and below, so Spawn Manager and Journal are open to you as 
 - The **account list**. You cannot change a password, change a level or ban an account. That
   needs Administrator, and it is the operator's to hold.
 - **Stopping or restarting the shard**, and the world-building commands.
+- The **Config** page, at `/config`. It writes the settings files the shard reads at start up,
+  so it needs Owner. The page itself says which settings it does not offer.
 - Anything in the game client above Seer.
 
 ## Four things to know before you build
