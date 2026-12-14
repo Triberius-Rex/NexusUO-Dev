@@ -26,6 +26,7 @@ becomes private and loses its friends, co-owners and access list.
 | `Scripts/Multis/Houses/Idoc/IdocBarrel.cs` | `IdocBarrel` (loot barrel, `IDamageableItem`), `IdocFenceBarrel`, the shared hit rule `IdocBarrelRules` and the effect forwarders `IdocBarrelEffect` |
 | `Scripts/Multis/Houses/Idoc/IdocHold.cs` | the overflow crate, its 30-second retry and the login delivery |
 | `Scripts/Multis/Houses/Idoc/IdocPlotLedger.cs` | the ledger item, ticket sales, the draw, the claim, the one-minute clock |
+| `Scripts/Multis/Houses/Idoc/IdocPlotLock.cs` | `IdocPlotLock`, the invisible claim item that holds the plot for the winner after the ledger deletes itself |
 | `Scripts/Multis/Houses/Idoc/IdocPlotRegion.cs` | `IdocPlotRegion`, which blocks the plot or names the account that may place |
 | `Scripts/Multis/Houses/Idoc/Gumps/PlotBrokerGump.cs` | the ledger window: status, plot, balances, statistics, quantity field |
 | `Scripts/Multis/Houses/Idoc/Gumps/PlotBrokerInfoGump.cs` | the Information window behind the ledger's Information button |
@@ -141,6 +142,18 @@ barrel adds one rule of its own: `CheckHit` passes `needsOnFoot`, so a mounted
 attacker is refused with "You must be on foot to break the barrel." Every fence
 barrel removes itself after `Idoc.FenceHours`.
 
+The two moments are absolute dates, `m_DeleteAt` and `m_ArmAt`, not timer
+delays. `Arm` and `ScheduleExpiry` compare them with `DateTime.UtcNow` and
+schedule only the time that is left, and both dates are saved with the barrel
+(serialization version 2). A restart therefore resumes the fence where it was:
+a barrel saved 40 minutes into its hour is deleted 20 minutes after the load,
+and one saved before the arm minute stays unbreakable for the rest of that
+minute. The item decay system does not apply: `Item.Decays` requires
+`Movable`, and a fence barrel is `Movable = false` with `DecayTime` zero, so the
+GM window shows `Decays: False` and `DecayTime: 0:00:00` by design. The world
+save purges decaying items only at a save (`ThreadedSaveStrategy.ProcessDecay`),
+so item decay could never be the one-hour clock anyway.
+
 `IdocCollapse` then creates the `IdocPlotLedger` at the box centre
 (`IdocPlotLedger.Create` moves it to `Center`) and blocks the plot with an
 `IdocPlotRegion` that has no account. The ledger then moves to `LedgerTile`, the
@@ -152,7 +165,9 @@ The region lasts the whole raffle: nobody can place. At the draw,
 `RegisterRegion(m_Winner)` swaps it for one that names the winner's account, so
 the winner may place during the three claim days while everyone else stays
 blocked. `Deserialize` rebuilds one of the three states - no account, winner, or
-claimed account - so a restart no longer reopens a running plot.
+claimed account - so a restart no longer reopens a running plot. The claim moves
+the winner's region to an `IdocPlotLock` and deletes the ledger, so that region
+outlives the ledger (see "The claim lock" below).
 
 `m_FenceUntil` is saved with the ledger (serialization version 2) as the moment
 the fence barrels remove themselves. While it is in the future, `OnMoveInto`
@@ -226,6 +241,24 @@ Rejected: a side table of forced houses inside the command, which a restart or
 reload loses and which leaves `BaseHouse` unable to answer whether it decays;
 and saving the flag, which turns a test aid into permanent world state.
 
+## Forcing the draw for a test
+
+`Scripts/Commands/IdocDraw.cs` registers `[IdocDraw` at
+`AccessLevel.Administrator`. It targets an `IdocPlotLedger` and sets `EndsAt` to
+`DateTime.UtcNow`, so the `IdocClock` tick draws on its next pass, at most a
+minute later. The shortest raffle the config allows is one hour, because
+`IdocSettings.MinRaffleHours` clamps `Idoc.Raffle.MinHours` with `Math.Max(1,
+...)`, so without this command a draw cannot be watched in one session. The
+command refuses a ledger that already has a winner, and it refuses one whose
+`TotalTickets` is 0, because a draw with no entry calls `Release`, deletes the
+ledger and blocks the plot for `NoEntryHours` - a slip that would cost the test
+plot.
+
+`EndsAt` is a writable `CommandProperty` for that command, so a GM can also move
+it with `[props` on the ledger and the props window's date box. The sign-up
+moment is not moved with it: `SignupsOpen` also needs `RaffleOpen`, so buying
+stops at the new draw moment whatever `SignupCloses` says.
+
 ## The raffle
 
 `IdocPlotLedger` is an item, so it and its entries are saved with the world and
@@ -267,17 +300,49 @@ through `[props`.
   online characters get a message with the deadline.
 - With no tickets, `Draw` calls `Release`, which leaves an `IdocPlotRegion` for
   `NoEntryHours` and deletes the ledger.
-- The winner claims by using the ledger. `Claim` swaps the blocking region for
-  one that lets only the winner's account place, until `ClaimUntil`, 3 days
-  later.
+- The winner claims by using the ledger. `Claim` sends cliloc 1165144, a line
+  with the time that is left, then calls `HandOver`: it creates an
+  `IdocPlotLock` for the winner's account and deletes the ledger.
+- The claim window starts at the draw, not at the claim: `ClaimUntil` is set by
+  `Draw` to `DateTime.UtcNow + IdocSettings.ClaimDays`, so a late claim gets
+  only the time that is left.
 - An unclaimed plot goes through `Release` as well: 24 hours of no placement,
   then the plot is open.
+- A house placed by the winner ends the raffle without a claim: `Tick` sees it
+  with `HasHouse` and calls `Release`, which deletes the ledger and, because
+  `BaseHouse.FindHouseAt` finds the house, skips the cooldown.
 - `Release` checks `BaseHouse.FindHouseAt` first: if a house already stands on
   the plot the region is not created.
 
 The Trade Minister's context menu adds one entry above the trade ones, and it
 opens `CondemnedHousingGump`. There is no raffle entry: tickets are bought at
 the ledger on the plot itself.
+
+## The claim lock
+
+`IdocPlotLock` holds a claimed plot after the ledger is gone. It is an item so
+the world save keeps the claim, but it is invisible (`Visible = false`), not
+movable, and named `IDOC plot claim`: nothing a player can see or take. `Create`
+stores the plot box, the map, the plot number, the winning account and `Until`,
+sits on `Map.Internal` like `IdocHold` so it cannot stand in the way of the
+winner's house, and registers an `IdocPlotRegion` that names that account, so
+only the winner's account may place.
+
+`Claim` and the one-minute `Tick` both reach `HandOver`, which creates the lock
+and deletes the ledger. `IdocPlotLedger.OnAfterDelete` unregisters the ledger's
+own region and leaves the lock's in place, and `IdocPlotLock.Deserialize`
+rebuilds the lock and its region, so a restart inside the claim does not open
+the plot. A `LockClock` timer checks every lock once a minute:
+
+- A house on the plot ends the claim: the lock deletes itself and leaves no
+  cooldown, because the plot is built on.
+- At `Until` it calls `IdocPlotRegion.Cooldown` for `Idoc.Raffle.NoEntryHours`,
+  deletes itself, and tells the winner's online characters that the claim time
+  ended and the plot opens after that block. This is the `Release` path the
+  ledger used before, moved to the item that still exists.
+
+A claimed plot leaves the ledger path, so the Trade Minister list and
+`[IdocDraw` do not see it: both walk `IdocPlotLedger.All`.
 
 ## The Condemned Housing list
 
@@ -317,7 +382,8 @@ showing a row.
 `PlotBrokerGump` copies the window on the shard's page picture by picture:
 the title, an `Information` button, `Status` (from `StatusText`: `ACTIVE`,
 `SIGN-UPS CLOSED`, `CLOSED`, `CLAIM PENDING`, `CLAIMED`), `This Plot` as
-`Plot #<Number>`, `Size`, `Time Remaining` as `Lifespan: ...`, then the two
+`Plot #<Number>`, `Size`, `Time Remaining` as `Lifespan: ...` before the draw
+and `Claim: ...` after it, then the two
 sections `-- Your Account --` (`Total Gold`, `Total Platinum` from
 `IAccount.GetBalance`) and `-- Raffle Statistics --` (`Your Tickets`,
 `Total Tickets Sold`, `Total Participants`, `Plot Ticket Spend`). The third
@@ -355,6 +421,14 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   file, a load hook and a clock that starts after world load. An item is saved,
   restored and deleted by the world save. The cost is that the raffle state is
   reachable only through the item, which is also where a GM wants it.
+- **The claim is an item of its own, not a claimed ledger.** A claim could hide
+  the ledger or blank it, but the ledger must remove itself when the plot is
+  claimed, and the plot still needs a saved lock with a deadline.
+  `IdocPlotLock` carries only the three values the claim needs - account, plot
+  box and end - and deletes itself, so the ticket entries, prices and window
+  state do not outlive the raffle. A static timer with a region was rejected:
+  it lives in memory only, and a restart inside the claim days would open the
+  plot.
 - **Keep the ItemDamaging path.** `IdocBarrel` implements `IDamageableItem`
   instead of a context-menu "Break" button, so the fight is the real one: war
   mode, unarmed, the client's own target cursor, and the standard hit handling
@@ -388,10 +462,16 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   by serial and resolved with `World.FindMobile`, so load order cannot lose the
   link; a `Mobile` field could read `null` and strand the items.
 - **Old fence barrels still load.** `IdocFenceBarrel` went from serialization
-  version 0 (no fields) to version 1 (`hits`, `Breakable`). Version 0 is read as
-  "cannot be broken" and never reads the missing fields, so a world saved by the
-  previous build keeps its fence. Giving the class a new base would have changed
-  the base chain and made the old bytes unreadable.
+  version 0 (no fields) to version 1 (`hits`, `Breakable`) and version 2 adds
+  `m_DeleteAt` and `m_ArmAt`. Each older version is read with its own fields and
+  gets a fresh life, so a world saved by a previous build keeps its fence.
+  Giving the class a new base would have changed the base chain and made the old
+  bytes unreadable.
+- **The fence clock is a saved date, not item decay.** `Decays` is false on a
+  fence barrel because the item is not movable, and a decaying item is only
+  removed when the world next saves. A saved `m_DeleteAt` and `m_ArmAt` with a
+  `Timer.DelayCall` for the time that is left give the one-hour life and the
+  arm minute across a restart without a new service or a clock of its own.
 - **Price per account, summed over open ledgers.** Storing a lifetime count per
   account would need a new place to persist account data, and `accounts.xml` is
   read-only for us. The sum over open ledgers gives the "across all raffles"
@@ -420,6 +500,12 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
 - **The confirmation is a second window.** The page's flow is Buy, then
   "Confirm Purchase"; it also gives the player the exact gold amount before any
   gold leaves the bank.
+- **A command for the draw, not a config key.** `Idoc.Raffle.MinHours` is read at
+  boot and its longest allowed setting is still one hour, so every draw test
+  would need a restart and a fresh collapse, and the ticket would have to be
+  bought inside that hour. The command ends the raffle that is already sold.
+  The rejected alternative was a per-ledger length read from the config when the
+  ledger is created: it does nothing for a raffle that is already running.
 
 ## Verification status
 
@@ -496,11 +582,144 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   layout, the colours, the quantity field, the Information window and the
   Confirm window were not looked at. They match the wiki images in order and
   wording, not in pixel positions.
-- **Not seen: a collapse in game.** The shard was not run through an actual
-  IDOC collapse after this change, and `[Condemn` was not run, because no GM
-  client was connected. The packing, the barrels, the fence, the ledger, the
-  draw, the claim and the cooldown are read from the code, not watched. The
-  command exists so that check can be done in one step.
+- **Watched in game, 2026-12-13, one collapse.** An administrator ran
+  `[IdocStage 30s` on the sign of the house "Green Acres" while the headless
+  client stood on it as a `Seer`. The client read the sign's pushed tooltips
+  (`0xD6`) once a second: `Collapse in: 30 second(s)`, then 28, 27 ... 1, and
+  after the last second the line was gone. The sign's serial `0x4000AAAE`
+  disappeared from the world view and 26 items stood in its place: fence barrels
+  of graphic `0x0E77` with hue 946, one backpack of graphic `0x0E75` (a
+  `Backpack` is `0x0E75`; an `IdocBarrel` is `0x0E77`), and the ledger
+  `0x4000C242` of graphic `0x33FD` with hue 262, sign-ups open. The
+  ledger's tooltip was the plain name `Plot Broker's Ledger`; a fence barrel
+  answered no tooltip at all, which is the intended gamble. Using the ledger
+  opened `PlotBrokerGump`: `Status: ACTIVE`, `Plot #1`, `Size: 7 x 7`,
+  `Lifespan: 1 day(s) 1 hour(s)`, `Current: 5,000 gold / ticket`,
+  `Total: 5,000 gold`, `Balance after: -5,000 gold, 0 plat`, and the two buttons
+  Information and Buy. **Not seen:** a barrel broken by hand, the loot split,
+  the fence arming from grey to hue 0, a ticket bought, the draw, the claim, or
+  the countdown on a real client's screen. The tooltips were read as packet
+  text, not looked at.
+- **Watched in game, 2026-12-13, two barrels punched open.** The same headless
+  client put its character in war mode, used a barrel, and the shard ran the
+  fight: 33 swing animations (`0xE2`) and 33 impact sounds (`0x54`) in 45
+  seconds. The item that left the world view (`0x4000C0F9`) was graphic `0x0E75`,
+  a backpack rather than an `IdocBarrel`, and the shard sent an open-container
+  and content pair (`0x24`, `0x3C`) at that moment. The client of that build
+  read both with the wrong offsets, so it showed no contents at all (fixed the
+  same day, see headless-client.md). A fence barrel (`0x4000C16B`,
+  graphic `0x0E77`) took 30 fight packets (`0x2F`) and 31 sounds, then was gone
+  from the next login's item list and could not be found to hit again. Thirty
+  hits is the fixed `Idoc.BarrelDamagePerHit` of 10 against 300 hits, so the last
+  hit broke it. The fence barrels read hue 946, grey, straight after the
+  collapse, and hue 0 on the later visits, which is the arm date passing.
+  **Not seen:** a break message in the journal (there is none when the loot fits
+  in the pack), the items a broken barrel yielded, and a fence barrel carrying
+  anything. The house held no items, so there was nothing to pack, and the
+  client of that build could not read a container in any case: this run says
+  nothing about loot either way.
+- **An empty house packs nothing.** `PlaceBarrels` returns before it places
+  anything when the list of packed items is empty (`IdocCollapse.cs`), so a
+  collapse of a house with no contents makes no loot barrel: the plot gets the
+  fence, the ledger and nothing else. That is what the 2026-12-13 collapse looked
+  like: 24 fence tiles for the 7 x 7 plot, the ledger, and one backpack. Nothing
+  in the world view had the barrel graphic `0x0E77` with hue 0.
+- **Where the backpack came from, and why it may be a miss.** `KillVendors` runs
+  before the packing, and `PlayerVendor.Destroy(true)` on a vendor with goods
+  makes a new `Backpack` and moves it to the vendor's spot
+  (`PlayerVendor.cs:537`), so that backpack stood on the floor of the house when
+  `CollectItems` ran. The packing code should have put it in a barrel; no barrel
+  appeared, so either the item arrived after the sweep or the sweep missed it.
+  **Not seen:** a second collapse of a house with a vendor and loose items, which
+  would tell the two apart.
+- **Not seen: a loot barrel with contents.** No collapse has been watched on a
+  house that held items, so the packing rule, the 125 places per barrel, the
+  spill between barrels and the pack-then-bank-then-hold delivery are all
+  unproven in game. The recipe is in headless-client.md: put items on the floor,
+  run `[Condemn` on the sign while `stand` watches, then break a barrel with
+  `probe --war --use <barrel>` and read the pack with `probe --pack`.
+- **Crash fixed, 2026-12-13: a player's punch on a loot barrel.** Two crash logs
+  (`Crash 13-12-2026-9-14-46.log` and `Crash 13-12-2026-9-18-2.log`) carry the
+  same `NullReferenceException` from `IdocBarrelRules.HasLootRoom`, which called
+  `m.Backpack.CheckHold(m, null, false, true, LootItems, LootStones)`.
+  `Container.CheckHold` adds the item's own count and weight
+  (`item.TotalItems`, `Server/Items/Container.cs:250`), so a null item threw. That
+  block runs only below `Counselor` (`if (!m.IsStaff())`), so the `Seer` test
+  account never reached it and the first real player's punch stopped the shard.
+  `HasLootRoom` now compares `MaxItems` and `MaxWeight` with `TotalItems` and
+  `TotalWeight` for the 50 items and 100 stones, and keeps the staff exemption.
+  Rejected: a null guard inside `Container.CheckHold`, which would make every
+  caller's null valid, and passing the barrel as the item, which would charge the
+  barrel's own contents against the room the loot needs. **Seen:** the same stack
+  twice and the shard starting itself again on the last save, and then the
+  rebuilt shard taking a `Player`'s punch on a loot barrel and keeping on
+  serving (the `StaffOrb` entry below).
+- **Watched in game, 2026-12-13, the fence and one barrel with loot.** A second
+  collapse left the client at 5423,1156 outside the fence: the barrels of graphic
+  `0x0E77` read hue 946 straight after the collapse and hue 0 at the next login,
+  the arm minute passing. A step into the fence row was refused (`0x21`), the
+  first proof that the line blocks a player. The fence barrel `0x400343D9` took 30
+  fight packets (`0x2F`) with its swings and sounds (`0xE2`, `0x54`), then left the
+  world view, and the pack did not change: a fence barrel carries nothing.
+  Through that gap the client walked 5423,1156 to 5423,1154, inside the plot. A
+  loot barrel (`0x40034372` at 5422,1153) was then punched, and a container-item
+  update (`0x25`) added one item of graphic `0x0E2F` to the pack, which the
+  shard's contents packet (`0x3C`, 14 entries) listed. That item was not loot:
+  `StaffOrb` is graphic `0x0E2F` (`Scripts/Items/Tools/StaffOrb.cs`), and an
+  administrator had dropped one in the pack, so this run says nothing about what
+  a barrel yields. Two crash restarts inside the run reloaded the world from the
+  save as well, so one run showed pack items that the next login did not. **Not
+  seen at that point:** what a broken loot barrel yields, the bank-box step, the
+  hold crate, a barrel holding more than one item, or a split between two
+  attackers; the next entry covers a break at a player's access level.
+- **Watched in game, 2026-12-13, a loot barrel broken by a player.** The `Seer`
+  test account used a `StaffOrb` (`0x40004537`, graphic `0x0E2F`) to drop to
+  `Player`, and the journal said `Your access level has been changed. You are now
+  Player.`, which is the level that reached the crash above. From 5423,1154
+  inside the plot the client double-clicked the inner barrel `0x40034372` at
+  5422,1153 in war mode: 33 impacts (`0x54`) and 33 swing animations (`0xE2`)
+  arrived, the barrel left the world view, and the shard sent `Your backpack was
+  full. The rest went to your bank box.` The pack still held its 14 items
+  afterwards, so the pack step refused the loot and the bank step took it, and
+  the shard kept serving. A third use of the orb returned the account to `Seer`.
+  **Not seen:** the bank box itself, which the client cannot open, the hold crate,
+  or a barrel whose loot fits in the pack.
+- **Watched in game, 2026-12-13, all three loot steps, by the operator.** The
+  operator broke a loot barrel on a collapsed plot as a `Player`, at the
+  keyboard of a normal client, and saw each step in turn: the contents went into
+  the backpack, what the backpack refused went into the bank box, and what both
+  refused was held and came back once room was made. So the pack, bank, hold
+  order in `IdocBarrel.Break` and the `IdocHold.Deliver` handover work in game,
+  and the shard stayed up through the whole break. The held items arrived
+  without a relog, which is the `Flush` timer retrying every `RetrySeconds` (30
+  seconds, `IdocHold.cs`); `PlayerMobile.OnLogin` was not needed for it. This
+  entry rests on the operator's account, not on the packet stream: the headless
+  client opens neither the bank box nor the crate. **Not seen:** a barrel split
+  between two attackers, or the refusal `CheckHit` gives a player whose backpack
+  cannot take 50 items and 100 stones in the first place.
+- **Watched in game, 2026-12-13, the raffle run, by the operator.** The
+  operator bought one ticket at the Plot Broker's Ledger, ran `[IdocDraw` on it,
+  read the winner message at the next clock tick, and claimed the plot by using
+  the ledger again. Every step worked as built: the purchase, the confirmation
+  and the claim. No packet log or picture was kept for this run, so the exact
+  window text, the prices and the cliloc lines are not recorded here.
+- **Built and booted, 2026-12-13, the claim lock.** `dotnet build NexusUO.sln
+  --no-incremental -v q` finished with 0 warnings and 0 errors after a
+  `shutdown.request` stop, and the shard started on that build with
+  `Listening: 127.0.0.1:2593` and no exception in the log. **Not seen:** the
+  claim lock in game - that the ledger leaves the world on a claim, that only
+  the winner's account still places, that the claim message carries the time
+  left, and that the plot opens after `NoEntryHours`.
+- **Built, booted and watched, 2026-12-13, the saved fence dates.**
+  `IdocFenceBarrel` now writes serialization version 2 with `m_DeleteAt` and
+  `m_ArmAt`; the build finished with 0 warnings and 0 errors and the shard
+  started on it. The operator then watched a collapsed plot with
+  `Idoc.FenceHours=1`: the fence barrels removed themselves about an hour after
+  the collapse, which is the life the config asks for. That run went through
+  `StartLife`, the fresh path, so it shows the hour is a clock of its own and
+  not item decay. **Not seen:** a restart inside the fence hour with the fence
+  still standing, which is the run that would prove the saved `m_DeleteAt` and
+  `m_ArmAt` carry the time that is left across a load.
 - **Not seen: the Condemned Housing window.** No client was connected, so its
   rows, rules and page arrows were not looked at. The background is the shard's
   `0x13BE` window, not the OSI parchment scroll.
@@ -538,8 +757,12 @@ The map a buyer receives is named `Map to House - <x>, <y>`, which is the
   the fenced area during packing; here the fence is cosmetic.
 - Rental vendors are not moved to an "OSI owned" second cycle. `KillVendors`
   destroys them as before.
-- A restart while a fence barrel still counts down arms it again for the full
-  `Idoc.FenceArmMinutes`. The countdown is a timer, not a saved date.
+- A fence barrel saved by a build before serialization version 2 starts a fresh
+  `Idoc.FenceHours` and `Idoc.FenceArmMinutes` on load, because those barrels
+  carry no date. Barrels placed by this build keep the time that is left.
+- The console prints `DefaultDecaySetting: True` and `Decays: False` on a fence
+  barrel. That pair is correct: the barrel is immovable, and its life comes from
+  `m_DeleteAt`.
 - The fence does not keep players off the plot at the moment of the collapse;
   the barrels appear under them, and the region blocks placement, not movement.
 - A crate whose character was deleted keeps its items on `Map.Internal`. Only a
@@ -553,11 +776,17 @@ The map a buyer receives is named `Map to House - <x>, <y>`, which is the
   `???` in that row, which may be a hidden value on live or a redaction.
 - The cooldown region after `Release` lives in memory only: the ledger is
   deleted, so a restart inside `NoEntryHours` opens the plot early. The raffle,
-  winner and claimed regions are rebuilt from the ledger on load.
+  winner and claim regions are rebuilt from the ledger or the `IdocPlotLock` on
+  load, so a restart in the claim days is safe.
 - The damage table of a loot barrel is not saved. A restart between hits loses
   the shares, and the next attacker takes the whole barrel.
 - The plot region and the plot map still use the box around the house, so an
   irregular plot blocks placement in the notch the fence leaves outside. Only
   the fence and the floor tiles follow the house shape.
-- Next step: run one house through IDOC on a test copy, watch the packing and
-  the draw, then record the console and the ledger gump here.
+- Next step: the fence, the three loot steps and the raffle run are watched;
+  the claim lock is built but not seen. Claim a plot and check that the ledger
+  leaves the world, that another account still cannot place, and that the claim
+  message shows the time left. Also watch one barrel broken by two attackers, so
+  the damage-weighted split is seen. Then restart the shard inside the fence
+  hour with the fence still standing, and check that the barrels go at the
+  original hour and not at a fresh one.

@@ -251,6 +251,77 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
 - The cleanup is source only until the shard is stopped and rebuilt into the repository
   root; the running binary still has the `2595` fallback.
 
+## Planned: a config page in the web panel, 2026-12-13
+
+Requested, not built, and held until the spawn-schedule test is confirmed: a page
+in the web panel, for the Owner account only, that edits every argument in
+`Config/**/*.cfg`, so an operator starts a shard, sets its options in the browser,
+and restarts to apply them. Thirty-four files and 189 live keys are the scope.
+
+What it must do:
+
+- List every file under `Config/`, then every `Key=Value` in the file, with the
+  `#` comment above the key as its help text.
+- Write only the files that changed, and only the bytes of the value. Comments,
+  blank lines, key order and the `@` prefix stay exactly as they were found.
+- Show the `@` state as its own tick ("use the built-in default"), because an
+  `@` line looks configured and is ignored without a warning.
+- Omit every key in the table below. Those stay in the files for the operator to
+  set by hand, before the first start.
+- Say on the page that a change needs a restart.
+
+### Excluded from the page, 2026-12-13
+
+Evaluated key by key against the code that reads it. A key is excluded when a
+wrong value can stop the shard from starting, stop the panel from serving, or
+lock the owner out of both. Everything else stays editable.
+
+| Key | Reader | What a wrong value does |
+| --- | --- | --- |
+| `Server.Port` | `Scripts/Misc/SocketOptions.cs`, `static readonly int Port` | An invalid or already bound port makes the listener fail at start; a changed port also leaves the shard outside the router and firewall rules other people set |
+| `DataPath.CustomPath` | client data lookup, before the world loads | A wrong path leaves the shard without the client files at load. The whole file is omitted; it is one key |
+| `AutoRestart.Enabled`, `Hour`, `Minute`, `Frequency` | `Scripts/Misc/AutoRestart.cs`, `Initialize` | The whole file is omitted. `new DateTime(..., Hour, Minutes, 0)` throws on an hour above 23 or a minute above 59, and `Frequency=0` with `Enabled=True` restarts at once on every boot, so the shard never stays up |
+| `Kestrel.HttpsPort`, `CertificatePath`, `CertificatePassword`, `RedirectHttpToHttps` | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | A missing certificate only logs and falls back to HTTP, but a wrong password or a corrupt PFX throws when the host starts, and with `RedirectHttpToHttps=True` the plain port answers every request with a redirect to that dead HTTPS port. The panel is then unreachable |
+| `Accounts.ProtectPasswords` | `Scripts/Accounting/AccountHandler.cs`, `Config.GetEnum` | A mode the stored hashes cannot satisfy refuses sign-in to the game and to the panel. `Documentation/user/accounts.md` carries the rollback |
+| `AutoSave.Frequency` | `Scripts/Misc/AutoSave.cs`, `Timer.DelayCall(m_Delay - m_Warning, m_Delay, Tick)` | `00:00:00:00` with `WarningTime` at zero turns the save timer into a per-pass job, so the shard saves constantly and stops being playable |
+| `Client.AllowRegular`, `AllowUOTD`, `AllowGod`, `AllowEC` | client join check | All four at false refuse every game client while the shard and the panel keep running. `KickDelay` in the same file stays editable; it only delays a refused boot |
+| `Kestrel.TrustForwardedProto` | `Server/Crucible/Frameworks/Kestrel/WebSession.cs`, `static readonly bool TrustForwardedProto` | Marks the session cookie Secure from a header any client can send, so a plain HTTP client can claim an encrypted link. With the four above, all five `Kestrel` keys are out and the file is set by hand |
+
+Seventeen of the 189 live keys are excluded and the other 172 stay editable. Three
+files are excluded whole (`DataPath.cfg`, `AutoRestart.cfg`, `Kestrel.cfg`), one is
+seven keys across four files. Each omission is deliberate: the page will not offer a
+field whose typo needs a file edit and a restart to undo.
+
+**`Config.Save()` is not the write path.** `SaveFile` rebuilds each file from
+`_Entries`: it re-wraps `Entry.Desc` at 100 columns, writes a blank line before
+every entry, and drops every comment that is not attached to an entry, which
+includes the file header in `Config/Idoc.cfg` and its section comments. A page
+that calls it would reformat all 34 files on its first save. The page has to
+edit text.
+
+Hard parts, in order:
+
+1. **Restart.** `Config.Load()` runs once (`_Initialized`) and each reader keeps
+   the value it asked for, so nothing running picks up a new value. The page can
+   write the file and nothing more; the operator restarts, or the existing
+   `AutoRestart` path does.
+2. **The file carries no types.** `True`, `1` and `true` are strings until a
+   `Config.Get` asks for one. Phase one can only refuse an empty value; a type
+   map built from the user reference's 189 rows would give real validation and
+   belongs in a second pass.
+3. **A wrong value can stop the boot.** `Server.Port` and the `Kestrel` keys
+   decide whether the shard and the panel come back. The page needs a backup of
+   each file before its first write, one atomic replace per file, and a warning
+   on the two files that can lock the operator out.
+4. **Access: Owner only.** The user asked for this on 2026-12-13. `/commands` and
+   `/spawn-manager` sit at `WebSessions.MinimumAccess` (GameMaster) and the lab
+   pages at `LabMinimumAccess` (Seer); this page takes a new constant at
+   `AccessLevel.Owner`, the top of the eleven-level enum, so Developer and CoOwner
+   are refused as well. `RequiredAccess` is the one place the level lives, so the
+   page and its API share it. Two consequences to state on the page: an account
+   must hold Owner to open it at all, and a bad write can lock that same account
+   out of the panel, which is why the backup comes first.
+
 ## Next step
 
 Rebuild into the repository root at the next restart, then decide on

@@ -54,8 +54,24 @@ namespace Server.Multis
         [CommandProperty(AccessLevel.GameMaster)]
         public string PreviousHouse => m_PreviousHouse;
 
+        /// <summary>
+        /// The moment the raffle draws. Writable so `[IdocDraw` and a GM with
+        /// `[props` can end a running raffle at the next clock tick instead of
+        /// waiting out the 24 to 48 hours the config asks for. The sign-ups are
+        /// not moved with it: `SignupsOpen` also needs the raffle to be open, so
+        /// buying stops at the new moment.
+        /// </summary>
         [CommandProperty(AccessLevel.GameMaster)]
-        public DateTime EndsAt => m_EndsAt;
+        public DateTime EndsAt
+        {
+            get => m_EndsAt;
+            set
+            {
+                m_EndsAt = value;
+
+                UpdateHue();
+            }
+        }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public DateTime SignupCloses => m_SignupCloses;
@@ -225,6 +241,14 @@ namespace Server.Multis
 
             UpdateHue();
 
+            // A claimed ledger lives only until the next tick: `HandOver` puts
+            // the plot under an `IdocPlotLock` and removes the ledger.
+            if (m_Claimed)
+            {
+                HandOver();
+                return;
+            }
+
             if (m_Winner == null)
             {
                 if (DateTime.UtcNow >= m_EndsAt)
@@ -233,8 +257,21 @@ namespace Server.Multis
                 return;
             }
 
-            if (!m_Claimed && DateTime.UtcNow >= m_ClaimUntil)
+            // The winner may place without using the ledger, so a house on the
+            // plot ends the raffle and the ledger goes with it.
+            if (HasHouse())
+            {
+                Release(string.Empty);
+                return;
+            }
+
+            if (DateTime.UtcNow >= m_ClaimUntil)
                 Release("The plot raffle winner did not claim the plot in time, so the plot opens for regular placement.");
+        }
+
+        private bool HasHouse()
+        {
+            return m_Map != null && m_Map != Map.Internal && BaseHouse.FindHouseAt(Center, m_Map, 16) != null;
         }
 
         public override void OnDoubleClick(Mobile from)
@@ -343,17 +380,36 @@ namespace Server.Multis
                 return;
             }
 
-            if (m_Claimed && m_RegionOn)
+            if (m_Claimed)
             {
                 from.SendMessage($"You have already claimed this plot. Place your house here before {m_ClaimUntil:u}.");
                 return;
             }
 
             m_Claimed = true;
-            RegisterRegion(from.Account.Username);
 
             // cliloc 1165144: You have claimed this housing plot!
             from.SendLocalizedMessage(1165144);
+
+            // The ledger removes itself, so the window cannot show the deadline:
+            // the message carries the time that is left.
+            from.SendMessage(
+                $"The Plot Broker's Ledger has closed. Place your house on plot #{m_Number} within {DescribeRemaining(m_ClaimUntil)}, before {m_ClaimUntil:u}.");
+
+            HandOver();
+        }
+
+        /// <summary>
+        /// Hands the claimed plot to an `IdocPlotLock` and removes the ledger.
+        /// The lock keeps the winner's region for the rest of `ClaimUntil`, so
+        /// the plot stays closed to everyone else after the ledger is gone.
+        /// </summary>
+        private void HandOver()
+        {
+            if (!HasHouse())
+                IdocPlotLock.Create(m_Map, m_Plot, m_Number, m_RegionAccount ?? m_Winner, m_ClaimUntil);
+
+            Delete();
         }
 
         public int TicketsFor(string account)
@@ -519,6 +575,12 @@ namespace Server.Multis
              * ~2_LOC~ (~3_FACET~)! You have 3 days from the end of the plot winner
              * announcement to claim your plot or it will be lost. */
             NotifyLocalized(m_Winner, 1165141, $"{m_PreviousHouse}\t{DescribePlot()}\t{FacetName()}");
+
+            // The cliloc says three days whatever the config asks for, so the
+            // time that is left is sent as its own line.
+            Notify(
+                m_Winner,
+                $"Claim plot #{m_Number} by using the Plot Broker's Ledger. You have {DescribeRemaining(m_ClaimUntil)} from now.");
         }
 
         private void Release(string reason)
@@ -542,12 +604,33 @@ namespace Server.Multis
                    Insensitive.Equals(from.Account.Username, m_Winner);
         }
 
+        /// <summary>
+        /// The time from now to <paramref name="when"/> in words, rounded up so
+        /// a fresh three-day window reads "3 day(s)" and a closing one never
+        /// reads "0 minute(s)".
+        /// </summary>
+        public static string DescribeRemaining(DateTime when)
+        {
+            TimeSpan left = when - DateTime.UtcNow;
+
+            if (left <= TimeSpan.Zero)
+                return "no time";
+
+            if (left.TotalDays >= 1.0)
+                return $"{(int)Math.Ceiling(left.TotalDays)} day(s)";
+
+            if (left.TotalHours >= 1.0)
+                return $"{(int)Math.Ceiling(left.TotalHours)} hour(s)";
+
+            return $"{(int)Math.Ceiling(left.TotalMinutes)} minute(s)";
+        }
+
         private string DescribePlot()
         {
             return $"{m_Plot.X}, {m_Plot.Y}";
         }
 
-        private static void Notify(string accountName, string text)
+        internal static void Notify(string accountName, string text)
         {
             ForEachOnline(accountName, m => m.SendMessage(0x35, text));
         }

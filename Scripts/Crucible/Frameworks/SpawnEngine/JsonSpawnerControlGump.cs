@@ -134,6 +134,33 @@ namespace Server.Engines.JsonSpawner
             }
 
             //
+            // Scheduled spawn. The box is a button drawn on the check art,
+            // not a gump switch: a switch only answers on a button press,
+            // and pressing this one must open the window editor. It shows
+            // a tick when the node has a window.
+            //
+            AddLabel(440, 100, 1152, "Scheduled Spawn:");
+
+            AddButton(
+                570,
+                100,
+                _def.Scheduled ? 9723 : 9721,
+                _def.Scheduled ? 9721 : 9723,
+                14,
+                GumpButtonType.Reply,
+                0);
+
+            AddLabel(594, 100, 1152, "Set window");
+
+            AddLabel(
+                680,
+                100,
+                SpawnSchedule.HasWindow(_def)
+                    ? (SpawnSchedule.IsOpen(_def, DateTime.UtcNow) ? 68 : 53)
+                    : 1152,
+                SpawnSchedule.Status(_def, DateTime.UtcNow));
+
+            //
             // Radius
             //
             AddLabel(20, 130, 1152, "Spawn Radius:");
@@ -676,6 +703,20 @@ namespace Server.Engines.JsonSpawner
             }
 
             //
+            // Schedule window
+            //
+            if (bid == 14)
+            {
+                _from.SendGump(
+                    new JsonSpawnerScheduleGump(
+                        _from,
+                        _id,
+                        _def));
+
+                return;
+            }
+
+            //
             // Delete Node
             //
             if (bid == 11)
@@ -876,6 +917,42 @@ namespace Server.Engines.JsonSpawner
                         //
                         TriggerRange =
                             _def.TriggerRange,
+
+                        //
+                        // The schedule is set in its own gump, and this
+                        // rebuild would clear it. Carry every field, or
+                        // Apply Config Settings would unschedule the
+                        // node it just edited.
+                        //
+                        Scheduled =
+                            _def.Scheduled,
+
+                        ScheduleStart =
+                            _def.ScheduleStart,
+
+                        ScheduleEnd =
+                            _def.ScheduleEnd,
+
+                        ScheduleRepeat =
+                            _def.ScheduleRepeat,
+
+                        ScheduleRepeatHours =
+                            _def.ScheduleRepeatHours,
+
+                        ScheduleRepeatUnit =
+                            _def.ScheduleRepeatUnit,
+
+                        ScheduleRepeatCount =
+                            _def.ScheduleRepeatCount,
+
+                        ScheduleRuleOrdinal =
+                            _def.ScheduleRuleOrdinal,
+
+                        ScheduleRuleWeekday =
+                            _def.ScheduleRuleWeekday,
+
+                        ScheduleRuleMonth =
+                            _def.ScheduleRuleMonth,
 
                         SchemaVersion =
                             _def.SchemaVersion,

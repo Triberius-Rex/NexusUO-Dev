@@ -1,5 +1,6 @@
 #region References
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 #endregion
 
@@ -168,8 +169,109 @@ namespace Server.Network
 
 		public static readonly ICompressor Compressor;
 
+		//
+		// The decoding half. The shard only ever encodes, but the headless client
+		// has to read our own packets back, and one table with two directions is
+		// the only way the two cannot drift. `Scripts/../Compression` is not
+		// involved: this is the client-side stream format.
+		//
+
+		private static readonly int[] _decodeLeft = new int[8192];
+		private static readonly int[] _decodeRight = new int[8192];
+		private static readonly int[] _decodeSymbol = new int[8192];
+		private static int _decodeNodes;
+
+		// -2: no symbol, -1: the terminal code, 0..255: a byte
+		private const int NoSymbol = -2;
+		private const int Terminal = -1;
+
+		internal const int NoSymbolValue = NoSymbol;
+
+		internal static int DecodeLeft(int node) => _decodeLeft[node];
+
+		internal static int DecodeRight(int node) => _decodeRight[node];
+
+		internal static int DecodeSymbol(int node) => _decodeSymbol[node];
+
+		private static void BuildDecoder()
+		{
+			for (int i = 0; i < _decodeSymbol.Length; ++i)
+			{
+				_decodeSymbol[i] = NoSymbol;
+				_decodeLeft[i] = -1;
+				_decodeRight[i] = -1;
+			}
+
+			_decodeNodes = 1;
+
+			for (int symbol = 0; symbol < 256; ++symbol)
+			{
+				InsertCode(symbol, _huffmanTable[symbol << 1], _huffmanTable[(symbol << 1) + 1]);
+			}
+
+			// The encoder writes the terminal code from entry 0x200, then pads to a byte:
+			// four bits, 0xD. Spelled out here so a decoder never depends on the table
+			// having a spare pair at the end.
+			InsertCode(Terminal, 4, 0x0D);
+		}
+
+		private static void InsertCode(int symbol, int length, int value)
+		{
+			int node = 0;
+
+			// The encoder shifts each value in and writes the high bits first, so the
+			// code is read most significant bit first.
+			for (int bit = length - 1; bit >= 0; --bit)
+			{
+				bool one = ((value >> bit) & 1) != 0;
+				int next = one ? _decodeRight[node] : _decodeLeft[node];
+
+				if (next < 0)
+				{
+					if (_decodeNodes >= _decodeSymbol.Length)
+					{
+						throw new InvalidOperationException("Huffman decode tree is full.");
+					}
+
+					next = _decodeNodes++;
+
+					if (one)
+					{
+						_decodeRight[node] = next;
+					}
+					else
+					{
+						_decodeLeft[node] = next;
+					}
+				}
+
+				node = next;
+			}
+
+			_decodeSymbol[node] = symbol;
+		}
+
+		/// <summary>
+		///     Decodes one complete compressed region, the unit <see cref="Compress" />
+		///     writes. Returns the number of bytes written.
+		/// </summary>
+		public static int Decompress(byte[] input, int offset, int count, byte[] output, int outputOffset, int outputCapacity)
+		{
+			List<byte> plain = new List<byte>(count * 2);
+
+			new HuffmanDecoder().Feed(input, offset, count, plain);
+
+			int written = Math.Min(plain.Count, outputCapacity);
+
+			plain.CopyTo(0, output, outputOffset, written);
+
+			return written;
+		}
+
 		static Compression()
 		{
+			BuildDecoder();
+
 			if (Core.Unix)
 			{
 				if (Core.Is64Bit)
@@ -204,6 +306,61 @@ namespace Server.Network
 		public static ZLibError Unpack(byte[] dest, ref int destLength, byte[] source, int sourceLength)
 		{
 			return Compressor.Decompress(dest, ref destLength, source, sourceLength);
+		}
+	}
+
+	/// <summary>
+	///     A streaming decoder for the Huffman format <see cref="Compression.Compress" />
+	///     writes. A connection carries many regions, one per flush, each closed by a
+	///     terminal code and zero padding, so the decoder resets on the terminal and
+	///     carries on with the next byte.
+	/// </summary>
+	public sealed class HuffmanDecoder
+	{
+		private int _node;
+
+		public bool TerminalSeen { get; private set; }
+
+		public void Feed(byte[] input, int offset, int count, List<byte> output)
+		{
+			int end = offset + count;
+
+			for (int i = offset; i < end; ++i)
+			{
+				byte b = input[i];
+
+				for (int bit = 7; bit >= 0; --bit)
+				{
+					int child = ((b >> bit) & 1) == 0 ? Compression.DecodeLeft(_node) : Compression.DecodeRight(_node);
+
+					if (child < 0)
+					{
+						throw new InvalidOperationException("Huffman stream is corrupt: no code matches at bit " + bit + ".");
+					}
+
+					_node = child;
+
+					int symbol = Compression.DecodeSymbol(_node);
+
+					if (symbol == Compression.NoSymbolValue)
+					{
+						continue;
+					}
+
+					if (symbol >= 0)
+					{
+						output.Add((byte)symbol);
+						_node = 0;
+						continue;
+					}
+
+					// Terminal: the rest of this byte is padding.
+					_node = 0;
+					TerminalSeen = true;
+
+					break;
+				}
+			}
 		}
 	}
 

@@ -249,6 +249,13 @@ directory of every player character on the shard, with its full skills. See
 | --- | --- | --- |
 | `[Condemn` | Administrator | Then target a house sign. The house is condemned (made private, friends and co-owners cleared) and collapsed at once, through the same path the decay tick uses. The contents are packed into barrels, the fence goes up and the plot raffle starts. **Destructive:** the house is gone. Use it on a test house. |
 | `[IdocStage [time]` | Administrator | Then target a house sign. With no time the house moves one decay stage forward, and the use past In Danger of Collapsing collapses it. With a time such as `2h`, `45m` or `30s` the house goes to In Danger of Collapsing with that much time left and falls when it runs out. The command condemns the house and makes it decay even for an active owner. The countdown shows on mouse over. |
+| `[IdocDraw` | Administrator | Then target the Plot Broker's Ledger. The raffle draws at the next clock tick, at most a minute later, so the draw and the claim can be tested without waiting out the 24 to 48 hours. It refuses a ledger with no ticket, because a draw with no tickets releases the plot at once. |
+
+## Fun and effects
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[FlameText [word]` | GameMaster | Sends up pillars of flame three tiles north of you, spelling the word one letter at a time. With no word it spells NEXUSUO. Letters, digits, a space, a hyphen and a full stop, up to 12 characters. Nothing is damaged and nothing is spawned; the flames are an effect and go out on their own. |
 
 ## Cautions
 

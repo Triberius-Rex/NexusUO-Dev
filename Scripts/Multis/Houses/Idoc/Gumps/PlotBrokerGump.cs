@@ -54,7 +54,12 @@ namespace Server.Multis
             Row(y, "Size:", $"{ledger.Plot.Width} x {ledger.Plot.Height}");
             y += 20;
 
-            Row(y, "Time Remaining:", $"Lifespan: {Describe(ledger.SignupCloses)}");
+            // Before the draw the row counts to the draw; after it, to the end
+            // of the claim, which is the time the winner has left.
+            Row(
+                y,
+                "Time Remaining:",
+                ledger.Winner != null ? $"Claim: {Describe(ledger.ClaimUntil)}" : $"Lifespan: {Describe(ledger.SignupCloses)}");
             y += 30;
 
             Header(y, "-- Your Account --");

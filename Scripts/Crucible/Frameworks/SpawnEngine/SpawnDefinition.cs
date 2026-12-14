@@ -87,6 +87,74 @@ namespace Server.Engines.JsonSpawner
         public int TriggerRange { get; set; } = -1;
 
         //
+        // Scheduled spawn window.
+        //
+        // Scheduled false is "open all the time", which is every node
+        // written before the field existed. A scheduled node fills only
+        // between ScheduleStart and ScheduleEnd (UTC), so a dungeon can be
+        // open at night only. ScheduleRepeat moves the window forward by
+        // ScheduleRepeatHours when it closes; a one-off node deletes
+        // itself, its creatures and its marker instead. 0 for the period
+        // means the default daily one, so an unscheduled node keeps no
+        // period in the file.
+        //
+        // Every field is omitted when it holds its default, so the saved
+        // file of a node without a schedule does not change.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Scheduled { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public DateTime ScheduleStart { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public DateTime ScheduleEnd { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool ScheduleRepeat { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public double ScheduleRepeatHours { get; set; }
+
+        //
+        // The unit the period counts in: "hour", "day", "week",
+        // "month" or "year". Empty and "hour" both mean
+        // ScheduleRepeatHours is the whole answer, which is what every
+        // node written before the field existed holds, so an hours period
+        // may stay fractional (0.25 is a quarter of an hour).
+        //
+        // The calendar units read ScheduleRepeatCount instead, because a
+        // month is 28 to 31 days and a year is 365 or 366: adding 730
+        // hours walks the window off its day of the month, while adding a
+        // month keeps it.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public string ScheduleRepeatUnit { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ScheduleRepeatCount { get; set; }
+
+        //
+        // Date rule: the Nth weekday of a month, so "the 3rd Tuesday of
+        // every month" or "the 2nd weekend of November". It replaces the
+        // period while it is set, and it needs a repeating window: a
+        // one-off node derives nothing from it.
+        //
+        // Ordinal 0 means no rule. The weekday is a name (full or three
+        // letters, or "weekend" for Saturday) and is empty when there is
+        // no rule. Month 0 means every month. SpawnSchedule reads all
+        // three; see Documentation/Engineering/spawn-engine.md.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ScheduleRuleOrdinal { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public string ScheduleRuleWeekday { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int ScheduleRuleMonth { get; set; }
+
+        //
         // Shape version of this node. 0 is "written before the field
         // existed", which is every node predating it; the loader stamps
         // the current version after migrating.

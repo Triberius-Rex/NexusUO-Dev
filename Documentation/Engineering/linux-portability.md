@@ -140,11 +140,13 @@ table, the decisions and the verification.
 - **ARM64 built and ran, 2026-12-11.** A Raspberry Pi 5 (16 GB) built this tree with
   no source change and started the shard. `[BuildWorld` took 72.915 s there, 63.550 s
   of it `[CreateWorld`; the stages and the game-thread block are in
-  `spawn-engine.md`. The idle minutes after it read `100.0/s` at `cpu 2.15%` to
+  `spawn-engine.md`. An x64 Linux VPS ran the same pipeline in 38.373 s on
+  2026-12-13, so the board took 1.9 times longer overall and 2.67 times longer in
+  `[CreateWorld`; the two stages before the world build were longer on the VPS. The idle minutes after it read `100.0/s` at `cpu 2.15%` to
   `2.43%`, with timer 0.18 to 0.21 ms a pass and one quiet minute at 1.30%; the
   steady state is still cheaper than any Windows idle minute in `game-loop.md`. So the loop, the native library resolver and the `libz` path all
   work on ARM64, and that host has now read the `cpu` field that the x64 Linux host
-  still has not. Two loaded minutes there, `[CoreLoad 1000` held by the probe, read
+  still had not at the time. Two loaded minutes there, `[CoreLoad 1000` held by the probe, read
   `90.5/s` at `cpu 15.74%` and `88.1/s` at `cpu 17.72%`, with median 0.05 ms, p95
   0.45 and 0.35 ms, and timer work 1.27 then 1.62 ms a pass. So the creature cost is
   the same order as on the other two hosts, and the CPU needed no outside tool. The
@@ -167,7 +169,10 @@ table, the decisions and the verification.
   and Linux are read the same way and `top` and `ps` are no longer needed for the
   comparison. Observed on Windows: the field read `9.19%` for a minute whose
   external `TotalProcessorTime` delta over the same 59.97 s window read `9.2%`.
-  The x64 Linux host has not been read through it yet; that host needs a restart onto this build. Its lines still lack the field: a restarted process on 2026-12-11
+  The x64 Linux host read it for the first time on 2026-12-13: the minute that
+  held `[BuildWorld` printed `cpu 76.51%` for a 38.4 s stall, so the field reports
+  a stalled minute too (`spawn-engine.md`). The lines quoted below are older and
+  still lack it: a restarted process on 2026-12-11
   printed two loaded minutes after `[CoreLoad 1000` with no `cpu` value, so that
   host is running a binary older than this tree. External readings there are all
   that exist, and the clock question is settled: that host's shell prints EST

@@ -90,7 +90,8 @@ namespace Server.Multis
                 // doors are not packed into barrels.
                 if (item is BaseHouse || item is HouseSign || item is BaseAddon ||
                     item is BaseDoor || item is HouseTeleporter || item is IdocBarrel ||
-                    item is IdocFenceBarrel || item is IdocPlotLedger)
+                    item is IdocFenceBarrel || item is IdocPlotLedger ||
+                    item is IdocPlotLock)
                     continue;
 
                 if (IdocSettings.ShouldDelete(item))

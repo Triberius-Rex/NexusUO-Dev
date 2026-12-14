@@ -62,6 +62,10 @@ Systems documented so far:
 - `Documentation/Engineering/shard-feed.md`
 - `Documentation/Engineering/command-box.md`
 - `Documentation/Engineering/idoc.md`
+- `Documentation/Engineering/flame-text.md`
+- `Documentation/Engineering/camps.md`
+- `Documentation/Engineering/upstream-review.md`
+- `Documentation/Engineering/headless-client.md`
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

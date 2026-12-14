@@ -174,6 +174,17 @@ namespace Server.Engines.JsonSpawner
             }
 
             //
+            // Scheduled nodes have no event to wait for: a window opens
+            // and closes on the wall clock. The watcher is the clock, and
+            // the same idempotence rule as above applies to ResetAndReload.
+            //
+            if (_scheduleWatcher == null)
+            {
+                _scheduleWatcher = new ScheduleWatcher();
+                _scheduleWatcher.Start();
+            }
+
+            //
             // Taming has no event to subscribe to, so it is polled. Same
             // idempotence rule as the proximity and save watchers.
             //
@@ -814,6 +825,13 @@ namespace Server.Engines.JsonSpawner
         private const int ProximityScanSeconds = 2;
 
         //
+        // How often a scheduled node checks its window. Five seconds is
+        // well inside a minute-wide window and the scan only tests a flag
+        // on each node, so it does not walk the world.
+        //
+        private const int ScheduleScanSeconds = 5;
+
+        //
         // How often a tamed creature is noticed and released. Nothing
         // breaks if this is slow: the slot is freed a few seconds late
         // and the replacement waits on the node's own delay anyway. The
@@ -840,7 +858,18 @@ namespace Server.Engines.JsonSpawner
 
         private static TameWatcher _tameWatcher;
 
+        private static ScheduleWatcher _scheduleWatcher;
+
         private static string _lastSpawnError;
+
+        //
+        // Nodes whose repeat could not name a next window, so the scan
+        // says so once instead of every five seconds. A rule that asks
+        // for the 5th of a weekday in a month that never has one is the
+        // only way to reach this.
+        //
+        private static readonly HashSet<string> _stuckSchedules =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private static void FillPopulation(
             ActiveSpawnState state,
@@ -860,6 +889,18 @@ namespace Server.Engines.JsonSpawner
             SpawnEntry entry,
             bool singleRespawn)
         {
+            //
+            // A scheduled node fills only inside its window. This gate is
+            // the one place every fill passes: the initial reconcile, the
+            // web editor's respawn, the respawn queue and the proximity
+            // scan all reach here, so a closed node stays empty whichever
+            // path asks. A node without a window is always open.
+            //
+            if (!SpawnSchedule.IsOpen(state?.Definition, DateTime.UtcNow))
+            {
+                return;
+            }
+
             //
             // A node with a TotalCap is a pool, not one slot per entry, so
             // an entry cannot be filled on its own: the free slots belong
@@ -1582,6 +1623,158 @@ namespace Server.Engines.JsonSpawner
                         $"[JsonSpawner] Proximity scan failed: {ex.Message}");
                 }
             }
+        }
+
+        //
+        // One tick every few seconds over the nodes that carry a window.
+        // A node whose window is open tops itself up; a node whose window
+        // closed has its creatures removed, and either waits for the next
+        // window or deletes itself. The scan is a flag test per node, so
+        // the cost does not depend on the size of the node.
+        //
+        private sealed class ScheduleWatcher : Timer
+        {
+            public ScheduleWatcher()
+                : base(
+                    TimeSpan.FromSeconds(ScheduleScanSeconds),
+                    TimeSpan.FromSeconds(ScheduleScanSeconds))
+            {
+            }
+
+            protected override void OnTick()
+            {
+                try
+                {
+                    CheckSchedules();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        $"[JsonSpawner] Schedule scan failed: {ex.Message}");
+                }
+            }
+        }
+
+        private static void CheckSchedules()
+        {
+            DateTime now = DateTime.UtcNow;
+
+            List<string> expired = null;
+
+            foreach (var state in ActiveStates.Values.ToList())
+            {
+                SpawnDefinition def = state?.Definition;
+
+                if (!SpawnSchedule.HasWindow(def))
+                {
+                    continue;
+                }
+
+                if (SpawnSchedule.Expired(def, now))
+                {
+                    EndWindow(state);
+
+                    if (def.ScheduleRepeat)
+                    {
+                        if (!SpawnSchedule.Advance(def, now))
+                        {
+                            if (_stuckSchedules.Add(def.Id))
+                            {
+                                Console.WriteLine(
+                                    $"[JsonSpawner] {def.Id}: no next window for " +
+                                    $"{SpawnSchedule.PeriodText(def)}; the node stays closed. " +
+                                    "Fix the rule in the spawn manager.");
+                            }
+
+                            continue;
+                        }
+
+                        _stuckSchedules.Remove(def.Id);
+
+                        ForceSaveDatabase();
+
+                        Console.WriteLine(
+                            $"[JsonSpawner] {def.Id}: window closed; " +
+                            $"next window {def.ScheduleStart:u} to " +
+                            $"{def.ScheduleEnd:u} ({SpawnSchedule.PeriodText(def)}).");
+
+                        continue;
+                    }
+
+                    if (expired == null)
+                        expired = new List<string>();
+
+                    expired.Add(def.Id);
+
+                    continue;
+                }
+
+                if (!SpawnSchedule.IsOpen(def, now))
+                {
+                    continue;
+                }
+
+                foreach (SpawnEntry entry in def.SpawnEntries.ToList())
+                {
+                    FillPopulation(state, entry);
+                }
+            }
+
+            if (expired == null)
+            {
+                return;
+            }
+
+            //
+            // A one-off node is removed the same way the node panel
+            // removes one: DeleteNode first, then its world marker, so the
+            // proxy cannot recreate the definition on its next move.
+            //
+            foreach (string id in expired)
+            {
+                JsonSpawnerProxy proxy = GetProxy(id);
+
+                DeleteNode(id);
+
+                if (proxy != null && !proxy.Deleted)
+                {
+                    proxy.Delete();
+                }
+
+                Console.WriteLine(
+                    $"[JsonSpawner] {id}: one-off schedule expired; node deleted.");
+            }
+        }
+
+        //
+        // Take the creatures of a node out of the world without queueing
+        // their respawn: the window closed, so the node owes nothing until
+        // it opens again.
+        //
+        private static void EndWindow(ActiveSpawnState state)
+        {
+            if (state == null || state.Definition == null)
+            {
+                return;
+            }
+
+            foreach (var entity in state.LiveEntities.ToList())
+            {
+                RetireEntity(entity);
+            }
+
+            foreach (var kv in Ownership.Where(k => k.Value.State == state).ToList())
+            {
+                RetireEntity(kv.Key);
+            }
+
+            foreach (var entry in state.Definition.SpawnEntries)
+            {
+                entry.CurrentCount = 0;
+            }
+
+            RespawnQueue.RemoveAll(
+                r => r != null && r.SpawnState == state);
         }
 
         //
@@ -2685,6 +2878,16 @@ namespace Server.Engines.JsonSpawner
                     : new List<Point3D>(source.Route),
                 RoutePatrol = source.RoutePatrol,
                 TriggerRange = source.TriggerRange,
+                Scheduled = source.Scheduled,
+                ScheduleStart = source.ScheduleStart,
+                ScheduleEnd = source.ScheduleEnd,
+                ScheduleRepeat = source.ScheduleRepeat,
+                ScheduleRepeatHours = source.ScheduleRepeatHours,
+                ScheduleRepeatUnit = source.ScheduleRepeatUnit,
+                ScheduleRepeatCount = source.ScheduleRepeatCount,
+                ScheduleRuleOrdinal = source.ScheduleRuleOrdinal,
+                ScheduleRuleWeekday = source.ScheduleRuleWeekday,
+                ScheduleRuleMonth = source.ScheduleRuleMonth,
                 SchemaVersion = source.SchemaVersion,
                 SpawnEntries = new List<SpawnEntry>(),
                 TierAdvancementKills = source.TierAdvancementKills == null
@@ -4201,13 +4404,14 @@ namespace Server.Engines.JsonSpawner
                         $"[JsonSpawner] Respawned {entry.TemplateName} " +
                         $"x{gained} on node {state.Definition?.Id} ({figure})");
                 }
-                else
-                {
-                    Console.WriteLine(
-                        $"[JsonSpawner] Respawn failed for " +
-                        $"{entry.TemplateName} on node " +
-                        $"{state.Definition?.Id}");
-                }
+                //
+                // Nothing is printed when nothing was gained. A fill that
+                // tried and placed nothing already says why on its own
+                // line, with the attempt count and the last error. A fill
+                // refused because the window closed, or because the slot
+                // was refilled while this one waited, is not a failure at
+                // all, so a second line would be wrong as well as noisy.
+                //
             }
 
             //

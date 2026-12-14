@@ -52,6 +52,9 @@ tooltip: you cannot tell how full it is until it breaks. If several players hit
 the same barrel, the contents are split between them by how much damage each
 one did.
 
+If the house held nothing, no barrel of loot appears. The plot then has only the
+fence and the ledger.
+
 Magic, weapons and skills do not help or hurt. The barrel ignores them.
 
 ## The plot raffle
@@ -82,11 +85,16 @@ sign-ups close.
   price of the next ticket and a quantity field. **Buy** asks you to confirm the
   gold before it is taken. **Information** explains the rules.
 - While the raffle runs, nobody can place a house on the plot. One winner is
-  drawn. From then the winner's account may place a house there for three days,
-  and everyone else is still blocked. The winner also claims the plot by using
-  the ledger again.
-- If the winner does not claim in three days, or if nobody bought a ticket, the
-  plot stays blocked for 24 hours and then opens for anyone to place.
+  drawn. The three days start at that moment, not at the claim, and from then
+  only the winner's account may place a house there.
+- The winner claims the plot by using the ledger again. The claim makes the
+  ledger remove itself at once, and the plot stays closed to everyone else for
+  the rest of the three days. The message tells the winner how much time is
+  left and the moment the claim ends. The ledger window shows the same time in
+  its **Time Remaining** row.
+- If the winner never claims, or nobody bought a ticket, the plot stays blocked
+  for 24 hours and then opens for anyone to place. A claim without a house in
+  the three days ends the same way: 24 hours closed, then open.
 
 ## The Trade Minister
 
@@ -111,7 +119,8 @@ The settings live in `Config/Idoc.cfg`. The file is commented throughout.
   `1.15` means each ticket costs 15 percent more than the one before.
 - `Idoc.Raffle.MinHours` and `MaxHours` set the raffle length.
 - `Idoc.FenceHours` sets how long the barrel fence stays. `Idoc.FenceArmMinutes`
-  sets how long a fence barrel cannot be broken after the collapse.
+  sets how long a fence barrel cannot be broken after the collapse. A restart
+  does not start these times again: each barrel keeps the time that is left.
 - A changed key takes effect after a restart. The shard prints a
   `Config: Warning, using default value for ...` line for a key it cannot find,
   which tells you the name is wrong.
@@ -123,6 +132,13 @@ of a house you can afford to lose. The house is condemned and collapses at
 once: the barrels appear, the fence goes up, and The Plot Brokers Ledger starts
 the raffle. The command needs Administrator access or higher, and the house is
 deleted, so use a test house.
+
+To see a draw without waiting a day, buy a ticket at the ledger first, then type
+`[IdocDraw` and target the ledger. The raffle ends at the next clock tick, at
+most a minute later, and the winner is told. With no ticket bought the command
+refuses, because a draw with no tickets would release the plot at once. The
+command needs Administrator access. The claim deletes the ledger, so testing
+again takes a new collapse.
 
 ### Stepping the decay stages
 

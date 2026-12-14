@@ -17,6 +17,9 @@ because the pathfinding and the in-game surface are a system of their own.
 | `Scripts/Crucible/Frameworks/SpawnEngine/SpawnEntry.cs` | One creature/item template inside a node |
 | `Scripts/Crucible/Frameworks/SpawnEngine/ActiveSpawnState.cs` | Per-node runtime state: tier progress, live entities, fill health |
 | `Scripts/Crucible/Frameworks/SpawnEngine/TileValidator.cs` | Spawn tile choice, surface cache and spawn position cache |
+| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerControlGump.cs` | The node panel the proxy opens: delays, radius, node total, entries, and the Scheduled box |
+| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerScheduleGump.cs` | The schedule window editor behind that box |
+| `Scripts/Crucible/Frameworks/SpawnEngine/SpawnSchedule.cs` | The window arithmetic: open, expired, repeat period, advance, parse and describe |
 | `Scripts/Crucible/Frameworks/SpawnEngine/SpawnerHooks.cs` | `ISpawnerHook` / `SpawnerHooks`, the per-`Kind` extension surface |
 | `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAttachement.cs` | Ownership attachment placed on spawned entities |
 | `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerCommands.cs` | `[AddJsonSpawn`, `[JsonReload`, `[JsonSave`, `[JsonResetNode`, `[SpawnAudit` |
@@ -403,16 +406,22 @@ hand-edited definitions on a running shard.
 `[BuildWorld` is the long one, and it holds the game thread for its whole duration.
 The command prints a report when it finishes:
 
-| Stage | Raspberry Pi 5 (16 GB), 2026-12-11 |
-| --- | --- |
-| XML migration | 1.763 s |
-| JSON reload | 7.601 s |
-| `[CreateWorld nogump` | 63.550 s |
-| Ownership rebuild | 0.049 ms |
-| Population validation | 0.032 ms |
-| **Total** | **72.915 s** |
+| Stage | Raspberry Pi 5 (16 GB), ARM64, 2026-12-11 | x64 Linux VPS, 2026-12-13 |
+| --- | --- | --- |
+| XML migration | 1.763 s | 2.569 s |
+| JSON reload | 7.601 s | 12.000 s |
+| `[CreateWorld nogump` | 63.550 s | 23.802 s |
+| Ownership rebuild | 0.049 ms | 0.066 ms |
+| Population validation | 0.032 ms | 0.046 ms |
+| **Total** | **72.915 s** | **38.373 s** |
 
-The world build is 87 % of the time. The `[Core]` minute that held the run read
+On the board the world build is 87 % of the time; on the x64 Linux host it is 62 %.
+`[CreateWorld` is the whole of the difference: 23.802 s against 63.550 s, so 2.67
+times faster. The other two stages were longer on the VPS, `Json Reload` by 4.4 s
+and `XML Migration` by 0.8 s. The two runs are different hosts on different days,
+so read the table as a comparison of the hosts and not of one content set.
+
+The `[Core]` minute that held the board run read
 `95 passes in 73.9 s (1.3/s); work median 0.05 ms, p95 0.05 ms, worst 72918.73 ms;
 cpu 111.14%; delta 0.00, timer 0.00, pump 767.57, flush 0.00, web 0.00 ms/pass;
 gc 15/5`. A worst pass of 72,918.73 ms beside a total of 72.915 s says the pipeline
@@ -421,13 +430,27 @@ handled in `MessagePump.Slice`. The other 94 passes in that window are the loop
 getting control before and after the command. The process read 111.14 % of one core
 over the window, so GC and the world work used other threads as well.
 
+The x64 Linux minute has the same shape: `2493 passes in 63.3 s (39.4/s); work median
+0.15 ms, p95 0.25 ms, worst 38374.72 ms; cpu 76.51%; delta 0.11, timer 0.07, pump
+15.40, flush 0.00, web 0.00 ms/pass; gc 15/5`. `pump` at 15.40 ms a pass over 2,493
+passes is 38,392 ms, and the worst pass is 38,374.72 ms beside a total of 38.373 s,
+so the pipeline again ran inside one pass. The 39.4/s rate is that stall alone: the
+other 2,492 passes share the remaining 24.9 s, which is 10 ms each.
+
+**The stall stays (decision, 2026-12-13).** `[BuildWorld` keeps running in one pass.
+It is a setup step: the world it builds is the thing players need, so there is
+nothing to freeze until it has run. Slicing it across timer pulses would add stage
+state to a pipeline that runs once per world, and the report would have to be
+reassembled from several passes. That trade is not worth 38 s on a fresh shard.
+
 **Two stages are stubs.** `Ownership Rebuild` and `Population Validation` call an
 empty action in `BuildWorld.cs`, so their figures are the wrapper's own overhead and
 not a rebuild. A 0.049 ms reading is not a fast rebuild.
 
-No stage is architecture-specific, and the pipeline takes no shortcuts on ARM64; the
-stages are the same code. No x64 timing exists for comparison, so "slower" is an
-impression on the board for now, not a measured ratio.
+No stage is architecture-specific, and the pipeline takes no shortcuts on either
+host; the stages are the same code. The x64 Linux run above is the first x64 figure,
+so the board's 1.9 times longer total is now a measured ratio between two hosts at
+one tree state each, still not a benchmark of one stage in isolation.
 
 ## Population audit
 
@@ -1060,6 +1083,366 @@ firing it while nobody is close.
 
 The four Twisted Weald triggers are the nodes that need this; see [XML
 retirement](#xml-retirement).
+
+## Scheduled spawn windows
+
+A node can be limited to a wall-clock window. It fills only between a start and
+an end, it either repeats that window or deletes itself when the window ends, and
+a node without a window behaves exactly as it did before.
+
+### The data
+
+`SpawnDefinition` carries ten fields: `Scheduled`, `ScheduleStart`,
+`ScheduleEnd` (UTC), `ScheduleRepeat`, `ScheduleRepeatHours`,
+`ScheduleRepeatUnit`, `ScheduleRepeatCount`, `ScheduleRuleOrdinal`,
+`ScheduleRuleWeekday` and `ScheduleRuleMonth`. Each one is marked
+`[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]`, so a node
+without a schedule writes nothing new to `Spawns/all_spawns.json` and the 6,539
+nodes that exist now stay byte-identical on the first save after this build.
+`ScheduleRepeatHours` of 0 means the daily default, which is why an unscheduled
+node keeps no period. `CopyNode` and `HandleApplySettings` copy all ten.
+
+`SpawnSchedule` holds the arithmetic and nothing else: `HasWindow`, `IsOpen`,
+`Expired`, `PeriodHours`, `UnitText`, `NormalizeUnit`, `RepeatCount`, `HasRule`,
+`PeriodText`, `RuleText`, `Advance`, `TryParse`, `TryParseOrdinal`,
+`TryParseWeekday`, `TryParseMonth`, `OrdinalText`, `DayName`, `Describe` and
+`Status`. Times are stored in UTC and shown to the operator in local time; the
+editor accepts `yyyy-MM-dd HH:mm`.
+
+### The gate
+
+`FillPopulation` returns early when `SpawnSchedule.IsOpen` is false for the
+node. Every fill path reaches that method - `ReconcileWorld` at boot,
+`RespawnNode` from the web editor, the respawn queue and the proximity scan - so
+a closed node stays empty whichever path asks. A node with no window is open, so
+nothing outside this feature changes.
+
+### The clock
+
+Filling is event-driven, so a window needs its own clock. `ScheduleWatcher` runs
+every 5 s (`ScheduleScanSeconds`) and `CheckSchedules` looks only at nodes whose
+`HasWindow` is true:
+
+- **open:** top up each entry through `FillPopulation`, the same way
+  `ProximityWatcher` does;
+- **closed, repeating:** `EndWindow` retires the creatures and drops their queued
+  respawns, `Advance` moves the window forward by whole periods until it ends
+after now, and the database is queued for saving;
+- **closed, one-off:** the id is collected and, after the scan, `DeleteNode`
+  removes the definition, the state, the entities and the ownership records, then
+  the proxy is deleted so `EnsureDefinitionExists` cannot recreate the node on
+  its next move.
+
+`EndWindow` retires through `RetireEntity`, the same call Force Respawn uses, so
+the delete hook does not read the removal as a looted spawn and queue a
+replacement behind it.
+
+### Repeat units and date rules
+
+A window repeats in one of three ways, and `Advance` picks the first that
+applies:
+
+1. **A date rule.** `ScheduleRuleOrdinal` 1 to 5, `ScheduleRuleWeekday` (a name,
+   or `weekend` for Saturday) and `ScheduleRuleMonth` 0 to 12, where 0 is every
+   month. `HasRule` is true only when the node is scheduled, repeating, the
+   ordinal is 1 to 5 and the weekday parses. The next window is the next Nth
+   weekday of a matching month, at the same local time of day and with the same
+   length. The month walk starts at the month the current window is in, so a rule
+   that names a month waits for that month, and a month with no fifth weekday is
+   skipped. `2 / weekend / november` is therefore the second Saturday of
+   November; the window's own length decides whether that is a day or the whole
+   weekend.
+2. **A calendar unit.** `ScheduleRepeatUnit` of `day`, `week`, `month` or `year`
+   with `ScheduleRepeatCount` 1 or more. `AdvanceByCalendar` steps in local time
+   with `AddDays`, `AddMonths` or `AddYears`, so 20:00 stays 20:00 across a
+   daylight-saving change and a monthly window keeps its day of the month.
+3. **Hours.** `ScheduleRepeatUnit` empty or `hour`, where `ScheduleRepeatHours`
+   (a `double`) is the whole answer and may be fractional. This is the original
+   path and the shape every node written before the fields existed holds.
+
+`Advance` moves a window by whole units until its end is after now, so a shard
+that was down for a year comes back inside the current window instead of a year
+behind. When no next window exists - a 5th weekday in 240 months of a named month
+is the only way - `CheckSchedules` says so once (`_stuckSchedules`), leaves the
+node closed and does not print again.
+
+Rejected: nominal 168, 730 and 8760 hours for weekly, monthly and yearly. A month
+is 28 to 31 days and a year is 365 or 366, so an hourly period slides a window off
+its day of the month and off its time of day across a daylight-saving change.
+Also rejected: a rule and a period kept together on one node. A rule decides
+every window after the first, so the two editors clear the period when a rule is
+set, and `HasRule` wins in `Advance` if a hand-edited file holds both.
+
+### The panel
+
+The node panel (`JsonSpawnerControlGump`, opened from the proxy) carries
+`Scheduled Spawn:` beside the Progressive row. The box is a button drawn on the
+check art (ids 9721/9723), not a gump switch: a switch only answers on a button
+press, and pressing this one must open the editor. It shows a tick when the node
+has a window, and the label beside it reads `no window`, `opens ...`, `until ...`
+or `closed ...`, in green while open, yellow while waiting and white when there
+is no window.
+
+Pressing it opens `JsonSpawnerScheduleGump`: a start and an end in local time, a
+Repeat switch, a number with five unit radios (`hour`, `day`, `week`, `month`,
+`year`), and a rule row of three text entries - ordinal, weekday and month -
+reads as "the 3rd Tuesday of every month" and, with a month, "the 2nd weekend of
+November". Weekday and month take names, so `tue` and `nov` work. The gump says
+what it accepts on its face rather than in a help page.
+
+Save Window writes the ten fields, calls `ReconcileNode` so a window that is open
+now fills at once, and queues a save. A rule ticked with Repeat off switches
+Repeat on and says so, because a rule only means something to a window that comes
+back; the period is then not stored beside the rule. Turn Off clears all ten
+fields. A one-off window needs no second step: the watcher deletes the node at
+the end.
+
+`HandleApplySettings` carries the ten fields into the definition it rebuilds.
+Without that, Apply Config Settings would unschedule the node it had just edited.
+
+### The web page
+
+The node editor at `/spawn-manager` shows and edits the same ten settings.
+`NodeDetail` carries `Scheduled`, `ScheduleStart`, `ScheduleEnd`,
+`ScheduleRepeat`, `ScheduleRepeatHours`, `ScheduleRepeatUnit`,
+`ScheduleRepeatCount`, `ScheduleRuleOrdinal`, `ScheduleRuleWeekday` and
+`ScheduleRuleMonth`; the two dates are strings in the shape
+`yyyy-MM-ddTHH:mm:ssZ`, formatted by `UtcText`, and parsed on save by
+`TryParseUtc` with `AdjustToUniversal | AssumeUniversal`. Strings rather than
+`DateTime` because a browser date has no zone: an ISO value with a `Z` is the
+only shape that cannot be read back as local time on the server.
+
+The period box holds hours on an hours window and a count of units on a calendar
+one, so `setSchedulePeriodLabel` swaps the label and the `min`/`step` with the
+unit. Three selects carry the rule; picking an ordinal ticks Repeat, and the
+weekday and month selects stay disabled until there is one.
+
+The select values are fixed, and the shard stores the weekday text exactly as it
+was typed into the gump, so a node can hold `Sunday`, `sun`, `0` or `weekend`.
+Setting a select to a value that none of its options carry leaves it with
+nothing selected, and `options[selectedIndex]` is then `undefined`, which threw
+`Cannot read properties of undefined (reading 'text')` on every open of such a
+node. `scheduleUnitValue`, `scheduleOrdinalValue`, `scheduleWeekdayValue` and
+`scheduleMonthValue` map the stored text onto the option values on load, the
+same way `SpawnSchedule.TryParseWeekday`, `TryParseOrdinal` and `TryParseMonth`
+read it on the server, and `selectText` returns an empty string instead of
+throwing if a select is ever empty again.
+
+`SaveNode` validates the window before it touches the definition: both dates must
+parse, the end must be after the start, a rule needs an ordinal of 1 to 5, a
+weekday it can read and a month of 0 to 12, and a period is either a number of
+hours above 0 or a whole count of 1 or more in the chosen unit. It then sets the
+ten fields, or resets them to their defaults when the node is not scheduled. The
+page sends local time from its `datetime-local` inputs and converts both ways in
+`localInputValue` and `toLocalInput`, so the operator never sees UTC.
+
+The map uses the same data: `NodeSummary` carries `Scheduled` and `ScheduleOpen`,
+so a scheduled pin is gold when open and dim gold while it waits.
+
+### Decisions
+
+- **A window on the node, not an event scheduler.** The node already owns its
+  population, its delays and its save path, so a window is five fields and a
+  gate. Rejected: a separate job list with its own persistence, which would be a
+  second way to say "spawn this here".
+- **UTC in the file, local in the editor.** A window set before a restart or a
+  host move stays the same moment in the world. Rejected: storing local time,
+  which silently moves every window when the machine changes time zone.
+- **A repeating node clears its creatures when the window closes.** Otherwise the
+  window is only a fill gate and the "event" never ends in the world. Rejected:
+  leaving them, which makes a nightly window carry yesterday's population into
+  tonight.
+- **A one-off node deletes itself, its creatures and its proxy.** That is what
+  "self-delete after it expires" means for a node whose proxy is its only visible
+  part. Rejected: keeping the definition and the proxy with the window in the
+  past, which leaves an invisible dead node that the web list still shows.
+- **Fields omitted when default.** A new field that is written on every node
+  would put a line in 6,539 records and bury the actual edit in the diff.
+  Rejected: always writing the fields for the simpler serializer setup.
+- **One scan for all scheduled nodes.** The cost is a boolean test per node every
+  5 s, not a timer per node. Rejected: a timer per scheduled node, which is
+  another object to save and leak.
+
+### Verification
+
+- **Built, 2026-12-13.** `dotnet build NexusUO.sln --no-incremental -v q` is 0
+  warnings, 0 errors after a `shutdown.request` stop.
+- **The web page parses, 2026-12-13.** The two inline script blocks of
+  `spawn-manager.html` pass a Bun parse, and the build is clean with the page's API
+  change in place.
+- **A one-off window ran and took the node with it, 2026-12-13.** The operator set
+  a window in game and reported that, at the end of its duration, the node deleted
+  itself along with its spawn and its creatures. That is the one-off path through
+  `CheckSchedules` and `RemoveNode`, and the part that has to be clean: no orphaned
+  creatures and no proxy left on the ground.
+- **A node without a window kept running through that expiry.** A second proxy,
+  scheduled by the same test but with no end time, went on spawning as before, so
+  the watcher did not touch a node it did not own.
+- **A repeat window rolled over, 2026-12-13 at 18:30 local.** Two nodes, one of
+  each kind, were made on the web page at 18:15 with the same 15-minute window; the
+  repeating one used a 1-hour period. At 18:30 the one-off deleted itself, and the
+  repeat node shut off and its creatures went away. The console recorded
+  `f5d63ac2-…: window closed; next window 2026-12-14 00:15:00Z to 2026-12-14
+  00:30:00Z.` and `31ecba34-…: one-off schedule expired; node deleted.`
+- **The flush wrote the new window.** Reading `Spawns/all_spawns.json` after the
+  close showed one scheduled node left, `f5d63ac2-…`, with
+  `ScheduleStart 2026-12-14T00:15:00Z`, `ScheduleEnd 2026-12-14T00:30:00Z`,
+  `ScheduleRepeat true`, `ScheduleRepeatHours 1`, and the one-off node gone from the
+  file. The same read showed the web save had written the other four keys: the
+  one-off node carried `Scheduled`, `ScheduleStart` and `ScheduleEnd` and omitted
+  `ScheduleRepeat` and `ScheduleRepeatHours`, which is the
+  `WhenWritingDefault` behaviour.
+- **The second close rolled over on its own, 2026-12-14 at 19:30 local.** The same
+  node closed again and the console recorded
+  `f5d63ac2-…: window closed; next window 2026-12-14 01:15:00Z to 2026-12-14
+  01:30:00Z.`, with no failed fill and no abandoned node. So `Advance` keeps the
+  period across cycles without drift, and the window the previous close wrote is
+  the one the watcher then closed.
+- **The reopen ran, 2026-12-14 at 19:15 local.** The operator watched the node come
+  back: the creatures appeared when the window opened and went away at 19:30, so a
+  repeating window fills again after the close cleared it. That closes the loop on
+  `EndWindow` + `Advance` + the fill gate; the empty 45 minutes between windows are
+  the 1-hour period, not a fault.
+- **The console cannot show a reopen.** `CheckSchedules` fills a node whose window
+  is open without a line, because a resown fill already runs through
+  `CrucibleLog.Detail` and is off by default. Only a closed window, a failed fill
+  and an abandoned node print. Proof of a refill therefore needs `[CrucibleVerbose
+  on]` before the window,   `[SpawnCount <id>` during it, or a look in game.
+- **Repeat units and date rules built, 2026-12-14.** `dotnet build NexusUO.sln
+  --no-incremental -v q` is 0 warnings, 0 errors after a `shutdown.request` stop,
+  and the two inline script blocks of `spawn-manager.html` pass a Bun parse.
+- **The rule arithmetic ran, 2026-12-14.** Three test nodes with windows already
+  in the past were written into `Spawns/all_spawns.json` and the shard was started,
+  so `CheckSchedules` had to advance each one at boot. The console read:
+
+  ```
+  [JsonSpawner] test-rule-3rd-tuesday: window closed; next window 2026-12-16 00:00:00Z to 2026-12-16 02:00:00Z (3rd Tuesday of every month).
+  [JsonSpawner] test-rule-5th-friday-jan: window closed; next window 2027-01-30 01:00:00Z to 2027-01-30 03:00:00Z (5th Friday of January).
+  [JsonSpawner] test-unit-2-weeks: window closed; next window 2026-12-15 00:00:00Z to 2026-12-15 02:00:00Z (every 2 weeks).
+  ```
+
+  Each result is the one the calendar gives. The first is the 3rd Tuesday of
+  December at 19:00 local (EST). The second is 29 January 2027, the first fifth
+  Friday after the authored window, at 20:00 local - the authored time was 20:00
+  EDT, and it stayed 20:00 across the change to EST, which is the point of the
+  local-time step. The third is exactly 14 days later at the same local time. The
+  flush wrote the first node back with `ScheduleStart 2026-12-16T00:00:00Z` and its
+  rule fields intact. The three test nodes were then removed and the file returned
+  to 6,539 nodes.
+- **The editor crash fixed, 2026-12-14.** `Spawns/all_spawns.json` holds one node
+  with a rule, `ScheduleRuleOrdinal 2` and `ScheduleRuleWeekday "Sunday"`. The
+  weekday picker holds `sunday`, not `Sunday`, so the option list matched nothing
+  and the hint line threw before the editor showed. The mapping functions and
+  `scheduleRepeatText` were run under Bun against the picker values of the page with
+  the stored text, and the second script block of `spawn-manager.html` passes a Bun
+  parse. The operator then opened the node in the page, on 2026-12-14, and reported
+  that the editor works. I did not watch that: `/spawn-manager` answers 302 without
+  a signed-in game account, so the page itself was never in front of me.
+- **A window set in the page ran, 2026-12-14.** On the operator's report, a node
+  given a start and an end on the page stayed empty until its window and filled when
+  the window opened. Between them the page and the window gate are confirmed at
+  runtime by the person using them.
+- **Not verified at runtime:** the gump as an operator uses it, the refusal paths of
+  `SaveNode`, and a rule the page wrote itself. The rule arithmetic is the part that
+  ran on my side.
+- **An independent audit re-ran the arithmetic, 2026-12-14.** A cold read of the
+  staged set copied `SpawnSchedule.cs` into a net8 console project with a stub
+  `SpawnDefinition` and ran the same cases plus more: `2` / `weekend` / `november`
+  gives 13 November 2027 at 20:00–22:00, the 2nd Saturday of November, which is the
+  reading the decision below intends; `5` / `friday` / `february` gives 29 February
+  2036; `1` / `monday` with no month gives 4 January 2027; a window in the future
+  does not move; an open window reports open and not expired; a rule with Repeat
+  off reads `once`, not a rule. The page helpers were run again under Bun with the
+  same results as the bullet above, plus a junk rule that stays valid and does not
+  throw. The audit also found three page and editor faults and the `Respawn failed`
+  noise line. All four were corrected later the same day; see the bullet below and
+  the entries under Known gaps.
+- **The audit faults corrected, 2026-12-14.** `dotnet build NexusUO.sln
+  --no-incremental -v q` is 0 warnings, 0 errors after a `shutdown.request` stop,
+  and both inline script blocks of `spawn-manager.html` pass a Bun parse. The
+  changes: `saveNode` treats the Repeat tick as the only switch and clears the rule
+  with it; `setScheduleEnabled` disables the unit and period beside a rule; the gump
+  opens its Every box empty beside a rule, skips the period check there and says when
+  a typed number was ignored; the gump and the page both say the typed window runs
+  before the rule; the false `Respawn failed` branch is deleted. The same audit ran
+  the page's own payload block under Bun in five states - rule with Repeat on, rule
+  with Repeat off, a two-week period, a cleared rule, and Scheduled off - and read
+  back `repeat:false, ordinal:0, weekday:"", month:0` for the unticked rule, which is
+  the state the fix intends. Not run: no operator opened either editor after the
+  change, so the new sentence, the greyed period box, the empty gump box and the
+  gump's new label are unseen, and the deleted branch was not watched through a real
+  window close. What is proven is the build, the parse and the payload, not the
+  screen.
+
+### Known gaps
+
+- The map pin and the editor show the window, but the node list has no text
+  column for it: the state is a pin colour and the editor fields.
+- The in-game panel and the web page both write the whole definition, so the last
+  save wins. Editing the window in one and pressing Save in the other after it
+  overwrites the first, the same as every other node setting.
+- A node whose one-off window passed while the shard was down deletes at the first
+  scan after start, which is up to 5 s late, not at the moment it passed.
+- A repeating node skips the windows it missed while the shard was down; it comes
+  back inside the current one, not at the start of the next.
+- Setting a window on a node that is an invasion node is allowed and has no
+  special meaning: the route is unchanged and the window only gates the fill.
+- A respawn queued just before the window closes fires once the gate is shut and
+  logs `[JsonSpawner] Respawn failed for <template> on node <id>`. The fill is
+  correctly refused and the failure counter is untouched — the gate returns before
+  it — so the line is noise, not a fault. It should be suppressed when the node's
+  window is closed.
+- A rule names a weekday, not a weekend. `weekend` in the weekday box counts
+  Saturdays, so "the 2nd weekend of November" is the second Saturday of November
+  and the window's own length decides whether it lasts a day or two. Rejected:
+  a rule that stretches itself to 48 hours, because then the end the operator typed
+  would be overruled by the choice of weekday.
+- The gump has no preset buttons. The unit radios are the preset: `day` + 1 is
+  daily, `week` + 1 weekly, `month` + 1 monthly, `year` + 1 yearly, and the number
+  beside the unit is the "every 2 weeks" case. Rejected: a separate preset picker
+  that sets the radios, which is the same click twice.
+- **The Repeat tick is the only switch on the page, fixed 2026-12-14.** The page
+  used to send `scheduleRepeat: fScheduled.checked && (fScheduleRepeat.checked ||
+  fScheduleRuleOrdinal.value !== "0")`, so a rule kept the window repeating after
+  the tick went off, while the hint line already said "one-off: the node deletes
+  itself at the end". `saveNode` now reads the tick alone into `repeating`, sends
+  `scheduleRepeat: repeating`, and zeroes `scheduleRuleOrdinal`,
+  `scheduleRuleWeekday` and `scheduleRuleMonth` unless `ruled` holds. Unticking
+  Repeat therefore clears the rule, which is what the line under the dates says.
+- **The period is unusable beside a rule, fixed 2026-12-14.** `setScheduleEnabled`
+  disabled the unit and the period on `repeating` only, so `every 3 h` could be
+  typed under `3rd Tuesday` and `SaveNode` threw the number away. Both now disable
+  on `!repeating || ruled`, because a rule sets the gap itself. The gump has no
+  disabled state, so `JsonSpawnerScheduleGump` does the other half: `PeriodValue`
+  returns empty while `ScheduleRuleOrdinal > 0`, so the box does not show a period
+  that is not in force; `OnResponse` reads the rule box before the period and skips
+  the period check when it holds text, so a rule node saves with an empty Every box;
+  and a number typed beside a rule earns "The date rule sets the gap, so the Every
+  box was ignored." Because the box opens empty on a rule node, clearing the rule
+  meets an empty Every box, so the refusal there reads "A repeating window needs a
+  period: type a number in Every. A rule needs no period." and the label above the
+  rule boxes says the Every box is ignored beside one. A rule of each kind has still
+  not been saved from the gump by an operator.
+- **The rule never moves the window you typed, and both editors now say so.**
+  `Advance` steps from the authored start, so a node starting on a Friday at 20:00
+  with a `3rd Tuesday` rule runs that Friday window first and only then moves to
+  Tuesdays. The gump prints "The window above runs first; after it the rule picks
+  each window." above its buttons, and the page appends the same sentence to its
+  hint line while a rule is set. Rejected: snapping the authored start to the rule
+  on save, which would silently move a window the operator typed.
+- **The false respawn failure line is gone, fixed 2026-12-14.** A respawn queued
+  just before the window closes used to log `[JsonSpawner] Respawn failed for
+  <template> on node <id>` after the gate shut. Guarding it on `SpawnSchedule.IsOpen`
+  was not enough: `FillPopulation` also returns nothing when the slot was already
+  refilled while the respawn waited, and that is not a failure either. The branch is
+  deleted. A fill that tries and places nothing already prints its own line with the
+  attempt count and `_lastSpawnError`, so nothing is lost.
+- **Next: one source of truth for the rule.** The page repeats the server grammar
+  in `scheduleUnitValue`, `scheduleOrdinalValue`, `scheduleWeekdayValue`,
+  `scheduleMonthValue`, `selectText` and `scheduleRepeatText`; the 2026-12-14 crash
+  was that copy drifting. `NodeDetail` should send canonical rule values and the
+  repeat text, and the page should stop parsing and formatting. That removes
+  roughly 60 lines from the page. It is a design change, not a fault.
 
 ## Schema version
 

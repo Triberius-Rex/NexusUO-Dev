@@ -41,6 +41,7 @@ The matrix opens on the node and shows the node's own settings at the top.
 | Home Range | How far a creature may wander from the tile it spawned on. |
 | Node Total | The most the node holds at once. 0 keeps one per entry, which is the old behaviour. A number turns the node into a pool: that many alive, chosen from the entries by their Weight. |
 | Relative | Tick it to add Spawn Radius on top of Home Range, so the creature roams the spawn circle plus the range instead of the range alone. |
+| Scheduled Spawn | Tick it to make the node fill only between a start and an end. Pressing the box opens the window editor. See "Scheduled nodes" below. |
 
 When Progressive Mode is ticked, two lines appear beside it: `Tier X of N` and
 `Tier X: p/r kills`, so you can see how far the node has got without opening
@@ -151,6 +152,89 @@ the node's creatures, not to the template: the same creature tamed elsewhere is
 still tamable. It is not retroactive - a creature tamed before the node was made
 progressive stays tamed.
 
+## Scheduled nodes
+
+A scheduled node fills only inside a window, so a dungeon can be open at night
+only. Tick the `Scheduled Spawn` box on the node panel to open the editor.
+
+| Field | What it does |
+| --- | --- |
+| Start / End | When the window opens and closes, in your own local time, as `yyyy-MM-dd HH:mm`. |
+| Repeat this window | When ticked, the window comes back. When not ticked, the node deletes itself at the end. |
+| Every ... + unit | How often a repeating window comes back. Pick `hour`, `day`, `week`, `month` or `year`, and put the number in the box: `1` with `week` is weekly, `2` with `week` is every other week. An hours number may be a fraction, so `0.25` is a quarter of an hour. |
+| Rule, weekday, month | Optional. Instead of a period, the window comes back on the Nth weekday of a month: `3` / `tuesday` / empty is the 3rd Tuesday of every month, and `2` / `weekend` / `november` is the 2nd Saturday of November. Weekday and month take any part of the name, such as `tue` or `nov`. |
+
+A date rule needs a repeating window, so picking a rule turns Repeat on. A rule
+sets the gap itself: the period is not used beside it, and neither editor saves
+one. On the web page the **Repeat every** box and the unit picker are greyed out
+while a rule is picked. In the gump the Every box opens empty beside a rule, and
+if you type a number there the save tells you it was ignored. If you clear the rule
+on such a node, type a period in Every too, because the box is still empty.
+
+The window you type is the first window. The rule picks the ones after it. A node
+starting on a Friday at 20:00 with a `3rd Tuesday` rule opens that Friday first
+and then moves to Tuesdays. Both editors say this beside the rule.
+
+`weekend` means Saturday. A whole weekend needs a window that is two days long;
+the rule only picks the day it starts.
+
+- The box shows a tick when the node has a window, and the short line beside it
+  says `opens ...`, `until ...` or `closed ...`. Green means the node is filling
+  now, yellow means it is waiting.
+- **Save Window** applies the window at once. A window that is already open
+  starts filling straight away.
+- **Turn Off** removes the window. The node goes back to filling all the time.
+- A node without a window is unaffected.
+
+**One-off node.** At the end of the window the node deletes itself: its
+creatures, its entries, its record in `Spawns/all_spawns.json` and its invisible
+proxy. Nothing is left behind, and there is no undo. The node also deletes itself
+if the window passed while the shard was down; that happens within a few seconds
+of the next start.
+
+**Repeating node.** At the end of the window the node removes its creatures and
+waits. When the next window opens it fills again, on the same delay rules as any
+other node. If the shard was down for one or more windows, the node skips them and
+comes back inside the current one.
+
+Dates and days keep their time of day. A window that starts at 20:00 local starts
+at 20:00 after the clocks change, and a window on the 15th stays on the 15th. If a
+rule asks for a 5th weekday in a month that has only four, that month is skipped
+and the next month that fits is used.
+
+A scheduled node that is not open is empty. It is not "paused with its creatures
+standing there": when the window closes, its creatures go away.
+
+### The same window on the web page
+
+The node editor at `/spawn-manager` has the same settings: a **Scheduled** tick,
+**Window starts** and **Window ends** as `datetime-local` fields, **Repeat the
+window**, **Repeat every** with a **Repeat unit** picker, and the three rule
+selects **Date rule**, **Rule weekday** and **Rule month**. The two date fields
+are in your own local time, and the line under them says when the window opens,
+how long is left, or that it has closed, and how the node repeats.
+
+The gump takes the weekday and the month as you type them, so `Sunday`, `sun`
+and `2` are the same rule. The web page shows that rule picked in its own list,
+so open a node that a rule was typed into and the list already reads `Sunday`.
+
+The node is live only inside its window. A 15-minute window that repeats every
+hour is live for 15 minutes and empty for the other 45, which is normal, not a
+failure. Set the period to the length of the gap you want between windows.
+
+Unticking **Repeat the window** makes the window one-off, and the rule goes with
+it. The line under the dates says the same, so what you read is what is saved.
+
+Ticking Scheduled fills the fields with the next full hour and two hours after
+it, so there is something to adjust. The date fields and the repeat tick are
+disabled until Scheduled is ticked, and the unit, the period and the rule are
+disabled until the window repeats. The weekday and month selects stay disabled
+until you pick a rule. **Save** applies the window at once and rebuilds the node,
+like any other save on the page.
+
+A scheduled node draws a gold pin on the map when it is open and a dim gold one
+while it waits, so a glance at the map shows which nodes are live.
+
 ## Taming
 
 A creature that becomes tamed is released from its node:
@@ -205,21 +289,23 @@ The page is `/spawn-manager` on the shard's web UI, next to `/commands` and
   the mode; press the button again before clicking to cancel.
 - **Copy Node**, in the editor under the entry table, copies the node you have open.
   After you press it, each click on the map makes one new node with the same entries,
-  radius, delays and kind. Each copy has its own id, keeps its own creatures and
+  radius, delays, kind and schedule window. Each copy has its own id, keeps its own creatures and
   restocks on its own. The mode stays on, so you can cover a whole area one click at a
   time; press Copy Node again, or close the editor, to stop. The node you copied does
   not change.
 - **Density** toggles a heat map of where nodes are concentrated, **Regions**
   draws the region boundaries, and **Export Regions** writes the per-region node
   files under `Spawns/regions/`. `spawn-regions.md` covers what those mean.
-- Clicking a pin selects it, double-clicking opens the node editor.
+- Clicking a pin selects it, double-clicking opens the node editor. A gold pin is a
+  scheduled node that is open now; a dim gold pin is a scheduled node waiting for
+  its window.
 
 Map gestures work with mouse, touch and pen: drag to pan, wheel or pinch to zoom,
 drag a pin to move the node. A pan or pinch never places a node by accident.
 
-The editor sets the node's radius, node total, delays in seconds and the
-progressive flag, and edits the entry table with Template, Min, Max, Weight, Tier,
-Stack and Kills columns.
+The editor sets the node's radius, node total, delays in seconds, the progressive
+flag and the schedule window, and edits the entry table with Template, Min, Max,
+Weight, Tier, Stack and Kills columns.
 Kills is the same number as the Advance column in the gump. **Save** writes the
 node and rebuilds it, so its tier progress starts again; **Delete** removes the
 node and everything it spawned, after a confirmation. Saves are queued and land a second or so later, so
@@ -239,7 +325,8 @@ pressing Save twice in a hurry is harmless.
   does not fall back to the live database.
 - `[BuildWorld` stops the world while it works. The shard does not tick until the
   command ends, so nothing moves and no timer fires. On a Raspberry Pi 5 it took
-  73 s, and 64 s of that was the world build. Run it when nobody is playing.
+  73 s, and 64 s of that was the world build; on an x64 Linux server it took
+  38 s, 24 s of it the world build. Run it when nobody is playing.
 - If somebody edits the file while the shard is running, saving is blocked rather than silently overwriting it. Read the file and
   decide which copy wins.
 - `[` commands do not work at the server console window. `[JsonReload` typed

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -307,6 +308,8 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                         Radius = definition.Radius,
                         Entries = definition.SpawnEntries?.Count ?? 0,
                         Progressive = definition.IsProgressive,
+                        Scheduled = definition.Scheduled,
+                        ScheduleOpen = SpawnSchedule.IsOpen(definition, DateTime.UtcNow),
                         Templates = (definition.SpawnEntries ?? new List<SpawnEntry>())
                             .Where(e => e != null &&
                                         !String.IsNullOrWhiteSpace(e.TemplateName))
@@ -404,6 +407,16 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 MaxDelaySeconds = definition.MaxDelay.TotalSeconds,
                 Progressive = definition.IsProgressive,
                 TotalCap = definition.TotalCap,
+                Scheduled = definition.Scheduled,
+                ScheduleStart = UtcText(definition.ScheduleStart),
+                ScheduleEnd = UtcText(definition.ScheduleEnd),
+                ScheduleRepeat = definition.ScheduleRepeat,
+                ScheduleRepeatHours = definition.ScheduleRepeatHours,
+                ScheduleRepeatUnit = definition.ScheduleRepeatUnit,
+                ScheduleRepeatCount = definition.ScheduleRepeatCount,
+                ScheduleRuleOrdinal = definition.ScheduleRuleOrdinal,
+                ScheduleRuleWeekday = definition.ScheduleRuleWeekday,
+                ScheduleRuleMonth = definition.ScheduleRuleMonth,
                 TierAdvancementKills = definition.TierAdvancementKills == null
                     ? new Dictionary<int, int>()
                     : new Dictionary<int, int>(definition.TierAdvancementKills),
@@ -505,6 +518,136 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             // population the fill holds and draws from by entry weight.
             //
             definition.TotalCap = Math.Max(0, detail.TotalCap);
+
+            //
+            // The window. The page sends UTC; an empty window means the
+            // node is not scheduled, which is the same state as a node that
+            // predates the field, so all five go back to their defaults.
+            //
+            bool scheduled = detail.Scheduled;
+
+            DateTime scheduleStart = DateTime.MinValue;
+            DateTime scheduleEnd = DateTime.MinValue;
+            bool scheduleRepeat = false;
+            double repeatHours = 0.0;
+            string repeatUnit = null;
+            int repeatCount = 0;
+            int ruleOrdinal = 0;
+            string ruleWeekday = null;
+            int ruleMonth = 0;
+
+            if (scheduled)
+            {
+                if (!TryParseUtc(detail.ScheduleStart, out scheduleStart) ||
+                    !TryParseUtc(detail.ScheduleEnd, out scheduleEnd))
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = "A scheduled node needs a start and an end."
+                    };
+                }
+
+                if (scheduleEnd <= scheduleStart)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = "The window must end after it starts."
+                    };
+                }
+
+                scheduleRepeat = detail.ScheduleRepeat;
+
+                if (scheduleRepeat)
+                {
+                    //
+                    // A date rule is the more specific answer, so it
+                    // takes the repeat and the period is not stored
+                    // beside it.
+                    //
+                    if (detail.ScheduleRuleOrdinal > 0)
+                    {
+                        if (detail.ScheduleRuleOrdinal > 5)
+                        {
+                            return new
+                            {
+                                ok = false,
+                                error = "The rule ordinal must be 1 to 5."
+                            };
+                        }
+
+                        if (!SpawnSchedule.TryParseWeekday(
+                                detail.ScheduleRuleWeekday,
+                                out _))
+                        {
+                            return new
+                            {
+                                ok = false,
+                                error = "A date rule needs a weekday, such as tuesday or weekend."
+                            };
+                        }
+
+                        if (detail.ScheduleRuleMonth < 0 ||
+                            detail.ScheduleRuleMonth > 12)
+                        {
+                            return new
+                            {
+                                ok = false,
+                                error = "The rule month must be 0 for every month, or 1 to 12."
+                            };
+                        }
+
+                        ruleOrdinal = detail.ScheduleRuleOrdinal;
+                        ruleWeekday = detail.ScheduleRuleWeekday.Trim();
+                        ruleMonth = detail.ScheduleRuleMonth;
+                    }
+                    else
+                    {
+                        string unit = SpawnSchedule.NormalizeUnit(detail.ScheduleRepeatUnit);
+
+                        if (unit == SpawnSchedule.UnitHour)
+                        {
+                            repeatHours = detail.ScheduleRepeatHours;
+
+                            if (repeatHours <= 0.0)
+                            {
+                                return new
+                                {
+                                    ok = false,
+                                    error = "An hours period must be a number of hours above 0."
+                                };
+                            }
+                        }
+                        else
+                        {
+                            repeatCount = detail.ScheduleRepeatCount;
+
+                            if (repeatCount < 1)
+                            {
+                                return new
+                                {
+                                    ok = false,
+                                    error = $"A {unit} period needs a count of 1 or more."
+                                };
+                            }
+
+                            repeatUnit = unit;
+                        }
+                    }
+                }
+            }
+
+            definition.Scheduled = scheduled;
+            definition.ScheduleStart = scheduleStart;
+            definition.ScheduleEnd = scheduleEnd;
+            definition.ScheduleRepeat = scheduleRepeat;
+            definition.ScheduleRepeatHours = repeatHours;
+            definition.ScheduleRepeatUnit = repeatUnit;
+            definition.ScheduleRepeatCount = repeatCount;
+            definition.ScheduleRuleOrdinal = ruleOrdinal;
+            definition.ScheduleRuleWeekday = ruleWeekday;
+            definition.ScheduleRuleMonth = ruleMonth;
 
             definition.SpawnEntries = MergeEntries(
                 definition,
@@ -1423,6 +1566,51 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         }
 
         // ============================================================
+        //  SCHEDULE TEXT
+        // ============================================================
+
+        //
+        // The page hands a window back and forth as text, never as a bare
+        // number, so a browser in another time zone cannot move it. UTC
+        // goes out with a Z, and comes back as UTC whether or not it has
+        // one.
+        //
+        private static string UtcText(DateTime value)
+        {
+            if (value <= DateTime.MinValue)
+            {
+                return String.Empty;
+            }
+
+            return DateTime
+                .SpecifyKind(value.ToUniversalTime(), DateTimeKind.Utc)
+                .ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        }
+
+        private static bool TryParseUtc(string text, out DateTime utc)
+        {
+            utc = DateTime.MinValue;
+
+            if (String.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            if (!DateTime.TryParse(
+                    text.Trim(),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                    out utc))
+            {
+                return false;
+            }
+
+            utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+
+            return true;
+        }
+
+        // ============================================================
         //  TRANSPORT
         // ============================================================
 
@@ -1441,6 +1629,10 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             public int Entries { get; set; }
 
             public bool Progressive { get; set; }
+
+            public bool Scheduled { get; set; }
+
+            public bool ScheduleOpen { get; set; }
 
             public string[] Templates { get; set; } = new string[0];
         }
@@ -1518,6 +1710,26 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             public bool Progressive { get; set; }
 
             public int TotalCap { get; set; }
+
+            public bool Scheduled { get; set; }
+
+            public string ScheduleStart { get; set; }
+
+            public string ScheduleEnd { get; set; }
+
+            public bool ScheduleRepeat { get; set; }
+
+            public double ScheduleRepeatHours { get; set; }
+
+            public string ScheduleRepeatUnit { get; set; }
+
+            public int ScheduleRepeatCount { get; set; }
+
+            public int ScheduleRuleOrdinal { get; set; }
+
+            public string ScheduleRuleWeekday { get; set; }
+
+            public int ScheduleRuleMonth { get; set; }
 
             public Dictionary<int, int> TierAdvancementKills { get; set; }
                 = new Dictionary<int, int>();

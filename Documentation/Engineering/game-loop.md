@@ -399,7 +399,13 @@ their AI timers and they are saved with the world if the shard saves mid-run.
   - **The first minute is `[BuildWorld`.** `pump 767.57 ms/pass` over 95 passes is
     72.9 s, and the worst pass of 72,918.73 ms is the command itself, so the whole
     pipeline ran inside one pass and the 1.3/s is that stall. `spawn-engine.md` has
-    the stage times. The command's handler runs in `MessagePump.Slice` because it
+    the stage times.
+  - **The same stall on an x64 Linux VPS, 2026-12-13.** `[BuildWorld` there ran in
+    38.373 s inside one pass: `2493 passes in 63.3 s (39.4/s); work median 0.15 ms,
+    p95 0.25 ms, worst 38374.72 ms; cpu 76.51%; delta 0.11, timer 0.07, pump 15.40,
+    flush 0.00, web 0.00 ms/pass; gc 15/5`. So the freeze is a property of the
+    command, not of the host: the loop is held for the whole pipeline on both. The
+    stall was 34.6 s shorter on the VPS, the same direction as the stage table. The command's handler runs in `MessagePump.Slice` because it
     was typed in the game, which is why the time appears in `pump`.
   - **1.30% of one core at 100.0/s is the lowest idle reading in this page**, against
     6.4% on the Windows desktop with no client, with timer 0.17 ms a pass against

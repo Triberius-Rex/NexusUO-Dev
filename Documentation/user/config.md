@@ -498,7 +498,7 @@ is in [idoc.md](idoc.md).
 | `Idoc.Raffle.MinHours` | `24` | Shortest raffle | live |
 | `Idoc.Raffle.MaxHours` | `48` | Longest raffle | live; never below `MinHours` |
 | `Idoc.Raffle.CloseMinutes` | `30` | Minutes before the draw when ticket sales close | live |
-| `Idoc.Raffle.ClaimDays` | `3` | Days the winner has to claim the plot | live |
+| `Idoc.Raffle.ClaimDays` | `3` | Days from the draw for the winner to claim the plot and place a house | live |
 | `Idoc.Raffle.NoEntryHours` | `24` | Hours before an unsold or unclaimed plot opens to normal placement | live |
 | `Idoc.Raffle.StartingTicketPrice` | `5000` | Gold for the first ticket an account buys | live; bank gold and platinum both pay |
 | `Idoc.Raffle.TicketPriceMultiplier` | `1.15` | Factor added for each ticket the account already bought | live; the next ticket costs the starting price times this, once per ticket held in any open raffle |

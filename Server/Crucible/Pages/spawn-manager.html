@@ -247,6 +247,14 @@
             background: #7fb2ff;
         }
 
+        .sp-pin.scheduled {
+            background: #ffd166;
+        }
+
+        .sp-pin.scheduled.waiting {
+            background: #8a7b4a;
+        }
+
         .sp-pin.dragging {
             background: #ffb199;
             cursor: grabbing;
@@ -348,6 +356,10 @@
 
         .sp-legend-dot.progressive {
             background: #7fb2ff;
+        }
+
+        .sp-legend-dot.scheduled {
+            background: #ffd166;
         }
 
         .sp-legend-dot.ring {
@@ -712,6 +724,7 @@
                 <div class="sp-legend" aria-label="Map legend">
                     <div class="sp-legend-row"><span class="sp-legend-dot node"></span>Spawn node</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot progressive"></span>Progressive node</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot scheduled"></span>Scheduled node</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot ring"></span>Spawn radius</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot self"></span>Your character</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot player"></span>Other players (live)</div>
@@ -799,6 +812,99 @@
                         <input type="checkbox" id="fProgressive" />
                         Progressive
                     </label>
+
+                    <label class="sp-check"
+                           title="Fill only between a start and an end. A one-off node deletes itself when the window closes.">
+                        <input type="checkbox" id="fScheduled" />
+                        Scheduled
+                    </label>
+
+                    <label class="sp-field">
+                        Window starts (your local time)
+                        <input type="datetime-local" id="fScheduleStart" />
+                    </label>
+
+                    <label class="sp-field">
+                        Window ends (your local time)
+                        <input type="datetime-local" id="fScheduleEnd" />
+                    </label>
+
+                    <label class="sp-check"
+                           title="The window comes back every period. Leave it unticked and the node deletes itself when the window ends.">
+                        <input type="checkbox" id="fScheduleRepeat" />
+                        Repeat the window
+                    </label>
+
+                    <label class="sp-field"
+                           title="Hours may be fractional: 0.25 is a quarter of an hour. A calendar unit counts days, weeks, months or years instead.">
+                        <span id="schedulePeriodLabel">Repeat every (hours)</span>
+                        <input type="number" id="fSchedulePeriod" min="1" step="1" value="24" />
+                    </label>
+
+                    <label class="sp-field"
+                           title="Hours shift the window by whole periods. Days, weeks, months and years keep its local time of day and its day of the month.">
+                        Repeat unit
+                        <select id="fScheduleUnit">
+                            <option value="hour">Hours</option>
+                            <option value="day">Days</option>
+                            <option value="week">Weeks</option>
+                            <option value="month">Months</option>
+                            <option value="year">Years</option>
+                        </select>
+                    </label>
+
+                    <label class="sp-field"
+                           title="Optional. The window comes back on the Nth weekday of the chosen month instead of on a period.">
+                        Date rule
+                        <select id="fScheduleRuleOrdinal">
+                            <option value="0">None (use the period)</option>
+                            <option value="1">1st</option>
+                            <option value="2">2nd</option>
+                            <option value="3">3rd</option>
+                            <option value="4">4th</option>
+                            <option value="5">5th</option>
+                        </select>
+                    </label>
+
+                    <label class="sp-field"
+                           title="Weekend counts Saturdays. Make the window two days long for a whole weekend.">
+                        Rule weekday
+                        <select id="fScheduleRuleWeekday">
+                            <option value="">Pick one</option>
+                            <option value="sunday">Sunday</option>
+                            <option value="monday">Monday</option>
+                            <option value="tuesday">Tuesday</option>
+                            <option value="wednesday">Wednesday</option>
+                            <option value="thursday">Thursday</option>
+                            <option value="friday">Friday</option>
+                            <option value="saturday">Saturday</option>
+                            <option value="weekend">Weekend (Saturday)</option>
+                        </select>
+                    </label>
+
+                    <label class="sp-field"
+                           title="Every month, or one named month of the year.">
+                        Rule month
+                        <select id="fScheduleRuleMonth">
+                            <option value="0">Every month</option>
+                            <option value="1">January</option>
+                            <option value="2">February</option>
+                            <option value="3">March</option>
+                            <option value="4">April</option>
+                            <option value="5">May</option>
+                            <option value="6">June</option>
+                            <option value="7">July</option>
+                            <option value="8">August</option>
+                            <option value="9">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
+                        </select>
+                    </label>
+
+                    <p id="scheduleHint" style="grid-column:1 / -1; margin:0; font-size:.75rem; color:var(--secondary-text);">
+                        No window: the node fills all the time.
+                    </p>
 
                 </div>
 
@@ -912,6 +1018,240 @@
             entryRows.querySelectorAll('[data-f="kills"]'),
             function (el) { el.disabled = !fProgressive.checked; });
     });
+
+    var fScheduled = document.getElementById("fScheduled");
+    var fScheduleStart = document.getElementById("fScheduleStart");
+    var fScheduleEnd = document.getElementById("fScheduleEnd");
+    var fScheduleRepeat = document.getElementById("fScheduleRepeat");
+    var fSchedulePeriod = document.getElementById("fSchedulePeriod");
+    var fSchedulePeriodLabel = document.getElementById("schedulePeriodLabel");
+    var fScheduleUnit = document.getElementById("fScheduleUnit");
+    var fScheduleRuleOrdinal = document.getElementById("fScheduleRuleOrdinal");
+    var fScheduleRuleWeekday = document.getElementById("fScheduleRuleWeekday");
+    var fScheduleRuleMonth = document.getElementById("fScheduleRuleMonth");
+    var scheduleHint = document.getElementById("scheduleHint");
+
+    //
+    // The shard keeps the rule weekday as the gump was given it, so it can
+    // be "Tuesday", "tue", "2" or "weekend". A picker given a value with
+    // no matching option selects nothing, and every later read of the
+    // picked option then fails. These map what the shard sends onto the
+    // picker values, so a node always opens.
+    //
+    function scheduleUnitValue(text) {
+        var unit = String(text || "").trim().toLowerCase();
+
+        return unit === "day" || unit === "week" ||
+            unit === "month" || unit === "year"
+            ? unit
+            : "hour";
+    }
+
+    function scheduleOrdinalValue(value) {
+        var ordinal = Math.round(Number(value) || 0);
+
+        return ordinal >= 1 && ordinal <= 5 ? String(ordinal) : "0";
+    }
+
+    function scheduleWeekdayValue(text) {
+        var names = ["sunday", "monday", "tuesday", "wednesday",
+                     "thursday", "friday", "saturday"];
+        var value = String(text || "").trim().toLowerCase();
+
+        if (value.indexOf("weekend") === 0 ||
+            value === "sat/sun" || value === "sat+sun") {
+            return "weekend";
+        }
+
+        if (/^[0-6]$/.test(value)) {
+            return names[Number(value)];
+        }
+
+        for (var i = 0; i < names.length; i++) {
+            if (value.length >= 3 && names[i].indexOf(value) === 0) {
+                return names[i];
+            }
+        }
+
+        return "";
+    }
+
+    function scheduleMonthValue(value) {
+        var month = Math.round(Number(value) || 0);
+
+        return month >= 0 && month <= 12 ? String(month) : "0";
+    }
+
+    function selectText(select) {
+        var option = select.options[select.selectedIndex];
+
+        return option ? option.text : "";
+    }
+
+    //
+    // The window controls only mean something on a scheduled node, the
+    // period only on a repeating one, and the rule only on a repeating one
+    // that has an ordinal.
+    //
+    function setScheduleEnabled() {
+        var on = fScheduled.checked;
+        var repeating = on && fScheduleRepeat.checked;
+        var ruled = repeating && fScheduleRuleOrdinal.value !== "0";
+
+        fScheduleStart.disabled = !on;
+        fScheduleEnd.disabled = !on;
+        fScheduleRepeat.disabled = !on;
+        //
+        // A rule sets the gap itself, so the period must not look usable
+        // beside one: the server drops the number either way.
+        //
+        fScheduleUnit.disabled = !repeating || ruled;
+        fSchedulePeriod.disabled = !repeating || ruled;
+        fScheduleRuleOrdinal.disabled = !repeating;
+        fScheduleRuleWeekday.disabled = !ruled;
+        fScheduleRuleMonth.disabled = !ruled;
+
+        setSchedulePeriodLabel();
+        updateScheduleHint();
+    }
+
+    //
+    // The same box holds hours on an hours window and a count of units on
+    // a calendar one, so the label and the step follow the unit.
+    //
+    function setSchedulePeriodLabel() {
+        if (fScheduleUnit.value === "hour") {
+            fSchedulePeriodLabel.textContent = "Repeat every (hours)";
+            fSchedulePeriod.min = "0.25";
+            fSchedulePeriod.step = "0.25";
+        } else {
+            fSchedulePeriodLabel.textContent =
+                "Repeat every (number of " + fScheduleUnit.value + "s)";
+            fSchedulePeriod.min = "1";
+            fSchedulePeriod.step = "1";
+        }
+    }
+
+    function scheduleRepeatText() {
+        if (!fScheduleRepeat.checked) {
+            return "one-off: the node deletes itself at the end";
+        }
+
+        if (fScheduleRuleOrdinal.value !== "0") {
+            if (!fScheduleRuleWeekday.value) {
+                return "pick a rule weekday";
+            }
+
+            var month = fScheduleRuleMonth.value === "0"
+                ? "every month"
+                : selectText(fScheduleRuleMonth);
+
+            return "repeats on the " + selectText(fScheduleRuleOrdinal) +
+                " " + selectText(fScheduleRuleWeekday) + " of " + month;
+        }
+
+        var count = Number(fSchedulePeriod.value) || 1;
+        var unit = fScheduleUnit.value;
+
+        if (unit === "hour") {
+            return "repeats every " + count + " h";
+        }
+
+        return "repeats every " + count + (count === 1 ? " " + unit : " " + unit + "s");
+    }
+
+    //
+    // The server holds UTC and the inputs hold local time. This is the
+    // crossing in both directions.
+    //
+    function localInputValue(date) {
+        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+            .toISOString()
+            .slice(0, 16);
+    }
+
+    function toLocalInput(value) {
+        if (!value) {
+            return "";
+        }
+
+        var date = new Date(value);
+
+        return isNaN(date.getTime()) ? "" : localInputValue(date);
+    }
+
+    function updateScheduleHint() {
+        if (!fScheduled.checked) {
+            scheduleHint.textContent = "No window: the node fills all the time.";
+            return;
+        }
+
+        var start = fScheduleStart.value ? new Date(fScheduleStart.value) : null;
+        var end = fScheduleEnd.value ? new Date(fScheduleEnd.value) : null;
+
+        if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime())) {
+            scheduleHint.textContent = "Set a start and an end.";
+            return;
+        }
+
+        if (end <= start) {
+            scheduleHint.textContent = "The end must be after the start.";
+            return;
+        }
+
+        var now = new Date();
+        var when = now < start
+            ? "opens " + start.toLocaleString()
+            : (now < end ? "open until " + end.toLocaleString()
+                         : "closed at " + end.toLocaleString());
+
+        var text = when + "; " + scheduleRepeatText() + ".";
+
+        //
+        // The rule never moves the window that is already authored, it
+        // only picks the ones after it, so say so beside a rule.
+        //
+        if (fScheduleRepeat.checked && fScheduleRuleOrdinal.value !== "0") {
+            text += " The window above runs first; after it the rule picks each window.";
+        }
+
+        scheduleHint.textContent = text;
+    }
+
+    fScheduled.addEventListener("change", function () {
+        if (fScheduled.checked && (!fScheduleStart.value || !fScheduleEnd.value)) {
+            var start = new Date();
+
+            start.setMinutes(0, 0, 0);
+            start.setHours(start.getHours() + 1);
+
+            fScheduleStart.value = localInputValue(start);
+            fScheduleEnd.value = localInputValue(new Date(start.getTime() + 2 * 3600000));
+        }
+
+        setScheduleEnabled();
+    });
+
+    fScheduleRepeat.addEventListener("change", setScheduleEnabled);
+
+    //
+    // A rule only means something to a window that comes back, so picking
+    // one ticks Repeat instead of refusing the save.
+    //
+    fScheduleRuleOrdinal.addEventListener("change", function () {
+        if (fScheduleRuleOrdinal.value !== "0") {
+            fScheduleRepeat.checked = true;
+        }
+
+        setScheduleEnabled();
+    });
+
+    fScheduleUnit.addEventListener("change", setScheduleEnabled);
+    fScheduleRuleWeekday.addEventListener("change", updateScheduleHint);
+    fScheduleRuleMonth.addEventListener("change", updateScheduleHint);
+    fScheduleStart.addEventListener("change", updateScheduleHint);
+    fScheduleEnd.addEventListener("change", updateScheduleHint);
+    fSchedulePeriod.addEventListener("input", updateScheduleHint);
     var heat = document.getElementById("heat");
     var heatContext = heat.getContext("2d");
 
@@ -1279,11 +1619,16 @@
             var pin = document.createElement("button");
             pin.type = "button";
             pin.className = "sp-pin" + (node.progressive ? " progressive" : "") +
+                (node.scheduled ? " scheduled" : "") +
+                (node.scheduled && !node.scheduleOpen ? " waiting" : "") +
                 (node.id === state.selectedId ? " selected" : "");
             pin.dataset.x = node.x;
             pin.dataset.y = node.y;
             pin.title = node.id + " (" + node.x + ", " + node.y + ", " + node.z + ") - " +
-                node.entries + " entries";
+                node.entries + " entries" +
+                (node.scheduled
+                    ? " - scheduled, " + (node.scheduleOpen ? "open now" : "waiting for its window")
+                    : "");
 
             //
             // A pointer press on a pin starts a possible drag; the
@@ -1354,6 +1699,26 @@
                 fMaxDelay.value = node.maxDelaySeconds;
                 fProgressive.checked = !!node.progressive;
                 fTotalCap.value = node.totalCap || 0;
+
+                fScheduled.checked = !!node.scheduled;
+                fScheduleStart.value = toLocalInput(node.scheduleStart);
+                fScheduleEnd.value = toLocalInput(node.scheduleEnd);
+                fScheduleRepeat.checked = !!node.scheduleRepeat;
+
+                var scheduleUnit = scheduleUnitValue(node.scheduleRepeatUnit);
+
+                fScheduleUnit.value = scheduleUnit;
+                fSchedulePeriod.value = scheduleUnit === "hour"
+                    ? (node.scheduleRepeatHours > 0 ? node.scheduleRepeatHours : 24)
+                    : (node.scheduleRepeatCount >= 1 ? node.scheduleRepeatCount : 1);
+                fScheduleRuleOrdinal.value =
+                    scheduleOrdinalValue(node.scheduleRuleOrdinal);
+                fScheduleRuleWeekday.value =
+                    scheduleWeekdayValue(node.scheduleRuleWeekday);
+                fScheduleRuleMonth.value =
+                    scheduleMonthValue(node.scheduleRuleMonth);
+
+                setScheduleEnabled();
 
                 entryRows.innerHTML = "";
                 (node.entries || []).forEach(addEntryRow);
@@ -1488,6 +1853,14 @@
             return;
         }
 
+        //
+        // The Repeat tick is the only switch. With it off the window is
+        // one-off and the rule goes with it, which is what the line under
+        // the dates already says.
+        //
+        var repeating = fScheduled.checked && fScheduleRepeat.checked;
+        var ruled = repeating && fScheduleRuleOrdinal.value !== "0";
+
         var payload = {
             id: state.editingId,
             map: fMap.value,
@@ -1501,6 +1874,24 @@
             maxDelaySeconds: Number(fMaxDelay.value) || 0,
             progressive: fProgressive.checked,
             totalCap: Math.max(0, Number(fTotalCap.value) || 0),
+            scheduled: fScheduled.checked,
+            scheduleStart: fScheduled.checked && fScheduleStart.value
+                ? new Date(fScheduleStart.value).toISOString()
+                : "",
+            scheduleEnd: fScheduled.checked && fScheduleEnd.value
+                ? new Date(fScheduleEnd.value).toISOString()
+                : "",
+            scheduleRepeat: repeating,
+            scheduleRepeatHours: fScheduleUnit.value === "hour"
+                ? Math.max(0.25, Number(fSchedulePeriod.value) || 24)
+                : 0,
+            scheduleRepeatUnit: fScheduleUnit.value,
+            scheduleRepeatCount: fScheduleUnit.value === "hour"
+                ? 0
+                : Math.max(1, Number(fSchedulePeriod.value) || 1),
+            scheduleRuleOrdinal: ruled ? Number(fScheduleRuleOrdinal.value) || 0 : 0,
+            scheduleRuleWeekday: ruled ? fScheduleRuleWeekday.value : "",
+            scheduleRuleMonth: ruled ? Number(fScheduleRuleMonth.value) || 0 : 0,
             entries: collectEntries()
         };
 

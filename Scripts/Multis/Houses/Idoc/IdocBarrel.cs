@@ -45,9 +45,32 @@ namespace Server.Multis
             return true;
         }
 
+        /// <summary>
+        /// True when the attacker's backpack can take the loot a barrel may hold.
+        /// Container.CheckHold answers about one item and adds that item's own
+        /// count and weight, so it cannot answer this: the first version passed a
+        /// null item and CheckHold read item.TotalItems, which threw for every
+        /// player (staff skip that block, which hid it). The two limits are asked
+        /// directly instead, and staff keep their exemption.
+        /// </summary>
         public static bool HasLootRoom(Mobile m)
         {
-            return m.Backpack != null && m.Backpack.CheckHold(m, null, false, true, LootItems, LootStones);
+            Container pack = m == null ? null : m.Backpack;
+
+            if (pack == null)
+                return false;
+
+            if (m.IsStaff())
+                return true;
+
+            int maxItems = pack.MaxItems;
+
+            if (maxItems != 0 && pack.TotalItems + LootItems > maxItems)
+                return false;
+
+            int maxWeight = pack.MaxWeight;
+
+            return maxWeight == 0 || pack.TotalWeight + LootStones <= maxWeight;
         }
     }
 
@@ -408,7 +431,9 @@ namespace Server.Multis
     /// tile of the plot edge so the fence is solid. It carries no loot. It cannot
     /// be broken for Idoc.FenceArmMinutes after it is placed, then it obeys the
     /// same unarmed rule as a loot barrel. It removes itself after
-    /// Idoc.FenceHours.
+    /// Idoc.FenceHours. The barrel is not movable, so the item decay system
+    /// never touches it: the two dates below are the only clocks, and they are
+    /// saved so a restart keeps the time that is left.
     /// </summary>
     public class IdocFenceBarrel : Item, IDamageableItem
     {
@@ -420,6 +445,14 @@ namespace Server.Multis
 
         private int m_Hits;
         private Timer m_ArmTimer;
+
+        /// <summary>
+        /// The moment the barrel removes itself, and the moment it can be
+        /// broken. Both are absolute so a restart resumes them instead of
+        /// starting a fresh countdown.
+        /// </summary>
+        private DateTime m_DeleteAt;
+        private DateTime m_ArmAt;
 
         [CommandProperty(AccessLevel.GameMaster)]
         public int BarrelHits
@@ -467,7 +500,18 @@ namespace Server.Multis
 
         private void ScheduleExpiry()
         {
-            Timer.DelayCall(IdocSettings.FenceTime, Delete);
+            if (m_DeleteAt == DateTime.MinValue)
+                m_DeleteAt = DateTime.UtcNow + IdocSettings.FenceTime;
+
+            TimeSpan delay = m_DeleteAt - DateTime.UtcNow;
+
+            if (delay <= TimeSpan.Zero)
+            {
+                Delete();
+                return;
+            }
+
+            Timer.DelayCall(delay, Delete);
         }
 
         private void Arm()
@@ -478,7 +522,13 @@ namespace Server.Multis
                 m_ArmTimer = null;
             }
 
-            TimeSpan delay = IdocSettings.FenceArmDelay;
+            if (Breakable)
+                return;
+
+            if (m_ArmAt == DateTime.MinValue)
+                m_ArmAt = DateTime.UtcNow + IdocSettings.FenceArmDelay;
+
+            TimeSpan delay = m_ArmAt - DateTime.UtcNow;
 
             if (delay <= TimeSpan.Zero)
             {
@@ -486,8 +536,6 @@ namespace Server.Multis
                 Breakable = true;
                 return;
             }
-
-            Breakable = false;
 
             m_ArmTimer = Timer.DelayCall(delay, () =>
             {
@@ -596,10 +644,12 @@ namespace Server.Multis
         {
             base.Serialize(writer);
 
-            writer.Write(1); // version
+            writer.Write(2); // version
 
             writer.Write(m_Hits);
             writer.Write(Breakable);
+            writer.WriteDeltaTime(m_DeleteAt);
+            writer.WriteDeltaTime(m_ArmAt);
         }
 
         public override void Deserialize(GenericReader reader)
@@ -618,6 +668,12 @@ namespace Server.Multis
                 // Version 0 wrote no fields: the barrel could not be broken.
                 m_Hits = IdocSettings.BarrelHits;
                 Breakable = true;
+            }
+
+            if (version >= 2)
+            {
+                m_DeleteAt = reader.ReadDeltaTime();
+                m_ArmAt = reader.ReadDeltaTime();
             }
 
             if (Breakable)

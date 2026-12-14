@@ -46,6 +46,9 @@ engineering page.
 | restart the shard on a schedule, or by hand | [auto-restart.md](auto-restart.md) |
 | fill a chest with stock goods and keep it refilling | [fillable-containers.md](fillable-containers.md) |
 | watch a house decay, break open its barrels, or win its plot in a raffle | [idoc.md](idoc.md) |
+| build a raidable camp and let it clean itself up | [camps.md](camps.md) |
+| spell NEXUSUO in pillars of flame | [flame-text.md](flame-text.md) |
+| check a command, a window or an effect without logging in by hand | [headless-client.md](headless-client.md) |
 
 `commands.md` is the master command list and the copy served at `/commands`. The other pages
 describe a system's workflow and only repeat a command where the flow needs it; when the two
@@ -96,6 +99,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |
+| `../Engineering/upstream-review.md` | A read-only survey of ServUO, ModernUO and UOJS and what might be worth taking; planning material with nothing to run |
 
 ## How these pages are written
 

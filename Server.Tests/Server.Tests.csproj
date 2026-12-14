@@ -18,6 +18,7 @@
   -->
   <ItemGroup>
     <ProjectReference Include="..\Scripts\Scripts.csproj" />
+    <ProjectReference Include="..\Headless\NexusUO.Headless.csproj" />
   </ItemGroup>
 
   <ItemGroup>
