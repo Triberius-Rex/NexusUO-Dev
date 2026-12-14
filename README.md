@@ -9,7 +9,7 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
-![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2015%20files-orange)
+![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2019%20files-orange)
 
 </div>
 
@@ -19,14 +19,16 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: **16 C# files in `Server/`
-differ from upstream** — fifteen modified, +879/−40, and one new, a 168-line login throttle —
-which is 17 paths with `Server.csproj`, or 0.26 % of upstream's C# files. The changes are the
+**This is not a technological fork.** The engine is still TrueUO's: **19 C# files in `Server/`
+differ from upstream** — fifteen modified, +894/−40, and four new, 1,607 lines: a 168-line login
+throttle, a 557-line config editor, a 561-line backup store and a 321-line world lock — which is
+20 paths with `Server.csproj`, or 0.31 % of upstream's C# files. The changes are the
 Linux portability layer, seven event hooks, a region-path fix, one config-backed constant, a
-console writer that feeds the shard-feed page, the throttle, and the decode half of the
-compression table, which lets the headless client read our own packets back. Everything else is new
-work sitting *beside* the core rather than inside it, which is what keeps a future upstream merge
-a merge and not an archaeology project.
+console writer that feeds the shard-feed page, the throttle, the config editor, the backup store,
+the world lock, and the decode half of the compression table, which lets the headless client read
+our own packets back.
+Everything else is new work sitting *beside* the core rather than inside it, which is what keeps
+a future upstream merge a merge and not an archaeology project.
 
 **It is a philosophical fork, and it amounts to a reformation of how content creation is thought
 of.** In a conventional shard, content is code: a creature, a spawn point, a quest step is a
@@ -50,24 +52,25 @@ content manage the leaves.
 
 **3. The console is a browser.** The Kestrel host runs inside the same process, serves the
 management pages over HTTPS on port 5001 — spawn manager, quest and event editors, a prototyping
-lab, journal, character profiles, command and help pages — over authenticated sessions. No
-external service, no second deploy. A fresh checkout has no certificate, so it serves plain HTTP
+lab, an Owner-only settings page, journal, the panel action log, character profiles, command and
+help pages — over authenticated sessions that now survive a restart. No external service, no
+second deploy. A fresh checkout has no certificate, so it serves plain HTTP
 on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 ## Status at a glance
 
 | | |
 | --- | --- |
-| Engine divergence | 16 C# files against upstream — 15 modified (+879/−40) plus a new 168-line throttle — **0.26 %** of upstream's C# files |
-| Crucible (server side) | 61 files, 32,155 lines: framework host, content registry, Discord status, Kestrel web layer |
-| Crucible (script side) | 94 source files at 46,882 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles |
-| Web console | 16 HTML files: 13 routed pages plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle |
-| Documentation | 48 engineering documents, one per distributed system, plus 37 end-user pages |
-| Tests | 80 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price, headless packet lengths |
+| Engine divergence | 19 C# files against upstream — 15 modified (+894/−40) plus 4 new, 1,607 lines — **0.31 %** of upstream's C# files |
+| Crucible (server side) | 64 files, 33,592 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
+| Crucible (script side) | 97 source files at 47,534 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, backup routes |
+| Web console | 17 HTML files: every routed page, plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
+| Documentation | 51 engineering documents, one per distributed system, plus 39 end-user pages |
+| Tests | 89 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price, headless packet lengths |
 
 ## The distance to TrueUO
 
-Measured 2026-12-14 on the tree at `3263f1e`, against `TrueUO/TrueUO` `master` `7827f45`
+Measured 2026-12-14 on the tree at `73f5699`, against `TrueUO/TrueUO` `master` `7827f45`
 (2026-12-06), with a fresh clone made that day. Upstream had not moved since the November
 import and is still at that commit, so every difference below is this tree's work and none of
 it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
@@ -76,21 +79,22 @@ it is upstream drift. The method, the commands, the limits and the way to repeat
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,879 files (6,420 `.cs`) |
+| Our tree | 6,896 files (6,430 `.cs`) |
 | Identical paths | 6,318 |
-| Paths that differ | **581** = 9.0 %: 463 new, 98 modified, 20 removed |
-| `.cs` paths that differ | **410** of 6,420 = 6.4 % |
-| Engine core (`Server/`) | **16 `.cs`**: 15 modified (+879/−40) and `LoginThrottle.cs` (168 lines), plus `Server.csproj` = 17 paths, **0.26 %** |
-| Lines in new files | +414,851 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **62.9 %** of every new line |
+| Paths that differ | **598** = 8.7 %: 480 new, 98 modified, 20 removed |
+| `.cs` paths that differ | **420** of 6,430 = 6.5 % |
+| Engine core (`Server/`) | **19 `.cs`**: 15 modified (+894/−40) and 4 new, 1,607 lines (`LoginThrottle.cs` 168, `ConfigEditor.cs` 557, `BackupStore.cs` 561, `WorldLock.cs` 321), plus `Server.csproj` = 20 paths, **0.31 %** |
+| Lines in new files | +419,748 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **62.2 %** of every new line |
 
-Read the last row first. Strip the spawn XML, the favicon and the committed `Ultima.dll` and the fork is about 135,500 lines of
-code, tools and documentation, most of it the two Crucible layers and the 90-file faction port. The 20 removed paths
+Read the last row first. Strip the spawn XML (261,017 lines) and the committed `Ultima.dll`
+(5,200) and the fork is about 153,500 lines of code, tools and documentation, most of it the two
+Crucible layers and the 90-file faction port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 463 new paths land beside upstream untouched, so the work is the 98
-modified paths — 17 of them engine paths, every hunk additive or guarded. Upstream moved two commits
+**What a merge would cost:** 480 new paths land beside upstream untouched, so the work is the 98
+modified paths — 16 of them engine paths, every hunk additive or guarded. Upstream moved two commits
 and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
 
@@ -164,18 +168,30 @@ document for each.
 - **Journal and map** — the content change trail
   ([content-audit.md](Documentation/Engineering/content-audit.md)) and the world map with a density
   overlay ([map-rendering.md](Documentation/Engineering/map-rendering.md)).
+- **Settings page** — `/config`, Owner only: it lists every `.cfg` file and key with its comment and
+  rewrites one value on one line, keeping every other byte and copying the file to `Config/Backups`
+  first ([config.md](Documentation/Engineering/config.md)).
+- **Panel action audit and web hardening** — a line for every sign-in, command box run, config save
+  and backup action ([panel-audit.md](Documentation/Engineering/panel-audit.md)), plus security
+  headers on every answer and sessions that survive a rebuild
+  ([web-security.md](Documentation/Engineering/web-security.md)).
 
 **Operations**
 
 - **Account passwords** — PBKDF2 hashing with a documented way back, and five failed sign-ins from
   one address stop that address for a cooldown
   ([accounts.md](Documentation/Engineering/accounts.md)).
-- **Backups, load order, Linux** — the backup rotation ([content-backups.md](Documentation/Engineering/content-backups.md)),
+- **Backups, load order, Linux** — the backup rotation, a kept copy outside it, and a restore queued
+  for the next start with the replaced world kept first
+  ([content-backups.md](Documentation/Engineering/content-backups.md)),
   script load order and how to disable a file ([script-index.md](Documentation/Engineering/script-index.md)),
   and the layer that made the engine run on Linux ([linux-portability.md](Documentation/Engineering/linux-portability.md)).
+- **One shard per folder** — `world.lock` refuses a second process in the same folder with the name
+  of the one that holds it, and takes over a lock left by a process that is gone
+  ([world-lock.md](Documentation/Engineering/world-lock.md)).
 - **Config reference** — 34 files and 189 live keys, with the two ways a setting is silently
   ignored ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 66 test methods in `Server.Tests` cover the rules that break quietly: password
+- **Tests** — 89 test methods in `Server.Tests` cover the rules that break quietly: password
   hashing, the sign-in limit, session cookies, the faction switch, the Discord token, content
   revisions, tribe declarations, script-index duplicates, the profile skill rules, web access
   rules, backup retention and the spawn converter.
@@ -245,8 +261,8 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 16 C# files diverged from upstream
-Server/Crucible/     framework host, definitions registry, Kestrel web layer + 13 pages
+Server/              engine core (TrueUO), 19 C# files diverged from upstream
+Server/Crucible/     framework host, definitions registry, Kestrel web layer + 17 pages
 Headless/            protocol client for automated in-game checks
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
@@ -303,6 +319,9 @@ One file name per system, in two trees:
 | [moving-fire-wall.md](Documentation/Engineering/moving-fire-wall.md) | The moving fire wall |
 | [hello-world-webux.md](Documentation/Engineering/hello-world-webux.md) | How to add a web page or an API route |
 | [web-access.md](Documentation/Engineering/web-access.md) | Seer access to the web console: route gates, session rules, what a guest may open |
+| [web-security.md](Documentation/Engineering/web-security.md) | The security headers on every answer, and the sessions that survive a restart |
+| [panel-audit.md](Documentation/Engineering/panel-audit.md) | The line written for every sign-in, command box run, config save and backup action |
+| [world-lock.md](Documentation/Engineering/world-lock.md) | One shard per folder, and the lock left by a process that is gone |
 | [agent-bridge.md](Documentation/Engineering/agent-bridge.md) | The token-guarded read-only JSON bridge for a local tool |
 | [shard-feed.md](Documentation/Engineering/shard-feed.md) | The live console feed served at `/feed` |
 | [command-box.md](Documentation/Engineering/command-box.md) | The allowlisted command box served at `/console` |
