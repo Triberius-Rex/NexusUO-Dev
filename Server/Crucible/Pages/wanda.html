@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World - Wanda</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .wanda-form {
+            display: flex;
+            flex-direction: column;
+            gap: .7rem;
+            margin-bottom: .6rem;
+        }
+
+        .wanda-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .6rem;
+        }
+
+        .wanda-form label {
+            color: var(--secondary-text);
+            display: flex;
+            flex: 1 1 16rem;
+            flex-direction: column;
+            font-size: .85rem;
+            gap: .3rem;
+        }
+
+        .wanda-form input {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--text-color);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .9rem;
+            padding: .7rem .9rem;
+        }
+
+        .wanda-form input:focus {
+            border-color: var(--accent-color);
+            outline: none;
+        }
+
+        .wanda-form input[type="file"] {
+            padding: .5rem;
+        }
+
+        .wanda-form select {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            color: var(--text-color);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .9rem;
+            padding: .7rem .9rem;
+        }
+
+        .wanda-form select:focus {
+            border-color: var(--accent-color);
+            outline: none;
+        }
+
+        .wanda-form label.wanda-check {
+            align-items: center;
+            flex-direction: row;
+            gap: .45rem;
+        }
+
+        .wanda-form label.wanda-check input {
+            padding: 0;
+        }
+
+        .wanda-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+        }
+
+        .wanda-button {
+            align-self: flex-start;
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: var(--text-color);
+            cursor: pointer;
+            font: inherit;
+            font-size: .85rem;
+            padding: .35rem .9rem;
+        }
+
+        .wanda-button:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+
+        .wanda-button:disabled {
+            cursor: default;
+            opacity: .5;
+        }
+
+        .wanda-status {
+            color: var(--secondary-text);
+            font-size: .85rem;
+            min-height: 1.4em;
+        }
+
+        .wanda-status.error {
+            color: #ff7b72;
+        }
+
+        .wanda-list {
+            display: flex;
+            flex-direction: column;
+            gap: .5rem;
+        }
+
+        .wanda-scene {
+            align-items: center;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: .6rem;
+            justify-content: space-between;
+            padding: .7rem .9rem;
+        }
+
+        .wanda-scene h3 {
+            font-size: .95rem;
+            margin: 0;
+        }
+
+        .wanda-scene code {
+            color: var(--accent-color);
+            font-size: .85rem;
+        }
+
+        .wanda-scene .wanda-meta {
+            color: var(--secondary-text);
+            display: block;
+            font-size: .8rem;
+            line-height: 1.55;
+            margin-top: .2rem;
+        }
+
+        .wanda-empty {
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .wanda-picker {
+            display: block;
+            margin-bottom: .8rem;
+            max-width: 32rem;
+            width: 100%;
+        }
+
+        .wanda-viewer {
+            background: #10141b;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            color: var(--text-color);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: .8rem;
+            line-height: 1.55;
+            margin: 0 0 .6rem;
+            max-height: 32rem;
+            overflow: auto;
+            padding: .9rem;
+            white-space: pre;
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My Characters
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+        <a href="/wanda" class="active">
+            Wanda
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
+        <a href="/config">
+            Config
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Roadmap
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Decoration Scenes
+    </div>
+
+    <h1>
+        Wanda <span>Scenes</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Upload a scene saved by the Wanda plugin. A scene is a list of
+        decorations with a graphic, a hue, a position and a facet, built in
+        the game client without touching the shard. The shard checks the file
+        and keeps its own copy in <code>Encyclopedia/decorations/</code>; the
+        file you send is never stored as it arrived.
+    </p>
+
+    <section class="section">
+
+        <h2>Upload a Scene</h2>
+
+        <form class="wanda-form" id="uploadForm" autocomplete="off">
+
+            <div class="wanda-row">
+
+                <label>
+                    Scene file (the JSON saved from Wanda)
+                    <input type="file" id="file" accept=".json,application/json">
+                </label>
+
+            </div>
+
+            <div class="wanda-row">
+
+                <label>
+                    Scene id
+                    <input
+                        type="text"
+                        id="sceneId"
+                        placeholder="midsummer-fair"
+                        maxlength="64"
+                        spellcheck="false">
+                </label>
+
+                <label>
+                    Name (optional)
+                    <input
+                        type="text"
+                        id="sceneName"
+                        placeholder="Midsummer Fair"
+                        maxlength="80">
+                </label>
+
+            </div>
+
+            <button type="submit" class="wanda-button" id="uploadButton">
+                Upload
+            </button>
+
+            <p class="wanda-status" id="status">
+                Choose the file Wanda saved. The id may use a-z, 0-9, - and _
+                and is the file name in the Encyclopedia folder.
+            </p>
+
+        </form>
+
+        <p>
+            An id that is already in the list replaces that scene. The list is
+            checked before the upload: if the scene changed since the list was
+            loaded, the upload is refused and the list reloads.
+        </p>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Place a Scene</h2>
+
+        <form class="wanda-form" id="placeForm" autocomplete="off">
+
+            <div class="wanda-row">
+
+                <label>
+                    Scene
+                    <select id="placeScene">
+                        <option value="">Loading...</option>
+                    </select>
+                </label>
+
+                <label>
+                    Window starts (your local time)
+                    <input type="datetime-local" id="placeStart">
+                </label>
+
+                <label>
+                    Window ends (your local time)
+                    <input type="datetime-local" id="placeEnd">
+                </label>
+
+            </div>
+
+            <label class="wanda-check">
+                <input type="checkbox" id="placeScheduled">
+                Scheduled: place at the start and remove the items at the end
+            </label>
+
+            <button type="submit" class="wanda-button" id="placeButton">
+                Place
+            </button>
+
+            <p class="wanda-status" id="placeStatus">
+                The scene goes into the world on the facet each item records, so
+                one placement covers every map the scene uses. Leave the window
+                empty to place it now and keep it until you remove it.
+            </p>
+
+        </form>
+
+    </section>
+
+    <section class="section">
+
+        <h2>Saved Scenes</h2>
+
+        <p class="wanda-meta" id="sceneCount"></p>
+
+        <label for="scenePicker">
+            Scene
+        </label>
+
+        <select id="scenePicker" class="wanda-picker" required>
+            <option value="">Choose a scene...</option>
+        </select>
+
+        <div class="wanda-list" id="sceneCard">
+            <p class="wanda-empty">Loading the list...</p>
+        </div>
+
+    </section>
+
+    <section class="section" id="viewerSection" hidden>
+
+        <h2>Scene Viewer</h2>
+
+        <p class="wanda-status" id="viewerMeta"></p>
+
+        <pre class="wanda-viewer" id="viewerText"></pre>
+
+        <button type="button" class="wanda-button" id="viewerClose">
+            Close
+        </button>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+    (function () {
+
+        const form = document.getElementById("uploadForm");
+        const fileInput = document.getElementById("file");
+        const idInput = document.getElementById("sceneId");
+        const nameInput = document.getElementById("sceneName");
+        const status = document.getElementById("status");
+        const button = document.getElementById("uploadButton");
+        const sceneCard = document.getElementById("sceneCard");
+        const scenePicker = document.getElementById("scenePicker");
+        const sceneCount = document.getElementById("sceneCount");
+        const placeForm = document.getElementById("placeForm");
+        const placeScene = document.getElementById("placeScene");
+        const placeStart = document.getElementById("placeStart");
+        const placeEnd = document.getElementById("placeEnd");
+        const placeScheduled = document.getElementById("placeScheduled");
+        const placeStatus = document.getElementById("placeStatus");
+        const placeButton = document.getElementById("placeButton");
+        const viewerSection = document.getElementById("viewerSection");
+        const viewerMeta = document.getElementById("viewerMeta");
+        const viewerText = document.getElementById("viewerText");
+        const viewerClose = document.getElementById("viewerClose");
+
+        let scenes = [];
+        let selectedId = "";
+        let documentText = "";
+        let busy = false;
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function setStatus(text, isError) {
+            status.textContent = text;
+            status.className = "wanda-status" + (isError ? " error" : "");
+        }
+
+        function setPlaceStatus(text, isError) {
+            placeStatus.textContent = text;
+            placeStatus.className = "wanda-status" + (isError ? " error" : "");
+        }
+
+        function localTime(utc) {
+            if (!utc) {
+                return "";
+            }
+
+            const date = new Date(utc);
+
+            return isNaN(date.getTime()) ? utc : date.toLocaleString();
+        }
+
+        function placementText(scene) {
+            const p = scene.placement;
+
+            if (!p) {
+                return "Not placed.";
+            }
+
+            if (p.state === "scheduled") {
+                return "Scheduled: " + localTime(p.start) + " to " + localTime(p.end) +
+                    " (" + p.items + " item" + (p.items === 1 ? "" : "s") + " when open).";
+            }
+
+            let text = "In the world: " + p.items + " item" +
+                (p.items === 1 ? "" : "s") +
+                (p.scheduled ? " until " + localTime(p.end) : "") +
+                " - placed by " + (p.placedBy || "unknown");
+
+            return text + ".";
+        }
+
+        function pick(obj, name) {
+            if (!obj || typeof obj !== "object") {
+                return undefined;
+            }
+
+            const keys = Object.keys(obj);
+
+            for (let i = 0; i < keys.length; i++) {
+                if (keys[i].toLowerCase() === name) {
+                    return obj[keys[i]];
+                }
+            }
+
+            return undefined;
+        }
+
+        function findScene(id) {
+            for (let i = 0; i < scenes.length; i++) {
+                if (scenes[i].id === id) {
+                    return scenes[i];
+                }
+            }
+
+            return null;
+        }
+
+        function describe(text) {
+            let parsed;
+
+            try {
+                parsed = JSON.parse(text);
+            }
+            catch (error) {
+                return null;
+            }
+
+            const items = pick(parsed, "items");
+
+            if (!Array.isArray(items)) {
+                return null;
+            }
+
+            const facets = {};
+
+            items.forEach(function (item) {
+                const facet = pick(item, "facet");
+                facets[String(facet)] = true;
+            });
+
+            return {
+                items: items.length,
+                facets: Object.keys(facets).join(", ")
+            };
+        }
+
+        function sceneCardHtml(scene) {
+            const placed = !!scene.placement;
+
+            return '<div class="wanda-scene">' +
+                '<div>' +
+                '<h3>' + esc(scene.name) + '</h3>' +
+                '<code>' + esc(scene.id) + '</code>' +
+                '<span class="wanda-meta">' +
+                esc(scene.items) + ' item' +
+                (scene.items === 1 ? '' : 's') +
+                ' on facet ' + esc(scene.facets) +
+                ' - uploaded by ' + esc(scene.uploadedBy) +
+                ' at ' + esc(scene.uploadedAt) +
+                '</span>' +
+                '<span class="wanda-meta">' +
+                esc(placementText(scene)) +
+                '</span>' +
+                '</div>' +
+                '<div class="wanda-actions">' +
+                '<button type="button" class="wanda-button wanda-view" ' +
+                'data-id="' + esc(scene.id) + '">' +
+                'View</button>' +
+                (placed
+                    ? '<button type="button" class="wanda-button wanda-remove" ' +
+                      'data-id="' + esc(scene.id) + '" ' +
+                      'data-name="' + esc(scene.name) + '">' +
+                      'Remove</button>'
+                    : '') +
+                '<button type="button" class="wanda-button wanda-delete" ' +
+                'data-id="' + esc(scene.id) + '" ' +
+                'data-revision="' + esc(scene.revision) + '" ' +
+                'data-name="' + esc(scene.name) + '">' +
+                'Delete' +
+                '</button>' +
+                '</div>' +
+                '</div>';
+        }
+
+        function renderPicker() {
+            const keep = selectedId;
+
+            scenePicker.innerHTML = '<option value="">Choose a scene...</option>' +
+                scenes.map(function (scene) {
+                    return '<option value="' + esc(scene.id) + '">' +
+                        esc(scene.name) + ' (' + esc(scene.id) + ')</option>';
+                }).join("");
+
+            scenePicker.value = keep && findScene(keep) ? keep : "";
+            selectedId = scenePicker.value;
+        }
+
+        function renderSelected() {
+            const scene = selectedId ? findScene(selectedId) : null;
+
+            if (!scene) {
+                sceneCard.innerHTML =
+                    '<p class="wanda-empty">Choose a scene above to see its details.</p>';
+                return;
+            }
+
+            sceneCard.innerHTML = sceneCardHtml(scene);
+        }
+
+        function loadList() {
+            fetch("/api/wanda/list", {
+                cache: "no-store",
+                credentials: "same-origin"
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (!data || !data.ok) {
+                        sceneCard.innerHTML =
+                            '<p class="wanda-empty">Could not read the list.</p>';
+                        return;
+                    }
+
+                    scenes = data.scenes || [];
+
+                    const selected = placeScene.value;
+
+                    sceneCount.textContent = scenes.length
+                        ? scenes.length + " scene" +
+                          (scenes.length === 1 ? "" : "s") + " stored."
+                        : "";
+
+                    if (!scenes.length) {
+                        placeScene.innerHTML =
+                            '<option value="">No scenes yet</option>';
+                        scenePicker.innerHTML =
+                            '<option value="">Choose a scene...</option>';
+                        selectedId = "";
+                        sceneCard.innerHTML =
+                            '<p class="wanda-empty">No scene has been uploaded yet.</p>';
+                        return;
+                    }
+
+                    placeScene.innerHTML = scenes.map(function (scene) {
+                        return '<option value="' + esc(scene.id) + '">' +
+                            esc(scene.name) + ' (' + esc(scene.id) + ')</option>';
+                    }).join("");
+
+                    if (selected && findScene(selected)) {
+                        placeScene.value = selected;
+                    }
+
+                    renderPicker();
+                    renderSelected();
+                })
+                .catch(function () {
+                    sceneCard.innerHTML =
+                        '<p class="wanda-empty">The shard did not answer.</p>';
+                });
+        }
+
+        fileInput.addEventListener("change", function () {
+            const file = fileInput.files && fileInput.files[0];
+
+            documentText = "";
+
+            if (!file) {
+                return;
+            }
+
+            file.text()
+                .then(function (text) {
+                    documentText = text;
+
+                    if (!idInput.value.trim()) {
+                        idInput.value = file.name
+                            .replace(/\.json$/i, "")
+                            .toLowerCase()
+                            .replace(/[^a-z0-9_-]+/g, "-")
+                            .replace(/^-+/, "")
+                            .slice(0, 64);
+                    }
+
+                    const info = describe(text);
+
+                    if (!info) {
+                        setStatus(
+                            "This does not look like a Wanda scene: no Items list was found.",
+                            true);
+                        return;
+                    }
+
+                    setStatus("Read " + file.name + ": " + info.items +
+                        " item" + (info.items === 1 ? "" : "s") +
+                        " on facet " + info.facets +
+                        ". Check the id and press Upload.");
+                })
+                .catch(function () {
+                    setStatus("The file could not be read.", true);
+                });
+        });
+
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            if (busy) {
+                return;
+            }
+
+            const id = idInput.value.trim().toLowerCase();
+            const name = nameInput.value.trim();
+
+            if (!documentText) {
+                setStatus("Choose the JSON file Wanda saved first.", true);
+                return;
+            }
+
+            if (!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(id)) {
+                setStatus("The id must be 2-64 characters of a-z, 0-9, - or _.", true);
+                return;
+            }
+
+            const existing = findScene(id);
+            const headers = { "Content-Type": "application/json" };
+
+            if (existing) {
+                headers["X-Content-Revision"] = existing.revision;
+            }
+
+            busy = true;
+            button.disabled = true;
+            setStatus("Uploading...");
+
+            fetch("/api/wanda/save", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: headers,
+                body: JSON.stringify({ id: id, name: name, document: documentText })
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+                    button.disabled = false;
+
+                    if (!data || !data.ok) {
+                        setStatus(
+                            (data && data.error) || "The upload was refused.",
+                            true);
+                        loadList();
+                        return;
+                    }
+
+                    setStatus("Saved " + data.id + ": " + data.items +
+                        " item" + (data.items === 1 ? "" : "s") +
+                        " on facet " + data.facets + ".");
+
+                    documentText = "";
+                    fileInput.value = "";
+                    idInput.value = "";
+                    nameInput.value = "";
+
+                    loadList();
+                })
+                .catch(function () {
+                    busy = false;
+                    button.disabled = false;
+                    setStatus("The shard did not answer.", true);
+                });
+        });
+
+        placeForm.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            if (busy) {
+                return;
+            }
+
+            const id = placeScene.value;
+            const scheduled = placeScheduled.checked;
+
+            if (!id) {
+                setPlaceStatus("Choose a scene first.", true);
+                return;
+            }
+
+            if (scheduled && (!placeStart.value || !placeEnd.value)) {
+                setPlaceStatus(
+                    "A scheduled placement needs a start and an end.",
+                    true);
+                return;
+            }
+
+            busy = true;
+            placeButton.disabled = true;
+            setPlaceStatus("Placing...");
+
+            fetch("/api/wanda/place", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    id: id,
+                    start: scheduled && placeStart.value
+                        ? new Date(placeStart.value).toISOString()
+                        : "",
+                    end: scheduled && placeEnd.value
+                        ? new Date(placeEnd.value).toISOString()
+                        : ""
+                })
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+                    placeButton.disabled = false;
+
+                    if (!data || !data.ok) {
+                        setPlaceStatus(
+                            (data && data.error) || "The placement was refused.",
+                            true);
+                        loadList();
+                        return;
+                    }
+
+                    setPlaceStatus(data.message || ("Placed " + id + "."));
+                    loadList();
+                })
+                .catch(function () {
+                    busy = false;
+                    placeButton.disabled = false;
+                    setPlaceStatus("The shard did not answer.", true);
+                });
+        });
+
+        scenePicker.addEventListener("change", function () {
+            selectedId = scenePicker.value;
+            renderSelected();
+        });
+
+        viewerClose.addEventListener("click", function () {
+            viewerSection.hidden = true;
+            viewerText.textContent = "";
+            viewerMeta.textContent = "";
+        });
+
+        sceneCard.addEventListener("click", function (event) {
+            const viewTarget = event.target.closest(".wanda-view");
+
+            if (viewTarget && !busy) {
+                const viewId = viewTarget.dataset.id;
+                const scene = findScene(viewId);
+
+                busy = true;
+
+                fetch("/api/wanda/document?id=" + encodeURIComponent(viewId), {
+                    cache: "no-store",
+                    credentials: "same-origin"
+                })
+                    .then(function (response) {
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        busy = false;
+
+                        if (!data || !data.ok) {
+                            setStatus(
+                                (data && data.error) || "The scene could not be read.",
+                                true);
+                            return;
+                        }
+
+                        viewerMeta.textContent = (scene ? scene.name : data.name) +
+                            " (" + viewId + ")" +
+                            (scene
+                                ? " - " + scene.items + " item" +
+                                  (scene.items === 1 ? "" : "s") +
+                                  " on facet " + scene.facets
+                                : "");
+
+                        viewerText.textContent = data.document;
+                        viewerSection.hidden = false;
+                        viewerSection.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start"
+                        });
+                    })
+                    .catch(function () {
+                        busy = false;
+                        setStatus("The shard did not answer.", true);
+                    });
+
+                return;
+            }
+
+            const removeTarget = event.target.closest(".wanda-remove");
+
+            if (removeTarget && !busy) {
+                const removeId = removeTarget.dataset.id;
+
+                if (!window.confirm(
+                        'Remove the items of scene "' + removeTarget.dataset.name +
+                        '" (' + removeId + ') from the world?')) {
+                    return;
+                }
+
+                busy = true;
+
+                fetch("/api/wanda/remove?id=" + encodeURIComponent(removeId), {
+                    method: "POST",
+                    credentials: "same-origin"
+                })
+                    .then(function (response) {
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        busy = false;
+
+                        if (!data || !data.ok) {
+                            setPlaceStatus(
+                                (data && data.error) || "The removal was refused.",
+                                true);
+                        }
+                        else {
+                            setPlaceStatus(data.message || ("Removed " + removeId + "."));
+                        }
+
+                        loadList();
+                    })
+                    .catch(function () {
+                        busy = false;
+                        setPlaceStatus("The shard did not answer.", true);
+                    });
+
+                return;
+            }
+
+            const target = event.target.closest(".wanda-delete");
+
+            if (!target || busy) {
+                return;
+            }
+
+            const id = target.dataset.id;
+            const name = target.dataset.name;
+
+            if (!window.confirm(
+                    'Delete the scene "' + name + '" (' + id + ')?')) {
+                return;
+            }
+
+            busy = true;
+
+            fetch("/api/wanda/delete?id=" + encodeURIComponent(id), {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "X-Content-Revision": target.dataset.revision || "" }
+            })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+
+                    if (!data || !data.ok) {
+                        setStatus(
+                            (data && data.error) || "The delete was refused.",
+                            true);
+                    }
+                    else {
+                        setStatus("Deleted " + id + ".");
+                    }
+
+                    if (id === selectedId) {
+                        selectedId = "";
+                    }
+
+                    loadList();
+                })
+                .catch(function () {
+                    busy = false;
+                    setStatus("The shard did not answer.", true);
+                });
+        });
+
+        loadList();
+
+    })();
+
+</script>
+
+<script>
+
+    (function () {
+
+        const signOut =
+            document.getElementById("signOut");
+
+        if (!signOut) {
+            return;
+        }
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    })();
+
+</script>
+
+</body>
+</html>

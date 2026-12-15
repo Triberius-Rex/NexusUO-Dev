@@ -90,6 +90,20 @@ authoring surface; these are the in-game controls.
 | `[Events stop <id>` | Seer | Stops a running event. |
 | `[Events reload` | Seer | Re-reads the event documents from disk. |
 
+## Wanda
+
+Stored decoration scenes live in `Encyclopedia/decorations/<id>.json`. The
+browser page at `/wanda` uploads, places and removes them; these are the in-game
+controls. A scene is placed on the facet each item records, so no command takes
+a map.
+
+| Command | Access | What it does |
+| --- | --- | --- |
+| `[Wanda list` | Seer | Lists every stored scene with its placement state and window. |
+| `[Wanda place <id>` | Seer | Places the scene in the world now and keeps it until removed. |
+| `[Wanda place <id> <start> <end>` | Seer | Places the scene in a window of your local time, for example `2026-12-20T18:00 2026-12-27T23:59`. The items go in at the start and are removed when the window ends. |
+| `[Wanda remove <id>` | Seer | Deletes the items the placement created and drops it. |
+
 ## Quests
 
 Quest documents live in `Encyclopedia/quests/<id>.json`.

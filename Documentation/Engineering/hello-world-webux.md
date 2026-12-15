@@ -68,9 +68,9 @@ The hand-off lives in one file, `Server/Crucible/Core/GameThread.cs`:
 
 What the web thread still owns: request parsing, the revision check against a
 file, and writing the response. What must cross the hand-off: `World.Mobiles`,
-`World.Items`, `JsonSpawnerEngine`, `DefinitionSpawner`, `EventEngine`,
-`EventDefinitions` and `QuestDefinitions` reloads, `TribeRegistry`,
-`ContentRegistry` and `ContentDependencies`.
+`World.Items`, `JsonSpawnerEngine`, `WandaPlacements`, `DefinitionSpawner`,
+`EventEngine`, `EventDefinitions` and `QuestDefinitions` reloads,
+`TribeRegistry`, `ContentRegistry` and `ContentDependencies`.
 
 Page tokens do not cross the queue any more. `GlobalTokens.Initialize` publishes
 the first snapshot on the game thread at startup (`CallPriority(1990)`, before

@@ -230,6 +230,10 @@
             Tribe Tools
         </a>
 
+        <a href="/wanda">
+            Wanda
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -325,6 +329,7 @@
                 <a href="#spawn-node-tools">Spawn node tools</a>
                 <a href="#invasions">Invasions</a>
                 <a href="#events">Events</a>
+                <a href="#wanda">Wanda</a>
                 <a href="#quests">Quests</a>
                 <a href="#prototypes-encyclopedia-definitions">Prototypes (encyclopedia definitions)</a>
                 <a href="#tribes-opposition-groupings">Tribes (opposition groupings)</a>
@@ -407,6 +412,16 @@
 <tr><td><code>[Events start &lt;id&gt; [force]</code></td><td>Seer</td><td>Starts the event now, ignoring its schedule. Refuses while the document has validation errors; <code>force</code> starts anyway.</td></tr>
 <tr><td><code>[Events stop &lt;id&gt;</code></td><td>Seer</td><td>Stops a running event.</td></tr>
 <tr><td><code>[Events reload</code></td><td>Seer</td><td>Re-reads the event documents from disk.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="wanda"><h2>Wanda</h2><p>Stored decoration scenes live in <code>Encyclopedia/decorations/&lt;id&gt;.json</code>. The browser page at <code>/wanda</code> uploads, places and removes them; these are the in-game controls. A scene is placed on the facet each item records, so no command takes a map.</p>
+<div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>[Wanda list</code></td><td>Seer</td><td>Lists every stored scene with its placement state and window.</td></tr>
+<tr><td><code>[Wanda place &lt;id&gt;</code></td><td>Seer</td><td>Places the scene in the world now and keeps it until removed.</td></tr>
+<tr><td><code>[Wanda place &lt;id&gt; &lt;start&gt; &lt;end&gt;</code></td><td>Seer</td><td>Places the scene in a window of your local time, for example <code>2026-12-20T18:00 2026-12-27T23:59</code>. The items go in at the start and are removed when the window ends.</td></tr>
+<tr><td><code>[Wanda remove &lt;id&gt;</code></td><td>Seer</td><td>Deletes the items the placement created and drops it.</td></tr>
 </tbody></table></div></article>
 <article class="cmd-section" id="quests"><h2>Quests</h2><p>Quest documents live in <code>Encyclopedia/quests/&lt;id&gt;.json</code>.</p>
 <div class="cmd-table-wrap">

@@ -417,6 +417,10 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "tribe-tools.html";
                     break;
 
+                case "/wanda":
+                    pageFile = "wanda.html";
+                    break;
+
                 default:
                     pageFile = "notfound.html";
                     break;
@@ -581,6 +585,17 @@ namespace Server.Crucible.Frameworks.Kestrel
                 // Event documents are authored content that also touches
                 // running world state (spawn groups), so the builder sits
                 // at the same rank as the quest builder.
+                return WebSessions.LabMinimumAccess;
+            }
+
+            if (path.Equals("/wanda", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/wanda/", StringComparison.OrdinalIgnoreCase))
+            {
+                // Wanda scenes are authored content stored in
+                // Encyclopedia/decorations beside the event and quest
+                // documents, and the upload is the gate that lets a scene
+                // reach the shard at all. Same rank as the other content
+                // builders.
                 return WebSessions.LabMinimumAccess;
             }
 

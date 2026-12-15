@@ -67,7 +67,7 @@ namespace Server.Crucible.Frameworks.Kestrel.JournalModule
                     new
                     {
                         ok = false,
-                        error = "Use kind=definition|quest|event|tribe and an id."
+                        error = "Use kind=definition|quest|event|tribe|decoration and an id."
                     },
                     404);
 

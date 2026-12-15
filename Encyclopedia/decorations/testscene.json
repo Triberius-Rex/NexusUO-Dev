@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "kind": "decoration",
+  "id": "testscene",
+  "name": "Test-Scene",
+  "uploadedAt": "2026-12-15T03:27:13Z",
+  "uploadedBy": "Cron949",
+  "items": [
+    { "facet": 1, "graphic": 6667, "hue": 0, "x": 5448, "y": 1095, "z": 0 },
+    { "facet": 1, "graphic": 6668, "hue": 93, "x": 5447, "y": 1096, "z": 0 },
+    { "facet": 1, "graphic": 8148, "hue": 1161, "x": 5449, "y": 1094, "z": 0 },
+    { "facet": 1, "graphic": 45358, "hue": 1161, "x": 5452, "y": 1092, "z": 0 },
+    { "facet": 1, "graphic": 42787, "hue": 1161, "x": 5445, "y": 1093, "z": 0 },
+    { "facet": 1, "graphic": 42815, "hue": 1161, "x": 5450, "y": 1087, "z": 0 },
+    { "facet": 1, "graphic": 3649, "hue": 1161, "x": 5450, "y": 1094, "z": 0 },
+    { "facet": 1, "graphic": 3649, "hue": 1161, "x": 5451, "y": 1094, "z": 0 }
+  ]
+}

@@ -52,6 +52,7 @@ engineering page.
 | build a raidable camp and let it clean itself up | [camps.md](camps.md) |
 | spell NEXUSUO in pillars of flame | [flame-text.md](flame-text.md) |
 | check a command, a window or an effect without logging in by hand | [headless-client.md](headless-client.md) |
+| install the Wanda plugin, build a scene, upload it, place it in the world, or remove it | [wanda.md](wanda.md) |
 
 `commands.md` is the master command list and the copy served at `/commands`. The other pages
 describe a system's workflow and only repeat a command where the flow needs it; when the two
@@ -75,6 +76,7 @@ password as the game client.
 | `/tribe-tools` | Tribe pairing editor | Seer |
 | `/prototyping-lab` | Definition editor | Seer |
 | `/quest-engine` | Quest builder | Seer |
+| `/wanda` | Wanda decoration scenes: upload, place, remove | Seer |
 | `/journal` | Content change audit | GameMaster |
 | `/feed` | Live shard console feed | GameMaster |
 | `/console` | Command box | GameMaster |
@@ -103,7 +105,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |
-| `../Engineering/upstream-review.md` | A read-only survey of ServUO, ModernUO and UOJS and what might be worth taking; planning material with nothing to run |
+| `../Engineering/upstream-review.md` | A read-only survey of ServUO, ModernUO and UOJS and what might be worth taking; planning material with nothing to run. Kept on the author's machine and not part of the repository, so a clone has no copy |
 
 ## How these pages are written
 

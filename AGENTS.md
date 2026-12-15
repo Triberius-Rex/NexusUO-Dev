@@ -64,8 +64,13 @@ Systems documented so far:
 - `Documentation/Engineering/idoc.md`
 - `Documentation/Engineering/flame-text.md`
 - `Documentation/Engineering/camps.md`
-- `Documentation/Engineering/upstream-review.md`
 - `Documentation/Engineering/headless-client.md`
+- `Documentation/Engineering/wanda.md`
+
+`Documentation/Engineering/upstream-review.md` is a local reference and the
+exception to the list above: `.gitignore` keeps it on this machine only, so a
+fresh clone has no copy. Update it like the rest when a decision moves it, and
+do not add a link to it from a tracked page.
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

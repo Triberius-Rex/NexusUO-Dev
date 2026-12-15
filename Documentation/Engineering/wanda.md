@@ -1,0 +1,573 @@
+# Wanda decoration scenes
+
+## Purpose and the problem it solves
+
+Wanda is a ClassicUO plugin, `Wanda.dll`, that stages decorations in the client
+only: the items appear in the world on that one screen, the shard never hears of
+them, and the plugin saves the set as a JSON file. That is the design tool; it
+is described in **The plugin** below. The rest of this page is the server half.
+`seer-plugin.md` keeps the older Spike plugin and the history of the hook and
+packet work that led to Wanda.
+
+The problem it solves is the shelf between the two. A scene built in the client
+must reach the shard as checked data, and the shard must not trust the file as
+it arrives, because the client and the plugin are on the player's machine.
+
+The answer is one upload page. A Seer account signs in to the WebUX, opens
+**Wanda**, picks the JSON file the plugin saved, and uploads it. The shard
+parses it, checks every number, writes its own canonical copy to
+`Encyclopedia/decorations/<id>.json`, and records the change in the content
+audit. The upload is the gate for the whole feature: the plugin checks no access
+level, and a leaked copy of `Wanda.dll` lets a player build to their heart's
+content on their own screen and do nothing more.
+
+Because of that split, a shard can distribute `Wanda.zip` to players as a
+utility for testing home designs and decorations. The plugin is client-only and
+safe to hand out. The WebUX page and `/api/wanda/` stay at Seer and above
+(`WebSessions.LabMinimumAccess`), so a player who has the plugin still cannot
+upload, place, remove or delete a scene, and cannot change shard content.
+
+## File map
+
+| Path | Owns |
+| --- | --- |
+| `Scripts/Crucible/Frameworks/Wanda/WandaScene.cs` | `WandaItem` and `WandaScene` models; `WandaScenes.TryParse` (reads the Wanda file), `Validate` (range checks), `Serialize` (the stored shape), `Save`, `Delete`, `All`, `Load`, `Facets`, `IsValidId`, `PathOf` |
+| `Scripts/Crucible/Frameworks/Wanda/WandaApi.cs` | `IKestrelApi` for `/api/wanda/`: `list`, `document`, `save`, `delete`, `place`, `remove` |
+| `Scripts/Crucible/Frameworks/Wanda/WandaPlacements.cs` | `WandaPlacement` (one placement and its window) and `WandaPlacements`: `TryPlace`, `TryRemove`, `Initialize` (load, reconcile, 5-second scan), `MapForFacet`, `Overview`, `Describe` |
+| `Scripts/Crucible/Frameworks/Wanda/WandaCommands.cs` | `[Wanda list\|place\|remove` at Seer |
+| `Server/Crucible/Pages/wanda.html` | The upload page: file picker, scene id and name fields, Place a Scene form with an optional window, a required scene dropdown that shows one saved scene at a time with its placement state, View, Remove and Delete, and the read-only Scene Viewer |
+| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `case "/wanda"` maps the page; `RequiredAccess` names `/wanda` and `/api/wanda/` at `WebSessions.LabMinimumAccess` |
+| `Server/Crucible/Core/ContentAudit.cs` | `Kinds` gains `decoration`, so a save keeps a history snapshot and writes an audit line |
+| `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/HistoryApi.cs` | Its kind list message names `decoration` |
+| `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 15 pages that carry the sidebar |
+| `Desktop/Seer Plugin/InClient/` (outside this repo) | The plugin source, built as `Wanda.dll`: `Engine.cs`, `Stage.cs`, `Batch.cs`, `Art.cs`, `Packets.cs`, `Bundled.cs`, `InClient.csproj` |
+| `Encyclopedia/decorations/<id>.json` | The stored scenes (the folder is created on the first upload) |
+| `Saves/Wanda/placements.json` | Placement state: scene id, who and when, schedule window, `Active` flag, item serials |
+
+## How it works
+
+### The file Wanda saves
+
+Wanda writes version 2 of its own format (`Stage.Write` in the plugin):
+
+```json
+{
+  "Version": 2,
+  "Saved": "2026-12-14 20:30:31",
+  "Items": [
+    {
+      "Facet": 1,
+      "Serial": 400000001,
+      "Graphic": 3648,
+      "Hue": 1150,
+      "X": 1000,
+      "Y": 2000,
+      "Z": -5
+    }
+  ]
+}
+```
+
+`WandaScenes.TryParse` matches field names without case, so the plugin's
+`Graphic` and the stored shape's `graphic` both read. `Serial` is the plugin's
+staging id and is ignored. `Version` and `Saved` are ignored; the shard stamps
+its own upload time. Trailing commas and comments are accepted so a hand-edited
+file still reads.
+
+### The stored document
+
+The shard never copies the upload. `WandaScenes.Serialize` writes one canonical
+shape, indented, CRLF, ASCII, one line per item, and that is what lands in
+`Encyclopedia/decorations/`:
+
+```json
+{
+  "version": 1,
+  "kind": "decoration",
+  "id": "midsummer-fair",
+  "name": "Midsummer Fair",
+  "uploadedAt": "2026-12-15T03:00:00Z",
+  "uploadedBy": "account-name",
+  "items": [
+    { "facet": 1, "graphic": 3648, "hue": 1150, "x": 1000, "y": 2000, "z": -5 }
+  ]
+}
+```
+
+It follows the other Encyclopedia documents: lower camel case, a `kind` tag of
+its own, the id repeated inside the file.
+
+### The limits the upload is held to
+
+| Rule | Limit |
+| --- | --- |
+| Items per scene | 1 to 2000 (`WandaScenes.MaxItems`) |
+| Document size | 512 K characters, checked before parsing |
+| Request body | 1 MiB (`WandaApi.MaxBodyBytes`) |
+| Scene id | `^[a-z0-9][a-z0-9_-]{1,63}$` (`WandaScenes.IsValidId`) |
+| Name | 80 characters; the id when left out |
+| `facet` | 0 to 255, required; `-1` is refused |
+| `graphic` | 1 to 65535 |
+| `hue` | 0 to 65535 (`Hue` may be left out and reads as 0) |
+| `x`, `y` | 0 to 65535 |
+| `z` | -128 to 127 |
+
+A refused upload answers `400` with one sentence naming the item and the value,
+for example `Item 3: facet -1 is out of range (0-255). Save the scene again in
+Wanda so each item records the facet.` Nothing is written and nothing is
+snapshotted on a refusal.
+
+### The routes
+
+- `GET /api/wanda/list` returns every stored scene: `id`, `name`, `items`,
+  `facets` (sorted, for example `1, 4`), `uploadedAt`, `uploadedBy` and
+  `revision` (the `ContentAudit.Revision` hash of the file).
+- `GET /api/wanda/document?id=<id>` returns the stored file as text, with its
+  `name` and `revision`, for the page's viewer. It reads the file and nothing
+  else, so it stays on the web thread.
+- `POST /api/wanda/save` takes `{ "id": "...", "name": "...", "document": "..." }`
+  where `document` is the text of the Wanda file. The id is lowered and trimmed.
+  The file path is `Path.Combine(WandaScenes.Directory, id + ".json")`; the id
+  pattern has no `.`, `/` or `\`, so the name cannot leave the folder.
+- `POST /api/wanda/delete?id=<id>` removes a scene. Like save, it needs the
+  `X-Content-Revision` header to match the file on disk.
+
+Both writes check the revision first with `ContentAudit.Matches`: a new id must
+arrive with an empty revision, and an existing id must arrive with the revision
+the list showed. A mismatch answers `409` with the current revision, and the
+page reloads its list. The page sends the revision of the scene it found in its
+list under the same id, which is what makes "upload again to replace" work
+without a separate confirm.
+
+After `WandaScenes.Save`, the route takes a `ContentAudit.Snapshot` (taken
+before the write), writes the audit line with kind `decoration` and action
+`create` or `save`, and answers with the new revision in `X-Content-Revision`.
+Delete snapshots, deletes and records `delete`.
+
+`save` and `delete` both refuse with `409` while the scene is placed in the
+world, so the stored document and the placed items cannot drift apart: remove
+the scene first.
+
+- `POST /api/wanda/place` takes `{ "id": "...", "start": "", "end": "" }`.
+  Both timestamps empty places the scene now with no expiry. Both set (UTC,
+  ISO from the page's local picker) schedules a one-off window. One set and the
+  other empty is refused.
+- `POST /api/wanda/remove?id=<id>` deletes every item the placement created and
+drops the placement record. A scheduled scene that has not opened yet is
+cancelled the same way.
+- `GET /api/wanda/list` adds `placement` to each row that is placed:
+`state` (`placed` or `scheduled`), `scheduled`, `start`, `end`, `items`,
+`placedBy`, `placedAt`; it is `null` for a scene that is not placed.
+
+### The page
+
+`wanda.html` reads the picked file in the browser with `File.text()`, fills the
+id from the file name (lower case, runs of other characters become `-`), and
+shows a preview line from a client-side parse (`N items on facet ...`). That
+preview is a convenience only; the server validates the document again.
+
+**Saved Scenes** is a required dropdown filled from `/api/wanda/list`, with one
+option per scene, `Name (id)`, and a placeholder `Choose a scene...`. The page
+shows the card of the chosen scene only: name, id, item count, facets, upload
+line, placement state, and the View, Remove and Delete buttons. Nothing is
+rendered until a scene is chosen, so the page stays the same size with 5 scenes
+or 500. A count line above the dropdown says how many scenes are stored. After
+a delete the selection resets to the placeholder; after a remove it stays on the
+scene, which still exists. Delete asks for a browser `confirm` first.
+
+Each scene card also has **View**. It fetches `/api/wanda/document?id=<id>` and
+shows the stored file in the read-only **Scene Viewer** panel below the list,
+with the scene name, id, item count and facets above it. The text is set with
+`textContent`, so the document is shown as it is and never rendered as HTML.
+**Close** hides the panel. The viewer reads the shard's copy, not the file the
+browser uploaded.
+
+### The gate
+
+`RequiredAccess("/wanda")` and `RequiredAccess("/api/wanda/*")` return
+`WebSessions.LabMinimumAccess` (Seer), beside the Lab, quest and event
+builders. `HideInaccessibleLinks` then removes the sidebar entry for a lower
+rank, and a typed address gets a `302` to `/` (the API gets `403`).
+`WandaApi.HandleAsync` repeats the level check, like `ScriptIndexApi`, so the
+endpoint is not open if it is reached another way.
+
+### Placing a scene
+
+`WandaPlacements` turns a stored scene into world items and takes them out
+again. It reads only the shard's copy: `WandaScenes.Load(id)` opens
+`Encyclopedia/decorations/<id>.json` and validates it again before anything is
+built. No route or command accepts item data, and none takes a map.
+
+**The facet picks the map.** `WandaItem.Facet` is the number the client sends in
+the `0xBF 0x08` map-change packet, which is the map's `MapID`: 0 Felucca,
+1 Trammel, 2 Ilshenar, 3 Malas, 4 Tokuno, 5 TerMur. `MapForFacet` scans
+`Map.Maps` for a non-`Internal` map whose `MapID` matches. One scene can hold
+items on several facets, so one command or button places all of them, wherever
+the caller is standing.
+
+**All or nothing.** Before an item is created, every item's facet must have a
+map on this shard and its x and y must fall inside that map's width and height.
+One refusal cancels the whole placement and names the item, for example
+`Item 3: facet -1 has no map on this shard (0 Felucca, 1 Trammel, ...)`. If an
+exception occurs mid-creation, the items already built are deleted before the
+refusal returns.
+
+**Items.** Each item is a plain `Item(graphic)` with the scene's `Hue` and
+`Movable = false`, moved to `(x, y, z)` on the facet's map. It saves with the
+world like any other item. The serials of the items a placement created are
+kept in `Saves/Wanda/placements.json`, so removal deletes exactly those items
+after a restart or a world save without scanning the world.
+
+**Windows.** An unscheduled placement is created immediately and stays until it
+is removed. A scheduled placement carries a start and an end in UTC, the same
+shape as a one-off spawn node's window: the items go in when the window opens,
+and when it ends the scan deletes them and drops the placement record, so a
+dated scene cleans itself up with no follow-up command. A window that starts in
+the future records `Active = false` and no serials; the scan fills it at the
+start. A placement whose window ended while the shard was down is cleaned up at
+boot without putting anything in the world.
+
+**The scan.** `WandaPlacements.Initialize` runs at `[CallPriority(1600)]`: it
+loads the state file, reconciles it against the world, then starts a timer that
+checks the wall clock every five seconds (`ScanSeconds`, the same interval as
+the spawn engine's `ScheduleWatcher`). Reconcile drops serials that no longer
+resolve to a live item; when none of a placement's items are left (a restored
+save, for example) it places the scene again. Each tick handles an open window
+that has no items yet, an unscheduled placement that lost its items, and an
+expired window (delete items, drop record, write state, log one line).
+
+**Threading.** The world work runs on the game thread. `place` and `remove`
+use `GameThread.Run`; `list` reads the placement state through it as well;
+`[Wanda` commands already run there. `save` and `delete` use it for the placed
+check.
+
+**Commands.** `[Wanda list` prints every stored scene with its placement state
+and window. `[Wanda place <id> [start end]` places a scene; `start` and `end`
+are local time in one token each, for example `2026-12-20T18:00` or just
+`2026-12-20`, converted to UTC before the call. `[Wanda remove <id>` takes it
+out. All three are registered at `AccessLevel.Seer`, the same rank as the page.
+
+**Page.** The **Place a Scene** form picks a stored scene and optionally a
+window with two local-time fields (converted to ISO UTC in the browser, the
+same as the spawn manager). Each saved scene card states whether it is placed
+or scheduled, and a placed scene offers **Remove** beside **Delete**.
+
+State file shape:
+
+```json
+{
+  "Version": 1,
+  "Placements": [
+    {
+      "SceneId": "testscene",
+      "SceneName": "Test-Scene",
+      "PlacedBy": "account-name",
+      "PlacedAt": "2026-12-15T04:00:00Z",
+      "Scheduled": true,
+      "ScheduleStart": "2026-12-20T18:00:00Z",
+      "ScheduleEnd": "2026-12-27T23:59:00Z",
+      "Active": false,
+      "Serials": []
+    }
+  ]
+}
+```
+
+## The plugin: Wanda.dll
+
+`Wanda.dll` is the client half. It is loaded into `ClassicUO.exe`, the `net472`
+x64 bootstrap, and draws a panel inside the game window through the
+`OnDrawCmdList` hook. It is not a gump and not an overlay window. Staged items
+are injected into the client's own inbound packet queue, so only that client
+draws them; nothing is sent to the shard.
+
+### Source layout
+
+The source sits outside this repository in `Desktop/Seer Plugin/InClient/`.
+
+| File | Owns |
+| --- | --- |
+| `InClient.csproj` | `net472`, x64; assembly and file name `Wanda`, version 0.0.1; embeds the UltimaSDK inside `Wanda.dll`; no reference to `cuoapi.dll` or the client |
+| `Engine.cs` | `Install` (namespace `Assistant`, the entry the bootstrap calls), the 33-field `PluginHeader` copy, hook setup, `WndCallback` (mouse and keys), `PollKeys` (F10), `DrawCallback`, `Inject` / `OnPacketOut` / `OnPacketRecv` (facet from `0xBF 0x08`), `Search` for the number field, `Log` to `%TEMP%\wanda.log` |
+| `Stage.cs` | the staged item list, target cursor requests, add / move / delete / next, save and load, `SaveFolder`, the default file `inclient-staged.json` |
+| `Batch.cs` | the panel drawn as a command list: 10 by 8 grid of 48 pixel cells, tabs, footer buttons, number field, labels, hit tests, drag, show / hide |
+| `Art.cs` | `Files.SetMulPath` and `Ultima.Art.GetStatic`; art pixels for the grid |
+| `Packets.cs` | the injected packets: `0x1A` below `0x4000`, `0xF3` at and above it, `0x1D` delete, `0x6C` target cursor |
+| `Bundled.cs` | loads the embedded `Assistant.Ultima.dll` from memory, so the plugin folder holds one file |
+
+### Install
+
+1. In the ClassicUO launcher, choose **Import Plugin** and pick `Wanda.zip` from
+   the NexusUO root folder. The launcher unpacks it into the selected shard
+   profile's plugin folder and adds it to that profile. This is the normal
+   install.
+2. Manual fallback: copy `Wanda.dll` from the zip to
+   `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll`, then add the full path to
+   the profile's `plugins` array in
+   `Documents/ClassicUO/settings_<profile>.json`, or use **Add Plugin** in the
+   launcher. Put nothing else in that folder: the launcher tries every DLL in
+   `Data/Plugins` as a plugin, which is why the SDK travels inside `Wanda.dll`.
+   **Import Plugin** rejects a bare DLL (`seer-plugin.md` records that failure
+   for Spike), so the manual path uses the folder and the profile entry.
+
+```json
+"plugins": [
+  "C:\\Users\\you\\Documents\\ClassicUO\\Data\\Plugins\\Wanda\\Wanda.dll"
+]
+```
+
+3. Restart ClassicUO. `%TEMP%\wanda.log` should show `install, header at 0x...`
+   and the round-trip lines for the hooks it writes.
+
+The plugin has no access check. A copy of the DLL lets a player stage items on
+their own screen only; the upload page is the door to the shard (see **The
+gate**).
+
+### Panel and controls
+
+- The panel opens near the top right and is shown by default. **F10** toggles
+  it; the key is read from SDL's keyboard state once a frame while the game
+  window has focus, because key events and the hotkey callback do not reach the
+  plugin in this client.
+- The title strip above the grid is a drag handle. The panel is kept inside the
+  window and rebuilt only when the window size changes.
+- Two tabs: **art** (10 by 8 cells, 48 pixels each, one page of 80 art ids from
+  `0x0E00` to `0xB55F`, skipping ids with no art) and **hues** (80 hues per page,
+  0 to 2999). Hue 0 keeps the art's own colours.
+- The footer has the page arrows, a number field, **stage**, **next**, **del**,
+  **sel**, the six move buttons **X- X+ Y- Y+ Z- Z+**, and **save**, **save as**,
+  **load**. Click the number field, type a decimal id or `0x` hex id and press
+  Enter to jump to it.
+- Clicking the panel takes the press and its release, so a panel click cannot
+  answer a game target; the rest of the screen passes through to the game.
+
+### Staging and the facet
+
+**stage** asks for a target cursor (`0x6C`, injected into the client's inbound
+queue). The click reply comes back on the outgoing hook and `Stage.Add` puts the
+item at that tile with the chosen art and hue. The new item becomes selected. Each
+item gets a serial from `0x40000001 + 100` upward and is shown by injecting
+`0xF3` (art `0x4000` and above) or `0x1A` (below `0x4000`) into the same queue.
+
+**Shift+F10 wipes the set.** `Engine.PollKeys` reads F10 once a frame; with
+Shift down it calls `Stage.Wipe`, which injects one delete per staged item,
+empties the list, clears the selection and drops a waiting cursor. The panel
+redraws with `staged 0`. Nothing goes to the shard, and no file is written.
+
+**Shift keeps the cursor up.** When a placement lands while either Shift key is
+down (`Engine.ShiftHeld`, read from `SDL_GetModState`), `Stage.Target` calls
+`Engine.WantStageCursor`, so the same art and hue cursor comes up again on the
+next mouse move. Each click calls `Stage.Add` and gets a new serial, so every
+copy is a separate staged item and the move buttons act on the selected one
+only. Without Shift the cursor closes after one placement, as before.
+
+**sel** asks for a target cursor again; the click picks the staged item by
+serial, or the nearest staged item within two tiles. **next** steps through the
+list without the shard. **del** injects `0x1D` for the selected serial only.
+**X / Y / Z** move the selected item; the client is told the old serial is gone
+and the same serial is at the new tile.
+
+**The facet is recorded per item.** `Engine` watches the shard's `0xBF 0x08`
+map-change packet and keeps the map id as `0..5` (Felucca, Trammel, Ilshenar,
+Malas, Tokuno, TerMur) or `-1` before the first one arrives. Each staged item
+stores that facet. The injected item packet has no facet field, so the client
+draws every staged item on the map it is on; an item staged on another facet is
+drawn on the current map anyway, and the file keeps the recorded facet. A file
+read by **load** gets the current facet only when it has no `Facet` line (an
+older file); otherwise it keeps the number in the file.
+
+### Save and load
+
+**save** writes the default file `inclient-staged.json` in the plugin folder
+(`Data/Plugins/Wanda/`), with no dialog. **save as** opens `SaveFileDialog` and
+**load** opens `OpenFileDialog`; both run on their own STA thread so the game
+keeps running, and the chosen path is handled by `Stage.Pump` on the game
+thread. **load** adds the items to the set and does not clear it first; every
+loaded item gets a fresh serial, because each client run hands out the same
+serial numbers again.
+
+`Stage.Write` writes version 2 (see **The file Wanda saves** above): CRLF, two
+spaces in, one object per item with `Facet`, `Serial`, `Graphic`, `Hue`, `X`,
+`Y`, `Z`. The footer line says `saved N to <file>` or `loaded N from <file>`,
+and any change to the staged set clears that note.
+
+The plugin does not upload. The saved file goes to the Wanda page by hand, and
+the page checks it again before storing it.
+
+## Decisions
+
+- **One scene card at a time, behind a required dropdown.** Rejected: a list of
+  every stored scene. The list grows with the content, so a shard with hundreds
+  of scenes would send a page of hundreds of cards, each with buttons, for a
+  task that touches one scene. The dropdown keeps the page the same size, and
+  the placeholder makes the choice explicit instead of showing an arbitrary
+  first scene.
+
+- **The upload is the gate, not the plugin.** Rejected: a level check in the
+  plugin, or a server packet that tells the client the character's level. A
+  client-side check cannot be trusted, and it would put a new packet in the
+  protocol for nothing: a copy of Wanda is harmless while nothing it builds can
+  reach the shard, and the only door to the shard is this page. That is also
+  why the plugin can be given to players as a home design test tool while the
+  page stays at Seer and above.
+- **The shard writes its own copy.** Rejected: store the uploaded bytes as
+  sent. The stored shape carries `kind`, the uploader and a UTC stamp, and one
+  serializer owns the bytes, so a hand edit, an upload and a future editor all
+  read and write the same document.
+- **The id comes from a form field, checked by pattern.** Rejected: use the
+  uploaded file's name. A name from the client is how a write leaves the folder;
+  the pattern leaves no character for a path in it.
+- **`facet` is required and `-1` is refused.** Rejected: default a missing facet
+  to "wherever the item is placed". The shard does not know which map the scene
+  is for, and the facet recorded at staging time is the whole reason the plugin
+  writes one per item.
+- **Ranges are checked before the write.** Rejected: let the placement code
+  clamp or skip bad values. Placement should read a document the shard wrote,
+  so every value is in range once the upload has passed.
+- **No `GameThread.Run` in the document routes.** `list`, `save` and `delete`
+  work on files and the audit log; only the placed checks and the placement
+  routes cross the queue, where the world is read or changed.
+- **`decoration` is a `ContentAudit` kind.** Rejected: write the file with no
+  audit line. Every other content save goes through `ContentAudit`; the kind
+  gives the upload a history copy and the Journal a row, and `/api/history`
+  accepts `kind=decoration` for free.
+- **One route, one API prefix, named like the others.** `/wanda` and
+  `/api/wanda/` sit beside `/event-engine` and `/api/events/`; the sidebar
+  entry is the only menu change.
+- **The facet is the map key, not a placement parameter.** Rejected: a map
+  argument on place, or dropping the scene near the staff member. The plugin
+  already records the facet per item, and that number is the map's client
+  `MapID`; one scene can span facets and one command works everywhere. A facet
+  with no map is refused rather than guessed.
+- **Serials in a state file, not an item subclass or a world scan.** Rejected:
+  a custom `Item` type and a sweep over `World.Items`. A plain `Item` saves with
+  the world; the serial list survives restarts and lets removal delete exactly
+  what placement created, even after players drop other things nearby.
+- **One-off windows, not repeats.** Rejected: the spawner's repeat rules. The
+  ask is a date range with cleanup at the end, which is the spawner's one-off
+  case with the same start/end semantics. A repeat could be added later without
+  changing the state file, because the window is already a pair of fields.
+- **Save and delete refuse while placed.** Rejected: silently removing a
+  placement on delete, or leaving old items in the world after a re-upload.
+  The stored document and the world stay in step; removing is explicit.
+- **Refuse the whole scene on one bad item.** Rejected: skip bad items and place
+  the rest. Placement is all or nothing, and the upload validation already
+  holds ranges, so a refusal here means the map layout does not fit the scene.
+- **Placed items are plain world items.** They are not static tiles and do not
+  block movement. They cannot be picked up (`Movable = false`) and are removed
+  only by Remove, expiry or deleting them in game.
+
+## Verification status
+
+- **A stored scene exists, 2026-12-15.** `Encyclopedia/decorations/testscene.json`
+  is on disk in the stored shape: 8 items on facet 1, name `Test-Scene`,
+  `uploadedBy` `Cron949`, uploaded at `2026-12-15T03:27:13Z`. That is the shape
+  `WandaScenes.Serialize` writes, so the upload route produced it; the upload
+  itself was not watched.
+- **Built, 2026-12-14.** The shard was stopped through `shutdown.request`
+  (saved, exited, request file removed), then `dotnet build NexusUO.sln` gave
+  0 warnings, 0 errors. The shard was started again afterwards and was listening
+  on 2593, 5000 and 5001.
+- **Parsing and validation, run against the built `Scripts.dll`.** A throwaway
+  net10 console in `%TEMP%` (deleted after the run) called `WandaScenes` and
+  passed all 21 checks: a Wanda v2 file parses with its `Facet`, `Graphic`,
+  `Hue`, `X`, `Y`, `Z` values intact; the stored document re-parses, is CRLF and
+  is ASCII; `Facets` gives `1, 4`; facet `-1`, graphic `0`, hue `70000`,
+  `z 200`, an empty `Items`, a missing `Items`, non-JSON text and a string
+  graphic are all refused; the id rules refuse `../x`, `Bob` and `a`; `PathOf`
+  stays inside the folder.
+- **Run, unauthenticated, against the restarted shard.** `/wanda` answered `302`
+  to `/login?next=%2Fwanda`; `/api/wanda/list` answered `401` with
+  `{"ok":false,"error":"Not signed in.","login":"/login"}`; `/login` answered
+  `200`. After an API call that builds the discovered API list, the shard's
+  output had no `[Kestrel] Could not create API [WandaApi]` line.
+- **Not verified:** a replace, a delete and the 403 for a lower rank were not
+  seen, because that needs a signed-in Seer session and no account was used.
+  The page has not been opened in a browser, so its JavaScript, the file
+  picker, the preview line, the placement controls and the list are unread by
+  eye. History restore for `kind=decoration` is untested.
+- **Placement, 2026-12-15.** See the placement build and run notes below.
+
+### Placement
+
+- **Built, 2026-12-15:** `dotnet build NexusUO.sln` after `WandaPlacements.cs`,
+  `WandaCommands.cs`, the API routes and the page change gave 0 warnings and
+  0 errors; the shard was restarted and its log showed no `[Wanda]` error. No
+  `[Wanda] ... placement(s) restored` line appeared because
+  `Saves/Wanda/placements.json` does not exist yet, which is the expected
+  state before the first placement.
+- **Run, unauthenticated:** `/api/wanda/place`, `/api/wanda/remove` and
+  `/api/wanda/document` answer `401` without a session; `/wanda` still answers
+  `302` to `/login`.
+- **Viewer, 2026-12-15:** the `document` route and the View button were added
+  and built with 0 warnings and 0 errors. The route was only checked
+  unauthenticated (`401`); the panel, the button and the text it shows have not
+  been opened in a browser.
+- **Scene dropdown, 2026-12-15:** the saved-scene list became a required
+  dropdown with one card. This is HTML and JavaScript only, so no build was
+  needed and the running shard serves it per request. The user replied "Much
+  better" after the dropdown and Viewer change, so the page was seen by the
+  user. This session did not open a browser itself; the selection reset after a
+  delete is still unchecked.
+
+### Plugin
+
+- The plugin source was read on 2026-12-15 to write **The plugin**: `Wanda.dll`
+  is `net472` x64, assembly `Wanda` 0.0.1, and `Engine.cs`, `Stage.cs` and
+  `Batch.cs` hold the hooks, panel and file code described above.
+- Earlier runs recorded in `seer-plugin.md` show the plugin loading in the
+  client, the panel drawing, stage, move and delete working, and a second client
+  seeing none of the staged items. The `Wanda` rename (DLL, install folder, log
+  file) is recorded there as built and copied to `Data/Plugins/Wanda/Wanda.dll`.
+- **Not verified here:** this session did not watch the **Import Plugin** step
+  with `Wanda.zip`, or test **save as** and **load** in the client. `Wanda.zip`
+  is the owner's release copy in the root folder.
+- **Shift repeat and Shift+F10 wipe, 2026-12-15:** `Stage.Target`, `Stage.Wipe`
+  and `Engine` gained the Shift checks and the deferred cursor request, and the
+  plugin built with 0 warnings and 0 errors. The user confirmed in the client on
+  2026-12-15 that Shift+click repeat and the Shift+F10 wipe both work. The new
+  `Wanda.dll` (209,920 bytes) was copied to `Data/Plugins/Wanda/Wanda.dll` and
+  packed into `Wanda.zip` in the root folder.
+- **Run in process:** a throwaway net10 harness against the built `Scripts.dll`
+  passed 18 of 18 checks: `testscene.json` re-parses as 8 items on facet 1 and
+  passes `Validate`; `FormatUtc` gives `2026-12-15T04:00:00Z` and `TryParseUtc`
+  round-trips it and refuses empty and non-date text; `WandaPlacementState`
+  round-trips through JSON with its `Serials` list; after
+  `MapDefinitions.Configure`, `MapForFacet` returns Felucca, Trammel, Ilshenar,
+  Malas, Tokuno and TerMur for 0-5 and `null` for 9, 255 and 127 (`Internal`).
+  The world half (`Item` creation, serials, expiry delete) needs a live world
+  and was not run from the harness.
+- **Run, 2026-12-15, in the live world:** `Cron949` placed `testscene` with a
+  window of 04:00 to 04:05 UTC. The log shows `scheduled ... by Cron949`, then
+  `placed 8 item(s) for the open window` at the start, and at 04:05
+  `window ended; removed 8 item(s) and dropped the placement`.
+  `Saves/Wanda/placements.json` now holds an empty `Placements` list. The user
+  saw the scene appear at the selected time and saw the items gone after the
+  window ended, so the whole scheduled path is verified in the live world.
+- **Not yet verified in the world:** `[Wanda list` output in game, the page's
+  Remove button, and the save/delete `409` while placed. These need a Seer
+  session or a character in game.
+
+## Known gaps and next step
+
+- **A scheduled window is one-off.** There is no repeat rule or date rule yet;
+  the window is placed once and cleaned up at its end. The state file already
+  carries a start and an end, so a repeat field can be added without a
+  migration.
+- **A placed scene gets no collision or surface check.** Items land at the
+  exact x, y, z Wanda saved. They are plain items, so they do not block
+  movement; a wall built from Wanda can be walked through.
+- **Re-uploading a placed scene is refused.** Remove it, upload the new file,
+  then place it again. The same goes for deleting it.
+- **One placement per scene.** Placing the same id twice is refused; a scene
+  cannot be shown in two places at once without a second saved copy under
+  another id.
+- **No restore button.** `/api/history` serves kept versions for
+  `kind=decoration`, but the Wanda page has no History view to post one back.
+- **The list reads every file on each request.** Fine for scenes up to 2000
+  items and tens of files; there is no index or cache.
+- **No paging or search** on the scene list.
+- **Next check:** sign in as a Seer, place `testscene` with no window, press
+  Remove and confirm the 8 items are gone; then confirm Delete on a placed
+  scene answers `409` with the remove-first message. The scheduled window has
+  already been seen working end to end.

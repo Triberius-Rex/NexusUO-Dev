@@ -323,7 +323,7 @@ namespace Server.Crucible
         }
 
         //
-        // The four kinds the editors write. Each one is a folder name under
+        // The kinds the editors write. Each one is a folder name under
         // history/, so this list is also what keeps a read inside that tree.
         //
         private static readonly string[] Kinds =
@@ -331,7 +331,8 @@ namespace Server.Crucible
             "definition",
             "quest",
             "event",
-            "tribe"
+            "tribe",
+            "decoration"
         };
 
         public static bool IsKind(string kind)

@@ -66,6 +66,9 @@
 /Documentation/Engineering/moving-fire-wall.md
 /Documentation/user/echo-of-mondain.md
 /Documentation/user/moving-fire-wall.md
+# The upstream survey: a local reference for the owner. It plans work that is
+# not built, so it ships with nothing an end user can use.
+/Documentation/Engineering/upstream-review.md
 
 # Wildcard Files
 *.pdb
