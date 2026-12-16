@@ -62,10 +62,10 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 | | |
 | --- | --- |
 | Engine divergence | 19 C# files against upstream — 15 modified (+894/−40) plus 4 new, 1,607 lines — **0.31 %** of upstream's C# files |
-| Crucible (server side) | 64 files, 33,592 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
-| Crucible (script side) | 97 source files at 47,534 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, backup routes |
-| Web console | 17 HTML files: every routed page, plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
-| Documentation | 51 engineering documents, one per distributed system, plus 39 end-user pages |
+| Crucible (server side) | 65 files, 34,775 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
+| Crucible (script side) | 101 source files at 50,058 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, decoration scenes, backup routes |
+| Web console | 18 HTML files: every routed page, plus sign-in, not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
+| Documentation | 53 engineering documents, one per distributed system (49 tracked in git, four kept local), plus 39 end-user pages |
 | Tests | 89 test methods in `Server.Tests`: passwords, sign-in limit, sessions, faction switch, Discord token, content audit, tribe declarations, profile rules, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price, headless packet lengths |
 
 ## The distance to TrueUO
@@ -74,7 +74,9 @@ Measured 2026-12-14 on the tree at `73f5699`, against `TrueUO/TrueUO` `master` `
 (2026-12-06), with a fresh clone made that day. Upstream had not moved since the November
 import and is still at that commit, so every difference below is this tree's work and none of
 it is upstream drift. The method, the commands, the limits and the way to repeat the pass are in
-[divergence-audit.md](Documentation/Engineering/divergence-audit.md).
+[divergence-audit.md](Documentation/Engineering/divergence-audit.md). Commit `7e1ef6c` (the
+Wanda decoration scenes) landed after that pass and changed nothing in the engine core, so the
+19-file figure still holds; a new pass would add its paths to the totals.
 
 | Measure | Value |
 | --- | --- |
@@ -121,6 +123,12 @@ document for each.
   ([loot-fidelity.md](Documentation/Engineering/loot-fidelity.md)), and fillable chests that now
   take their trade from a dungeon region when no vendor is near
   ([fillable-containers.md](Documentation/Engineering/fillable-containers.md)).
+- **Decoration scenes** — the `Wanda.dll` plugin for ClassicUO stages items in the client only;
+  a Seer uploads the saved scene on the `/wanda` page, the shard checks it and keeps its own copy
+  in `Encyclopedia/decorations/`, then places the items by facet with an optional one-off date
+  window and removes exactly what it placed
+  ([wanda.md](Documentation/Engineering/wanda.md),
+  [seer-plugin.md](Documentation/Engineering/seer-plugin.md)).
 
 **Gameplay systems**
 
@@ -146,6 +154,9 @@ document for each.
   per-altar toggle ([champion-system.md](Documentation/Engineering/champion-system.md)), and the
   Ultima Store's hard-coded catalog became a JSON file regenerated from the stock registration
   table ([ultima-store.md](Documentation/Engineering/ultima-store.md)).
+- **Camps and flame text** — raidable camps that place around one tile and remove themselves once
+  looted ([camps.md](Documentation/Engineering/camps.md)), and `[FlameText` that spells a word in
+  pillars of flame ([flame-text.md](Documentation/Engineering/flame-text.md)).
 - **Condemned housing** — the IDOC cycle from live UO: the house sign counts down the last decay
   stage, the house collapses into a fence of loot barrels on its own floor outline, and a ledger,
   a plot region and a broker carry the raffle for the plot
@@ -157,7 +168,7 @@ document for each.
 
 **The web console**
 
-- **Kestrel inside the process** — 13 routed pages, HTTPS on `:5001` with `:5000` redirecting once
+- **Kestrel inside the process** — 16 routed pages, HTTPS on `:5001` with `:5000` redirecting once
   a certificate is set, session cookies, three access levels and a sidebar that hides what a page
   cannot open
   ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
@@ -189,6 +200,9 @@ document for each.
 - **One shard per folder** — `world.lock` refuses a second process in the same folder with the name
   of the one that holds it, and takes over a lock left by a process that is gone
   ([world-lock.md](Documentation/Engineering/world-lock.md)).
+- **Headless client** — a protocol client beside the shard that logs in like a player and reports
+  what the server sent, so a change can be checked without a person at the client
+  ([headless-client.md](Documentation/Engineering/headless-client.md)).
 - **Config reference** — 34 files and 189 live keys, with the two ways a setting is silently
   ignored ([config.md](Documentation/Engineering/config.md)).
 - **Tests** — 89 test methods in `Server.Tests` cover the rules that break quietly: password
@@ -246,6 +260,7 @@ because the shard writes it. Your world is yours, not the repository's.
 | `[BuildWorld` | Regenerate world content from the spawn definitions |
 | `[JsonReload` | Re-read definitions without rewriting the database |
 | `[JsonSave` | Write the in-memory set over the file after an external edit |
+| `[Wanda list` / `place` / `remove` | List stored decoration scenes, place one (with an optional date window), or remove it (Seer) |
 
 ## Configuration
 
@@ -262,10 +277,10 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 
 ```
 Server/              engine core (TrueUO), 19 C# files diverged from upstream
-Server/Crucible/     framework host, definitions registry, Kestrel web layer + 17 pages
+Server/Crucible/     framework host, definitions registry, Kestrel web layer + 18 pages
 Headless/            protocol client for automated in-game checks
 Scripts/             script layer (RunUO / ServUO lineage)
-Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles
+Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles, decoration scenes
 Scripts/Services/    ported services: Factions
 Scripts/Custom/      shard content: DeathKnight, XmlAttach, DoorPlacer, ...
 Data/                regions, decoration, store data
@@ -273,7 +288,9 @@ Spawns/              XML spawn databases (JSON output is git-ignored)
 Encyclopedia/        authored definitions, tracked beside the code
 Config/              .cfg per subsystem
 Documentation/       Engineering/ per-system engineering docs, user/ end-user guides
+Tools/               helper tools beside the shard (Ghost client)
 Saves/  Backups/     runtime world state and rotated backups (git-ignored)
+Wanda.zip            ClassicUO plugin release for the Wanda decoration scenes
 ```
 
 ## Documentation
@@ -333,6 +350,11 @@ One file name per system, in two trees:
 | [my-characters.md](Documentation/Engineering/my-characters.md) | Character profiles built from the live world, replacing the MySQL copy |
 | [divergence-audit.md](Documentation/Engineering/divergence-audit.md) | How far the tree is from TrueUO, how that is measured, and how to repeat it |
 | [game-loop.md](Documentation/Engineering/game-loop.md) | One pass of the loop, how it paces itself, and what the spin cost |
+| [camps.md](Documentation/Engineering/camps.md) | Raidable camps that place around a tile and clean themselves up |
+| [flame-text.md](Documentation/Engineering/flame-text.md) | `[FlameText`: a word spelled in pillars of flame |
+| [headless-client.md](Documentation/Engineering/headless-client.md) | The protocol client for automated in-game checks |
+| [seer-plugin.md](Documentation/Engineering/seer-plugin.md) | The client-side staging plugin: hook and packet history, panel and build |
+| [wanda.md](Documentation/Engineering/wanda.md) | Wanda decoration scenes: upload, placement, windows, removal, and the Wanda.dll plugin |
 
 In-game operator commands are listed in [Documentation/user/commands.md](Documentation/user/commands.md).
 
