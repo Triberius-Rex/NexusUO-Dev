@@ -421,7 +421,18 @@ namespace Server
 
             if (restart)
             {
-                StartSelf();
+                if (!string.IsNullOrEmpty(
+                        Environment.GetEnvironmentVariable("INVOCATION_ID")))
+                {
+                    Console.WriteLine(
+                        "WARNING: systemd supervisor detected (INVOCATION_ID is set); " +
+                        "exiting for systemd to restart the shard without a second child.");
+                    Console.Out.Flush();
+                }
+                else
+                {
+                    StartSelf();
+                }
             }
 
             Process.Kill();

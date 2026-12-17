@@ -26,8 +26,8 @@ engineering page.
 | place a door or gate exactly | [door-placer.md](door-placer.md) |
 | fight or staff a champion spawn | [champion-system.md](champion-system.md) |
 | know what the Death Knight does and drops | [death-knight.md](death-knight.md) |
-| fight the Echo of Mondain | [echo-of-mondain.md](echo-of-mondain.md) |
-| send a fire wall across the field | [moving-fire-wall.md](moving-fire-wall.md) |
+| fight the Echo of Mondain | echo-of-mondain.md (local only) |
+| send a fire wall across the field | moving-fire-wall.md (local only) |
 | price and stock the Ultima Store | [ultima-store.md](ultima-store.md) |
 | see who changed a definition and roll it back | [content-audit.md](content-audit.md) |
 | read the world map and the density overlay | [map-rendering.md](map-rendering.md) |
@@ -37,7 +37,7 @@ engineering page.
 | sign in to the web panel as a Seer guest, and know what that opens | [web-access.md](web-access.md) |
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
-| read live shard state from a tool on the shard machine | [agent-bridge.md](agent-bridge.md) |
+| read live shard state or run an event/quest command from a tool on the shard machine | [agent-bridge.md](agent-bridge.md) |
 | watch the shard's console in a browser tab | [shard-feed.md](shard-feed.md) |
 | run an event or quest command from the browser and read the reply | [command-box.md](command-box.md) |
 | read a player's build on the web, or hide your own | [my-characters.md](my-characters.md) |
@@ -61,8 +61,8 @@ disagree, `commands.md` is the one to correct.
 ## The web UI
 
 The shard serves a small site on its web port (`5000` in this install, which sends you
-to HTTPS on `5001`). Pages are only visible
-to a signed-in account of sufficient access level; signing in uses the same account name and
+to HTTPS on `5001`). Most pages are visible only
+to a signed-in account of sufficient access level; `/login` and `/register` are public. Signing in uses the same account name and
 password as the game client.
 
 | Route | Page | Lowest access |
@@ -72,6 +72,8 @@ password as the game client.
 | `/commands` | Command reference | GameMaster |
 | `/documentation` | In-browser help articles | GameMaster |
 | `/my-characters` | Your characters and the player directory | Player |
+| `/register` | Create a new game account (when `Kestrel.WebAccountCreation` is on) | Public |
+| `/account` | Change your own password | Player |
 | `/event-engine` | Event builder and runner | Seer |
 | `/tribe-tools` | Tribe pairing editor | Seer |
 | `/prototyping-lab` | Definition editor | Seer |
@@ -105,7 +107,10 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |
+| `../Engineering/quest-themes-and-event-gaps.md` | Survey of stock quest themes and what the Event Engine cannot express yet; planning material, nothing to run. Its user-facing summary sits on [quest-engine.md](quest-engine.md) |
+| `../Engineering/seer-plugin.md` | The ClassicUO staging plugin for Wanda scenes: hook and packet reference, panel and build notes. The scene workflow is on [wanda.md](wanda.md) |
 | `../Engineering/upstream-review.md` | A read-only survey of ServUO, ModernUO and UOJS and what might be worth taking; planning material with nothing to run. Kept on the author's machine and not part of the repository, so a clone has no copy |
+| `../Engineering/ghost-site.md` | A local Ghost website client and notes; kept on the author's machine and not part of the repository, so a clone has no copy |
 
 ## How these pages are written
 

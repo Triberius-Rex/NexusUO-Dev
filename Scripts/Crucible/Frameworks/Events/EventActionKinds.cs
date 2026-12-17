@@ -53,11 +53,46 @@ namespace Server.Crucible.Frameworks.Events
     // state file remembers and what a stop or the end of the run removes.
     // A kind that places nothing simply ignores it.
     //
+    //
+    // One player who took part in a run. The serial is what the payout uses;
+    // the name is kept because the state file is read after the run, when the
+    // player may be offline.
+    //
+    public sealed class EventParticipant
+    {
+        public int Serial { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        // One counter per objective, in document order. Slay counts matching
+        // kills, visit records an arrival (1), and quest records a finished
+        // quest (1). Old state without this list loads as zeroes.
+        public List<int> Progress { get; set; } = new List<int>();
+
+        // Accepted collection turn-ins in this run, not lifetime totals.
+        public int TurnIns { get; set; }
+
+        public int TurnInPoints { get; set; }
+    }
+
     public sealed class EventActionContext
     {
         public string EventId { get; set; } = string.Empty;
 
         public List<int> Placed { get; set; } = new List<int>();
+
+        // The run's participants, handed in by reference like Placed, so a
+        // reward step can pay only the players who took part.
+        public List<EventParticipant> Participants { get; set; } =
+            new List<EventParticipant>();
+
+        // The occurrence and step firing now. A reward held for an offline
+        // participant remembers both, so a restart cannot hold it twice.
+        public DateTime OccurrenceStartUtc { get; set; }
+
+        public string StepId { get; set; } = string.Empty;
+
+        public int StepIndex { get; set; }
 
         public void Track(Item item)
         {
@@ -135,9 +170,10 @@ namespace Server.Crucible.Frameworks.Events
                 new EventActionKind
                 {
                     Id = "reward",
-                    Label = "Reward online players",
-                    Summary = "Give every online player an amount of an " +
-                              "Encyclopedia item definition.",
+                    Label = "Reward participants",
+                    Summary = "Give each player who took part in this run an " +
+                              "amount of an Encyclopedia item definition. A " +
+                              "participant who is offline receives it on sign-in.",
                     NeedsItem = true,
                     NeedsAmount = true,
                     Run = ExecuteReward
@@ -302,13 +338,65 @@ namespace Server.Crucible.Frameworks.Events
             int amount = step.Amount < 1 ? 1 : step.Amount;
             int rewarded = 0;
             int skipped = 0;
+            int held = 0;
 
-            var players = new List<Mobile>(World.Mobiles.Values);
+            List<EventParticipant> participants =
+                context.Participants ?? new List<EventParticipant>();
 
-            foreach (Mobile player in players)
+            if (participants.Count == 0)
             {
+                return $"no participants took part, so no '{step.Item}' " +
+                       "was paid";
+            }
+
+            var eligible = new List<EventParticipant>();
+            int required = Math.Max(1, step.MinProgress);
+
+            foreach (EventParticipant participant in participants)
+            {
+                if (step.Objective > 0)
+                {
+                    int index = step.Objective - 1;
+                    int progress = participant != null &&
+                                   participant.Progress != null &&
+                                   index >= 0 &&
+                                   index < participant.Progress.Count
+                        ? participant.Progress[index]
+                        : 0;
+
+                    if (progress < required)
+                    {
+                        continue;
+                    }
+                }
+
+                eligible.Add(participant);
+            }
+
+            if (eligible.Count == 0 && step.Objective > 0)
+            {
+                return $"no participants reached progress {required} on " +
+                       $"objective {step.Objective}, so no '{step.Item}' was paid";
+            }
+
+            foreach (EventParticipant participant in eligible)
+            {
+                Mobile player = World.FindMobile(participant.Serial);
+
                 if (!IsOnlinePlayer(player))
                 {
+                    if (EventRewardHolds.Hold(
+                            context.EventId,
+                            context.OccurrenceStartUtc,
+                            context.StepId,
+                            context.StepIndex,
+                            participant,
+                            step.Item,
+                            amount))
+                    {
+                        held++;
+                    }
+
                     continue;
                 }
 
@@ -322,10 +410,26 @@ namespace Server.Crucible.Frameworks.Events
                 }
             }
 
-            string line = $"rewarded {rewarded} player(s) with {amount} x " +
+            string line = $"rewarded {rewarded} participant(s) with {amount} x " +
                           $"'{step.Item}'";
 
-            return skipped == 0 ? line : line + $" ({skipped} not delivered)";
+            if (step.Objective > 0)
+            {
+                line += $" for objective {step.Objective} " +
+                        $"(progress {required}+)";
+            }
+
+            if (held > 0)
+            {
+                line += $" ({held} held for next sign-in)";
+            }
+
+            if (skipped > 0)
+            {
+                line += $" ({skipped} not delivered)";
+            }
+
+            return line;
         }
 
         private static bool IsOnlinePlayer(Mobile mobile)

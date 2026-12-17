@@ -62,27 +62,28 @@ every entry, so `@`-prefixed ones can be spotted in the startup dump.
 
 ## File inventory
 
-Thirty-three files. The counts are entries in the file, including `@` entries and keys
+Thirty-four files. The counts are entries in the file, including `@` entries and keys
 that no code reads; the last column names the ones that do nothing.
 
 | File | Area | Keys | Dead or inert |
 | --- | --- | --- | --- |
 | `Server.cfg` | identity, address, port, awake range | 5 | `Address` (inert, `@`) |
 | `Client.cfg` | allowed clients | 5 | — |
-| `DataPath.cfg` | client data folder | 1 | — (both example lines are commented out) |
+| `DataPath.cfg` | client data folder | 0 | — (both example lines are commented out) |
 | `Links.cfg` | sidebar links | 2 | — |
-| `Kestrel.cfg` | web panel TLS | 5 | — |
+| `Kestrel.cfg` | web panel TLS | 6 | — |
 | `Discord.cfg` | Discord status address | 1 | — |
-| `Agent.cfg` | read-only agent bridge | 1 | — |
+| `Agent.cfg` | agent bridge | 1 | — |
 | `MyRunUO.cfg` | character profiles on the web panel | 1 | — |
 | `Accounts.cfg` | accounts and sign-in | 8 | `RestrictDeletion` (inert, `@`) |
 | `Staff.cfg` | `[GMbody` and level hues | 11 | — |
 | `PlayerCaps.cfg` | stat and skill caps | 11 | — |
 | `TestCenter.cfg` | test-centre mode | 1 | — |
 | `General.cfg` | help text, decay, reds | 5 | — |
-| `AutoSave.cfg` | world save | 3 | — |
-| `AutoRestart.cfg` | scheduled restart | 5 | — |
+| `AutoSave.cfg` | world save | 9 | — |
+| `AutoRestart.cfg` | scheduled restart | 4 | — |
 | `Housing.cfg` | house limit | 1 | — |
+| `Idoc.cfg` | condemned houses, loot barrels and plot raffle | 23 | — |
 | `Loot.cfg` | loot budgets | 8 | — |
 | `Vendors.cfg` | restock and economy | 7 | — |
 | `DailyRares.cfg` | daily rares | 1 | — |
@@ -103,11 +104,11 @@ that no code reads; the last column names the ones that do nothing.
 
 ## The system switches
 
-Eighteen keys end in `Enabled`. Sixteen files hold one bare `Enabled` each;
-`AutoSave.cfg` and `Accounts.cfg` add a second switch of their own. An earlier
+Eighteen keys end in `Enabled` across seventeen files. Sixteen files hold one;
+`AutoSave.cfg` holds two (`Enabled` and `BackupsEnabled`). An earlier
 note on `upstream-review.md` said seventeen; the count below comes from
-`Config/*.cfg` on 2026-12-14. Other booleans exist (`Accounts.AutoCreateAccounts`,
-`Staff.UseColoring`, `Kestrel.RedirectHttpToHttps`), but they are settings, not
+`Config/*.cfg` on 2026-12-17. Other booleans exist (`Accounts.AutoCreateAccounts`,
+`Kestrel.WebAccountCreation`, `Staff.UseColoring`, `Kestrel.RedirectHttpToHttps`), but they are settings, not
 whole-system switches, so they are not in this list. The per-key detail is in
 `Documentation/user/config.md`.
 
@@ -117,7 +118,7 @@ in-memory table loaded at boot, never the file again.
 
 | Switch | File (shipped) | On means | Off means |
 | --- | --- | --- | --- |
-| `Agent.Enabled` | `Agent.cfg` (True) | The read-only `/api/agent/*` addresses answer a tool on the same machine, with the token from `Config/Agent.token` | The addresses answer nothing; a missing token does the same |
+| `Agent.Enabled` | `Agent.cfg` (True) | The `/api/agent/*` addresses answer a tool on the same machine, with the token from `Config/Agent.token`: seven read routes and the allowlisted `run` route | The addresses answer nothing; a missing token does the same |
 | `Accounts.PasswordCommandEnabled` | `Accounts.cfg` (False) | `[password` is registered at Player rank, so a player can change their own password | The command is never registered; staff can still set a password |
 | `AutoSave.Enabled` | `AutoSave.cfg` (True) | The save timer writes the world every `Frequency` (15 minutes) after a warning | The timer writes nothing. A save asked for by `shutdown`, `restart` or `shutdown.request` still runs; `[SetSaves` changes the value in the running shard |
 | `AutoSave.BackupsEnabled` | `AutoSave.cfg` (True) | A due save copies `Saves/`, `Encyclopedia/` and `Data/` into the three-slot rotation | The world is saved and no snapshot is taken, so the disk holds only the live world |
@@ -262,10 +263,11 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
   not claim that a changed value was seen to work. Where a value would cost a restart to
   prove (loot budgets, champion pacing, vendor economy), the page describes the reader
   and leaves the trial to the operator.
-- **Recounted, 2026-12-13:** 34 `.cfg` files and 189 live keys
+- **Recounted, 2026-12-17:** 34 `.cfg` files and 190 live keys
   (`grep -h '^[^#@[:space:]]' Config/*.cfg | grep -c '='`, which leaves out comments and `@`
-  entries). `Config/Idoc.cfg` and the backup-retention keys in `Config/AutoSave.cfg` are the
-  additions since the 2026-12-09 pass; both are listed in `Documentation/user/config.md`.
+  entries). `Kestrel.WebAccountCreation` is the addition since 2026-12-13; `Config/Idoc.cfg` and
+  the backup-retention keys in `Config/AutoSave.cfg` were the additions at the 2026-12-13 pass.
+  All are listed in `Documentation/user/config.md`.
 - **Cleanup, 2026-12-09:** the five `Archives*` keys, `PlayerCaps.StatCap` and
   `VetRewards.AgeCheckOnUse` are deleted from their files, and `SocketOptions.Port` is
   back to a `2593` fallback. The three files now hold 3, 11 and 5 keys; the tree is 160
@@ -295,7 +297,7 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
 
 A page at `/config`, for an Owner account only, that edits the settings in
 `Config/**/*.cfg` in the browser, so an operator starts a shard, sets its options
-there and restarts. Thirty-four files and 189 live keys are the scope; seventeen of
+there and restarts. Thirty-four files and 190 live keys are the scope; eighteen of
 those keys stay file-only.
 
 | Path | What lives there |
@@ -340,11 +342,12 @@ lock the owner out of both. Everything else stays editable.
 | `Accounts.ProtectPasswords` | `Scripts/Accounting/AccountHandler.cs`, `Config.GetEnum` | A mode the stored hashes cannot satisfy refuses sign-in to the game and to the panel. `Documentation/user/accounts.md` carries the rollback |
 | `AutoSave.Frequency` | `Scripts/Misc/AutoSave.cs`, `Timer.DelayCall(m_Delay - m_Warning, m_Delay, Tick)` | `00:00:00:00` with `WarningTime` at zero turns the save timer into a per-pass job, so the shard saves constantly and stops being playable |
 | `Client.AllowRegular`, `AllowUOTD`, `AllowGod`, `AllowEC` | client join check | All four at false refuse every game client while the shard and the panel keep running. `KickDelay` in the same file stays editable; it only delays a refused boot |
-| `Kestrel.TrustForwardedProto` | `Server/Crucible/Frameworks/Kestrel/WebSession.cs`, `static readonly bool TrustForwardedProto` | Marks the session cookie Secure from a header any client can send, so a plain HTTP client can claim an encrypted link. With the four above, all five `Kestrel` keys are out and the file is set by hand |
+| `Kestrel.TrustForwardedProto` | `Server/Crucible/Frameworks/Kestrel/WebSession.cs`, `static readonly bool TrustForwardedProto` | Marks the session cookie Secure from a header any client can send, so a plain HTTP client can claim an encrypted link. With the other five `Kestrel` keys, all six are out and the file is set by hand |
 
-Seventeen of the 189 live keys are excluded and the other 172 stay editable. Three
+Eighteen of the 190 live keys are excluded and the other 172 stay editable. Three
 files are excluded whole (`DataPath.cfg`, `AutoRestart.cfg`, `Kestrel.cfg`), one is
-seven keys across four files. Each omission is deliberate: the page will not offer a
+seven keys across four files. The whole-file omission of `Kestrel.cfg` includes
+`Kestrel.WebAccountCreation`, added 2026-12-17. Each omission is deliberate: the page will not offer a
 field whose typo needs a file edit and a restart to undo.
 
 **`Config.Save()` is not the write path.** `SaveFile` rebuilds each file from
@@ -362,7 +365,7 @@ Hard parts, in order:
    `AutoRestart` path does.
 2. **The file carries no types.** `True`, `1` and `true` are strings until a
    `Config.Get` asks for one. Phase one can only refuse an empty value; a type
-   map built from the user reference's 189 rows would give real validation and
+   map built from the user reference's 190 rows would give real validation and
    belongs in a second pass.
 3. **A wrong value can stop the boot.** `Server.Port` and the `Kestrel` keys
    decide whether the shard and the panel come back. The page needs a backup of
@@ -400,7 +403,7 @@ Hard parts, in order:
 
 - **No type check.** A value is refused only when it is too long or holds a line break.
   `True`, `1` and `true` are all accepted, and a key that wants `dd:hh:mm:ss` takes anything.
-  The file carries no types; the 189 rows in `Documentation/user/config.md` are the map a
+  The file carries no types; the 190 rows in `Documentation/user/config.md` are the map a
   second pass would need.
 - **A saved value does not reach the running shard.** `Config.Load()` runs once and each
   reader keeps the value it asked for, so the page writes the file and the operator restarts.

@@ -18,7 +18,7 @@ namespace NexusUO.Headless.Tools
     /// </summary>
     public static class Probe
     {
-        public static int Run(SessionOptions options, int seconds, int useSerial, string say, string walk, int menuSerial, int tooltipSerial, bool war, bool pack, bool allItems, TextWriter output)
+        public static int Run(SessionOptions options, int seconds, int useSerial, string say, string walk, int menuSerial, int tooltipSerial, bool war, bool pack, bool allItems, bool sell, TextWriter output)
         {
             using var session = new Session(options);
 
@@ -46,6 +46,7 @@ namespace NexusUO.Headless.Tools
                 while (spoken.Elapsed < TimeSpan.FromSeconds(3) &&
                        world.OpenVendorSerial == 0 &&
                        world.VendorBuy.Count == 0 &&
+                       world.VendorSell.Count == 0 &&
                        world.LatestGump == null)
                 {
                     session.Pump();
@@ -69,7 +70,19 @@ namespace NexusUO.Headless.Tools
                         output.WriteLine($"  {entry}");
                     }
 
-                    if (menu.BuyIndex >= 0)
+                    if (sell)
+                    {
+                        if (menu.SellIndex >= 0)
+                        {
+                            output.WriteLine($"  clicking Sell, entry {menu.SellIndex}");
+                            session.ClickMenu(menuSerial, menu.SellIndex);
+                        }
+                        else
+                        {
+                            output.WriteLine("  no Sell line in the menu");
+                        }
+                    }
+                    else if (menu.BuyIndex >= 0)
                     {
                         output.WriteLine($"  clicking Buy, entry {menu.BuyIndex}");
                         session.ClickMenu(menuSerial, menu.BuyIndex);

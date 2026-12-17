@@ -49,7 +49,9 @@ Wanda page on the web panel.
 ## Build and save a scene
 
 The panel has two tabs, **art** and **hues**. Each tab shows a page of 80 cells,
-with `<` and `>` buttons to change the page.
+with `<` and `>` buttons to change the page. The panel, its cells, its buttons and
+its text are 10% larger than before, and the item art is larger too. Drag the
+strip above the grid to move the panel.
 
 1. On the **art** tab, find the item art. You can also click the number field,
    type the art id (a plain number, or `0x` and hex) and press Enter to jump to
@@ -168,9 +170,12 @@ A placement is refused, and nothing is put in the world, when:
 
 ## Limits
 
-Placed items are ordinary items in the world. They cannot be picked up, and they
-are removed only by **Remove**, by a scheduled window ending, or by deleting
-them in game. They are not walls or static tiles, so they do not block movement.
+Placed items are ordinary items in the world and behave like the art they use.
+They cannot be picked up, and they are removed only by **Remove**, by a
+scheduled window ending, or by deleting them in game. An item whose art blocks
+movement blocks it; a walkable item stays walkable. The shard does not check
+the tile or height under an item, so a scene can place something where it does
+not fit.
 A placed scene saves with the world, and its placement state is kept in
 `Saves/Wanda/placements.json`. One scene can be placed once at a time. A
 scheduled placement runs once: it is not repeated every day or every week.

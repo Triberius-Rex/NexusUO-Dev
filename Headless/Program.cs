@@ -48,6 +48,18 @@ namespace NexusUO.Headless
                     case "--slot":
                         options.Slot = int.Parse(Next(args, ref i));
                         break;
+                    case "--player-account":
+                        options.PlayerAccount = Next(args, ref i);
+                        break;
+                    case "--player-password":
+                        options.PlayerPassword = Next(args, ref i);
+                        break;
+                    case "--player-character":
+                        options.PlayerCharacter = Next(args, ref i);
+                        break;
+                    case "--kick-wait":
+                        options.KickWait = int.Parse(Next(args, ref i));
+                        break;
                     default:
                         rest.Add(arg);
                         break;
@@ -82,6 +94,8 @@ namespace NexusUO.Headless
                         Help();
 
                         return 0;
+                    case "create-character":
+                        return CreateCharacter(options, rest.Skip(1).ToList());
                     case "list":
                         foreach (ScenarioDefinition scenario in BuiltIn.All())
                         {
@@ -105,6 +119,7 @@ namespace NexusUO.Headless
                             Has("--war"),
                             Has("--pack"),
                             Has("--all"),
+                            Has("--sell"),
                             Console.Out);
                     case "census":
                         return Census.Run(options, Int("--seconds", 5), Console.Out);
@@ -144,6 +159,44 @@ namespace NexusUO.Headless
 
                 return 1;
             }
+        }
+
+        private static int CreateCharacter(SessionOptions options, List<string> args)
+        {
+            string name = (options.CharacterName ?? "").Trim();
+
+            if (name.Length == 0)
+            {
+                Console.WriteLine("create-character needs --character <name>.");
+
+                return 1;
+            }
+
+            if (!CharacterName.IsValid(name, out string reason))
+            {
+                Console.WriteLine(
+                    $"create-character will not use the name \"{name}\": the name {reason}. Nothing was sent, so no character was created.");
+
+                return 1;
+            }
+
+            if (!args.Contains("--confirm"))
+            {
+                Console.WriteLine(
+                    $"No character was created. Add --confirm to create \"{name}\" on {options.Account}@{options.Host}:{options.Port}: human male, city index 0, stats 30/30/30, Swords 50 and Tactics 50.");
+
+                return 1;
+            }
+
+            using var session = new Session(options);
+
+            session.Connect();
+            session.CreateCharacter(name);
+
+            Console.WriteLine(
+                $"created {session.World.PlayerName} 0x{session.World.PlayerSerial:X8} at {session.World.X},{session.World.Y},{session.World.Z}");
+
+            return 0;
         }
 
         private static int RunScenarios(SessionOptions options, List<string> names, int repeat)
@@ -314,18 +367,21 @@ namespace NexusUO.Headless
             Console.WriteLine(
                 "NexusUO headless client\n\n" +
                 "  run [names|file.json] [--repeat N]   run scenarios (default: login)\n" +
+                "  create-character --character name --confirm  create one character and enter the world with it\n" +
                 "  list                                 list built-in scenarios\n" +
                 "  stand [--seconds N]                  log in and stay connected, sending nothing but pings\n" +
-                "  probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--menu serial] [--tooltip serial]\n" +
+                "  probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--menu serial [--sell]] [--tooltip serial]\n" +
                 "        [--war] [--pack] [--all]      log in, act once, print what the stream says\n" +
                 "  census [--seconds N]                 log in, print every packet the shard sends\n" +
                 "  sniff [--seconds N]                  send the account login, print what comes back, expect nothing\n" +
                 "  fuzz [--rounds N] [--random]         send broken input, then prove the shard still serves\n" +
                 "  soak [--clients N] [--seconds N] [--parallel N]   many sessions at once\n" +
-                "  matrix                               log in once per client version\n" +
+                "  matrix [--player-account name --player-password pass]\n" +
+                "        [--player-character name] [--kick-wait N]  log in once per client version; the player pass waits N s (default 22)\n" +
                 "  template <name> [--out file]          write a scenario file to edit\n" +
                 "  golden [--image file] [--golden file] draw the next gump and compare it with a reference\n\n" +
                 "Connection options: --host --port --account --password --version --character --slot\n" +
+                "Matrix options: --player-account --player-password --player-character --kick-wait\n" +
                 "Exit codes: 0 ok, 1 error, 2 unknown server packet, 3 login for fuzz missing,\n" +
                 "            4 shard dead after fuzz, 5 no version accepted, 6 soak failures,\n" +
                 "            7 scenario failed, 8 no gump, 9 golden mismatch");

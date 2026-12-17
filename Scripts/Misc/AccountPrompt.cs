@@ -29,6 +29,14 @@ namespace Server.Misc
                     Console.Write("Password: ");
                     string password = Console.ReadLine();
 
+                    if (!AccountHandler.IsPasswordLongEnough(password, out string passwordMessage))
+                    {
+                        Console.WriteLine();
+                        Console.WriteLine(passwordMessage);
+                        Console.WriteLine("Account not created.");
+                        return;
+                    }
+
                     _ = new Account(username, password)
                     {
                         AccessLevel = AccessLevel.Owner

@@ -156,6 +156,22 @@ namespace NexusUO.Headless.Testing
             True(count >= minimum, $"Expected at least {minimum} mobiles within {range} tiles; saw {count}.");
         }
 
+        public static void VendorStock(Session session, int minimum)
+        {
+            True(session.World.OpenVendorSerial != 0, "Expected an open vendor window before reading its stock.");
+            True(
+                session.World.VendorBuy.Count >= minimum,
+                $"Expected at least {minimum} goods for sale; the buy list has {session.World.VendorBuy.Count} line(s).");
+        }
+
+        public static void VendorWanted(Session session, int minimum)
+        {
+            True(session.World.OpenVendorSerial != 0, "Expected an open vendor window before reading what it wants.");
+            True(
+                session.World.VendorSell.Count >= minimum,
+                $"Expected at least {minimum} wanted item(s); the sell list has {session.World.VendorSell.Count} line(s).");
+        }
+
         public static void NoUnknownPackets(Session session)
         {
             True(session.Connection.Fault == null, $"The read loop faulted: {session.Connection.Fault}");

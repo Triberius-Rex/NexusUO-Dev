@@ -1594,6 +1594,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                         ContentRegistry.Current,
                         NodeRegistry.Current)
                     .Select(issue => issue.Message)
+                    .Concat(PrototypeGraph.DoubleRunWarnings(root))
                     .ToArray();
 
                 CrucibleLog.Detail(

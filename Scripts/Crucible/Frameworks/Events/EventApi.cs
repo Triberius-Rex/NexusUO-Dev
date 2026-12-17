@@ -375,6 +375,19 @@ namespace Server.Crucible.Frameworks.Events
             string currentRevision,
             string actor)
         {
+            if (EventEngine.IsRunning(id))
+            {
+                return new Payload
+                {
+                    Status = 409,
+                    Body = new
+                    {
+                        ok = false,
+                        error = "Event is running; stop it before saving it."
+                    }
+                };
+            }
+
             ContentAudit.Snapshot("event", id, file);
 
             if (!EventDefinitions.Save(definition, out List<string> issues))
@@ -532,6 +545,7 @@ namespace Server.Crucible.Frameworks.Events
 
                 EventCollectionState.Remove(id);
                 EventAwards.Remove(id);
+                EventRewardHolds.Remove(id);
 
                 ContentRegistry.Current.Remove(
                     EventContentSource.Prefix + id);

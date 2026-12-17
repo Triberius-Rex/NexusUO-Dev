@@ -105,11 +105,11 @@ Edit those in the file, as described above.
 | --- | --- | --- |
 | `Server.cfg` | Shard name, published address, game port, awake sector range | 5 |
 | `Client.cfg` | Which game clients may connect, and the disconnect delay | 5 |
-| `DataPath.cfg` | Where the Ultima Online client files are | 1 |
-| `Links.cfg` | Addresses of the Roadmap and Community sidebar entries | 2 |
-| `Kestrel.cfg` | The web panel's HTTPS port, certificate and proxy support | 5 |
+| `DataPath.cfg` | Where the Ultima Online client files are | 0 |
+| `Links.cfg` | Addresses of the Website and Community sidebar entries | 2 |
+| `Kestrel.cfg` | The web panel's HTTPS port, certificate, proxy support and registration switch | 6 |
 | `Discord.cfg` | The status address a Discord bot polls | 1 |
-| `Agent.cfg` | The read-only bridge a tool on the shard machine calls | 1 |
+| `Agent.cfg` | The local tool bridge (live state and allowlisted event/quest commands) | 1 |
 | `MyRunUO.cfg` | Character profiles on the web panel | 1 |
 | `Accounts.cfg` | Account creation, character deletion, password storage, sign-in limit | 8 |
 | `Staff.cfg` | What `[GMbody` does to a staff character, and each level's hue | 11 |
@@ -117,7 +117,7 @@ Edit those in the file, as described above.
 | `TestCenter.cfg` | Test-centre mode for a development shard | 1 |
 | `General.cfg` | Help-page text, item decay, where murderers may travel | 5 |
 | `AutoSave.cfg` | The periodic world save, its warning, and how much backup is kept | 9 |
-| `AutoRestart.cfg` | The daily restart and its backup | 5 |
+| `AutoRestart.cfg` | The daily restart | 4 |
 | `Housing.cfg` | How many houses one account may own | 1 |
 | `Idoc.cfg` | Condemned houses, the loot barrels, the barrel fence and the plot raffle | 23 |
 | `Loot.cfg` | Random loot budgets and property limits | 8 |
@@ -318,12 +318,13 @@ in the usual install folders by itself.
 
 #### `Links.cfg`
 
-The address behind the `Roadmap` and `Community` entries in the web panel's sidebar.
-Those two have no page of their own.
+The address behind the `Website` and `Community` entries in the web panel's sidebar.
+Those two have no page of their own. The key names stay `Links.Roadmap` and
+`Links.Community` so existing files keep working.
 
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |
-| `Links.Roadmap` | empty | Address for the Roadmap entry | live; a full `http(s)://` address opens in a new tab, `/news` opens in place, empty removes the entry |
+| `Links.Roadmap` | empty | Address for the **Website** entry | live; a full `http(s)://` address opens in a new tab, `/news` opens in place, empty removes the entry |
 | `Links.Community` | empty | Address for the Community entry | live; same rules |
 
 #### `Kestrel.cfg`
@@ -338,6 +339,7 @@ the full steps.
 | `Kestrel.CertificatePassword` | empty | Password of that PFX file | live; leave empty for a PFX with no password |
 | `Kestrel.TrustForwardedProto` | `False` | Reads `X-Forwarded-Proto` and marks the session cookie `Secure` when a proxy ended TLS | live; turn on only behind a reverse proxy |
 | `Kestrel.RedirectHttpToHttps` | `True` | Answers a plain HTTP request with a redirect to the TLS port | live; the redirect runs only when the TLS listener is up |
+| `Kestrel.WebAccountCreation` | `True` | Lets visitors create a game account on the web panel at `/register` and stops the game client from creating accounts at login | live; `False` closes `/register` and restores the old method: game login creates an account when `Accounts.AutoCreateAccounts` is `True` |
 
 #### `Discord.cfg`
 
@@ -358,7 +360,8 @@ Git ignores it, and test it.
 
 #### `Agent.cfg`
 
-The read-only bridge a tool on the shard machine calls: `/api/agent/*`. It needs no
+The local tool bridge a tool on the shard machine calls: `/api/agent/*`. It serves
+live state and the allowlisted `run` route for event and quest commands. It needs no
 game account, because it checks that the caller is the machine itself and a shared
 token. See [agent-bridge.md](agent-bridge.md) for the addresses and the token steps.
 
@@ -374,8 +377,8 @@ is tracked by Git. Put one long random line in `Config/Agent.token`, which
 #### `MyRunUO.cfg`
 
 Character profiles on the web panel. A player sees the characters on their own
-account at `/my-characters`, and a character appears in the directory other players
-see only after its owner types `[PublicChar`. See
+account at `/my-characters`, and every player character appears in the directory
+other players see unless its owner types `[PrivateChar`. See
 [my-characters.md](my-characters.md) for the page and the two commands.
 
 | Key | Default | What it does | Notes |
@@ -391,8 +394,8 @@ game client and the web panel share.
 
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |
-| `Accounts.AccountsPerIp` | `1` | How many accounts one address may create | live; the file sets 999 |
-| `Accounts.AutoCreateAccounts` | `True` | Makes an account on the first sign in with a name that does not exist | live |
+| `Accounts.AccountsPerIp` | `1` | How many accounts one address may create, in the game client or on the web panel | live; the file sets 999 |
+| `Accounts.AutoCreateAccounts` | `True` | Makes an account on the first game sign in with a name that does not exist | live; used only when `Kestrel.WebAccountCreation=False`; with the default `True` on that switch, new accounts come from the web panel at `/register` |
 | `Accounts.RestrictDeletion` | `True` (off in test-centre mode) | Keeps a character younger than `DeleteDelay` from being deleted | ignored (@); the value on disk does nothing |
 | `Accounts.DeleteDelay` | `7 days` | Minimum character age before deletion is allowed | live; format `dd:hh:mm:ss` |
 | `Accounts.PasswordCommandEnabled` | `False` | Turns the in-game `[password` command on | live |
@@ -481,12 +484,12 @@ The timer that saves the world, and the warning players get first.
 | `AutoSave.KeepCrashedCopies` | `3` | Crash copies kept in `Backups/Crashed` | live; each is about 55 MB |
 | `AutoSave.KeepRecoveredCopies` | `3` | Failed-restore copies kept in `Backups/Recovered` | live |
 The old `Archives*` block was removed from this file, because no code read it. Backups
-are covered by `AutoRestart.cfg` and by the copy of `Saves/` you should keep yourself;
+are covered by the `AutoSave.*` keys above and by the copy of `Saves/` you should keep yourself;
 see [content-backups.md](content-backups.md).
 
 #### `AutoRestart.cfg`
 
-A restart on a clock, with an extra backup before it.
+A restart on a clock. It saves the world before restarting; it does not make a separate backup copy.
 
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |

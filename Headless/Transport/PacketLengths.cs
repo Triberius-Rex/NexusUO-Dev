@@ -40,7 +40,7 @@ namespace NexusUO.Headless.Transport
             { 0x35, 28 },  // (health bar family)
             { 0x37, 8 },   // BuyError
             { 0x38, 7 },   // FishPacket
-            { 0x3B, 4 },   // (unused)
+            { 0x3B, 8 },   // EndVendorSell / EndVendorBuy
             { 0x3D, 2 },   // (unused)
             { 0x3E, 37 },  // (unused)
             { 0x3F, 8 },   // (unused)
@@ -70,6 +70,7 @@ namespace NexusUO.Headless.Transport
             { 0x65, 4 },   // Weather
             { 0x67, 21 },  // (unused)
             { 0x69, 10 },  // (unused)
+            { 0x6C, 19 },  // TargetReq / CancelTarget
             { 0x6D, 3 },   // PlayMusic
             { 0x6E, 6 },   // Animation
             { 0x70, 28 },  // GraphicalEffect
@@ -102,11 +103,11 @@ namespace NexusUO.Headless.Transport
             { 0x9D, 51 },  // (unused)
             { 0xA0, 3 },   // (unused)
             { 0xA1, 9 },   // MobileHits
-            { 0xA2, 6 },   // MobileMana
+            { 0xA2, 9 },   // MobileMana
             { 0xA3, 9 },   // MobileStam
             { 0xA4, 149 }, // SystemInfo
             { 0xA6, 5 },   // (unused)
-            { 0xAF, 11 },  // DisplayDeath
+            { 0xAF, 13 },  // DeathAnimation
             { 0xB9, 5 },   // SupportedFeatures
             { 0xBC, 3 },   // Season
             { 0xC0, 36 },  // HuedEffect
@@ -118,6 +119,7 @@ namespace NexusUO.Headless.Transport
 
             // Variable length with a big-endian ushort at offset 1.
             { 0x11, 0 },   // MobileStatus
+            { 0x16, 12 },  // Healthbar status update (Enhanced Client)
             { 0x17, 12 },  // Healthbar status update
             { 0x1A, 0 },   // WorldItem (classic id)
             { 0x1C, 0 },   // AsciiMessage

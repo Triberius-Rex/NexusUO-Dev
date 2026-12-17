@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 
@@ -26,6 +27,14 @@ namespace NexusUO.Headless
 
         public string CharacterName { get; set; } = "";
 
+        public string PlayerAccount { get; set; } = "";
+
+        public string PlayerPassword { get; set; } = "";
+
+        public string PlayerCharacter { get; set; } = "";
+
+        public int KickWait { get; set; } = 22;
+
         public bool KeepPacketLog { get; set; } = true;
 
         public Action<string> Trace { get; set; }
@@ -47,6 +56,16 @@ namespace NexusUO.Headless
         private readonly Stopwatch _clock = Stopwatch.StartNew();
 
         private byte _sequence;
+
+        /// <summary>
+        ///     Minimum time between two trade packets of the same kind. The shard
+        ///     drops a repeat of client packet 0x3B or 0x9F from a Player inside its
+        ///     100 ms throttle, measured from receipt, so the client keeps a margin.
+        /// </summary>
+        public const int TradeSpacingMs = 150;
+
+        private long _lastBuySendMs = -1;
+        private long _lastSellSendMs = -1;
 
         public Session(SessionOptions options)
         {
@@ -88,7 +107,7 @@ namespace NexusUO.Headless
             Trace($"connected to {_options.Host}:{_options.Port}");
         }
 
-        public void Enter(int timeout = 20000)
+        public void SignIn(int timeout = 20000)
         {
             if (!Connection.Connected)
             {
@@ -124,13 +143,18 @@ namespace NexusUO.Headless
             Connection.Send(ClientPackets.GameLogin(AuthId, _options.Account, _options.Password));
             Connection.Compressed = true;
 
-            if (!WaitUntil(_ => Login.Characters.Count > 0, TimeSpan.FromMilliseconds(timeout), "the character list (0xA9)"))
+            if (!WaitUntil(_ => Login.CharacterListReceived, TimeSpan.FromMilliseconds(timeout), "the character list (0xA9)"))
             {
                 throw new TimeoutException(
                     $"No character list for {Describe} in {timeout} ms. Unframed: {UnknownPacketException.HexPreview(Connection.PlainSnapshot(), 0, Connection.PlainSnapshot().Length)}");
             }
 
             Trace($"characters: {string.Join(", ", Login.Characters.Select(c => $"{c.Name}[{c.Slot}]"))}");
+        }
+
+        public void Enter(int timeout = 20000)
+        {
+            SignIn(timeout);
 
             if (_options.LoginOnly)
             {
@@ -140,7 +164,7 @@ namespace NexusUO.Headless
             if (Login.Characters.Count == 0)
             {
                 throw new InvalidOperationException(
-                    $"Account {_options.Account} has no characters, so there is nothing to play. Make one in the client first.");
+                    $"Account {_options.Account} has no characters, so there is nothing to play. Run create-character --character <name> --confirm to make one.");
             }
 
             (string name, int slot) = PickCharacter();
@@ -160,6 +184,55 @@ namespace NexusUO.Headless
             }
 
             Trace($"entered the world as {name} 0x{World.PlayerSerial:X8} at {World.X},{World.Y},{World.Z}");
+        }
+
+        /// <summary>
+        ///     Creates one character through the shard's 0xF8 handler and enters
+        ///     the world as it. The caller decides whether the user confirmed.
+        /// </summary>
+        public void CreateCharacter(string name, int timeout = 20000)
+        {
+            name = (name ?? "").Trim();
+
+            if (name.Length == 0)
+            {
+                throw new ArgumentException("A character name is required.", nameof(name));
+            }
+
+            // Check the name before the connection: the shard replaces a name it
+            // rejects with "Generic Player" after 0xF8 arrives.
+            if (!CharacterName.IsValid(name, out string reason))
+            {
+                throw new ArgumentException($"The name \"{name}\" is not valid: the name {reason}.", nameof(name));
+            }
+
+            SignIn(timeout);
+
+            byte[] create = ClientPackets.CreateCharacter(name);
+            byte[] ver = ClientPackets.ClientVersion(_options.Version);
+
+            // 0xBD needs a mobile, so 0xF8 goes first. The shard then asks for
+            // the version, creates the character, and enters on its next
+            // LoginTimer tick once the version arrives.
+            Connection.Send(create);
+            Connection.Send(ver);
+            Trace($"create character: {name} (0x{create[0]:X2} {create.Length} bytes)");
+
+            if (!WaitUntil(w => w.InWorld && !string.IsNullOrEmpty(w.PlayerName), TimeSpan.FromSeconds(20), "world entry (0x1B) and the player name"))
+            {
+                string seen = string.Join(" ", Connection.ReceivedIds.Skip(Math.Max(0, Connection.ReceivedIds.Count - 30)).Select(id => $"0x{id:X2}"));
+
+                throw new TimeoutException(
+                    $"Never entered the world as {name} after creating it (sent 0x{create[0]:X2} {create.Length} bytes and 0x{ver[0]:X2} {ver.Length} bytes). Packets since creation: {Connection.PacketsReceived} [{seen}]");
+            }
+
+            if (!string.Equals(World.PlayerName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"The shard named the character \"{World.PlayerName}\" instead of \"{name}\".");
+            }
+
+            Trace($"created and entered as {World.PlayerName} 0x{World.PlayerSerial:X8} at {World.X},{World.Y},{World.Z}");
         }
 
         private (string Name, int Slot) PickCharacter()
@@ -342,8 +415,46 @@ namespace NexusUO.Headless
         public void Equip(int item, int layer, int destination) =>
             Connection.Send(ClientPackets.Equip(item, layer, destination));
 
-        public void Buy(IReadOnlyList<(int Serial, int Amount)> items) =>
+        public void Buy(IReadOnlyList<(int Serial, int Amount)> items)
+        {
+            PaceTrade(false);
             Connection.Send(ClientPackets.VendorBuy(World.OpenVendorSerial, items));
+            _lastBuySendMs = _clock.ElapsedMilliseconds;
+        }
+
+        /// <summary>
+        ///     Milliseconds still to wait before a trade packet of the same kind can
+        ///     be sent again. A negative lastSendMs means there was no earlier send.
+        /// </summary>
+        public static int TradeWaitMs(long lastSendMs, long nowMs)
+        {
+            if (lastSendMs < 0)
+            {
+                return 0;
+            }
+
+            long remaining = lastSendMs + TradeSpacingMs - nowMs;
+
+            return remaining > 0 ? (int)remaining : 0;
+        }
+
+        /// <summary>Pumps packets until the trade spacing has passed since the last send of this kind.</summary>
+        private void PaceTrade(bool sell)
+        {
+            long last = sell ? _lastSellSendMs : _lastBuySendMs;
+
+            while (TradeWaitMs(last, _clock.ElapsedMilliseconds) > 0)
+            {
+                Pump();
+
+                if (Connection.Fault != null)
+                {
+                    throw Connection.Fault;
+                }
+
+                Thread.Sleep(10);
+            }
+        }
 
         /// <summary>
         ///     Asks for the context menu of one entity and waits for it. A vendor's menu
@@ -406,19 +517,75 @@ namespace NexusUO.Headless
             return WaitUntil(w => w.OpenVendorSerial != 0, timeout ?? TimeSpan.FromSeconds(5), "a vendor window");
         }
 
-        /// <summary>The vendor's stock: the items inside the container 0x24 named.</summary>
+        /// <summary>
+        ///     Opens a vendor near the player and returns its serial, or 0 when none
+        ///     answered. A name picks the nearest mobile with that name; "*" scans the
+        ///     mobiles in range and picks the first whose context menu has Buy and Sell
+        ///     lines. Either way the vendor window is what proves it opened.
+        /// </summary>
+        public int OpenNearbyVendor(string name, int range = 12, TimeSpan? timeout = null)
+        {
+            bool anyName = string.IsNullOrEmpty(name) || name == "*";
+            var candidates = new List<MobileState>(World.Mobiles.Values);
+
+            candidates.Sort((a, b) => DistanceTo(a.X, a.Y).CompareTo(DistanceTo(b.X, b.Y)));
+
+            foreach (MobileState mobile in candidates)
+            {
+                if (mobile.Serial == World.PlayerSerial || DistanceTo(mobile.X, mobile.Y) > range)
+                {
+                    continue;
+                }
+
+                if (!anyName && (string.IsNullOrEmpty(mobile.Name) || !NameMatches(mobile.Name, name)))
+                {
+                    continue;
+                }
+
+                ContextMenuState menu = RequestMenu(mobile.Serial, TimeSpan.FromMilliseconds(800));
+
+                if (menu == null || menu.BuyIndex < 0 || (anyName && menu.SellIndex < 0))
+                {
+                    continue;
+                }
+
+                int before = World.VendorBuyListCount;
+
+                Connection.Send(ClientPackets.ContextMenuResponse(mobile.Serial, menu.BuyIndex));
+
+                if (WaitUntil(
+                        w => w.OpenVendorSerial == mobile.Serial && w.VendorBuyListCount > before,
+                        timeout ?? TimeSpan.FromSeconds(5),
+                        "a vendor window"))
+                {
+                    return mobile.Serial;
+                }
+
+                return 0;
+            }
+
+            return 0;
+        }
+
+        private int DistanceTo(int x, int y) => Math.Max(Math.Abs(x - World.X), Math.Abs(y - World.Y));
+
+        /// <summary>
+        ///     The vendor's stock: the display items in the buy pack the last 0x74
+        ///     named. The 0x24 buy window names the vendor, not the container, so
+        ///     the pack serial has to come from 0x74.
+        /// </summary>
         public List<ItemState> VendorStock()
         {
             var stock = new List<ItemState>();
 
-            if (World.OpenVendorSerial == 0)
+            if (World.VendorBuyPackSerial == 0)
             {
                 return stock;
             }
 
             foreach (ItemState item in World.Items.Values)
             {
-                if (item.Parent == World.OpenVendorSerial)
+                if (item.Parent == World.VendorBuyPackSerial)
                 {
                     stock.Add(item);
                 }
@@ -428,11 +595,314 @@ namespace NexusUO.Headless
         }
 
         /// <summary>
-        ///     The house sign near the player, if any. House gumps arrive as ordinary
-        ///     gumps once the sign is used, so this is the whole housing entry point.
+        ///     The stock item for a buy line. The shard writes the price lines in
+        ///     list order and the 0x3C display items in reverse list order with
+        ///     x = index + 1, so the line index picks the stock item.
+        /// </summary>
+        public ItemState VendorBuyItemAt(int index)
+        {
+            if (index < 0 || World.VendorBuyPackSerial == 0)
+            {
+                return null;
+            }
+
+            int slot = index + 1;
+
+            foreach (ItemState item in World.Items.Values)
+            {
+                if (item.Parent == World.VendorBuyPackSerial && item.X == slot && item.Y == 1)
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Finds a buy line by name fragment, graphic (0xF6B), or "*" for the cheapest good.</summary>
+        public VendorLine FindVendorBuyLine(string selector)
+        {
+            bool any = string.IsNullOrEmpty(selector) || selector == "*";
+            VendorLine best = null;
+
+            for (int i = 0; i < World.VendorBuy.Count; ++i)
+            {
+                VendorLine line = World.VendorBuy[i];
+                ItemState item = VendorBuyItemAt(i);
+
+                if (!any && !VendorSelectorMatches(line, item?.ItemId ?? 0, selector))
+                {
+                    continue;
+                }
+
+                if (best == null || line.Price < best.Price)
+                {
+                    best = line;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>The display item serial for a buy line.</summary>
+        public int VendorBuyDisplaySerial(VendorLine line)
+        {
+            int index = World.VendorBuy.IndexOf(line);
+
+            return VendorBuyItemAt(index)?.Serial ?? 0;
+        }
+
+        /// <summary>Finds a wanted sell line by name fragment, graphic (0xF6B), or "*" for the first line.</summary>
+        public VendorLine FindVendorSellLine(string selector)
+        {
+            List<VendorLine> found = FindVendorSellLines(selector, 1);
+
+            return found.Count > 0 ? found[0] : null;
+        }
+
+        /// <summary>
+        ///     Finds up to `max` wanted sell lines matching the selector. "*" or an
+        ///     empty selector returns only the first wanted line. An explicit selector
+        ///     returns every matching line in window order, so a step can sell several
+        ///     non-stackable items, one per line.
+        /// </summary>
+        public List<VendorLine> FindVendorSellLines(string selector, int max)
+        {
+            var found = new List<VendorLine>();
+
+            if (max < 1)
+            {
+                return found;
+            }
+
+            bool any = string.IsNullOrEmpty(selector) || selector == "*";
+
+            foreach (VendorLine line in World.VendorSell)
+            {
+                if (line.Serial == 0 || line.Amount <= 0)
+                {
+                    continue;
+                }
+
+                if (!any && !VendorSelectorMatches(line, line.ItemId, selector))
+                {
+                    continue;
+                }
+
+                found.Add(line);
+
+                if (any || found.Count >= max)
+                {
+                    break;
+                }
+            }
+
+            return found;
+        }
+
+        private static bool VendorSelectorMatches(VendorLine line, int itemId, string selector)
+        {
+            if (!string.IsNullOrEmpty(line.Name) && line.Name.IndexOf(selector, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return TryParseGraphic(selector, out int graphic) && (itemId & 0x3FFF) == (graphic & 0x3FFF);
+        }
+
+        private static bool TryParseGraphic(string text, out int graphic)
+        {
+            graphic = 0;
+
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+
+            string value = text.Trim();
+            bool hex = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+            string digits = hex ? value.Substring(2) : value;
+
+            if (digits.Length == 0)
+            {
+                return false;
+            }
+
+            bool parsed = hex
+                ? int.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out graphic)
+                : int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out graphic);
+
+            return parsed && graphic >= 0 && graphic <= 0xFFFF;
+        }
+
+        /// <summary>The gold in the backpack from the item updates the shard has sent.</summary>
+        public int PackGold()
+        {
+            int pack = World.Player?.BackpackSerial ?? 0;
+
+            if (pack == 0)
+            {
+                return 0;
+            }
+
+            int total = 0;
+
+            foreach (ItemState item in World.Items.Values)
+            {
+                if (item.Parent == pack && (item.ItemId & 0x3FFF) == 0x0EED)
+                {
+                    total += item.Amount;
+                }
+            }
+
+            return total;
+        }
+
+        /// <summary>Buys one unit of a line in the open buy window.</summary>
+        public bool BuyFromVendor(string name, out string error, TimeSpan? timeout = null) =>
+            BuyFromVendor(name, 1, out error, timeout);
+
+        /// <summary>
+        ///     Buys `amount` units of a line in the open buy window and waits for the
+        ///     shard's end packet (0x3B). A failed purchase sends no end packet, so
+        ///     a timeout is a failure; the journal says why the shard refused.
+        /// </summary>
+        public bool BuyFromVendor(string name, int amount, out string error, TimeSpan? timeout = null)
+        {
+            error = null;
+
+            if (amount < 1 || amount > short.MaxValue)
+            {
+                error = "The buy amount must be between 1 and 32767.";
+                return false;
+            }
+
+            if (World.OpenVendorSerial == 0)
+            {
+                error = "No vendor window is open to buy from.";
+                return false;
+            }
+
+            VendorLine line = FindVendorBuyLine(name);
+
+            if (line == null)
+            {
+                error = $"The buy window has no good matching \"{name}\". The buy list has {World.VendorBuy.Count} line(s).";
+                return false;
+            }
+
+            int serial = VendorBuyDisplaySerial(line);
+
+            if (serial == 0)
+            {
+                error = $"The buy line \"{line.Name}\" has no display item in buy pack 0x{World.VendorBuyPackSerial:X8}.";
+                return false;
+            }
+
+            int before = World.VendorEndCount;
+
+            Buy(new[] { (serial, amount) });
+
+            if (!WaitUntil(
+                    w => w.VendorEndCount > before,
+                    timeout ?? TimeSpan.FromSeconds(5),
+                    $"the end of the purchase of {line.Name}"))
+            {
+                error = $"The shard did not finish the purchase of \"{line.Name}\". Journal was:\n{World.JournalText(4)}";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Sells one unit of a wanted line in the open sell window.</summary>
+        public bool SellToVendor(string name, out string error, TimeSpan? timeout = null) =>
+            SellToVendor(name, 1, out error, timeout);
+
+        /// <summary>
+        ///     Sells `amount` units of a wanted line in the open sell window. The end
+        ///     packet also arrives when the shard accepts nothing, so the check
+        ///     also requires the backpack gold to rise.
+        /// </summary>
+        public bool SellToVendor(string name, int amount, out string error, TimeSpan? timeout = null)
+        {
+            error = null;
+
+            if (amount < 1 || amount > short.MaxValue)
+            {
+                error = "The sell amount must be between 1 and 32767.";
+                return false;
+            }
+
+            if (World.OpenVendorSerial == 0)
+            {
+                error = "No vendor window is open to sell to.";
+                return false;
+            }
+
+            List<VendorLine> lines = FindVendorSellLines(name, amount);
+
+            if (lines.Count == 0)
+            {
+                error = $"The sell window has no wanted line matching \"{name}\". The sell list has {World.VendorSell.Count} line(s).";
+                return false;
+            }
+
+            VendorLine line = lines[0];
+            bool several = lines.Count > 1 && lines[0].Amount == 1;
+            int goldBefore = PackGold();
+            int sent = 0;
+
+            foreach (VendorLine one in lines)
+            {
+                if (several && one.Amount != 1)
+                {
+                    break;
+                }
+
+                int before = World.VendorEndCount;
+
+                Sell(new[] { (one.Serial, several ? 1 : amount) });
+                ++sent;
+
+                if (!WaitUntil(
+                        w => w.VendorEndCount > before,
+                        timeout ?? TimeSpan.FromSeconds(5),
+                        $"the end of the sale of {line.Name}"))
+                {
+                    error = $"The shard did not finish the sale of \"{line.Name}\"{(sent > 1 ? $" after {sent - 1} of {lines.Count} item(s)" : "")}. Journal was:\n{World.JournalText(4)}";
+                    return false;
+                }
+
+                if (!several)
+                {
+                    break;
+                }
+            }
+
+            if (!WaitUntil(
+                    w => PackGold() > goldBefore,
+                    timeout ?? TimeSpan.FromSeconds(5),
+                    $"the gold for {line.Name}"))
+            {
+                Pump();
+                error = $"The vendor paid no gold for \"{line.Name}\" (pack gold {goldBefore} -> {PackGold()}).";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     The nearest house sign to the player, if any. House gumps arrive as
+        ///     ordinary gumps once the sign is used, so this is the whole housing entry
+        ///     point.
         /// </summary>
         public ItemState FindHouseSign(int range = 5)
         {
+            ItemState nearest = null;
+            int best = int.MaxValue;
+
             foreach (ItemState item in World.Items.Values)
             {
                 int graphic = item.ItemId & 0x3FFF;
@@ -442,17 +912,75 @@ namespace NexusUO.Headless
                     continue;
                 }
 
-                if (Math.Abs(item.X - World.X) <= range && Math.Abs(item.Y - World.Y) <= range)
+                int distance = Math.Max(Math.Abs(item.X - World.X), Math.Abs(item.Y - World.Y));
+
+                if (distance <= range && distance < best)
                 {
-                    return item;
+                    best = distance;
+                    nearest = item;
                 }
             }
 
-            return null;
+            return nearest;
         }
 
-        public void Sell(IReadOnlyList<(int Serial, int Amount)> items) =>
+        /// <summary>
+        ///     Uses the nearest house sign and waits for a new gump. The login region
+        ///     banner is already an open gump, so it is cleared first; the wait must
+        ///     see the house window, not the banner.
+        /// </summary>
+        public bool UseHouseSign(int range = 5, TimeSpan? timeout = null)
+        {
+            ItemState sign = FindHouseSign(range);
+
+            if (sign == null)
+            {
+                return false;
+            }
+
+            World.LatestGump = null;
+            Use(sign.Serial);
+
+            return WaitUntil(w => w.LatestGump != null, timeout ?? TimeSpan.FromSeconds(5), "a house window");
+        }
+
+        public void Sell(IReadOnlyList<(int Serial, int Amount)> items)
+        {
+            PaceTrade(true);
             Connection.Send(ClientPackets.VendorSell(World.OpenVendorSerial, items));
+            _lastSellSendMs = _clock.ElapsedMilliseconds;
+        }
+
+        /// <summary>
+        ///     Clicks Sell on the open vendor's context menu and waits for a new sell
+        ///     list (0x9E). The count is compared with a value taken before the click,
+        ///     so a sell window from an earlier vendor cannot pass the wait.
+        /// </summary>
+        public bool OpenSellWindow(TimeSpan? timeout = null)
+        {
+            int vendor = World.OpenVendorSerial;
+
+            if (vendor == 0)
+            {
+                return false;
+            }
+
+            ContextMenuState menu = RequestMenu(vendor);
+
+            if (menu == null || menu.SellIndex < 0)
+            {
+                return false;
+            }
+
+            int before = World.VendorSellListCount;
+
+            Connection.Send(ClientPackets.ContextMenuResponse(vendor, menu.SellIndex));
+
+            return WaitUntil(
+                w => w.VendorSellListCount > before && w.OpenVendorSerial == vendor,
+                timeout ?? TimeSpan.FromSeconds(5),
+                "the vendor sell window");
+        }
 
         /// <summary>
         ///     Answers the prompt the shard last opened. The shard sends the sender

@@ -43,10 +43,10 @@ cannot be tamed or controlled.
 
 ## What he drops
 
-- **Worn equipment**, which falls on his corpse: the Hellish Sight Lenses, the six
-  Black Rose plate pieces (arms, chest, gloves, helm, legs, shield), thigh boots and
-  the UnHolysword. The blade is ordinary loot now - it is not blessed, so it can be
-  lost once taken.
+- **Worn equipment**, which falls on his corpse: the six Black Rose plate pieces
+  (arms, chest, gloves, helm, legs, shield), thigh boots and the UnHolysword. The
+  Hellish Sight Lenses stay with him as visual gear and do **not** drop; the blade
+  is ordinary loot now - it is not blessed, so it can be lost once taken.
 - **A spare UnHolysword**, one corpse in twenty-five.
 - **Gold**, 200-250 pieces, plus two ultra-rich and two filthy-rich loot packs and
   two medium scroll packs.
@@ -89,6 +89,9 @@ Player-visible differences worth knowing, all of them fixes rather than redesign
 - The UnHolysword is no longer blessed, so a looted blade can be lost like any
   other sword.
 - Undead knights always have a name.
+- The Hellish Sight Lenses are visual gear for Soth on the earring slot: they stay
+  on him instead of falling to his corpse. A pair held by a player behaves like the
+  shard's glasses - repairable by tinkerers and dropped on death.
 
 His hits and damage now match the other champions: 12,000 hits, which is what
 Barracoon, Mephitis and Lord Oaks use, and 25-35 damage, which is Neira's and
@@ -110,6 +113,6 @@ minutes. That one shot is his design, not a leftover.
 - The Lust skull is a trophy. The six-brazier skull platform is the Harrower ritual
   and has no slot for it, and there is no client label for it.
 - The Hellish Sight Lenses occupy the earring slot, so they collide with real
-  earrings.
+  earrings. Soth's pair is visual only and is not loot.
 
 Need the internals? `../Engineering/death-knight.md`.

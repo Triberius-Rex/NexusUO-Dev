@@ -18,6 +18,27 @@ namespace Server.Crucible.Frameworks.Spawn.Web
     {
         private static readonly object _sync = new object();
 
+        //
+        // Paper doll rendering shares the same Ultima client files; both
+        // renderers take this lock while initializing or using them.
+        //
+        internal static object SyncRoot => _sync;
+
+        //
+        // Call under SyncRoot on first use. Both renderers share the same
+        // Ultima path and must not replace it while the other is reading art.
+        //
+        internal static void EnsureUltimaFiles(string clientDirectory)
+        {
+            if (_ultimaInitialized)
+            {
+                return;
+            }
+
+            Ultima.Files.SetMulPath(clientDirectory);
+            _ultimaInitialized = true;
+        }
+
         private static string _clientDirectory;
         private static bool _clientResolved;
 
@@ -546,12 +567,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     return cachePath;
                 }
 
-                if (!_ultimaInitialized)
-                {
-                    Ultima.Files.SetMulPath(clientDirectory);
-
-                    _ultimaInitialized = true;
-                }
+                EnsureUltimaFiles(clientDirectory);
 
                 Ultima.Map map = ResolveMap(mapName);
 

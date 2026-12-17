@@ -27,15 +27,21 @@ down until somebody noticed. On Windows the same code worked, because
    restart from `Hour` and `Minute`, adding `Frequency` hours if that time has
    already passed today, and starts the timer.
 2. `OnTick` runs every second. At `RestartTime - 1 minute` it broadcasts one
-   warning and returns. At `RestartTime` it calls
-   `AutoSave.Save()`, sets `Restarting = true` and calls
-   `TimedShutdown(true)`.
+   warning and returns. At `RestartTime` it calls `AutoSave.TrySave()`. On true
+   it sets `Restarting = true` and calls `TimedShutdown(true)`. On false it
+   clears `DoneWarning`, moves `RestartTime` five minutes ahead, broadcasts that
+   the restart was cancelled and will be tried again, prints the same warning,
+   and returns; the next tick continues from the new time.
 3. `TimedShutdown` broadcasts "going down in about 10 seconds" and waits
    `RestartDelay`. Then it calls `Core.Kill(restart)`.
 4. `Core.Kill(true)` runs `HandleClosed()` (stops the timers, waits for the
-   world write, fires the shutdown events), then `StartSelf()`, then
-   `Process.Kill()` on itself. The process exit is what closes the listening
-   sockets.
+   world write, fires the shutdown events). If `INVOCATION_ID` is set it logs
+   that systemd is the supervisor and skips `StartSelf()`; otherwise it calls
+   `StartSelf()`. Then `Process.Kill()` exits the process, which closes the
+   listening sockets and lets systemd restart the unit. The scheduled restart
+   and `[Restart`/`[Shutdown` both save through `SaveBeforeStop`, which calls
+   `AutoSave.TrySave()`: a failed save cancels the stop, tells the initiator,
+   re-arms the timer when `Enabled`, and leaves the shard up.
 5. `StartSelf` starts `Environment.ProcessPath` - the program that is actually
    running - with the working directory set to `Core.BaseDirectory` and the
    flags from `Core.Arguments` (`-debug`, `-service`, `-profile`, `-nocache`,
@@ -70,9 +76,24 @@ would restart the host there with nothing to run.
   shell that has since moved, or from a service whose working directory is `/`,
   would otherwise resolve `Config/`, `Data/` and `Saves/` against the wrong
   directory.
-- **A failed start is reported, not retried.** `StartSelf` catches the
-  `Win32Exception` and logs one line (`WARNING: the restart could not be
-  started: ...`). Retrying inside a process that is about to kill itself buys
+- **A failed save cancels the stop; the schedule retries in five minutes.**
+  Stopping after a failed save loses the world the save exists to protect. The
+  five-minute move of `RestartTime` avoids retrying a failing disk every second
+  and filling the backup rotation with failed copies; `DoneWarning` is cleared so
+  the one-minute warning runs again before the retry. Manual `[Restart` and
+  `[Shutdown` report the failure to the initiator and restore the timer
+  immediately instead of scheduling a retry.
+- **`INVOCATION_ID` means systemd owns the restart.** With `Restart=always`,
+  systemd restarts the unit when its main process exits; spawning a second
+  child from `Core.Kill(true)` makes two shards compete for one port. Exiting
+  without a child lets the supervisor do the one restart it already promised.
+  The variable is set by systemd for the unit, so no config switch is needed;
+  the rejected alternative was a manual "do not self-restart" flag that an
+  operator would have to remember. The Windows SCM (`-service`) still has the
+  old shape because it does not set `INVOCATION_ID`.
+- **A failed start is reported, not retried.** `StartSelf` catches `Exception`
+  and logs one line (`WARNING: the restart could not be started: ...`) plus the
+  exception through `Diagnostics.ExceptionLogging.LogException`. Retrying inside a process that is about to kill itself buys
   nothing; the line is the record. The rejected alternative is to refuse to
   stop when the start fails - that would leave two shards on one port whenever
   the start succeeded, which is worse than a shard that is down and logged.
@@ -101,37 +122,37 @@ would restart the host there with nothing to run.
   that edit only the `dotnet` form was run. For the apphost the test is `false`
   by inspection - the file name is `NexusUO`, not `dotnet` - and the earlier run
   is what proves the rest of the path.
+- **Built and started, 2026-12-17.** `dotnet build NexusUO.sln -v q` printed
+  `0 Warning(s), 0 Error(s)`; the rebuilt shard started and answered web sign-in.
+  `shutdown.request` was used twice on the rebuilt shard; both stops saved
+  (`0.31 s`, `0.34 s`) and exited with `Exiting...done`. The changed
+  `AutoRestart` save-failure, retry and `INVOCATION_ID` branches were **not**
+  observed: no failed save was forced, no scheduled restart was waited out, and
+  no Linux systemd unit is available here.
+- **Observed by the owner, 2026-12-17:** the console's `restart` saved, exited
+  and started a new shard process. A failed save could not be simulated, so the
+  save-failure, retry and `INVOCATION_ID` branches remain unverified.
 - **Not observed:** the Linux launches - apphost and `dotnet NexusUO.dll` -
   because there is no Linux machine here.
-- **Not observed:** `[Restart`, the console's `restart`, and `[Restart true`
-  (the recompile path).
+- **Not observed:** `[Restart` and `[Restart true` (the recompile path).
 - `Config/AutoRestart.cfg` was restored to `Enabled=False`, `Hour=12`,
   `Minute=0` after the test, and `git diff` on it is empty.
 
 ## Known gaps and next step
 
-- **`AutoRestart` ignores the save result.** Its three save-and-stop paths -
-  the schedule, `[Restart` and the recompile restart - call `AutoSave.Save()`
-  and stop without reading the answer, so a failed save loses the world there.
-  `shutdown`, `restart` and `shutdown.request` already share
-  `AutoSave.TrySave()`; wiring these to it is small, but it changes what a
-  scheduled restart does when the disk is full, so it needs its own decision.
-  See `shutdown-request.md`.
 - **Recompiling is Windows-only.** `RecompilePath` is
   `Compile.WIN - Debug.bat`, so `[Restart true` on Linux reports the file as
   missing and restarts without a rebuild. The publish steps in
   `linux-portability.md` are the Linux equivalent.
-- **A supervisor and this timer fight.** With `Restart=always`, `systemd`
-  restarts the unit when its main process exits, and that main process exits on
-  every scheduled restart; the child this code starts is not the unit's main
-  process, so two shards can end up loading the world on one port. The Windows
-  SCM has the same shape when the shard runs as a service (`-service`), except
-  that it records the service as stopped and does not start anything unless
-  recovery is configured. Pick one layer: a supervisor with recovery, or this
-  timer. Nothing in the code detects a supervisor - `INVOCATION_ID` on Linux
-  would, and skipping the child when it is set is the smallest fix.
-- **No outer supervisor.** Nothing restarts the shard if it fails to start at
-  all, and nothing records the restart in a file a monitoring tool can read.
+- **The Windows SCM is not detected.** On Linux `INVOCATION_ID` is checked;
+  Windows `-service` mode still calls `StartSelf()` on a restart, which leaves
+  the SCM's view and a child process disagreeing. A service-aware check (or
+  making `Core.Kill(true)` exit for the SCM) is the remaining piece, and the
+  Linux branch itself has not been run under a real systemd unit here.
+- **No supervisor on Windows.** On Linux systemd can restart the unit when
+  `INVOCATION_ID` is set; on Windows nothing restarts the shard if it fails to
+  start at all, and nothing records the restart in a file a monitoring tool can
+  read.
 - **The argument list is a string.** `Core.Arguments` joins the flags with
   spaces and `StartSelf` splits them again. Every flag today is one word, so
   nothing breaks, but a future flag with a value containing a space would be

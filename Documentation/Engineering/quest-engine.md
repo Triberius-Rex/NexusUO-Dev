@@ -160,6 +160,12 @@ shape, self-reference and existence. It is a report (`[PrototypeQuest validate`)
 rejection, because a document may legitimately be authored before the class it
 names exists.
 
+`restartDelaySeconds: -1` is valid but `Validate` adds a non-blocking
+`warning: ...` line. `QuestApi.ValidateDocument` skips `warning:` entries when
+building its blocking error list, so such a quest still saves and its save
+response `issues` carries the warning; `/api/quests/entry`, `[PrototypeQuest
+info` and the list's issue count show it as well.
+
 ## Objective kinds
 
 Five kinds share one objective shape. `kind` defaults to `slay` when omitted,
@@ -565,13 +571,21 @@ and the comma-separated `requires` list as those document fields.
   - **Not verified:** `/quest-engine` was not opened in a browser, and no
     `[PrototypeQuest` command was run against the new layout.
 
+- **Restart delay warning, 2026-12-17.** Built with the shard stopped: 0 errors,
+  0 warnings. `GapFixTests.QuestMinusOneRestartDelayIsAWarning` checks that
+  `QuestDefinitions.Validate` returns the warning and `IsWarning` identifies it.
+  `QuestApi.ValidateDocument` filters warning lines out of its blocking error
+  list; no live quest save was made after the change.
+
 ## Known gaps
 
 - `restartDelaySeconds: -1` is a permanent lock: the step can be completed once
   and never offered again, even without `doneOnce`. A one-time chain step reads
   better as `doneOnce: true`, which says the same thing without relying on the
   delay field. `circle-of-rot-2-writ.json` used `-1` and was changed to `0` for
-  that reason: a mid-chain step cannot be taken a second time.
+  that reason: a mid-chain step cannot be taken a second time. The validator now
+  reports `-1` as a non-blocking warning so authors see that consequence while
+  still being able to save such a document.
 - `escort` and `apprentice` objectives have no document form. `EscortObjective`
   needs a `BaseEscort` to lead and is not a property of a document; apprentice
   objectives are tied to a `MondainQuester`'s teaching.

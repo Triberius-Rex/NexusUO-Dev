@@ -44,7 +44,7 @@
         </a>
 
         <a href="/my-characters">
-            My Characters
+            My NexusUO
         </a>
 
     </div>
@@ -120,7 +120,7 @@
         </a>
 
         <a href="/roadmap" data-config-link="Links.Roadmap">
-            Roadmap
+            Website
         </a>
 
         <a href="/community" data-config-link="Links.Community">
@@ -134,6 +134,10 @@
         <div class="nav-group-title">
             Session
         </div>
+
+        <a href="/account">
+            Account
+        </a>
 
         <a href="#" id="signOut">
             Sign Out
@@ -420,7 +424,7 @@
 
         .ev-step {
             display: grid;
-            grid-template-columns: 4.5rem 9rem minmax(0, 1fr) minmax(0, 1fr) 1.9rem;
+            grid-template-columns: 4.5rem 9rem 5.5rem repeat(4, minmax(0, 1fr)) 1.9rem;
             gap: .3rem;
             align-items: center;
         }
@@ -784,9 +788,12 @@
                     <p class="ev-hint">
                         At is minutes from the start of the run. Announce needs text;
                         activate and clear need a spawn node id; reward needs an item
-                        definition and an amount; gate needs a definition and a
-                        location; a collector needs a location and the collection
-                        above. The run removes what it placed when it stops.
+                        definition and an amount, and can name an objective number
+                        and minimum personal progress to pay only its contributors;
+                        gate needs a definition and a location; a collector needs a
+                        location and the collection above. If missed decides what a
+                        step more than five minutes late does: skip it or run it
+                        now. The run removes what it placed when it stops.
                     </p>
                 </div>
 
@@ -909,12 +916,26 @@
             // input offers items for a reward and every definition for a
             // gate.
             //
+            function newStepId() {
+                var id;
+
+                do {
+                    id = "s-" + Math.random().toString(36).slice(2, 10);
+                } while (steps.some(function (step) {
+                    return step.id === id;
+                }));
+
+                return id;
+            }
+
             function applyKindView(view, kind) {
                 view.text.hidden = !(kind && kind.needsText);
                 view.node.hidden = !(kind && kind.needsNode);
                 view.item.hidden = !(kind && kind.needsItem);
                 view.amount.hidden = !(kind && kind.needsAmount);
                 view.where.hidden = !(kind && kind.needsWhere);
+                view.objective.hidden = !(kind && kind.id === "reward");
+                view.minProgress.hidden = !(kind && kind.id === "reward");
 
                 view.item.setAttribute(
                     "list",
@@ -1097,6 +1118,21 @@
                 parts.push("steps fired: <strong>" + status.stepsFired + "/" +
                     status.stepCount + "</strong>");
 
+                var participants = status.participants || [];
+
+                if (participants.length > 0) {
+                    var names = [];
+
+                    for (var p = 0; p < participants.length; p++) {
+                        names.push(escapeHtml(participants[p]));
+                    }
+
+                    parts.push("participants: <strong>" + participants.length +
+                        "</strong> (" + names.join(", ") + ")");
+                } else {
+                    parts.push("participants: none");
+                }
+
                 var list = status.objectives || [];
 
                 for (var i = 0; i < list.length; i++) {
@@ -1106,6 +1142,17 @@
                     parts.push(list[i].complete
                         ? "<strong>" + line + "</strong>"
                         : line);
+                }
+
+                var progressList = status.participantProgress || [];
+
+                for (var q = 0; q < progressList.length; q++) {
+                    var entry = progressList[q];
+                    var values = (entry.progress || []).join(", ");
+
+                    parts.push("player: " + escapeHtml(entry.name) +
+                        " - objectives [" + values + "], turn-ins " +
+                        entry.turnIns + " (" + entry.turnInPoints + " points)");
                 }
 
                 if (status.occurrenceStartUtc) {
@@ -1304,6 +1351,25 @@
 
                     row.appendChild(select);
 
+                    var missed = document.createElement("select");
+                    missed.title =
+                        "If missed: what to do when this step is more than five minutes late";
+                    [
+                        ["skip", "Skip if missed"],
+                        ["run", "Run if missed"]
+                    ].forEach(function (choice) {
+                        var option = document.createElement("option");
+                        option.value = choice[0];
+                        option.textContent = choice[1];
+                        option.selected = choice[0] === (step.missed || "skip");
+                        missed.appendChild(option);
+                    });
+                    missed.value = step.missed === "run" ? "run" : "skip";
+                    missed.addEventListener("change", function () {
+                        steps[index].missed = missed.value;
+                    });
+                    row.appendChild(missed);
+
                     var text = document.createElement("input");
                     text.type = "text";
                     text.maxLength = 1000;
@@ -1354,6 +1420,33 @@
                     });
                     row.appendChild(where);
 
+                    var objective = document.createElement("input");
+                    objective.type = "number";
+                    objective.min = "0";
+                    objective.max = String(Math.max(1, objectives.length));
+                    objective.step = "1";
+                    objective.title =
+                        "Reward only: objective number (1-based); 0 pays all participants";
+                    objective.value = step.objective || 0;
+                    objective.addEventListener("input", function () {
+                        steps[index].objective = parseInt(objective.value, 10) || 0;
+                    });
+                    row.appendChild(objective);
+
+                    var minProgress = document.createElement("input");
+                    minProgress.type = "number";
+                    minProgress.min = "1";
+                    minProgress.max = "100";
+                    minProgress.step = "1";
+                    minProgress.title =
+                        "Reward only: minimum personal progress on that objective";
+                    minProgress.value = step.minProgress || 1;
+                    minProgress.addEventListener("input", function () {
+                        steps[index].minProgress =
+                            parseInt(minProgress.value, 10) || 1;
+                    });
+                    row.appendChild(minProgress);
+
                     var remove = document.createElement("button");
                     remove.type = "button";
                     remove.className = "ev-step-remove";
@@ -1370,7 +1463,9 @@
                         node: node,
                         item: item,
                         amount: amount,
-                        where: where
+                        where: where,
+                        objective: objective,
+                        minProgress: minProgress
                     };
 
                     applyKindView(view, kindById(step.kind));
@@ -1991,13 +2086,17 @@
 
                 steps = (document.steps || []).map(function (step) {
                     return {
+                        id: step.id || newStepId(),
                         atMinutes: step.atMinutes || 0,
                         kind: step.kind || "announce",
+                        missed: step.missed === "run" ? "run" : "skip",
                         text: step.text || "",
                         node: step.node || "",
                         item: step.item || "",
                         amount: step.amount || 1,
-                        where: step.where || ""
+                        where: step.where || "",
+                        objective: step.objective || 0,
+                        minProgress: step.minProgress || 1
                     };
                 });
 
@@ -2094,10 +2193,19 @@
                         return entry;
                     }),
                     steps: steps.map(function (step) {
+                        if (!step.id) {
+                            step.id = newStepId();
+                        }
+
                         var entry = {
+                            id: step.id,
                             atMinutes: step.atMinutes || 0,
                             kind: step.kind
                         };
+
+                        if (step.missed === "run") {
+                            entry.missed = "run";
+                        }
 
                         if (step.text) {
                             entry.text = step.text;
@@ -2117,6 +2225,14 @@
 
                         if (step.where) {
                             entry.where = step.where;
+                        }
+
+                        if (step.objective) {
+                            entry.objective = step.objective;
+                        }
+
+                        if (step.minProgress && step.minProgress !== 1) {
+                            entry.minProgress = step.minProgress;
                         }
 
                         return entry;
@@ -2426,13 +2542,17 @@
                 el("evJsonOut").hidden = true;
 
                 steps.push({
+                    id: newStepId(),
                     atMinutes: 0,
                     kind: "announce",
+                    missed: "skip",
                     text: "",
                     node: "",
                     item: "",
                     amount: 1,
-                    where: ""
+                    where: "",
+                    objective: 0,
+                    minProgress: 1
                 });
 
                 fillCollection();
@@ -2547,13 +2667,17 @@
                 var duration = parseInt(el("evDuration").value, 10) || 60;
 
                 steps.push({
+                    id: newStepId(),
                     atMinutes: duration,
                     kind: "announce",
+                    missed: "skip",
                     text: "",
                     node: "",
                     item: "",
                     amount: 1,
-                    where: ""
+                    where: "",
+                    objective: 0,
+                    minProgress: 1
                 });
 
                 renderSteps();

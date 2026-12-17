@@ -2263,6 +2263,10 @@ namespace Server.Gumps
                                     {
                                         notice = "You must enter a password to add an account.";
                                     }
+                                    else if (!AccountHandler.IsPasswordLongEnough(pw, out string passwordPolicyMessage))
+                                    {
+                                        notice = passwordPolicyMessage;
+                                    }
                                     else
                                     {
                                         IAccount account = Accounts.GetAccount(un);
@@ -2358,6 +2362,10 @@ namespace Server.Gumps
                                     if (string.IsNullOrEmpty(password))
                                     {
                                         notice = "You must enter the password.";
+                                    }
+                                    else if (!AccountHandler.IsPasswordLongEnough(password, out string passwordPolicyMessage))
+                                    {
+                                        notice = passwordPolicyMessage;
                                     }
                                     else if (confirm != password)
                                     {

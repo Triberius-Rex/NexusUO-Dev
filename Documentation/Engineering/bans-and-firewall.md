@@ -31,7 +31,7 @@ session on 2026-12-11, and the fix was not written down anywhere.
 | `Scripts/Accounting/IPLimiter.cs` | the per-address connection cap, `ipLimits.log` |
 | `Server/LoginThrottle.cs` | failed-password counting per address, shared by the game and the web sign in |
 | `Scripts/Accounting/AccountAttackLimiter.cs` | the packet-level throttle for invalid login attempts, `throttle.log` |
-| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | the web sign in: `account.Banned` and `LoginThrottle` |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | the web sign in: `Firewall`, `account.Banned` and `LoginThrottle` |
 
 Nothing here reads `Saves/Accounts/accounts.xml`; the account file is named only
 so a reader knows where the ban persists.
@@ -125,9 +125,13 @@ An account's Client Addresses page offers "Firewall all addresses", which blocks
 every address in that history after one confirmation, and the Access page's
 "Firewall" button runs `[Firewall` so you can target a player.
 
-The web panel does not consult the firewall. A blocked address can still sign in
-to the panel, because `WebAuthApi` checks only `account.Banned` and
-`LoginThrottle`.
+The web panel consults the same firewall. `WebAuthApi.HandleLoginAsync`
+normalises an IPv4-mapped IPv6 address to IPv4, then checks `Firewall.IsBlocked`
+before `LoginThrottle` and before the password. A blocked address receives HTTP
+403 with `{"ok":false,"error":"This address is blocked."}`, a `refused` line in
+`Saves/Crucible/panel-audit.jsonl` reading `firewall blocked this address`, and
+no failed-password count; the `[Web Auth]` console line is not printed. The
+order in `HandleLoginAsync` is firewall, throttle, password/Banned.
 
 ### Temporary refusals
 
@@ -186,10 +190,11 @@ reaches step 2 or 3.
 - **The firewall check runs on the socket, not on the login request.** A blocked
   address costs one comparison and no password hash, and it cannot try passwords
   in a loop.
-- **The web sign in does not consult the firewall.** The panel serves the same
-  accounts, but a block there is a connection rule, and the panel arrives through
-  the TLS listener rather than the game port. This is a gap as much as a
-  decision; see below.
+- **The web sign in consults the same firewall.** A firewall entry is about an
+  address, not a port, so the panel now refuses a blocked address instead of
+  leaving the browser route as a bypass. It is checked before the throttle and
+  password hash, so a blocked address costs one comparison and no password
+  attempt; a separate web-only list was rejected as two sources of truth.
 - **Temporary refusals are held in memory.** A restart is the recovery path the
   owner actually has, and nothing about a count of failed passwords is worth
   writing to disk.
@@ -255,11 +260,21 @@ reaches step 2 or 3.
   `Login: 127.0.0.1: Valid credentials for 'BuffyStaff'` and then
   `Client: 127.0.0.1: Entered World (0x2D34 "BuffyStaff")`. So the whole chain - ban,
   refusal, unban, normal login - ran in one sitting on this build.
-- **Not verified:** a ban surviving a restart, because the shard has not been
-  restarted since a saved ban; and every temporary refusal (`LoginThrottle`,
-  `AccountAttackLimiter`, `IPLimiter`), which no run has produced. Those rows of
-  "Checking which lock it is" come from the code. The firewall rows, the ban
-  and unban rows and the login refusal are proven above.
+- **Web firewall check, live shard, 2026-12-17.** Built with the shard stopped:
+  0 errors, 0 warnings. With `firewall.cfg` temporarily holding `127.0.0.1` and
+  `::1`, the shard was restarted and `POST /api/auth/login` from the local
+  machine returned **403** with `{"ok":false,"error":"This address is blocked."}`.
+  `Saves/Crucible/panel-audit.jsonl` recorded `"outcome":"refused"` and
+  `"summary":"firewall blocked this address"` from `::1`. `firewall.cfg` was
+  restored to its original 0 bytes, the shard restarted, and the same sign-in
+  returned **200** again. The IPv4-mapped normalization branch was not separately
+  exercised in this run; previous panel audit lines show `::ffff:127.0.0.1`.
+- **Not verified:** a ban surviving a restart (no saved ban was left in place
+  across a restart), and the `AccountAttackLimiter` and `IPLimiter` temporary
+  refusals, which no run has produced. `LoginThrottle` was seen live: five
+  failed web sign-ins returned 401 and the sixth returned 429 (see
+  `hello-world-webux.md` and `accounts.md`). The firewall rows, the ban and
+  unban rows and the login refusal are proven above.
 
 ## Gaps and next step
 
@@ -268,8 +283,6 @@ reaches step 2 or 3.
   the file.
 - The firewall list has no expiry, no comment and no record of who added an
   entry; the command log line is the only trace.
-- The web sign in ignores the firewall, so a blocked address still reaches the
-  panel.
 - `firewall.cfg` is read from the working directory. Starting `NexusUO.exe` from
   another folder (a shortcut with a different start-in, a scheduler task) reads
   and writes another file, and the block appears to vanish or to persist for no
@@ -280,5 +293,6 @@ reaches step 2 or 3.
 - A ban is lost if the shard stops before a world save, for example with
   `[shutdown nosave` a minute after banning. A firewall entry does not have this
   weakness, because its file is written on the spot.
-- Next step: decide whether the web sign in should consult `Firewall`. The
-  removal side is covered by `[Unfirewall`.
+- Next step: none for the web bypass; the same firewall entry now covers the
+  game connect and the web sign in, and the removal side is covered by
+  `[Unfirewall`.

@@ -21,7 +21,7 @@ In game the same five things are commands, all at Seer:
 | Command | What it does |
 | --- | --- |
 | `[Events list` | Every document with its phase, duration and step count |
-| `[Events status <id>` | One run: phase, steps fired, outcome, each objective's progress, the next start time and any validation issues |
+| `[Events status <id>` | One run: phase, steps fired, outcome, participants' names, per-player progress and turn-ins, each objective's progress, the next start time and any validation issues |
 | `[Events start <id> [force]` | Starts now, ignoring the schedule; refuses on validation errors unless you add `force` |
 | `[Events stop <id>` | Stops the run and removes what it placed |
 | `[Events reload` | Re-reads `Encyclopedia/events/` from disk |
@@ -40,11 +40,14 @@ In game the same five things are commands, all at Seer:
 4. **Duration (minutes)**, 1 to 10080 (seven days), win or lose.
 5. **Repeat (minutes, 0 = once)**. Above zero the timeline runs again every
    `duration + repeat` minutes, which is how a document becomes a nightly fixture.
+   If the document has a **Reward participants** step, validation adds a note that
+   the reward can be claimed every repeat; it does not block the save.
 6. **Enabled**. Unticked, the document is never scheduled, and any run it left
    behind is closed.
 7. **Completion line** is broadcast when the last objective is met; empty means
    only the console and the activity log record the win.
-8. **Save** writes the file. Validation issues appear above the buttons.
+8. **Save** writes the file, unless the event is running; stop the run before
+   saving. Validation issues appear above the buttons.
 
 ## Adding steps
 
@@ -56,10 +59,13 @@ already typed in the others.
 | --- | --- |
 | At | Minutes from the start of the run, not from the previous step |
 | Kind | What happens (table below) |
+| If missed | `Skip if missed` (default) or `Run if missed` when the step is more than five minutes late |
 | Announcement text | The line players see |
 | spawn node id | The node to refill or empty; the box offers the ids the shard knows |
 | definition id | An Encyclopedia item or creature definition |
-| amount | How many each online player receives, 1-100 |
+| amount | How many each participant receives, 1-100 |
+| objective | Reward only: objective number (1-based) whose contributors are paid; 0 or empty pays all participants |
+| minProgress | Reward only: minimum personal progress on that objective, 1-100, default 1 |
 | `x,y` or `x,y,map` | A location; the map defaults to Felucca |
 
 | Kind | Needs | What it does |
@@ -69,11 +75,48 @@ already typed in the others.
 | Clear spawn group | node id | Despawns everything the node currently owns |
 | Open a gate | definition + location | Places the creature or item there for the length of the run |
 | Place a collector | location + an enabled collection | Places the NPC that takes the collection's tokens |
-| Reward online players | item definition + amount | Gives every connected player that many, into the backpack |
+| Reward participants | item definition + amount; optional objective + minProgress | Gives each eligible player who took part in the run that many. With objective and minProgress set, only participants whose own progress on that objective reaches the minimum are paid. An online player gets it in the backpack; an offline player gets it on their next sign-in |
 
 A step fires when its minute arrives. When several are due at once - minute 0, or
 the catch-up pass after a restart - they fire in list order, so keep the list
-sorted by minute.
+sorted by minute. Each step also saves a stable id with its row, so inserting or
+reordering steps during a live run does not move an already-fired step.
+
+If a step is found more than five minutes late, for example after a restart,
+**If missed** decides what happens: `Skip if missed` marks it done without
+running, and `Run if missed` runs it now. A step less than five minutes late
+runs normally. A cleanup or payout that must happen after downtime should use
+`Run if missed`.
+
+## Who takes part
+
+A run records each player who takes part, with their name and their own
+progress on each objective, until the next occurrence of the run starts. A
+player takes part by doing any of these while the run is live:
+
+- killing a creature that counts for a slay objective; that player's counter
+  for the objective rises by one;
+- killing a creature in a collection's area, on a run that drops tokens (a
+  donation event has no drops, so hand something to the collector instead);
+- standing in a visit objective's place; that player's counter for the
+  objective becomes 1;
+- being online with the quest finished for a quest objective; that player's
+  counter for the objective becomes 1;
+- handing an item or a pet to the collector; that adds one turn-in and the
+  item's points to the player's run totals.
+
+The list and the per-player counters survive a restart and are shown in
+`[Events status <id>` and the editor's status block. A **Reward participants**
+step pays only the players on that list. By default it pays every participant.
+Set **objective** to an objective number and **minProgress** to a minimum to
+pay only participants whose own progress on that objective reaches the
+minimum. An online participant gets the item at once. An offline participant
+gets it when they next sign in: it goes to their backpack, then their bank box.
+If both are full it stays held, and they get it as soon as they make room. If
+the same reward step runs again, the hold is not added twice and the activity
+line does not report a new held reward. If nobody has taken part yet, the step
+pays nobody. If an objective filter is set and nobody reaches the minimum, the
+step pays nobody and the activity log says so.
 
 ## Objectives (how a run is won)
 
@@ -88,12 +131,16 @@ the event is won at minute 20 of 120.
 | Kind | You supply | It counts |
 | --- | --- | --- |
 | slay | a creature definition (or compiled class) and an amount | kills of that creature by players during the run |
-| visit | a region name, or a location and a radius | any online player standing there |
+| visit | a region name, or a location and a radius; amount is fixed at 1 | one online player standing there |
 | quest | a quest document and an amount of players | online players who have finished that quest |
 
 A slay counts by definition, so "kill the Orcish Necromancer" cannot be satisfied
 by another creature on the same base class. Tamed and summoned creatures never
 count, and neither do kills outside the run's window.
+
+The run's own objective counters decide when the run is won. Each participant
+also has a personal counter for each objective, so a reward step can filter on
+one player's contribution.
 
 ## Collections (a treasure season)
 
@@ -189,7 +236,8 @@ feet. Turn-ins are counted per character, per event.
 ## Running it on the night
 
 1. Check the status block, or `[Events status <id>`, for the phase, the last
-   outcome and each objective's progress.
+   outcome, who has taken part, each player's progress and turn-ins, and each
+   objective's progress.
 2. **Start now** (or `[Events start <id>`). Validation errors refuse the start;
    the page asks whether to start anyway and the command takes `force`. A forced
    start writes `manual start forced past N validation error(s)` to the log, so it
@@ -210,8 +258,10 @@ saved. `[Events reload` re-reads the folder after a hand edit.
 
 Saving goes through a revision check: if someone else saved the same document
 while you had it open, your save comes back as a conflict and you reload the page
-rather than overwrite them. Delete refuses while the run is live and while other
-content depends on the document.
+rather than overwrite them. Saving also refuses while the run is live; stop it
+first. A history restore uses the same save path, so it also refuses while the
+run is live. Delete refuses while the run is live and while other content depends
+on the document.
 
 ## When it does not work
 
@@ -219,17 +269,27 @@ content depends on the document.
 | --- | --- |
 | Start refused with errors | A definition, region, quest or class named in the document no longer resolves. Fix it, or force past it |
 | A scheduled event never started | It is `Enabled: false`, or the validation gate refused that occurrence; the console says `not started: N validation error(s)` and the run is recorded as *invalid* |
-| A step did not fire after a restart | Steps more than five minutes overdue at the first check are skipped rather than replayed |
+| A step did not fire after a restart | Steps more than five minutes overdue are skipped unless the step's **If missed** is `Run if missed` |
 | Collector is missing | No `Place a collector` step, or the collection is not enabled |
-| Rewards went to everyone | `Reward online players` pays every connected player, not only those who fought |
-| Steps shifted after an edit | Editing a live document moves its fired positions; stop the run before inserting or removing steps |
+| Reward paid nobody | No player had taken part in the run before the step fired, or no participant reached the step's objective and minProgress |
+| A participant got no reward | They took part after the step fired, or their own progress on the step's objective was below minProgress. A player who was offline gets it on their next sign-in, not when the step fires |
+| Reward paid only some participants | The step has an objective and minProgress; only participants whose own progress meets it are paid |
+| A held reward did not arrive | The backpack and bank box are both full; make room and the reward is handed over within a second |
+| Save refused while the event is running | Stop the run before saving, restoring history, or editing the document in the page |
+| A visit objective will not validate | Remove and re-add the visit objective; its amount must be 1. One online arrival completes a visit |
+| Steps reordered after a hand edit | Stable step ids keep fired steps in place, but changing or removing an id makes the step look new. Stop the run before hand-editing step ids |
 
 **Times.** The document stores UTC; the editor's date input is your local time
 (the browser converts), and the status block prints UTC, so the two read oddly
 side by side.
 
 **Before you promise a reward:** there is no failure condition (the clock running
-out is the only one), no record of who took part, and the activity log is in
-memory, so a restart loses it.
+out is the only one), and per-player progress covers objective contributions
+only: there is no accept step, completion flag, cooldown or quest-log entry.
+The activity log is in memory, so a restart loses it. The participant list,
+per-player progress and turn-in totals are saved with the run; finished runs
+are cleared from the state file after 24 hours. A reward held for an offline
+participant waits in `Saves/Events/reward-holds.json` until sign-in, and
+deleting the event drops its holds.
 
 Need the internals? `../Engineering/event-engine.md`.

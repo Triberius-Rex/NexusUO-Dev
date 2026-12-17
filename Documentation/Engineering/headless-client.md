@@ -34,18 +34,20 @@ its own `bin`, and never touches `NexusUO.exe`.
 | `Headless/Session.cs` | the handshake, waiting, and every action a scenario takes |
 | `Headless/Testing/Expect.cs` | the facts a scenario can state, each a readable sentence |
 | `Headless/Scenarios/Scenario.cs` | the scenario file format, the runner and the result |
-| `Headless/Scenarios/BuiltIn.cs` | the five scenarios that ship |
+| `Headless/Scenarios/BuiltIn.cs` | the seven scenarios that ship |
 | `Headless/Tools/Diagnostics.cs` | census, fuzzer, soak, version matrix |
 | `Headless/Tools/Stand.cs` | `stand`: log in, keep the connection alive, print what arrives |
 | `Headless/Tools/Probe.cs` | `probe`: one report of what the stream says about the character and its surroundings |
 | `Headless/Tools/Sniffer.cs` | the pre-login dump, for when a census cannot start |
 | `Headless/Tools/GumpImage.cs` | gump text drawn to PNG, with a hash and a golden compare |
 | `Headless/Program.cs` | the command line and the exit codes |
+| `Headless/CharacterName.cs` | the shard's name rule for a new character, checked before sending |
 | `Server/Network/Compression.cs` | gained `Decompress` and `HuffmanDecoder`, the mirror of the encoder |
-| `Server.Tests/HeadlessClientTests.cs` | 12 tests over the parts that need no shard |
+| `Server.Tests/HeadlessClientTests.cs` | 32 tests over the parts that need no shard |
 
-Commands: `run`, `list`, `stand`, `probe`, `census`, `sniff`, `fuzz`, `soak`,
-`matrix`, `template`, `golden`, `help`. Exit codes run 0 to 9 and are listed by `help`.
+Commands: `run`, `create-character`, `list`, `stand`, `probe`, `census`, `sniff`,
+`fuzz`, `soak`, `matrix`, `template`, `golden`, `help`. Exit codes run 0 to 9 and
+are listed by `help`.
 
 `stand` is the idle case: log in, send nothing but a `0x73` ping every 20 seconds,
 and print the journal, effects and window that arrive. When the connection ends it
@@ -85,7 +87,7 @@ Read from the code, not remembered; these decide the shape of the client:
 | Login is plaintext: the first 4 bytes are a seed, or the seed arrives as `0xEF` | `Server/Network/MessagePump.cs:180` |
 | An encrypted client is refused outright | `MessagePump.cs:217` (`CheckEncrypted`) |
 | `0xEF` is 21 bytes and only marks the connection as seeded; it carries no version | `PlayerPackets.cs:103`, `MessagePump.cs:180` |
-| The client version arrives separately in `0xBD`, as a string; a version below `ClientVerification.Required` is kicked after a delay, but staff are exempt | `PlayerPackets.cs:88`, `:2013`; `Scripts/Misc/ClientVerification.cs:76`, `:84` |
+| The client version arrives separately in `0xBD`, as a string; a version below `ClientVerification.Required` gets the out-of-date warning after `LoginTimer` starts the world (or the delayed kick for an old enough character), but staff are exempt | `PlayerPackets.cs:88`, `:2013`; `Scripts/Network/LoginTimer.cs:36`; `Scripts/Misc/ClientVerification.cs:74`, `:85` |
 | Account login is `0x80`, 62 bytes; answer is `0xA8` with the server list, or `0x82` with a reason | `PlayerPackets.cs:67`, `:2142` |
 | Choosing a shard is `0xA0` with a server index; the answer `0x8C` carries the address, the port and the auth id at offset 7 | `PlayerPackets.cs:1613` |
 | Game login is `0x91`, 65 bytes: auth id, then 30 + 30 bytes of name and password | `PlayerPackets.cs:70`, `:1409` |
@@ -258,13 +260,15 @@ character.
 - **Built:** `dotnet build NexusUO.sln --no-incremental` gives 0 warnings and 0
   errors with the project in it. The shard was stopped for that build and started
   again on the result; it prints `Listening on https`.
-- **Tested without a shard:** 16 tests pass, in `Server.Tests/HeadlessClientTests.cs`
-  and `Server.Tests/HeadlessHuffmanLengthTests.cs`. They cover the Huffman decoder
+- **Tested without a shard:** the full `Server.Tests` suite passed with 106
+  tests on 2026-12-16, including `Server.Tests/HeadlessClientTests.cs` and
+  `Server.Tests/HeadlessHuffmanLengthTests.cs`. They cover the Huffman decoder
   against our own encoder (every single byte, every length up to the 4096-byte
   buffer, and several regions in one stream), the framer (fixed, variable,
-  incomplete, unknown, and one-byte packets), the packet writers against the field
-  offsets the shard reads, gump entry parsing, and the PNG renderer being stable
-  byte for byte.
+  incomplete, unknown, one-byte packets and the 19-byte target request), the
+  packet writers against the field offsets the shard reads, gump entry parsing,
+  healthbar parsing, map-change parsing, the vendor buy and sell list counters,
+  the nearest house sign, and the PNG renderer being stable byte for byte.
 - **Live, in the world:** `census` enters the world and reports 57 packets over 23
   ids, and reads the shard's welcome message out of the journal. `run login`,
   `run walk`, `run shard-answers`, `run flame-text` and `run flame-text-word` all
@@ -280,12 +284,66 @@ reproduced. The operator's own client (`Cron949`) was in the world at the same t
 so a second session is not the cause either.
 - **Live, the other tools:** `fuzz --rounds 6` sent 6 broken packets, got 6 answers
   and the shard still served a fresh login. `soak --clients 3` logged in 3 of 3.
-  `matrix` reported 5 of 5 versions reaching the world, but see the caveat below.
+  `matrix` reported 5 of 5 versions reaching the world (now with a Player pass;
+  see the 2026-12-16 bullet below).
   `golden` wrote the welcome gump's layout text to a PNG twice with the same hash
   and reported a match. `sniff` printed the `0xA8` reply before compression starts.
-- **The version matrix does not test the version rule.** A staff account is exempt
-  from `ClientVerification`, so every version string reaches the world. Run the
-  same command on an ordinary player account to learn which versions are allowed.
+- **The version matrix and a Player account, 2026-12-16:** `matrix` now takes a
+  second account with `--player-account` and `--player-password` (and
+  `--player-character`). It runs the main account for a short wait, then the
+  Player account with `--kick-wait` seconds per version (default 22, a little
+  more than `Client.KickDelay` of 20). The Player account is `HeadlessPlayer`
+  with character `Headless Player` (serial `0x000046D6`, Britain). At the time
+  of that run the shard still created accounts on first login
+  (`Accounts.AutoCreateAccounts=True`; the shipped setting is still `True`, but
+  `Kestrel.WebAccountCreation=True` now turns off game-login creation and new
+  accounts are made on the WebUX `/register` page), and a temporary `0xF8`
+  `CreateCharacter` harness outside the project made the character; the harness
+  was removed and `accounts.xml` was not read. Its password is in the local,
+  git-ignored `.env.player`. The shard finds `client.exe` through the registry
+  `InstallDir` `C:\Program Files (x86)\Electronic Arts\Ultima Online Classic`,
+  whose version is `7.0.118.46`, so all five matrix versions are below
+  `Required`. Live run: BuffyStaff entered the world for 5 of 5 versions, and
+  HeadlessPlayer entered the world for 5 of 5 and stayed connected for the full
+  22 s wait on each; 0 disconnected.
+  **What the run found:** no Player saw the out-of-date warning. In
+  `ClientVerification.ClientVersionReceived`, a version below `Required` calls
+  `SendAnnoyGump` or `SendMessage` while `NetState.BlockAllPackets` is true:
+  `PlayCharacter` and `CreateCharacter` set it after sending `ClientVersionReq`
+  (`0xBD`), and `LoginTimer` clears it only after `state.Version` is set, which
+  is after the client's `0xBD` reply. `NetState.Send` returns without sending
+  while `BlockAllPackets` is true (`Server/Network/NetState.cs:447`), so the gump
+  and the chat lines were dropped. A probe as HeadlessPlayer with version
+  `7.0.0.0` got only the `Entering Britain` gump, with no `out of date` text, and
+  the journal had no `client version` line.
+  **Fixed, 2026-12-16:** `PlayerPackets.ClientVersion` (`:2013`) now calls
+  `ClientVerification.ClientVersionReceived` only when `BlockAllPackets` is off
+  (`:2022`). During login, `LoginTimer` (`Scripts/Network/LoginTimer.cs:36`) makes
+  that call after it clears `BlockAllPackets` and runs `PlayerPackets.DoLogin`,
+  so the warning goes out after the world entry and is not dropped. The kick
+  timer still starts inside that call, now up to one second later.
+  **Live proof on the rebuilt shard:** the shard was stopped with
+  `shutdown.request` (save then exit), `dotnet build NexusUO.sln -v q` gave 0
+  warnings and 0 errors, and the shard restarted. `probe --version 7.0.0.0` as
+  HeadlessPlayer printed the `7.0.118.46` warning gump (button 1) with
+  `Your client is out of date. Please update your client.`, the recommended
+  version, and `You are currently using version 7.0.0.0.`; two packed gumps
+  arrived (`0xDD x2`, the region gump and the warning). A temporary harness
+  outside the project then sent gump reply 1 and was removed: two chat lines came
+  back, `You will be reminded of this again.` and `Old clients will be kicked
+  after 10.00:00:00 days of character age and 1.01:00:00 hours of play time`.
+  `probe --version 7.0.118.46` as HeadlessPlayer and `probe` as BuffyStaff
+  (`7.0.90.4`, Seer) both showed only the `Entering Britain` gump, so staff stay
+  exempt and a current version gets no warning. `matrix --kick-wait 2` reported
+  `out-of-date warning gump` on all five Player versions and `entered the world`
+  on all five BuffyStaff versions.
+  **Not verified:** the kick branch's two chat lines (`This server requires your
+  client version be at least ...`, `You will be disconnected in ...`) need a
+  character older than 10 days with more than 25 hours of play time. Headless
+  Player was made on 2026-12-16, Buffy Staff on 2026-12-11 and BuffyPlayer on
+  2026-12-12, so no test character reaches it yet. Headless Player passes the age
+  limit after 2026-12-26 and then also needs 25 hours of play time; the matrix
+  will print `disconnected after N s` when that happens.
 - **What the live run taught us, now written into the code:** the shard reads no
   inbound Huffman stream at all (nothing ever sets `PacketEncoder`), so every
   client packet stays plain even though everything the shard sends is compressed;
@@ -300,6 +358,28 @@ so a second session is not the cause either.
   character showed 4865 of 32550), and this shard's staff character exceeds the
   signed 16-bit range (mana 65000, stamina maximum 65000), so those fields are
   read unsigned. `0x2D`, `0xA2` and `0xA3` are now parsed as well.
+- **The Staff Orb and the healthbar packets, 2026-12-16:** the orb changes the
+  staff member's access level and blessed flag. The shard's delta path in
+  `Server/Mobile.cs` sends both `0x17` (`HealthbarYellow`, `HealthbarPoison`) and
+  `0x16` (`HealthbarYellowEC`, `HealthbarPoisonEC`) to every client. The client
+  knew `0x17` but stopped on `0x16`. `PacketLengths` now gives `0x16` 12 bytes,
+  and `ServerPackets` reads the serial, kind and value for both ids into
+  `MobileState.YellowHealthbar` and `MobileState.Poison`. The orb check now
+  finishes without an unknown-packet error. The unit test
+  `HealthbarPacketsFrameAndParseForBothIds` in
+  `Server.Tests/HeadlessClientTests.cs` frames and parses both ids for the yellow
+  bar and poison.
+- **Gump button ids, 2026-12-16:** `GumpImageTileButton.Compile()` puts the item
+  id, hue, width and height after the button id (`Server/Gumps/GumpImageTileButton.cs`).
+  The parser read the last token as the button id, so the collector gump's button
+  100 showed as its height 10. `ServerPackets.ParseEntries` now reads token 7 for
+  both `button` and `buttontileart`. A new test in
+  `Server.Tests/HeadlessClientTests.cs` covers both and rejects the height as a
+  button id. **Live check, 2026-12-16:** `top-prize-test` placed collector
+  `45310`; `probe --use 45310` moved Buffy Staff there, opened the turn-in
+  window and printed `button 0 at 10,374` and `button 100 at 14,44` with the
+  string `Spend 1000 points`. It did not print button 10. The event was stopped
+  and the character moved back.
 - **Walking, and the check that hid it.** The first move must carry sequence 0,
   because `MovementReq` rejects it when `state.Sequence == 0 && seq != 0` and then
   keeps rejecting. `Session.Walk` started at 1, so every step was refused, and
@@ -387,18 +467,383 @@ so a second session is not the cause either.
   the shard answered `You do not have access to that command.` for `[IdocStage`.
   So the collapse has still not been watched, and the command has to come from an
   administrator's client while `stand` watches the stream.
-- **Not verified:** the sell window (`0x9E`). `vendor sell` two tiles from
-  Winthrop produced no reply in the journal, so either nothing in the pack is
-  something he buys or `BaseVendor.VendorSell` stopped at `CheckVendorAccess`; the
-  client sends the line and the keyword, and that is all the stream shows. A
-  Player-level login (the version rule), the player vendor's buyer path, an actual
-  purchase, and the copy of `golden` in CI are also unexercised.
+- **Vendor sell window, 2026-12-16:** `VendorSellListPacket` (`0x9E`) puts the
+  shopkeeper serial at offset 3, but `ServerPackets.VendorSellList` did not save
+  it, so `World.OpenVendorSerial` was set only by `0x24` from the buy path.
+  `VendorSellList` now stores that serial in `World.OpenVendorSerial` before
+  reading the wanted lines. `probe --menu <serial> --sell` clicks the menu's
+  `Sell` line (`ContextMenuState.SellIndex`) instead of `Buy`, and the `--say`
+  loop stops when the sell list arrives. The test
+  `VendorSellListSetsOpenVendorAndReadsLines` in
+  `Server.Tests/HeadlessClientTests.cs` covers the serial and line fields.
+  **Live check, 2026-12-16:** a temporary Provisioner (`0x0000B114`) was placed
+  at Terathan Keep on Trammel. `probe --menu 45332 --sell` printed
+  `context menu 0x0000B114: 3 entries, buy at 1, sell at 2`, then
+  `vendor window 0x0000B114: 0 for sale, 1 wanted` and
+  `sell 1025912 5 gp x1 (0x40006375)`, with no unknown packet. After moving
+  within one tile, `probe --say "vendor sell"` printed the same sell window.
+  `VendorAI.OnSpeech` accepts `vendor sell` only within one tile; a speech two
+  tiles away gets no reply. The temporary Provisioner was deleted and Buffy Staff
+  was moved back to `5450,1100,0` on Trammel.
+  **Live sale, 2026-12-16:** the shard accepted `0x9F` (`VendorSellReply`), but
+  the first sale exposed one more client fault. After the sale the shard sends
+  `EndVendorSellPacket` (`0x3B`, 8 bytes). `PacketLengths` listed `0x3B` as 4
+  bytes, so the client read half the packet and stopped on unknown packet `0x00`
+  after the item had already left the pack and the gold had risen. `0x3B` is now
+  8 bytes for `EndVendorSell` and `EndVendorBuy`, with the test
+  `FramerSizesEndVendorSellAtEightBytes`. A clean run with a fresh temporary
+  Provisioner (`0x0000B160`), a temporary Torch (`0x400060FE`) and a temporary
+  100 gp stack (`0x400060FF`) opened the sell window with two wanted lines,
+  sold the Torch for 4 gp, stayed connected, and read the pack back with the
+  Torch gone and the gold stack at 104 gp. The temporary gold stack and
+  Provisioner were deleted, the Torch was already consumed by the sale, and
+  Buffy Staff was moved back to `5450,1100,0` on Trammel with the original 15
+  pack items.
+  **Live buy, 2026-12-16:** a temporary Provisioner (`0x0000B09F`) was placed in
+  the Green Acres region at `5449,1098` on Trammel, next to Buffy Staff, and a
+  temporary 100 gp stack (`0x400032A3`) was added to her pack. Her Staff Orb
+  (`0x40004537`) changed her access level to Player, because
+  `BaseVendor.OnBuyItems` makes purchases free for `GameMaster` and above.
+  `Session.OpenVendor` opened the buy window; the shard sent 54 goods. The
+  `0x74` packet named buy pack `0x40003279`, and the `0x3C` content carried its
+  54 display items, including Torch display item `0x400032CB` (graphic `0xF6B`).
+  The client sent one `0x3B` buy reply for that display item. The shard answered
+  `The total of thy purchase is 8 gold.  My thanks for the patronage.`, the
+  client stayed connected, and the pack read back with Torch `0x4000398C` and
+  92 gp. The bought Torch, temporary gold stack and Provisioner were deleted,
+  the Staff Orb returned Buffy Staff to Seer, and she was moved back to
+  `5450,1100,0` on Trammel with the original 15 pack items. The player vendor's
+  buyer path and the copy of `golden` in CI are still unexercised; a Player-level
+  login is now covered by the version matrix bullet above.
+- **Scripted vendor and housing checks, 2026-12-16:** new scenario steps drive
+  the vendor and house paths. `OpenVendor` takes a name fragment, or `*` to scan
+  nearby mobiles for a context menu with Buy and Sell lines; `SellWindow` clicks
+  Sell on the open vendor's menu and waits for a new `0x9E`; `UseHouseSign` uses
+  the nearest sign and waits for a new gump after clearing the login region
+  banner; `ExpectVendorStock` and `ExpectVendorWanted` assert the minimum line
+  counts. `Session.OpenNearbyVendor`, `Session.OpenSellWindow`,
+  `Session.UseHouseSign` and `Expect.VendorStock` / `VendorWanted` hold them, and
+  `FindHouseSign` now returns the nearest sign rather than the first in
+  dictionary order. `WorldState.VendorBuyListCount` and `VendorSellListCount` let
+  a wait require a new list instead of passing on a previous vendor's list.
+  Built-in scenarios `vendor` and `house` ship in `BuiltIn.All()`.
+  **Also fixed:** `0x6C` (`TargetReq` / `CancelTarget`, 19 bytes) was missing
+  from `PacketLengths`, so any command that asked for a target stopped the client
+  with `Unknown server packet 0x6C`; `FramerSizesTargetRequestAtNineteenBytes`
+  covers it. The tests also cover both list counters and
+  `FindHouseSignReturnsTheNearestSignInRange`; the suite is 106 tests, 0 failed.
+  **Live check, 2026-12-16:** a temporary Provisioner (`0x0000B0CA`) stood in
+  Green Acres at `5449,1098` next to Buffy Staff at `5450,1100,0`; `run vendor`
+  printed `PASS vendor in 0.1 s, 151 packets` after opening the buy window and
+  the sell window from the vendor's context menu. A temporary HousePlacementTool
+  placed a SmallOldHouse in Green Acres (house sign `0x4000605B` at
+  `5459,1110`), and `run house` printed `PASS house in 0.0 s, 86 packets`; the
+  house window carried its Information button (id 2) and the owner string
+  `Buffy Staff`. The Provisioner, the house sign and the placement tool were
+  deleted, Buffy Staff was moved back to `5450,1100,0`, and the pack was back
+  to its 15 items. **Not verified:** the scenario steps do not buy or sell an
+  item (that still needs the temporary harness), and `OpenVendor` by a mobile
+  name is untested because the client has no mobile-name packet (`0x78` carries
+  no name); the `*` form is what the live run used.
+- **Scripted vendor trades and copy-world run, 2026-12-16:** scenario steps now
+  buy and sell. `Buy` takes a name fragment, an item graphic such as `0xF6B`,
+  or `*` for the cheapest line; `Sell` takes the same selectors, with `*`
+  picking the first wanted line. `Session.BuyFromVendor` resolves the price
+  line to the `0x3C` display item, sends one `0x3B` reply for one unit by
+  default, and waits for a new vendor end packet (`0x3B`, counted by
+  `WorldState.VendorEndCount`). The buy pack serial now comes from `0x74`
+  (`WorldState.VendorBuyPackSerial`); the line at index `i` maps to the stock
+  item with `x = i + 1` and `y = 1`, because `VendorBuyListPacket` writes the
+  list in order and `VendorBuyContentPacket` sends it in reverse with that x.
+  `VendorStock()` now filters by that buy pack serial, not by the vendor serial
+  from `0x24` / `0x9E`. `Session.SellToVendor` sends `0x9F` for one unit by
+  default and waits for `0x3B`; because `OnSellItems` also returns true when it
+  sells nothing, the step then waits for the backpack gold total from item updates to
+  rise.
+  Buy line descriptions in `0x74` are cliloc numbers on this shard (Torch is
+  `1023947`; `probe` printed `buy  1023947 8 gp`), and sell line names can be
+  numbers too, so the built-in `vendor` check selects Torch by graphic `0xF6B`
+  (`Buy = "0xF6B"`, then `SellWindow = true`, `ExpectVendorWanted = 1`,
+  `Sell = "0xF6B"`). A plain `Buy = "torch"` failed on the copy with
+  `The buy window has no good matching "torch". The buy list has 54 line(s).`
+  The new tests are `VendorBuyLineMapsToItsDisplayItemByStockSlot`,
+  `VendorSellLineSelectsByNameAndPackGoldSumsOnlyPackGold` and
+  `EndVendorPacketIncrementsItsCounter`; the buy list test also checks the pack
+  serial. `dotnet build Headless/NexusUO.Headless.csproj -v q` gave 0 warnings
+  and 0 errors; `dotnet test Server.Tests/Server.Tests.csproj -v q` passed 109
+  tests, 0 failed.
+  **Copy-world run, 2026-12-16:** the shard runtime files, `Config`, `Data`, a
+  copy of `Saves`, `Spawns`, `Encyclopedia`, `Application` and `runtimes` went to
+  the system temp folder `nexus-world-copy`; its `Config/Server.cfg` used
+  `Port=2594`, and the live shard stayed running on `2593`. The live `Saves` was
+  not written by these checks. Kestrel in the copy could not bind its HTTP
+  port 5000 while the live shard held it; the game listener on 2594 worked and
+  the headless client logged in. In the copy's Green Acres: temporary Provisioner
+  `0x0000B0FD` (built at `5449,1098`, seen at `5449,1096,0`), a temporary
+  HousePlacementTool `0x40005A1D`, a 100 gp stack `0x40005A1C`, and a SmallOldHouse
+  placed with the tool whose house sign was `0x40005A30` at `5461,1110`. Buffy
+  Staff used the Staff Orb (`0x40004537`) to become Player (`Your access level
+  has been changed. You are now Player.`). From `5457,1110,0`, `run house --port
+  2594` printed `PASS house in 0.0 s, 87 packets`. From `5450,1100,0`, after the
+  graphic selector fix, `run vendor --port 2594` printed `PASS vendor in 0.2 s,
+  135 packets`; the pack read back with the gold stack at 96 gp (100 - 8 + 4)
+  and no Torch. The copy was stopped with `shutdown.request` (`Save finished in
+  0.30 seconds.`, `Exiting...done`), and the copy folder and temporary house
+  harness were deleted. **Not verified on the copy:** a textual buy-line name
+  match; the copy was discarded.
+- **Wildcard and failure-path copy run, 2026-12-16:** a fresh copy of the world
+  on port 2594 had a temporary Provisioner `0x0000B4E6` and a 100 gp stack
+  `0x40005A74`; Buffy Staff was Player. A scenario file with `OpenVendor = "*"`,
+  `Buy = "*"`, `SellWindow = true`, `ExpectVendorWanted = 1` and `Sell = "*"`
+  printed `PASS vendor-wildcard in 0.6 s, 124 packets`; the pack read back at
+  103 gp (100 - 2 + 5) with 16 items. The first wildcard run failed with
+  `The vendor paid no gold for "1025912" (pack gold 98 -> 98)` even though the
+  pack later read 103 gp: the gold item update can arrive after the `0x3B` end
+  packet. `Session.SellToVendor` now waits for `PackGold()` to rise after `0x3B`,
+  with the same timeout, instead of checking once. After the fix,
+  `dotnet build Headless/NexusUO.Headless.csproj -v q` gave 0 warnings and 0
+  errors and `dotnet test Server.Tests/Server.Tests.csproj -v q` passed 109
+  tests, 0 failed. Failure paths were run live with scenario files: after
+  removing the gold stack (the bank box was empty: `0x3C` count 0), `Buy = "*"`
+  failed in 5.1 s with `The shard did not finish the purchase of "1060834".`;
+  `Buy = "no-such-item"` failed in 0.1 s with `The buy window has no good
+  matching "no-such-item". The buy list has 55 line(s).`; after buying a Torch
+  with `Buy = "0xF6B"`, `Sell = "no-such-item"` failed in 0.1 s with `The sell
+  window has no wanted line matching "no-such-item". The sell list has 1
+  line(s).` A `SellWindow` step after buying a PlantBowl with `Buy = "*"` failed
+  with `The open vendor did not answer with a sell window.` because the
+  Provisioner does not want a PlantBowl and `BaseVendor.VendorSell` sends no
+  `0x9E` when the wanted list is empty. The copy was stopped with
+  `shutdown.request` and deleted; the live shard stayed on 2593. **Not
+  verified:** a textual buy-line name match (the shard sends cliloc numbers for
+  buy names); the copy was discarded.
+- **Scripted vendor amounts, 2026-12-16:** `ScenarioStep` now has `BuyAmount`
+  and `SellAmount` (default 1), and `ScenarioRunner` passes them to
+  `Session.BuyFromVendor(name, amount, out error, timeout)` and
+  `Session.SellToVendor(name, amount, out error, timeout)`; the old one-argument
+  overloads call the new ones with 1. The amount goes in the `0x3B` buy reply and
+  the `0x9F` sell reply, which the shard reads as `Int16`. Both methods reject an
+  amount outside 1 to 32767 before sending: `The buy amount must be between 1
+  and 32767.` or `The sell amount must be between 1 and 32767.` The shard clamps
+  the trade to the stock in the buy pack (`ProcessSinglePurchase` in
+  `Scripts/Mobiles/NPCs/BaseVendor.cs`) or to the amount in the sold stack
+  (`OnSellItems`), and the client still checks only the end packet for a buy and
+  a rising pack gold total for a sell. The step text shows the count when it is
+  not 1, such as `buy 3 of 0xF6B from the vendor`. New tests are
+  `ScriptedVendorAmountsDefaultToOneAndParseFromJson`,
+  `VendorTradeAmountsMustFitThePacketField` and
+  `VendorTradePacketsCarryTheRequestedAmount`.
+  `dotnet build Headless/NexusUO.Headless.csproj -v q` gave 0 warnings and 0
+  errors; `dotnet test Server.Tests/Server.Tests.csproj -v q` passed 112 tests,
+  0 failed.
+  **Copy-world run, 2026-12-16:** a fresh copy of the world on port 2594 ran
+  while the live shard stayed on 2593. Setup ran as Buffy Staff (`5283,1186,0`,
+  map 1): a setup scenario placed a temporary Provisioner (`0x0000B0F9`, seen at
+  `5281,1185,0`), added a 1000 gp stack (`0x4000507F`) and used the Staff Orb
+  (`0x40004537`) to become Player. The `vendor-amounts` scenario then printed
+  `PASS vendor-amounts in 1.0 s, 313 packets`:
+  - `OpenVendor = "*"`; `Buy = "0xF6B"`, `BuyAmount = 3` bought 3 Torches for
+    24 gp (`The total of thy purchase is 24 gold.`).
+  - `Buy = "0xF6B"`, `BuyAmount = 25` asked for 25 Torches when 17 remained in
+    stock; the shard clamped the trade to 17 and charged 136 gp (17 x 8 = 136,
+    not 200).
+  - `Buy = "0xF3F"`, `BuyAmount = 3` bought 3 Arrows as one stack for 6 gp.
+  - `Sell = "0xF3F"`, `SellAmount = 2` sold 2 of the 3 Arrows for 2 gp, and
+    `SellAmount = 5` with one Arrow left sold 1 for 1 gp.
+  - `Sell = "0xF6B"`, `SellAmount = 2` sold one Torch for 4 gp: the sell window
+    lists each non-stackable Torch as its own line of amount 1, `Sell` selects
+    one line, and the shard clamps the reply amount to that item.
+  A `probe --pack --all` after the run read 19 Torches, no Arrows and 841 gp
+  (1000 - 24 - 136 - 6 + 2 + 1 + 4), with 35 items in the pack. The copy was
+  stopped with `shutdown.request` (`shutdown.request found; saving and
+  stopping.`, `Save finished in 0.26 seconds.`, `Exiting...done`) and deleted;
+  the live shard stayed on 2593.
+  **Throttle:** an earlier run sent the second Buy without a wait and failed
+  after 5 s with `The shard did not finish the purchase of "1023947".` although
+  the first purchase had finished; the received frames showed the first `0x3B/8`
+  and no reply to the second. `Scripts/Network/PacketThrottles.cs` sets 100 ms
+  delays on client packets `0x3B` (buy reply) and `0x9F` (sell reply), and
+  `HandleThrottle` drops a repeat from a Player inside that delay with no reply.
+  A 150 ms `WaitMs` step between back-to-back Buy steps and between back-to-back
+  Sell steps made the run pass; Counselor and higher skip the throttle. A first
+  attempt as Player also showed that `[TileRXYZ` and `[Self AddToPack` commands
+  did not run for a Player, so the fixtures went in as Seer before the orb
+  change.
+  **Not verified:** the copy was discarded; `[SetThrottle` was not used.
+- **Trade pacing and several non-stackable sell lines, 2026-12-16:**
+  `Session.Buy` and `Session.Sell` now call `PaceTrade` before they send. Each
+  kind has its own last-send time: `0x3B` for a buy and `0x9F` for a sell.
+  `Session.TradeSpacingMs` is 150 ms and `Session.TradeWaitMs(lastSendMs, nowMs)`
+  returns the remainder; the wait pumps packets and sleeps 10 ms, so packets
+  keep arriving. The shard's `PacketThrottles` delay is 100 ms measured from
+  receipt, so 150 ms from the client send covers a slow tick. Rejected
+  alternative: retry a trade after its 5 s timeout; that hides the dropped
+  packet and makes every consecutive trade slow.
+  `Session.FindVendorSellLines(selector, max)` returns up to `max` matching
+  wanted lines; `FindVendorSellLine` is now its first-result wrapper. `*` or an
+  empty selector still returns only the first wanted line. For an explicit
+  selector, `SellToVendor` sends the requested amount in one `0x9F` when one
+  line matches (the shard clamps a stack), and when several single-item lines
+  match it sends one `0x9F` per line with amount 1, waiting for a `0x3B` end
+  packet after each send. The 150 ms spacing then keeps the next packet outside
+  the throttle. Fewer matching lines than `SellAmount` sells the lines that
+  exist, the same clamp rule as buying past stock. One item per packet stays
+  under `BaseVendor.MaxSell` (500). The end check and the rising pack gold check
+  are unchanged after the last packet. Rejected alternative: put every serial
+  in one `0x9F` packet; the shard accepts it (`VendorSellReply` reads a count),
+  but one packet per item keeps the per-send spacing and the reply check. New
+  tests are `VendorSellLinesSelectStackOrSeveralSingles` and
+  `VendorTradePacingWaitsBetweenRepeatedPackets`.
+  `dotnet build Headless/NexusUO.Headless.csproj -v q` gave 0 warnings and 0
+  errors; `dotnet test Server.Tests/Server.Tests.csproj -v q` passed 114 tests,
+  0 failed.
+  **Copy-world run, 2026-12-16:** a fresh copy of the world on port 2594 ran
+  while the live shard stayed on 2593. `vendor-setup` ran as Buffy Staff
+  (`5283,1186,0`, map 1) and printed `PASS vendor-setup in 1.3 s, 365 packets`:
+  it placed a temporary Provisioner, added a 1000 gp stack and used the Staff
+  Orb (`0x40004537`) to become Player. The `vendor-pacing` scenario then printed
+  `PASS vendor-pacing in 1.5 s, 307 packets` with no `WaitMs` step between any
+  trades: `Buy = "0xF6B"`, `BuyAmount = 5` bought 5 Torches for 40 gp; the next
+  Buy of 3 Arrows (`0xF3F`) for 6 gp followed at once; `SellWindow` opened the
+  sell window; `Sell = "0xF3F"`, `SellAmount = 2` sold 2 of the 3 Arrows;
+  `Sell = "0xF6B"`, `SellAmount = 3` sold 3 Torches from 3 separate sell lines;
+  and `Sell = "0xF6B"`, `SellAmount = 5` with 2 Torches left sold the 2 lines.
+  A `probe --pack --all` after the run read 976 gp (1000 - 40 - 6 + 2 + 12 + 8),
+  no Torches, 1 Arrow and 17 items in the pack. The copy was stopped with
+  `shutdown.request` (`shutdown.request found; saving and stopping.`,
+  `Save finished in 0.25 seconds.`, `Exiting...done`) and deleted; the live
+  shard stayed on 2593. **Not verified:** `Sell = "*"` with `SellAmount` above 1
+  on a non-stackable item (it still sends one line); the copy was discarded.
+- **Raised trade throttle copy run, 2026-12-16:** `[SetThrottle` is registered
+  at `AccessLevel.Administrator` (`Scripts/Network/PacketThrottles.cs`). Buffy
+  Staff (Seer) cannot run it. In the saved world the `.env.admin` account had no
+  character, and a character made on it got no reply to `[SetThrottle`. A fresh
+  copy of the world on port 2594 was therefore made without `Saves/Accounts`;
+  the shard's first-start prompt made an Owner account with the `.env.admin`
+  credentials, and a temporary `0xF8` `CreateCharacter` harness outside the
+  project made the character `ThrottleAdmin` (`0x0000B0F9`). The harness was
+  deleted afterwards, and `accounts.xml` was read by neither the client nor this
+  work. As Owner, `[SetThrottle 0x3B 130` and `[SetThrottle 0x9F 130` answered
+  `Packet 0x3B throttle is 130ms` and `Packet 0x9F throttle is 130ms`. The
+  character placed a temporary Provisioner, added 1000 gp (with the starting
+  1000 gp, 2000 gp total) and a `StaffOrb`, then used the orb twice to become
+  Player. The `vendor-pacing` scenario printed `PASS vendor-pacing in 1.5 s,
+  270 packets` with no `WaitMs` steps, buying 5 Torches and 3 Arrows and
+  selling 2 Arrows, 3 Torches and the last 2 Torches. `probe --pack --all` read
+  1976 gp (2000 - 40 - 6 + 2 + 12 + 8), no Torches and 1 Arrow. The orb
+  returned the character to Owner, and `[SetThrottle` set both delays to
+  300 ms, again answered with `Packet 0x3B throttle is 300ms` and
+  `Packet 0x9F throttle is 300ms`. Back as Player, a two-Buy scenario with no
+  `WaitMs` bought the first Torch, then failed after 5.2 s with `The shard did
+  not finish the purchase of "1023947".` The copy was stopped with
+  `shutdown.request` (`shutdown.request found; saving and stopping.`,
+  `Save finished in 0.29 seconds.`, `Exiting...done`) and deleted, along with
+  the temporary harness and prompt input file; the live shard stayed on 2593.
+  The result confirms that the 150 ms client spacing still works with a raised
+  130 ms throttle, and that a 300 ms throttle is longer than the spacing and
+  drops the second trade. **Not verified:** a delay between 130 ms and 300 ms
+  (for example 150 ms exactly), and `[SetThrottle` in a world with its own
+  Administrator account.
+- **Character creation command, 2026-12-16:** `create-character` builds a `0xF8`
+  packet of 106 bytes in `ClientPackets.CreateCharacter`, with fixed defaults:
+  human male, city index 0, profession 0, stats 30/30/30, Swords 50 and Tactics
+  50, hue 0, no hair, shirt and pants hue 0. The layout follows
+  `PlayerPackets.CreateCharacter`: name at offset 10, profession at 54,
+  gender/race at 70, stats at 71 to 73, skills at 74 to 81, city at 93, shirt
+  and pants hues at 102 to 105. `ServerPackets.LoginAnswer.CharacterListReceived`
+  is set on every `0xA9`, so an account with zero characters finishes
+  `Session.SignIn`; `Session.Enter` is now `SignIn` plus character entry, and
+  its empty-list error names `create-character --confirm`.
+  `Session.CreateCharacter` checks the name, signs in, sends `0xF8` and then
+  `0xBD`, and waits for `World.InWorld` plus `World.PlayerName`. It refuses a
+  name that differs from the requested one, because the shard quietly replaces
+  an invalid name with `Generic Player`. Packet order matters: the shard rejected
+  a `0xBD` sent before a character existed with `Packet (0xBD) Requires State
+  Mobile`, so `0xF8` goes first; the shard then asks for the version and enters
+  on its next `LoginTimer` tick. `Program.CreateCharacter` sends nothing and
+  exits 1 without `--confirm`; only this command reads that flag, and no
+  scenario step can send `0xF8`. Rejected alternatives: an interactive prompt
+  blocks scripts and unattended runs; a scenario step would let a saved file
+  create characters on every run.
+  **Name check, 2026-12-17:** the shard's `CharacterCreation.SetName` calls
+  `NameVerification.Validate(name, 2, 16, true, false, true, 1,
+  NameVerification.SpaceDashPeriodQuote)`, and an invalid name becomes `Generic
+  Player` after `0xF8` arrives. `Headless/CharacterName.cs` copies that rule and
+  its word lists from `Scripts/Misc/NameVerification.cs`; `Program.CreateCharacter`
+  and `Session.CreateCharacter` check the name before connecting, so a bad name
+  sends nothing and leaves no character behind. `Session.CreateCharacter` still
+  refuses a name that differs after entry as a backstop. The rules are 2 to 16
+  letters, a space, dash, period or apostrophe only one at a time and not at the
+  start, and no word or title the shard blocks. `CharacterNameMatchesTheShardRules`
+  compares both word lists and a set of names (length, marks, case, blocked
+  words and titles) with the shard's own `NameVerification.Validate`;
+  `CharacterNameExplainsWhyANameIsRefused` checks the reason text. New tests for
+  the command are `CreateCharacterIsOneHundredSixBytesWithFixedDefaults`,
+  `CharacterListWithNoCharactersStillCountsAsReceived`,
+  `CharacterNameMatchesTheShardRules` and `CharacterNameExplainsWhyANameIsRefused`.
+  `dotnet build Headless/NexusUO.Headless.csproj -v q` gave 0 warnings and 0
+  errors; `dotnet test Server.Tests/Server.Tests.csproj -v q` passed 118 tests,
+  0 failed.
+  **Command check, 2026-12-17:** against `--host 127.0.0.1 --port 1` (nothing
+  listening there, so a connection attempt fails at once), `--character "A"`,
+  `--character "Lord Ann"` and `--character "Ann--Lee"` with `--confirm` each
+  printed `create-character will not use the name "...": ... Nothing was sent,
+  so no character was created.`, exited 1, and gave no socket error: no
+  connection was tried. The three reasons were `the name must have 2 to 16
+  letters, not 1`, `the name starts with a word or title that the shard does not
+  allow`, and `the name can use only one space, dash, period or apostrophe
+  in a row`. `--character "Test Hero"` without `--confirm` printed the
+  dry-run line and exited 1; with `--confirm` it tried to connect and failed with
+  `SocketException`, as a valid name should. The live shard stayed on PID 30424
+  at port 2593.
+  **Live restart and creation, 2026-12-17:** the live shard was stopped with an
+  empty `shutdown.request` (gone after 4 s, game port closed, `Saves/` updated)
+  and started again from the repository root as PID 18312, with stdout and
+  stderr redirected to `%TEMP%\nexusuo-live-out.log` and `nexusuo-live-err.log`.
+  The log showed `Listening: 127.0.0.1:2593` and `Initialized 751 Teleporter
+  Regions.`. On the restarted shard, `create-character --character "Demo Dana"
+  --confirm` on the `.env.admin` account printed `created Demo Dana
+  0x0000B0F9 at 3503,2574,14` and exited 0. The shard log showed `Character:
+  Demo Dana (serial=0x0000B0F9)`, `Started: New Haven (3503, 2574, 14) in
+  Trammel` and `Entered World (0xB0F9 "Demo Dana")`. A `probe --character
+  "Demo Dana" --pack` relog read the name `Demo Dana`, serial `0x0000B0F9`, map
+  1 at `3503,2574,14`, and exited 0. The live shard is PID 18312 on port 2593.
+  **Copy-world run, 2026-12-16:** a fresh copy on port 2594 was made without
+  `Saves/Accounts`; its first-start prompt made an Owner account `CreateTest`
+  with no characters, and the live shard stayed on 2593. Without `--confirm`,
+  `create-character --character "Test Hero"` printed `No character was created.
+  Add --confirm to create "Test Hero" on CreateTest@127.0.0.1:2594: human male,
+  city index 0, stats 30/30/30, Swords 50 and Tactics 50.`, exited 1, and made
+  no connection (boot log: 0 connections). With `--confirm` it printed
+  `created Test Hero 0x0000B0F9 at 3503,2574,14`; the shard log read
+  `Character: Test Hero (serial=0x0000B0F9)` and `Started: New Haven (3503, 2574,
+  14) in Trammel`. A `probe --pack --all` relog read `Test Hero`, `0x0000B0F9`
+  and 1000 gp in the pack. A missing `--character` printed `create-character
+  needs --character <name>.` and exited 1. With `--character "A"` and
+  `--confirm`, the shard created `Generic Player` and the client exited 1 with
+  `The shard named the character "Generic Player" instead of "A".` The copy was
+  stopped with `shutdown.request` (`Save finished in 0.30 seconds.`,
+  `Exiting...done`) and deleted, along with its account and prompt file; the
+  live shard stayed on 2593. **Not verified:** the enhanced-client `0x8D`
+  creation path and cities, races, looks, stats or skills other than the fixed
+  defaults; the copy was discarded.
 - **A character can be on another facet.** Buffy Staff stood on map 0 at the
   vendors' coordinates and saw no mobile and no item, because the house and the
   vendors are on map 1 (`/api/agent/players` showed the other character on map 1
   at 5434,1146). `[go <serial>` moved her onto the vendor's map and the world
-  appeared. Player level `0xBF 0x08` is not parsed, so `WorldState.MapId` stays 0
-  and cannot be trusted.
+  appeared. The map change packet now sets `WorldState.MapId`; see the next
+  bullet.
+- **Map change packets, 2026-12-16:** `MapChange` sends `0xBF` subcommand `0x08`
+  with one map id byte at offset 5 (`Server/Network/Packets.cs:1539`).
+  `ServerPackets.Extended` now reads it into `WorldState.MapId` and returns
+  before the context-menu branch. The context menu (`0x14`) path is unchanged,
+  and short or unknown subcommands are ignored. The test
+  `MapChangePacketSetsWorldMapId` in `Server.Tests/HeadlessClientTests.cs` sends
+  map id 1 and then 0. **Live check, 2026-12-16:** `probe` printed `map 1` for
+  Buffy Staff on Trammel at `5450,1100,0`. A second probe with
+  `--say "[go Felucca"` printed `map 0`, a third with
+  `--say "[go Trammel"` printed `map 1`, and a final plain probe still printed
+  `map 1` at `5450,1100,0`. The character moved to another facet and back.
 - **The item list, 2026-12-13:** `probe` printed the nearest twelve items, which
   hid a plot's loot barrels behind its fence of identical barrels. `--all` now
   prints every item in range with its own tile (`at x,y`) and opens the whole
@@ -406,15 +851,23 @@ so a second session is not the cause either.
   guessing a serial. It also settled a report that read as no loot: the fence
   barrels and the loot barrels share graphic `0x0E77`, and only the tile tells
   them apart once the arm minute has taken the hue from 946 to 0.
-- **Accounts:** the shard creates accounts on first login, so an early probe made
-  an account named `nobody-here`, which is unused. `accounts.xml` was read by
-  neither the client nor this work.
+- **Accounts:** at the time of that run the shard created accounts on first
+  login (this is now off while `Kestrel.WebAccountCreation=True`), so an
+  early probe made an account named `nobody-here`, which is unused. The matrix Player account
+  `HeadlessPlayer` (character `Headless Player`) was made the same way on
+  2026-12-16; its password is in `.env.player`, which is git-ignored.
+  `accounts.xml` was read by neither the client nor this work.
 
 ## Known gaps and next step
 
-- **A character has to exist already.** The client does not create one;
-  `CreateCharacter` (`0xF8`) is registered on the shard but not written here,
-  because a tool that makes characters belongs behind an explicit confirmation.
+- **Character creation has fixed defaults.** `create-character --character
+  <name> --confirm` makes one human male in the first city with stats 30/30/30,
+  Swords 50 and Tactics 50; there are no options for gender, race, city,
+  appearance, stats or skills, and no scenario step. The name check copies the
+  shard's rule and word lists; `CharacterNameMatchesTheShardRules` fails if the
+  two lists differ, but a shard with different rules at run time can still
+  rename a name this client accepted. The command then fails after creation and
+  names the new name. The enhanced-client `0x8D` path is not built.
 - **The plain gump (`0xB0`) is best effort.** The shard sends the packed `0xDD`
   once compression is on, so `0xB0` was read from one class and never seen on the
   wire.
@@ -423,11 +876,36 @@ so a second session is not the cause either.
   fewer steps than were asked for.
 - **There is no pathfinding.** A walk is a list of directions. Loops around
   furniture, doors and stairs have to be written by hand.
-- **The vendor and housing paths have no scripted check.** `OpenVendor`,
-  `VendorStock`, `Buy`, `Sell` and `FindHouseSign` exist and write packets that
-  match the handlers, but no live vendor or house sign was found to try them on.
+- **The built-in vendor check trades a Torch.** `run vendor` looks for a vendor
+  within 12 tiles, buys one Torch (graphic `0xF6B`) and sells one Torch back, so
+  the vendor must sell a Torch and the character needs 8 gold in the pack or
+  bank unless it is GameMaster or above, which buys free. `Buy` and `Sell` name
+  one item; `BuyAmount` and `SellAmount` set the unit count (default 1), but a
+  step cannot trade several different items at once.
+- **Trade spacing covers a throttle up to 150 ms.** `Session` spaces two buy
+  packets and two sell packets by 150 ms from the last send. A raised 130 ms
+  `[SetThrottle` delay passed the copy run on 2026-12-16; a 300 ms delay dropped
+  the second Buy, which then failed after about 5 s with "The shard did not
+  finish...". An operator who raises the delay above 150 ms must add a `WaitMs`
+  step of at least the delay between trades. Counselor and higher skip the
+  throttle and need no wait.
+- **A sell step names one item type and spaces its lines.**
+  `VendorSellListPacket` (`0x9E`) sends one line per non-stackable pack item.
+  `SellAmount` above 1 sends one `0x9F` packet per matching line, 150 ms apart,
+  so selling many items takes time; fewer matching lines than asked sells the
+  lines that exist. `*` still selects only the first wanted line, so it sells
+  one non-stackable item. A step still cannot sell two different item types.
+- **`SellWindow` needs a wanted item.** The shard sends no `0x9E` sell window
+  when the vendor wants nothing in the pack; the vendor says it is not
+  interested and the step fails with "The open vendor did not answer with a
+  sell window."
+- **The vendor and house checks need something near.** `run house` looks for a
+  house sign within 5 tiles. The house window shows its page buttons only to the
+  owner or a friend, so `run house` fails with a stranger's sign. Neither check
+  places or spawns a fixture; the copy-world run used temporary fixtures.
 - **The packet table is a census, not a proof.** `PacketLengths` now lists every id
   this shard can send that the client has seen or read out of a packet class. A
   new server packet still stops the client with its id in the message, on purpose.
-- Next step: run the vendor and house checks on a copy of the world, and add a
-  Player account to the matrix so the version rule is tested.
+- Next step: run the matrix on `HeadlessPlayer` after 2026-12-26 and 25 hours
+  of play time to see the kick. The kick-branch chat lines stay unobserved until
+  then.

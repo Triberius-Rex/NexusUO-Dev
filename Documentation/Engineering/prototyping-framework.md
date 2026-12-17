@@ -753,7 +753,7 @@ that a definition could not approximate.
 
 - **Node registry unification, 2026-12-11.** `NodeModel.cs` gained the node
   title and the property label, help, options, vocabulary source and table
-  columns; `NodeContentSource.cs` now declares all 38 ids with pins and
+  columns; `NodeContentSource.cs` declared all 38 ids at that time (49 today) with pins and
   properties; `/api/proto/nodes` emits the full schema and a `coverage` block;
   `prototyping-lab.html` lost its 411-line `NODE_SPECS` table and builds the
   palette from that route. Built with the shard stopped, to the repository
@@ -996,6 +996,14 @@ that a definition could not approximate.
     flat `.json`.
   - **Not verified:** no page was opened in a browser for this change, and
     `[PrototypeSpawn` and `[PrototypeQuest` were not run.
+- **Double-run save warning, 2026-12-17.** Built with the shard stopped: 0
+  errors, 0 warnings. `PrototypeApi` appends
+  `PrototypeGraph.DoubleRunWarnings(root)` to the save response's `warnings`
+  array; the Lab already shows that array in its status line.
+  `GapFixTests.BuildPassNodeReachedFromEventIsWarned` passes: a wired
+  `event.onDeath -> creature.stats` warns, while an unwired `loot.gold` does not.
+  No live definition was saved through the Lab after the change; the warning
+  display in a browser was not seen.
 - **Not verified:** double-click, think and proximity chains after the registry
   change (they read the same table, but no run has exercised them), and the
   no-corpse fallback warning, which needs a chain that asks for a corpse outside
@@ -1020,8 +1028,11 @@ that a definition could not approximate.
   `ApplyItem` exists but item graphs rarely need it.
 - `flow.foreach` needs an enumerable, and only `creature.group` produces one;
   there is no generic list node yet.
-- Declarative nodes reached from an event chain run *again*, so wiring
-  `onDeath -> loot.pack` adds a second batch after the corpse was made.
+- Declarative nodes reached from an event chain still run *again*, so wiring
+  `onDeath -> loot.pack` adds a second batch after the corpse was made. The save
+  response now includes a `warnings` entry for every such node
+  (`PrototypeGraph.DoubleRunWarnings`, reachable from an `event.*` node along
+  `connections`) but does not refuse the save.
 - `item.artifact`, `armor.config`, `world.trap` and `world.sign` set whichever
   property the type exposes and warn when it does not; they are best-effort
   rather than schema-checked, and the editor does not validate them.

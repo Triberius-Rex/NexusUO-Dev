@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 using Server.Crucible.Frameworks.Prototyping;
 using Server.Crucible.Frameworks.Quests;
-using Server.Engines.XmlSpawner2;
 using Server.Mobiles;
 
 namespace Server.Crucible.Frameworks.Events
@@ -166,9 +165,7 @@ namespace Server.Crucible.Frameworks.Events
 
             if (!string.IsNullOrWhiteSpace(DefinitionId))
             {
-                var attachment = XmlAttach.FindAttachment(
-                    creature,
-                    typeof(PrototypeAttachment)) as PrototypeAttachment;
+                PrototypeAttachment attachment = PrototypeAttachment.Find(creature);
 
                 return attachment != null &&
                        string.Equals(

@@ -554,8 +554,8 @@ outside the client. So an in-game save, then load in a second session, is unprov
   id jumps the art grid to that page, a hue id jumps the hue grid. `0x` is accepted
   as well, because UO ids are written that way elsewhere.
 - A page move reads every art on it once, and there is no name search yet.
-- No user page yet: `Documentation/user/seer-plugin.md` is owed once the tool
-  does something a runner can use.
+- No separate user page: the runner workflow is on `Documentation/user/wanda.md`;
+  this page is the plugin reference.
 - Next step: read `spike-staged.json` on start, so a relog keeps the set without
   pressing **load...**, then build commit. The file boxes have not been tried
   inside the game yet, and the panel is `TopMost` over the game, so the order of
@@ -2022,3 +2022,6 @@ Verification:
   `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll` and packed into `Wanda.zip`
   in the NexusUO root folder.
 - The user confirmed on 2026-12-15 that both controls work in the client.
+- The user reported on 2026-12-15 that **save** and **load** work in the
+  client, that the WebUX **import** (upload) and **load** work with the saved
+  file, and that all plugin controls work as expected.

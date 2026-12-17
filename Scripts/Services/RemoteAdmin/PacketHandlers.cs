@@ -155,6 +155,13 @@ namespace Server.RemoteAdmin
             }
             else
             {
+                if ((a == null || pass != "(hidden)") &&
+                    !Server.Misc.AccountHandler.IsPasswordLongEnough(pass, out string passwordPolicyMessage))
+                {
+                    state.Send(new MessageBoxMessage(passwordPolicyMessage, "Account Password Exception"));
+                    return;
+                }
+
                 bool CreatedAccount = false;
                 bool UpdatedPass = false;
                 bool oldbanned = a == null ? false : a.Banned;

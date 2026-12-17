@@ -8,13 +8,16 @@ panel.
 A line is written to `Saves/Crucible/panel-audit.jsonl` every time somebody:
 
 - signs in, or fails to sign in;
+- creates an account on the Create Account page;
+- changes their own password from the Account page;
 - runs a line in the command box;
 - saves a value on the settings page;
 - keeps a backup or queues a restore.
 
 Each line says the time (UTC), the account, the address it came from, the route,
 whether it worked, and a short description. A failed sign-in records the name
-that was typed and the reason, and never the password.
+that was typed and the reason, and never the password. A refused registration
+or password change records the reason, and never the password.
 
 ## What it does not record
 

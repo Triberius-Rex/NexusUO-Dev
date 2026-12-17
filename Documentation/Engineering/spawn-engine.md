@@ -26,11 +26,24 @@ because the pathfinding and the in-game surface are a system of their own.
 | `Scripts/Crucible/Frameworks/SpawnEngine/InvasionRoute.cs` | Invasion routes: apply, reapply, arrival, patrol (see `invasion-spawners.md`) |
 | `Scripts/Crucible/Frameworks/SpawnEngine/InvasionCommands.cs` | `[Invasion` in-game management |
 | `Scripts/Crucible/Frameworks/SpawnEngine/InvasionGump.cs` | The invasion node panel |
-| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAdmin.cs` | `[MigrateSpawns` (XML -> JSON) |
-| `Scripts/Crucible/Frameworks/SpawnEngine/BuildWorld.cs` | `[BuildWorld` pipeline |
+| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAdmin.cs` | `[MigrateSpawns` (XML -> JSON); `HasLiveRouteNodes` / `LiveRouteWarning` route-loss guard |
+| `Scripts/Crucible/Frameworks/SpawnEngine/BuildWorld.cs` | `[BuildWorld` pipeline; refuses to start while live route/invasion nodes exist |
 | `Scripts/Crucible/Frameworks/SpawnEngine/Web/SpawnWebApi.cs` | `/api/spawn/*` |
 | `Scripts/Crucible/Frameworks/SpawnEngine/Web/SpawnRegions.cs` | Region geometry, per-region node counts and the regional export; see `Documentation/Engineering/spawn-regions.md` |
 | `Scripts/Crucible/Frameworks/SpawnEngine/XmlToNativeJsonConverter.cs` | Migration source |
+
+## Route-loss guard
+
+`JsonSpawnerAdmin.HasLiveRouteNodes` reports any loaded node whose `Route` is
+non-empty or whose `Kind` is `invasion`. A live-destination `[MigrateSpawns`
+(`ExecuteMigrationSequence` with no destination file) and `[BuildWorld` both
+refuse before any write, naming up to eight node ids in the admin message and
+console line (`LiveRouteWarning`); a scratch destination
+`[MigrateSpawns <folder> <file>` still runs because it does not touch the live
+database. Built and unit-tested on 2026-12-17 (`GapFixTests.
+RouteGuardFindsAnInvasionNodeAndFormatsItsWarning`); the live
+`Spawns/all_spawns.json` had 0 route/invasion nodes then, so the guard was not
+triggered in a running shard.
 
 ## Database
 
@@ -54,9 +67,9 @@ snapshot, not the file today):
 | Duplicate ids | 0 |
 | Exact duplicate records | 0 |
 
-Measured 2026-12-12, `Spawns/all_spawns.json` holds **6,539 nodes** and **25,138
-entries**, an entry ceiling of **127,612**, and **6,533 node totals summing
-64,361**; 1,880 of those totals sit below the sum of their entries' maxima, so
+Measured 2026-12-12; the file now holds **6,540 nodes** and **25,140
+entries**, an entry ceiling of **127,617**, and **6,532 node totals summing
+64,370**; 1,880 of those totals sit below the sum of their entries' maxima, so
 they are pools. Respawn delays run from `00:00:00` to `40.00:00:00`. The 2026-12-05
 delay rewrite no longer describes the file.
 
@@ -223,7 +236,7 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
 
 ### Known gaps and next step
 
-- **Node totals are authored, not migrated.** 6,533 of the 6,539 nodes carry a
+- **Node totals are authored, not migrated.** 6,532 of the 6,540 nodes carry a
   `TotalCap`, and 1,880 of those are pools. A node with a total of 0 keeps the old
   independent fill, so the entry ceiling still describes those nodes.
 - **The matrix layout is checked by arithmetic, not by eye.** A scratch script
@@ -391,8 +404,8 @@ Two numbers matter before anyone runs it for real:
 | Command | Effect |
 | --- | --- |
 | `[JsonReload` | **Reload only.** `LoadDatabaseStreaming()` + `ReconcileWorld()`, then mirrors the new definition set into the content registry. Never touches XML, never rewrites the JSON. Staff only, in game: the server console does not run `[` commands (see [Node totals and weighted pools](#node-totals-and-weighted-pools)). |
-| `[MigrateSpawns [<sourceFolder> <destinationFile>]` | XML -> JSON migration only. With no arguments it **rewrites `all_spawns.json`** from `Spawns/*.xml`; with two paths it writes there instead, so a full run can be tested against a scratch copy. A relative path is taken from the shard's own folder (`JsonSpawnerAdmin.ResolvePath`). |
-| `[BuildWorld` | Migration, then reload, then `[CreateWorld nogump`. **Rewrites `all_spawns.json`.** |
+| `[MigrateSpawns [<sourceFolder> <destinationFile>]` | XML -> JSON migration only. With no arguments it **rewrites `all_spawns.json`** from `Spawns/*.xml`, refusing first when any loaded node has a route or invasion kind (`HasLiveRouteNodes`); with two paths it writes there instead, so a full run can be tested against a scratch copy. A relative path is taken from the shard's own folder (`JsonSpawnerAdmin.ResolvePath`). |
+| `[BuildWorld` | Migration, then reload, then `[CreateWorld nogump`. **Rewrites `all_spawns.json`.** Refuses to start when any loaded node has a route or invasion kind. |
 | `[JsonSave` | Writes the shard's in-memory set over `all_spawns.json`, discarding any edit made to the file. The override for the external-change guard. |
 | `[JsonResetNode <id>` | Clears a node's abandonment flag and failed-fill count so it retries without a restart. Runtime only. |
 | `[SpawnAudit [nodeId]` | **Read-only.** Per node: authored ceiling beside the counted population; then every mobile whose attachment names a node the database no longer defines. See [Population audit](#population-audit). |
@@ -763,7 +776,7 @@ the tick too. A definition repointed at a different base type keeps its cached a
 
 ## Saving
 
-The database is one 11.1 MB indented array (6,539 nodes). A full rewrite measured
+The database is one 11.1 MB indented array (6,540 nodes). A full rewrite measured
 **36-66 ms** at the earlier 9.8 MB size for the indented serialize plus write, and a bare 10 MB copy 24-57 ms,
 so any save is a world-thread stall. Three guards wrap it:
 
@@ -1097,7 +1110,7 @@ a node without a window behaves exactly as it did before.
 `ScheduleRepeatUnit`, `ScheduleRepeatCount`, `ScheduleRuleOrdinal`,
 `ScheduleRuleWeekday` and `ScheduleRuleMonth`. Each one is marked
 `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]`, so a node
-without a schedule writes nothing new to `Spawns/all_spawns.json` and the 6,539
+without a schedule writes nothing new to `Spawns/all_spawns.json` and the 6,540
 nodes that exist now stay byte-identical on the first save after this build.
 `ScheduleRepeatHours` of 0 means the daily default, which is why an unscheduled
 node keeps no period. `CopyNode` and `HandleApplySettings` copy all ten.
@@ -1257,7 +1270,7 @@ so a scheduled pin is gold when open and dim gold while it waits.
   part. Rejected: keeping the definition and the proxy with the window in the
   past, which leaves an invisible dead node that the web list still shows.
 - **Fields omitted when default.** A new field that is written on every node
-  would put a line in 6,539 records and bury the actual edit in the diff.
+  would put a line in 6,540 records and bury the actual edit in the diff.
   Rejected: always writing the fields for the simpler serializer setup.
 - **One scan for all scheduled nodes.** The cost is a boolean test per node every
   5 s, not a timer per node. Rejected: a timer per scheduled node, which is
@@ -1328,7 +1341,7 @@ so a scheduled pin is gold when open and dim gold while it waits.
   local-time step. The third is exactly 14 days later at the same local time. The
   flush wrote the first node back with `ScheduleStart 2026-12-16T00:00:00Z` and its
   rule fields intact. The three test nodes were then removed and the file returned
-  to 6,539 nodes.
+  to 6,540 nodes.
 - **The editor crash fixed, 2026-12-14.** `Spawns/all_spawns.json` holds one node
   with a rule, `ScheduleRuleOrdinal 2` and `ScheduleRuleWeekday "Sunday"`. The
   weekday picker holds `sunday`, not `Sunday`, so the option list matched nothing

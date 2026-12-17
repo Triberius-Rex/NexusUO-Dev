@@ -30,7 +30,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
         }
 
         [Usage("PublicChar")]
-        [Description("Shows your character in the My Characters directory again.")]
+        [Description("Shows your character in the My NexusUO directory again.")]
         private static void PublicChar(CommandEventArgs e)
         {
             if (!(e.Mobile is PlayerMobile player))
@@ -38,10 +38,18 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 return;
             }
 
+            if (player.AccessLevel >= AccessLevel.Counselor)
+            {
+                player.SendMessage(
+                    "Staff characters are never listed in the My NexusUO directory.");
+
+                return;
+            }
+
             if (!player.PrivateMyRunUO)
             {
                 player.SendMessage(
-                    "Your character is already shown in the My Characters directory.");
+                    "Your character is already shown in the My NexusUO directory.");
 
                 return;
             }
@@ -49,15 +57,23 @@ namespace Server.Crucible.Frameworks.MyRunUO
             player.PrivateMyRunUO = false;
 
             player.SendMessage(
-                "Your character is shown in the My Characters directory again.");
+                "Your character is shown in the My NexusUO directory again.");
         }
 
         [Usage("PrivateChar")]
-        [Description("Hides your character from the My Characters directory.")]
+        [Description("Hides your character from the My NexusUO directory.")]
         private static void PrivateChar(CommandEventArgs e)
         {
             if (!(e.Mobile is PlayerMobile player))
             {
+                return;
+            }
+
+            if (player.AccessLevel >= AccessLevel.Counselor)
+            {
+                player.SendMessage(
+                    "Staff characters are never listed in the My NexusUO directory.");
+
                 return;
             }
 
@@ -73,7 +89,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
 
             player.SendMessage(
                 "Your character is hidden from other players. Type [PublicChar " +
-                "to show it in the My Characters directory again.");
+                "to show it in the My NexusUO directory again.");
         }
     }
 }

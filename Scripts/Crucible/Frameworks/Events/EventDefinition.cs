@@ -25,9 +25,18 @@ namespace Server.Crucible.Frameworks.Events
     //
     public sealed class EventStep
     {
+        // Stable identity for the run's fired set. The editor generates it
+        // for new steps; Parse fills a deterministic fallback for a legacy
+        // document without ids, and Save writes it into the document.
+        public string Id { get; set; } = string.Empty;
+
         public int AtMinutes { get; set; }
 
         public string Kind { get; set; } = string.Empty;
+
+        // "skip" (default) or "run": what Evaluate does when the step is
+        // found more than GraceMinutes late, for example after a restart.
+        public string Missed { get; set; } = "skip";
 
         public string Text { get; set; } = string.Empty;
 
@@ -41,6 +50,13 @@ namespace Server.Crucible.Frameworks.Events
 
         // "x,y" or "x,y,map"; the map defaults to Felucca.
         public string Where { get; set; } = string.Empty;
+
+        // Reward steps only: 1-based objective number whose contributors are
+        // paid, and the minimum personal progress each contributor needs.
+        // Zero means all participants, as before per-player progress existed.
+        public int Objective { get; set; }
+
+        public int MinProgress { get; set; } = 1;
     }
 
     //
@@ -106,6 +122,9 @@ namespace Server.Crucible.Frameworks.Events
 
         private static readonly Regex IdPattern =
             new Regex("^[a-z0-9][a-z0-9_-]{1,63}$", RegexOptions.Compiled);
+
+        private static readonly Regex StepIdPattern =
+            new Regex("^[a-z0-9][a-z0-9_-]{0,63}$", RegexOptions.Compiled);
 
         private static readonly Dictionary<string, CacheEntry> _cache =
             new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
@@ -281,9 +300,39 @@ namespace Server.Crucible.Frameworks.Events
                 issues.Add($"error: an event may have at most {MaxSteps} steps.");
             }
 
+            var seenStepIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool hasRewardStep = false;
+
             for (int i = 0; i < definition.Steps.Count; i++)
             {
                 EventStep step = definition.Steps[i];
+
+                if (!StepIdPattern.IsMatch(step.Id ?? string.Empty))
+                {
+                    issues.Add(
+                        $"error: step {i + 1} id must be 1-64 characters of " +
+                        "a-z, 0-9, '-' or '_', starting with a letter or digit.");
+                }
+                else if (!seenStepIds.Add(step.Id))
+                {
+                    issues.Add(
+                        $"error: step {i + 1} id '{step.Id}' is used more " +
+                        "than once.");
+                }
+
+                if (!string.Equals(
+                        step.Missed,
+                        "skip",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(
+                        step.Missed,
+                        "run",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add(
+                        $"error: step {i + 1} missed must be 'skip' or " +
+                        "'run'.");
+                }
 
                 EventActionKind kind = EventActionKinds.Find(step.Kind);
 
@@ -390,6 +439,47 @@ namespace Server.Crucible.Frameworks.Events
                         $"{EventActionKinds.MaxRewardAmount}.");
                 }
 
+                if (string.Equals(
+                        kind.Id,
+                        "reward",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    hasRewardStep = true;
+
+                    if (step.Objective < 0 ||
+                        step.Objective > definition.Objectives.Count)
+                    {
+                        issues.Add(
+                            definition.Objectives.Count == 0
+                                ? $"error: step {i + 1} objective must be 0; " +
+                                  "the event has no objectives."
+                                : $"error: step {i + 1} objective must be " +
+                                  $"between 1 and {definition.Objectives.Count}.");
+                    }
+
+                    if (step.Objective <= 0 && step.MinProgress != 1)
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} minProgress needs an " +
+                            "objective.");
+                    }
+                    else if (step.Objective > 0 &&
+                             (step.MinProgress < 1 ||
+                              step.MinProgress >
+                                  EventActionKinds.MaxRewardAmount))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} minProgress must be " +
+                            $"between 1 and {EventActionKinds.MaxRewardAmount}.");
+                    }
+                }
+                else if (step.Objective != 0 || step.MinProgress != 1)
+                {
+                    issues.Add(
+                        $"error: step {i + 1} objective and minProgress " +
+                        "only apply to reward steps.");
+                }
+
                 if (kind.NeedsWhere)
                 {
                     if (string.IsNullOrWhiteSpace(step.Where))
@@ -407,6 +497,13 @@ namespace Server.Crucible.Frameworks.Events
                         issues.Add($"error: step {i + 1}: {whereError}");
                     }
                 }
+            }
+
+            if (hasRewardStep && definition.RepeatMinutes > 0)
+            {
+                issues.Add(
+                    "note: repeat is greater than 0, so reward steps can be " +
+                    "claimed on every repeat.");
             }
 
             if (definition.Objectives.Count > EventObjectiveKinds.MaxObjectives)
@@ -435,6 +532,17 @@ namespace Server.Crucible.Frameworks.Events
                     issues.Add(
                         $"error: {label} amount must be between 1 and " +
                         $"{EventActionKinds.MaxRewardAmount}.");
+                }
+
+                if (string.Equals(
+                        kind.Id,
+                        "visit",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    objective.Amount > 1)
+                {
+                    issues.Add(
+                        $"error: {label} (visit) needs amount 1; " +
+                        "a visit is met by one online player.");
                 }
 
                 if (kind.NeedsTarget)
@@ -998,8 +1106,17 @@ namespace Server.Crucible.Frameworks.Events
                 foreach (EventStep step in definition.Steps)
                 {
                     writer.WriteStartObject();
+                    writer.WriteString("id", step.Id ?? string.Empty);
                     writer.WriteNumber("atMinutes", step.AtMinutes);
                     writer.WriteString("kind", step.Kind);
+
+                    if (!string.Equals(
+                            step.Missed ?? string.Empty,
+                            "skip",
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        writer.WriteString("missed", step.Missed ?? string.Empty);
+                    }
 
                     if (!string.IsNullOrWhiteSpace(step.Text))
                     {
@@ -1024,6 +1141,16 @@ namespace Server.Crucible.Frameworks.Events
                     if (!string.IsNullOrWhiteSpace(step.Where))
                     {
                         writer.WriteString("where", step.Where);
+                    }
+
+                    if (step.Objective > 0)
+                    {
+                        writer.WriteNumber("objective", step.Objective);
+                    }
+
+                    if (step.MinProgress != 1)
+                    {
+                        writer.WriteNumber("minProgress", step.MinProgress);
                     }
 
                     writer.WriteEndObject();
@@ -1456,14 +1583,59 @@ namespace Server.Crucible.Frameworks.Events
                 definition.Steps.Add(
                     new EventStep
                     {
+                        Id = Lower(StringOf(entry, "id"), string.Empty),
                         AtMinutes = IntOf(entry, "atMinutes", 0),
                         Kind = StringOf(entry, "kind"),
+                        Missed = Lower(StringOf(entry, "missed"), "skip"),
                         Text = StringOf(entry, "text"),
                         Node = StringOf(entry, "node"),
                         Item = StringOf(entry, "item"),
                         Amount = IntOf(entry, "amount", 1),
-                        Where = StringOf(entry, "where")
+                        Where = StringOf(entry, "where"),
+                        Objective = IntOf(entry, "objective", 0),
+                        MinProgress = IntOf(entry, "minProgress", 1)
                     });
+            }
+
+            //
+            // A document written before step ids existed gets deterministic
+            // fallback ids in memory. Saving it writes them to disk, after
+            // which the ids stay stable across edits and restarts.
+            //
+            var usedStepIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (EventStep step in definition.Steps)
+            {
+                if (!string.IsNullOrEmpty(step.Id))
+                {
+                    usedStepIds.Add(step.Id);
+                }
+            }
+
+            for (int i = 0; i < definition.Steps.Count; i++)
+            {
+                EventStep step = definition.Steps[i];
+
+                if (!string.IsNullOrEmpty(step.Id))
+                {
+                    continue;
+                }
+
+                string candidate =
+                    "step-" + (i + 1).ToString(CultureInfo.InvariantCulture);
+                string baseCandidate = candidate;
+                int suffix = 2;
+
+                while (usedStepIds.Contains(candidate))
+                {
+                    candidate =
+                        baseCandidate + "-" +
+                        suffix.ToString(CultureInfo.InvariantCulture);
+                    suffix++;
+                }
+
+                step.Id = candidate;
+                usedStepIds.Add(candidate);
             }
 
             return definition;

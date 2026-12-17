@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 using Server;
 using Server.Engines.XmlSpawner2;
 
@@ -35,6 +37,36 @@ namespace Server.Crucible.Frameworks.Prototyping
         public PrototypeAttachment(ASerial serial)
             : base(serial)
         {
+        }
+
+        //
+        // Finds the attachment for a mobile, including one that has just
+        // died. MobileDeath fires after OnDeath deletes a non-player mobile,
+        // and XmlAttach.FindAttachment refuses a deleted object. The
+        // attachment is still in the mobile table until cleanup, so read
+        // that table directly.
+        //
+        public static PrototypeAttachment Find(Mobile mobile)
+        {
+            if (mobile == null ||
+                XmlAttach.MobileAttachments == null ||
+                !XmlAttach.MobileAttachments.TryGetValue(
+                    mobile,
+                    out List<XmlAttachment> list) ||
+                list == null)
+            {
+                return null;
+            }
+
+            foreach (XmlAttachment item in list)
+            {
+                if (item is PrototypeAttachment prototype && !item.Deleted)
+                {
+                    return prototype;
+                }
+            }
+
+            return null;
         }
 
         public override string OnIdentify(Mobile from)

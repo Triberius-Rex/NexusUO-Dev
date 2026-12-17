@@ -24,8 +24,29 @@ is the operator's side, not a sign-in problem.
 3. The panel opens on the Home page. It works on the **account**, so every character on that
    account has the same access.
 
-You stay signed in for **12 hours**. Each page you open and each save you make renews that
-clock. **Sign Out** in the sidebar ends it at once, and you should use it on a shared computer.
+New to the shard? Select **Create an account** on the sign-in page, or open `/register`.
+Choose an account name and a password of at least 8 characters. The account works in the
+game client and on the panel. The game client does not create accounts on its own while
+this is on.
+
+The `Community` group in the sidebar also has a **Website** entry and a **Community**
+entry. Your operator sets where they point, and either can be absent.
+
+If sign-in says **"This address is blocked."**, the shard's firewall blocks your
+address. Ask the operator to remove it; see `bans-and-firewall.md`.
+
+You stay signed in for **12 hours** without activity, and for at most **7 days** after you sign
+in. Each page you open and each save you make renews the 12-hour clock. **Sign Out** in the
+sidebar ends it at once, and you should use it on a shared computer.
+
+## Change your own password
+
+Open **Account** in the sidebar under **Session**. Enter your current password,
+then the new password twice, and select **Change Password**. The new password
+must be at least **8 characters**. The same password works in the game client.
+Changing the password signs out every web panel session for the account and
+disconnects the account from the game client. Sign in again with the new
+password.
 
 ## On a phone or a small screen
 
@@ -51,7 +72,8 @@ Seer covers almost everything the panel offers:
 | --- | --- |
 | Home | Shortcuts and shard summary |
 | Status | Uptime, population, the state of the running shard |
-| My Characters | Your characters, and the directory other players may appear in |
+| My NexusUO | Your characters, and the directory other players may appear in |
+| Account | Change your own game password |
 | Documentation | The in-browser guide articles |
 | Commands | The full command reference and the level each command needs |
 | **Prototyping Lab** | Creature and item definitions |
@@ -59,17 +81,19 @@ Seer covers almost everything the panel offers:
 | **Quest Engine** | Quest documents and chains |
 | **Event Engine** | Event documents and running an event |
 | **Tribe Tools** | The opposition table creatures consult |
+| **Wanda** | Wanda decoration scenes: upload, place, remove |
 | **Journal** | Who changed which piece of content, and when |
 | **Shard Feed** | The live console output, in a browser tab |
 | **Command Box** | Runs the event and quest commands from the page |
 
-The eight bold entries are the ones a plain player cannot open. Seer also includes the two ranks
+The nine bold entries are the ones a plain player cannot open. Seer also includes the two ranks
 below it, GameMaster and below, so Spawn Manager and Journal are open to you as well.
 
 ## What Seer does not unlock
 
-- The **account list**. You cannot change a password, change a level or ban an account. That
-  needs Administrator, and it is the operator's to hold.
+- The **account list**. You cannot change another account's password, change a level or ban
+  an account. That needs Administrator, and it is the operator's to hold. You can change your
+  own password on the **Account** page.
 - **Stopping or restarting the shard**, and the world-building commands.
 - The **Config** page, at `/config`. It writes the settings files the shard reads at start up,
   so it needs Owner. The page itself says which settings it does not offer.
@@ -81,7 +105,8 @@ below it, GameMaster and below, so Spawn Manager and Journal are open to you as 
    the live content store. There is no practice copy and no read-only mode.
 2. **An event can touch the running world.** Starting one spawns creatures for players who are
    online.
-3. **A shard restart signs you out.** Sign in again afterwards; nothing you saved is lost.
+3. **A shard restart does not sign you out.** Your session is saved for the restart. It still
+   ends after 12 hours without activity or 7 days after sign-in; nothing you saved is lost.
 4. **Two people editing one item can overwrite each other.** If a save is refused because the
    file changed under you, reload the page and re-apply your edit.
 

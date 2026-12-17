@@ -45,10 +45,10 @@ do it from a script; see `shutdown-request.md`.
 If one of those cannot save, the shard stays up and prints a warning. Fix the
 cause and run the command again.
 
-In game, an administrator can use `[Restart` or `[Shutdown`. These two are the
-exception to the rule above: they stop after about ten seconds even when the
-save failed. Use the console commands or `shutdown.request` when the save
-matters.
+In game, an administrator can use `[Restart` or `[Shutdown`. They follow the
+same rule: if the save fails, the shard stays up, the initiator gets a message,
+and the session is not stopped. If the scheduled restart cannot save, everyone
+is told it was cancelled and it is tried again five minutes later.
 
 ## Limits worth knowing
 
@@ -62,6 +62,10 @@ matters.
   `WARNING: the restart could not be started` and start the shard yourself.
 - **Nothing restarts the shard if it cannot start at all.** That is the job of
   a supervisor such as a `systemd` service with `Restart=always`.
+- **With `systemd`, let `systemd` do the restart.** If the shard runs under a
+  `systemd` unit, a scheduled restart exits and leaves the new copy to the unit's
+  `Restart` setting instead of starting a second process. On Windows services
+  that detection is not in place yet.
 
 Need the internals? `../Engineering/auto-restart.md` covers how the process
 starts itself again, why that used to fail on Linux, and the verification.

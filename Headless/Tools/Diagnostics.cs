@@ -343,17 +343,48 @@ namespace NexusUO.Headless.Tools
     }
 
     /// <summary>
-    ///     Logs in once per client version. A staff account is exempt from the
-    ///     shard's version check, so this says which versions the shard accepts as a
-    ///     handshake, not which ones a player could use.
+    ///     Logs in once per client version. The main account runs with a short
+    ///     wait. When a Player account is given, a second pass waits as long as
+    ///     the shard's kick delay, so a version below the required one can show
+    ///     up as a disconnect. The shard drops the out-of-date warning while
+    ///     NetState.BlockAllPackets is set during the handshake, so the kick is
+    ///     the only visible part of the rule.
     /// </summary>
     public static class VersionMatrix
     {
         public static readonly string[] Versions = { "7.0.0.0", "7.0.9.0", "7.0.45.65", "7.0.90.4", "5.0.0.0" };
 
+        private static readonly TimeSpan MainWait = TimeSpan.FromMilliseconds(1200);
+
         public static int Run(SessionOptions options, TextWriter output)
         {
-            int ok = 0;
+            int entered = RunPass(options, options.Account, options.Password, options.CharacterName, MainWait, "main account", output);
+
+            if (!string.IsNullOrEmpty(options.PlayerAccount))
+            {
+                output.WriteLine();
+
+                TimeSpan wait = TimeSpan.FromSeconds(options.KickWait > 0 ? options.KickWait : 22);
+
+                entered += RunPass(options, options.PlayerAccount, options.PlayerPassword, options.PlayerCharacter, wait, "player account", output);
+            }
+
+            return entered == 0 ? 5 : 0;
+        }
+
+        private static int RunPass(
+            SessionOptions options,
+            string account,
+            string password,
+            string character,
+            TimeSpan wait,
+            string label,
+            TextWriter output)
+        {
+            output.WriteLine($"{label} {account}, wait {wait.TotalSeconds:0.#} s per version");
+
+            int entered = 0;
+            int disconnected = 0;
 
             foreach (string version in Versions)
             {
@@ -361,10 +392,10 @@ namespace NexusUO.Headless.Tools
                 {
                     Host = options.Host,
                     Port = options.Port,
-                    Account = options.Account,
-                    Password = options.Password,
+                    Account = account,
+                    Password = password,
                     Version = version,
-                    CharacterName = options.CharacterName,
+                    CharacterName = character ?? "",
                     KeepPacketLog = false
                 };
 
@@ -374,10 +405,56 @@ namespace NexusUO.Headless.Tools
                 {
                     session.Connect();
                     session.Enter();
-                    session.WaitUntil(_ => false, TimeSpan.FromMilliseconds(1200));
 
-                    output.WriteLine($"{version,-12} entered the world{DescribeKick(session)}");
-                    ok++;
+                    var clock = Stopwatch.StartNew();
+
+                    bool dropped = false;
+                    string warning = null;
+
+                    while (clock.Elapsed < wait)
+                    {
+                        session.Pump();
+
+                        warning ??= FindWarning(session);
+
+                        if (!session.Connection.Connected)
+                        {
+                            dropped = true;
+                            break;
+                        }
+
+                        if (session.Connection.Fault != null)
+                        {
+                            throw session.Connection.Fault;
+                        }
+
+                        Thread.Sleep(10);
+                    }
+
+                    if (!dropped && !session.Connection.Connected)
+                    {
+                        dropped = true;
+                    }
+
+                    entered++;
+
+                    string status = dropped
+                        ? $"disconnected after {clock.Elapsed.TotalSeconds:0.0} s"
+                        : $"stayed connected for {clock.Elapsed.TotalSeconds:0.0} s";
+
+                    if (wait <= TimeSpan.FromSeconds(2) && !dropped && warning == null)
+                    {
+                        status = "";
+                    }
+
+                    string suffix = (status.Length > 0 ? ", " + status : "") + (warning != null ? $"; {warning}" : "");
+
+                    output.WriteLine($"{version,-12} entered the world{suffix}");
+
+                    if (dropped)
+                    {
+                        disconnected++;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -385,18 +462,35 @@ namespace NexusUO.Headless.Tools
                 }
             }
 
-            output.WriteLine($"{ok} of {Versions.Length} versions reached the world as this account.");
+            output.WriteLine($"{entered} of {Versions.Length} versions entered the world as {account}; {disconnected} disconnected during the wait.");
 
-            return ok == 0 ? 5 : 0;
+            return entered;
         }
 
-        private static string DescribeKick(Session session)
+        private static string FindWarning(Session session)
         {
-            string kick = session.World.Journal.Exists(e => e.Text != null && e.Text.Contains("client version", StringComparison.OrdinalIgnoreCase))
-                ? ", but the shard warned about the version"
-                : "";
+            foreach (JournalEntry entry in session.World.Journal)
+            {
+                if (entry.Text == null)
+                {
+                    continue;
+                }
 
-            return kick;
+                if (entry.Text.Contains("client version", StringComparison.OrdinalIgnoreCase) ||
+                    entry.Text.Contains("out of date", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "warning: " + entry.Text;
+                }
+            }
+
+            GumpState gump = session.World.LatestGump;
+
+            if (gump != null && (gump.HasText("out of date") || gump.HasText("client version")))
+            {
+                return "out-of-date warning gump";
+            }
+
+            return null;
         }
     }
 }

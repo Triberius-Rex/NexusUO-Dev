@@ -36,6 +36,7 @@ Systems documented so far:
 - `Documentation/Engineering/quest-engine.md`
 - `Documentation/Engineering/spawn-regions.md`
 - `Documentation/Engineering/event-engine.md`
+- `Documentation/Engineering/quest-themes-and-event-gaps.md`
 - `Documentation/Engineering/invasion-spawners.md`
 - `Documentation/Engineering/door-placer.md`
 - `Documentation/Engineering/tribes.md`
@@ -47,6 +48,9 @@ Systems documented so far:
 - `Documentation/Engineering/fillable-containers.md`
 - `Documentation/Engineering/script-index.md`
 - `Documentation/Engineering/content-audit.md`
+- `Documentation/Engineering/panel-audit.md`
+- `Documentation/Engineering/web-security.md`
+- `Documentation/Engineering/world-lock.md`
 - `Documentation/Engineering/shutdown-request.md`
 - `Documentation/Engineering/auto-restart.md`
 - `Documentation/Engineering/config.md`
@@ -65,12 +69,14 @@ Systems documented so far:
 - `Documentation/Engineering/flame-text.md`
 - `Documentation/Engineering/camps.md`
 - `Documentation/Engineering/headless-client.md`
+- `Documentation/Engineering/seer-plugin.md`
 - `Documentation/Engineering/wanda.md`
 
-`Documentation/Engineering/upstream-review.md` is a local reference and the
-exception to the list above: `.gitignore` keeps it on this machine only, so a
-fresh clone has no copy. Update it like the rest when a decision moves it, and
-do not add a link to it from a tracked page.
+`Documentation/Engineering/upstream-review.md` and
+`Documentation/Engineering/ghost-site.md` are local references and the
+exception to the list above: `.gitignore` keeps them on this machine only, so a
+fresh clone has no copy. Update them like the rest when a decision moves them, and
+do not add a link to them from a tracked page.
 
 Event creation and quest creation have both started; their engineering
 documents are `Documentation/Engineering/event-engine.md` and

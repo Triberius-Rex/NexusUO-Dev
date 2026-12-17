@@ -8,10 +8,11 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | Path | Role |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Host, routing, auth, page rendering |
-| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `journal`, `feed`, `console`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `login`, `notfound`) |
+| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `account`, `journal`, `feed`, `console`, `config`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `wanda`, `login`, `register`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
 | `Server/Crucible/Pages/mobile-bar.html` | The bar and menu button that open the drawer on a small screen |
-| `Config/Links.cfg` | Addresses for the `Roadmap` and `Community` sidebar entries |
+| `Config/Links.cfg` | Addresses for the `Website` (key `Links.Roadmap`) and `Community` sidebar entries |
+| `Config/Kestrel.cfg` | HTTPS settings and `Kestrel.WebAccountCreation`, the switch for the public `/register` page |
 | `Server/Crucible/Frameworks/Kestrel/GlobalToken.cs` | `GlobalTokens`, the values every page can use |
 | `Server/Crucible/Frameworks/Kestrel/Modules/Status/` | `StatusPageDataSource`, `StatusViewModel`, `TokenRenderer` |
 | `Scripts/Crucible/Frameworks/**/*Api.cs` | Feature APIs discovered by reflection |
@@ -19,10 +20,11 @@ server process that serves server-rendered HTML pages and JSON APIs.
 ## How a request is handled
 
 1. `KestrelHost.HandleRequestAsync` lowercases the path.
-2. `AuthorizeAsync` — everything except `/login`, `/signin`, `/favicon.ico`,
-   `/css/*`, `/api/auth/*`, `/api/discord/*` and `/api/agent/*` needs a valid web
-   session; unauthenticated page requests redirect to `/login?next=`, API
-   requests get a 401 JSON body. `/api/discord/*` is the Discord bot's status
+2. `AuthorizeAsync` — everything except `/login`, `/signin`, `/register` (only
+   while `Kestrel.WebAccountCreation` is True), `/favicon.ico`, `/css/*`,
+   `/api/auth/*`, `/api/discord/*` and `/api/agent/*` needs a valid web session;
+   unauthenticated page requests redirect to `/login?next=`, API requests get a
+   401 JSON body. `/api/discord/*` is the Discord bot's status
    address: it has no session, so the handler checks a token instead (see
    `discord-status.md`). `/api/agent/*` is the local tool bridge, which checks
    loopback and its own token (see `agent-bridge.md`).
@@ -102,7 +104,9 @@ reload inside the hand-off, and the save route re-reads the document and upserts
   and `/api/feed/*` (the console feed, whose login lines name accounts too), and
   `/console` + `/api/console/*` (the command box runs staff commands).
 - Seer and above (`WebSessions.LabMinimumAccess`): `/prototyping-lab`,
-  `/api/proto/*`, `/quest-engine` and `/api/quests/*`. These are one rank
+  `/api/proto/*`, `/quest-engine`, `/api/quests/*`, `/event-engine`,
+  `/api/events/*`, `/tribe-tools`, `/api/tribes/*`, `/wanda`, `/api/wanda/*`,
+  `/api/scripts/*` and `/api/history/*`. These are one rank
   stricter because they write the same authored-content store: a definition is
   an arbitrary compiled type plus a behaviour graph and loot, and a quest names
   those definitions and moves rewards into the world.
@@ -111,7 +115,7 @@ reload inside the hand-off, and the save route re-reads the document and upserts
   value there can stop the next boot or lock the panel, so it sits above every
   other page rather than with the builders.
 
-All three staff areas write content definitions; player-visible pages do not. A
+All six Creation pages write content definitions; player-visible pages do not. A
 lower-ranked account stays signed in - the Lab page or the Quest Builder sends
 it back to `/` with a `302`, and their APIs answer the
 `{"ok":false,"error":"This account does not have Seer access."}` body, rather
@@ -132,9 +136,23 @@ HTML plus a guarded `fetch` in each page file (the handler returns early when
 `#signOut` is absent), so it needs no page route and is not affected by the nav
 filter (its `href` is `#`, not a page).
 
+**Account is on every page.** The same `Session` group holds an `Account` entry
+linking to `/account`, a Player page with the password form. `POST
+/api/auth/password` is handled by `WebAuthApi`, checks the session itself because
+`/api/auth/` is public, removes every web session for the account and kicks its
+game connections; see `accounts.md`.
+
+**Create Account is the public registration page.** `/register` serves
+`Pages/register.html` without a session while `Kestrel.WebAccountCreation` is
+True. The sign-in page links to it. `POST /api/auth/register` creates the account
+on the game thread and signs it in. Turning the switch off closes `/register`
+and the API, and removes the link from `login.html` through
+`KestrelHost.ApplyRegistrationLink`; game login then uses the old automatic
+creation path.
+
 **Every Creation page is gated, and so is the API behind it.** `RequiredAccess`
 holds one rule per prefix: `/prototyping-lab`, `/quest-engine`, `/event-engine`,
-`/tribe-tools`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`,
+`/tribe-tools`, `/wanda`, `/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`, `/api/wanda/`,
 `/api/scripts/` and `/api/history/` at Seer (`WebSessions.LabMinimumAccess`);
 `/spawn`, `/spawn-manager`, `/api/spawn/`, and the `/journal`, `/feed` and
 `/console` pages with their `/api/journal/`, `/api/feed/` and `/api/console/`
@@ -155,18 +173,18 @@ keeps its own check as a second line.
 **Menu entries follow the same rule.** `KestrelHost.HideInaccessibleLinks` runs
 over every page after token rendering and removes each `<a href="/...">...</a>`
 whose target this account cannot open according to `RequiredAccess`, so a player
-never sees Prototyping Lab, Quest Engine or Spawn Manager in the sidebar and a
-GameMaster never sees the Lab or the Quest Engine. The sidebar markup stays
-identical in all fourteen page files that carry it - the filter is the single place
+never sees any Creation page in the sidebar and a
+GameMaster never sees the Seer-only Creation pages (Prototyping Lab, Quest Engine, Event Engine, Tribe Tools, Wanda). The sidebar markup stays
+identical in all seventeen page files that carry it - the filter is the single place
 the rule lives - and typing a hidden URL still refuses, since hiding is
 presentation, not authorisation: the page answers `302` to `/`, the API answers
 `403`.
 
-**One navigation block, fourteen copies.** Every page that shows a sidebar carries
+**One navigation block, seventeen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
-Status, My Characters), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
-Tribe Tools), `Operations` (Journal, Shard Feed, Command Box), `Community` (Documentation, Commands,
-Roadmap, Community) and `Session` (Sign Out). Only the `active` class moves - the
+Status, My NexusUO), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
+Tribe Tools, Wanda), `Operations` (Journal, Shard Feed, Command Box), `Community` (Documentation, Commands,
+Website, Community) and `Session` (Account, Sign Out). Only the `active` class moves - the
 page's own address on its own page, and none on `notfound.html`. Pages are not
 templated, so a new entry is still an edit to each file, but the block is
 byte-identical between them apart from that class. `spawn-manager.html` used to
@@ -174,8 +192,8 @@ carry a short nav of its own and now matches the rest. The old `spawn.html` was
 **deleted** on 2026-12-11: nothing routed to it (`/spawn` serves
 `spawn-manager.html`), so its copy of the block could only drift from the
 others.
-`login.html` is the only page without a sidebar, by design: it is the signed-out
-card.
+`login.html` and `register.html` are the only pages without a sidebar, by design: they are the
+signed-out cards.
 
 ## Mobile navigation
 
@@ -186,8 +204,8 @@ needs a handle, so every page with a sidebar also carries a bar:
 - `Pages/mobile-bar.html` holds the bar and its script: the `NexusUO` wordmark
   as a link to `/`, and the menu button `navToggle`.
 - `KestrelHost.AddMobileBar` inserts that file just after `<body>`, and only
-  when the page carries `id="sidebar"`. `login.html` therefore stays a plain
-  card, and a page added later needs no copy of the bar.
+  when the page carries `id="sidebar"`. `login.html` and `register.html` therefore stay plain
+  cards, and a page added later needs no copy of the bar.
 - The script opens and closes the drawer and keeps `aria-expanded` in step. It
   closes the drawer on a chosen entry, on a tap beside it, on Escape, and on a
   window wider than `900px`.
@@ -207,12 +225,13 @@ defines.
 The drawer lists the same entries as the sidebar, already filtered for the
 account, because `AddMobileBar` runs after `HideInaccessibleLinks`.
 
-## Roadmap and Community links
+## Website and Community links
 
 The last two entries in the `Community` group have no page here: they point at
-the shard owner's own road map and community site. `Config/Links.cfg` supplies
-the two addresses, so an owner can link back to their own sites without editing
-fourteen HTML files:
+the shard owner's own website and community site. The visible label is
+`Website`; its config key stays `Links.Roadmap` so existing files keep working.
+`Config/Links.cfg` supplies the two addresses, so an owner can link back to
+their own sites without editing seventeen HTML files:
 
 ```
 Roadmap=https://example.com/roadmap
@@ -277,13 +296,13 @@ arguments, the access level it needs and what it is for. It is the web rendition
 of `Documentation/user/commands.md`, which says so in its lead line; the two are
 kept in step by hand, so an edit to either wants the other.
 
-- Fifteen sections — spawn engine, spawn node tools, invasions, events, quests,
-  prototypes, tribes, doors and attachments, content generators, factions,
-  ultima store, character profiles, diagnostics, stock
-  commands, cautions — one `<table class="cmd-table">` each, wrapped in
+- Nineteen sections — spawn engine, spawn node tools, invasions, events, wanda,
+  quests, prototypes, tribes, doors and attachments, content generators, factions,
+  ultima store, character profiles, backups, diagnostics, stock commands,
+  housing, fun/effects/encounters, cautions — one `<table class="cmd-table">` each, wrapped in
   `.cmd-table-wrap` so the command column can stay `white-space: nowrap` without
   pushing the page sideways on a narrow window.
-- The section nav (`.cmd-nav`) is built from the fifteen `<h2>` anchors and stays
+- The section nav (`.cmd-nav`) is built from the nineteen `<h2>` anchors and stays
   sticky beside the tables; each `<article class="cmd-section">` carries the id,
   so a copied `#spawn-engine` link lands on the section.
 - Static and unpersonalised: no tokens, no API, and the page is read from disk on
@@ -294,7 +313,7 @@ kept in step by hand, so an edit to either wants the other.
   commands the page lists still refuse below their own in-game level - the page
   is a reference, not a grant.
 - The sidebar entry sits in the Community group after Documentation, on every
-  page that carries the sidebar; `login.html` is the only page without one.
+  page that carries the sidebar; `login.html` and `register.html` are the only pages without one.
   `HideInaccessibleLinks` removes it below GameMaster, because `RequiredAccess`
   now names `/commands` and `/documentation` at `MinimumAccess`.
 
@@ -511,7 +530,7 @@ rotate names to escape it.
 - Faction commands added to `/commands` on 2026-12-09: the `Factions` section from
   `Documentation/user/commands.md` (8 rows, `[GenerateFactions` through
   `[GrantTownSilver <amount>`) sits between content generators and Ultima Store,
-  with its own nav entry. The page now has fifteen sections and fifteen `<h2>`
+  with its own nav entry. The page now has nineteen sections and nineteen `<h2>`
   anchors. Checked by inspection with a Bun script: 15 `<article>` open and
   close, 14 tables, 131 `<tr>`, 345 `<td>`, 181 `<code>` spans, all balanced; 17
   ids with no duplicate; 14 nav anchors and none without a target; no leftover
@@ -521,12 +540,12 @@ rotate names to escape it.
   the new section's layout and its nav entry are unverified on screen.
 - Character profiles added to `/commands` on 2026-12-09: the `Character profiles` section from
   `Documentation/user/commands.md` (2 rows, `[PublicChar` and `[PrivateChar`) sits between Ultima
-  Store and Diagnostics, with its own nav entry, and **My Characters** joined the `Hello World`
+  Store and Diagnostics, with its own nav entry, and the character profiles entry (now **My NexusUO**) joined the `Hello World`
   group in all twelve sidebars (`login.html` has none). Checked by inspection: 16 `<article>` elements, 15 of them
   command sections; 15 `<table class="cmd-table">`, 134 `<tr>`, 351 `<td>`, 185 `<code>` spans;
   15 `<h2>` and 15 nav anchors, none without a target; no duplicate ids; CRLF throughout. Only
   `.html` changed, so no build. **Not run**: the page was not opened in a browser on a shard
-  running this build, so the new section and the My Characters entry are unverified on screen.
+  running this build, so the new section and the character profiles entry are unverified on screen.
 - `KestrelHost` gained `case "/commands": pageFile = "commands.html"`, and the
   Commands link was added to ten page sidebars (`home`, `status`, `journal`,
   `documentation`, `spawn`, `prototyping-lab`, `quest-engine`, `event-engine`,
@@ -549,7 +568,7 @@ rotate names to escape it.
 - Configurable links added 2026-12-08: `Config/Links.cfg` (new), `KestrelHost`
   gained `ConfigurableLinkPattern`, `ApplyConfigurableLinks` and its call after
   token rendering, and the twelve sidebars carry `data-config-link` on the
-  `Roadmap` and `Community` anchors. Build:
+  `Website` (`Links.Roadmap`) and `Community` anchors. Build:
   `dotnet build NexusUO.sln -v q -o %LOCALAPPDATA%/Temp/nexusuo-build-links` →
   **0 errors, 5 warnings** (the baseline set plus `NETSDK1194`).
 - Checked without a running shard by reproducing both patterns and every rule in
@@ -777,6 +796,27 @@ rotate names to escape it.
   `/documentation/event-engine`, `/journal` and `/quest-engine` answered `302` to
   `/`, `/status` and `/my-characters` answered `200`, and `/api/quests/list`
   answered `403` with `This account does not have Seer access.`
+
+- **Account page and password change, 2026-12-17.** Built: `dotnet build
+  NexusUO.sln -v q` -> 0 warnings, 0 errors; 23 tests passed, including
+  `/account` at Player. On the rebuilt shard, a Player session got 200 on
+  `/account` with the form and the sidebar `Account` link; no session got 401 on
+  `POST /api/auth/password`; wrong current, short new and mismatched confirmation
+  each got 400 with the expected message; a valid change got 200, the old
+  password failed and the new one signed in, then the password was restored and
+  the original signed in again. The form was not clicked in a browser.
+- **Registration page, Website label and switch, 2026-12-17.** Built: 0 warnings,
+  0 errors; 27 focused tests passed. On the rebuilt shard with
+  `WebAccountCreation=True`, anonymous `GET /register` answered 200 and served
+  the form, `/login` linked to `/register`, the sidebar read `Website`, and a
+  password change invalidated two test web sessions and disconnected a headless
+  game client (`HeadlessPlayer`). With
+  `WebAccountCreation=False` and a restart, `/register` answered 302 to
+  `/login?next=%2Fregister`, `/login` had no `/register` link, and `POST
+  /api/auth/register` answered 403. The switch was returned to `True` and the
+  shard restarted. **Not verified:** a successful registration live, the game
+  login auto-create path with the switch off, and the browser click on either
+  form.
 
 ## Known issue (not changed here)
 

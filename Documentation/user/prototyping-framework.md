@@ -176,7 +176,8 @@ so a cycle fails with a message instead of hanging the shard.
 Cautions that catch people:
 
 - A build-pass node placed *inside* an event chain runs **again**. `onDeath -> loot.pack`
-  adds a second pack after the corpse was already made.
+  adds a second pack after the corpse was already made. Saving such a definition shows a
+  warning naming each build-pass node reachable from an event; the save still goes through.
 - `ability.*` nodes only run from an event chain; on their own they do nothing.
 - An item definition never runs a death or double-click event: both are observed on
   creatures, so an `event.onDeath` or `event.onDoubleClick` placed on an item stays

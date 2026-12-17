@@ -40,8 +40,8 @@ The spawn database is `Spawns/all_spawns.json`, holding every spawn node. See
 | `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands: despawns what it owns, resets tier progression and refills. Dry run unless you add `confirm`. The work is spread over timer pulses, so the shard keeps running. |
 | `[SpawnPurge [confirm]` | Administrator | Finds the stray probe creatures left at internal map `0,0,0` by the old tile validator, lists them and writes the list to `Logs/SpawnAudit/`. Dry run unless you add `confirm`, which deletes them. |
 | `[AddJsonSpawn` / `[AddJSpawn` | Administrator | Target a location to create an empty spawn node there. It gets an id like `manual_spawn_1a2b3c4d`; configure it by double-clicking the invisible proxy or from the spawn manager page. |
-| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`. It undoes hand edits, including per-entry counts and added nodes. |
-| `[BuildWorld` | Administrator | The full setup pipeline: XML migration, JSON reload, then `[CreateWorld`. Destructive for the same reason as `[MigrateSpawns`. |
+| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`. It undoes hand edits, including per-entry counts and added nodes. It refuses a live run when any node has a route or invasion kind, naming the nodes; with a folder and a file it still writes a scratch copy. |
+| `[BuildWorld` | Administrator | The full setup pipeline: XML migration, JSON reload, then `[CreateWorld`. Destructive for the same reason as `[MigrateSpawns`, and it also refuses to start while any live node has a route or invasion kind. |
 
 ## Spawn node tools
 
@@ -85,7 +85,7 @@ authoring surface; these are the in-game controls.
 | Command | Access | What it does |
 | --- | --- | --- |
 | `[Events list` | Seer | Lists every event document with its phase, duration and step count. |
-| `[Events status <id>` | Seer | Shows one run: phase, steps fired, objectives, next start and any validation issues. |
+| `[Events status <id>` | Seer | Shows one run: phase, steps fired, outcome, participants, per-player progress and turn-ins, objectives, next start and any validation issues. |
 | `[Events start <id> [force]` | Seer | Starts the event now, ignoring its schedule. Refuses while the document has validation errors; `force` starts anyway. |
 | `[Events stop <id>` | Seer | Stops a running event. |
 | `[Events reload` | Seer | Re-reads the event documents from disk. |
@@ -210,9 +210,11 @@ Catalogue layout, pricing and promo codes are covered in
 
 ## Character profiles
 
-The web page at `/my-characters` shows a player their own characters and a
-directory of every player character on the shard, with its full skills. See
-[my-characters.md](my-characters.md) for the page and what each list shows.
+The web page at `/my-characters` shows a player their own characters as small
+cards, with a detail view and paper doll when a card is clicked. A search box
+finds listed player characters by character name, guild name or guild
+abbreviation. See [my-characters.md](my-characters.md) for the page and what
+it shows.
 
 | Command | Access | What it does |
 | --- | --- | --- |
@@ -275,17 +277,22 @@ See [content-backups.md](content-backups.md).
 | `[IdocStage [time]` | Administrator | Then target a house sign. With no time the house moves one decay stage forward, and the use past In Danger of Collapsing collapses it. With a time such as `2h`, `45m` or `30s` the house goes to In Danger of Collapsing with that much time left and falls when it runs out. The command condemns the house and makes it decay even for an active owner. The countdown shows on mouse over. |
 | `[IdocDraw` | Administrator | Then target the Plot Broker's Ledger. The raffle draws at the next clock tick, at most a minute later, so the draw and the claim can be tested without waiting out the 24 to 48 hours. It refuses a ledger with no ticket, because a draw with no tickets releases the plot at once. |
 
-## Fun and effects
+## Fun, effects and encounters
 
 | Command | Access | What it does |
 | --- | --- | --- |
+| `[EchoOfMondain [arena\|start\|stop\|status]` | GameMaster | Places the Echo of Mondain statue, or runs and inspects a solo encounter. |
+| `[FireCircle [radius] \| FireCircle stop` | Owner | Sends a closed ring of fire spreading out from you, one tile per step, up to the given radius (20 unless told otherwise). A segment that meets an impassable tile is put out; the rest carry on. |
+| `[MovingFireWall <north\|south\|east\|west> [width] \| MovingFireWall stop` | Owner | Sends a wall of fire of the given width (20 unless told otherwise) walking in one direction. A segment that meets an impassable tile is put out; the rest carry on. |
 | `[FlameText [word]` | GameMaster | Sends up pillars of flame three tiles north of you, spelling the word one letter at a time. With no word it spells NEXUSUO. Letters, digits, a space, a hyphen and a full stop, up to 12 characters. Nothing is damaged and nothing is spawned; the flames are an effect and go out on their own. |
 
 ## Cautions
 
 - `[MigrateSpawns`, `[BuildWorld` and `[JsonSave` all overwrite
   `Spawns/all_spawns.json`. The first two replace it with the XML migration's
-  output; the third replaces it with what the shard holds in memory.
+  output; the third replaces it with what the shard holds in memory. The first
+  two now refuse a live write while any node has a route or invasion kind (the
+  XML does not carry those fields), naming the nodes in the refusal.
 - `[JsonReload` is the only command that picks up a hand-edited database without
   overwriting a file that changed on disk.
 - `[SpawnRespawnAll confirm` resets tier progression on every node, so a

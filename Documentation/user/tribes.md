@@ -125,5 +125,5 @@ group, and the pair you meant to make stops fighting: hostility looks off rather
   group, because a class declares its tribe in code. `[PrototypeInfo` answers the
   question for one creature at a time.
 
-Need the internals - the registry, the loader, the fallback pairs and the
-rejected predator/prey design? See `../Engineering/tribes.md`.
+Need the internals? See `../Engineering/tribes.md` for the registry, the loader,
+the fallback pairs and the rejected predator/prey design.

@@ -62,6 +62,8 @@ namespace Server.Misc
             {
                 e.Mobile.SendMessage("You have initiated server restart.");
 
+                Mobile from = e.Mobile;
+
                 StopTimer();
 
                 bool recompile = e.Arguments.Length > 0 && e.Arguments[0].ToLower() == "true";
@@ -81,7 +83,8 @@ namespace Server.Misc
 
                 DelayCall(TimeSpan.FromSeconds(1), () =>
                     {
-                        AutoSave.Save();
+                        if (!SaveBeforeStop(from, "restart"))
+                            return;
 
                         Restarting = true;
                         TimedShutdown(true, recompile);
@@ -99,13 +102,16 @@ namespace Server.Misc
             {
                 e.Mobile.SendMessage("You have initiated server shutdown.");
 
+                Mobile from = e.Mobile;
+
                 StopTimer();
 
                 DelayCall(TimeSpan.FromSeconds(1), () =>
                 {
-                    AutoSave.Save();
-                    Restarting = true;
+                    if (!SaveBeforeStop(from, "shutdown"))
+                        return;
 
+                    Restarting = true;
                     TimedShutdown(false);
                 });
             }
@@ -146,10 +152,60 @@ namespace Server.Misc
                 return;
             }
 
-            AutoSave.Save();
+            if (!AutoSave.TrySave())
+            {
+                DoneWarning = false;
+                RestartTime = DateTime.Now.AddMinutes(5);
+
+                const string message =
+                    "The scheduled save failed; the restart is cancelled and " +
+                    "will be tried again in 5 minutes.";
+
+                World.Broadcast(0x35, true, message);
+                Console.WriteLine("WARNING: " + message);
+                return;
+            }
+
             Restarting = true;
 
             TimedShutdown(true);
+        }
+
+        //
+        // One rule for every save-and-stop path here: use TrySave, and stop
+        // only when a save reached the disk. A failed save leaves the shard
+        // running; a manual command tells its initiator, the schedule waits
+        // five minutes before it tries again.
+        //
+        private static bool SaveBeforeStop(Mobile initiator, string action)
+        {
+            if (AutoSave.TrySave())
+            {
+                return true;
+            }
+
+            string message =
+                $"The {action} was cancelled because the world save failed. " +
+                "The shard stays up.";
+
+            if (initiator != null)
+            {
+                initiator.SendMessage(33, message);
+            }
+            else
+            {
+                World.Broadcast(0x35, true, message);
+            }
+
+            Console.WriteLine("WARNING: " + message);
+
+            if (Enabled)
+            {
+                DoneWarning = false;
+                BeginTimer();
+            }
+
+            return false;
         }
 
         private static void TimedShutdown(bool restart)

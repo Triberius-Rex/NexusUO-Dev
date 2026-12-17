@@ -102,5 +102,5 @@ This tool only places. To undo:
 - **The wrong-barred-metal door is listed** even though it is a dungeon fixture.
   Placing it outside Wrong is harmless, but its lock behaviour will look odd.
 
-Need the internals - how the type list is filtered, why sliding doors get their
-own facings, and what was rejected? See `../Engineering/door-placer.md`.
+Need the internals? See `../Engineering/door-placer.md` for how the type list is
+filtered, why sliding doors get their own facings, and what was rejected.

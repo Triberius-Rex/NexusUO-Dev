@@ -17,12 +17,12 @@ save, so the existing rotation carries them with the save they belong to.
 | File | Owns |
 | --- | --- |
 | `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`), and calls `CopyContent`; `m_Backups` is the three-slot world history and `m_SingleBackup` the one-slot list `DailyBackups` and `FailedSaves` use; `RemoveStaleSlots` deletes a folder whose slot a change removed; `CopyContent` copies the two trees into the snapshot; `CopyDailyContent` and `PruneDailyContent` keep the dated definition folders in `DailyBackups/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
-| `Encyclopedia/` | The authored documents, one folder per kind: `creatures/`, `items/`, `quests/` and `events/`. `CopyFolder` walks it recursively, so a new kind folder is backed up without a code change |
+| `Encyclopedia/` | The authored documents, one folder per kind: `creatures/`, `items/`, `quests/`, `events/` and `decorations/`. `CopyFolder` walks it recursively, so a new kind folder is backed up without a code change |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
 
-At the time of writing `Encyclopedia/` is 16 files (61 KB) and `Data/` is 259
-files (2.4 MB), so a snapshot is roughly 2.5 MB and three rotations hold about
-7.5 MB.
+At the time of writing `Encyclopedia/` is 18 files (25 KB) and `Data/` is 259
+files (1.9 MB), so a snapshot is roughly 2 MB and three rotations hold about
+6 MB.
 
 ## How it works
 
@@ -69,8 +69,8 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
 
 `Saves/Crucible` and `Saves/Events` are the exceptions to that move. The content
 audit trail and its version history are written by `ContentAudit`, and the event
-state and its held prizes by `EventEngine`, `EventCollectionState` and
-`EventAwards` - none of them by `World.Save` - so a plain move carried them into
+state and its held prizes by `EventEngine`, `EventCollectionState`, `EventAwards`
+and `EventRewardHolds` - none of them by `World.Save` - so a plain move carried them into
 the backup and left the live tree without them. The trail's log restarted after
 every backup and only reappeared when something saved again. The event state did
 worse: `Saves/Events` was empty after the 15-minute save, so an unfinished run

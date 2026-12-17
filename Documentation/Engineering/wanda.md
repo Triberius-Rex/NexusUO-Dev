@@ -39,7 +39,7 @@ upload, place, remove or delete a scene, and cannot change shard content.
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `case "/wanda"` maps the page; `RequiredAccess` names `/wanda` and `/api/wanda/` at `WebSessions.LabMinimumAccess` |
 | `Server/Crucible/Core/ContentAudit.cs` | `Kinds` gains `decoration`, so a save keeps a history snapshot and writes an audit line |
 | `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/HistoryApi.cs` | Its kind list message names `decoration` |
-| `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 15 pages that carry the sidebar |
+| `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 17 pages that carry the sidebar |
 | `Desktop/Seer Plugin/InClient/` (outside this repo) | The plugin source, built as `Wanda.dll`: `Engine.cs`, `Stage.cs`, `Batch.cs`, `Art.cs`, `Packets.cs`, `Bundled.cs`, `InClient.csproj` |
 | `Encyclopedia/decorations/<id>.json` | The stored scenes (the folder is created on the first upload) |
 | `Saves/Wanda/placements.json` | Placement state: scene id, who and when, schedule window, `Active` flag, item serials |
@@ -290,7 +290,7 @@ The source sits outside this repository in `Desktop/Seer Plugin/InClient/`.
 | `InClient.csproj` | `net472`, x64; assembly and file name `Wanda`, version 0.0.1; embeds the UltimaSDK inside `Wanda.dll`; no reference to `cuoapi.dll` or the client |
 | `Engine.cs` | `Install` (namespace `Assistant`, the entry the bootstrap calls), the 33-field `PluginHeader` copy, hook setup, `WndCallback` (mouse and keys), `PollKeys` (F10), `DrawCallback`, `Inject` / `OnPacketOut` / `OnPacketRecv` (facet from `0xBF 0x08`), `Search` for the number field, `Log` to `%TEMP%\wanda.log` |
 | `Stage.cs` | the staged item list, target cursor requests, add / move / delete / next, save and load, `SaveFolder`, the default file `inclient-staged.json` |
-| `Batch.cs` | the panel drawn as a command list: 10 by 8 grid of 48 pixel cells, tabs, footer buttons, number field, labels, hit tests, drag, show / hide |
+| `Batch.cs` | the panel drawn as a command list: 10 by 8 grid of 53 pixel cells (the old 48 pixel layout scaled up 10%), tabs, footer buttons, number field, labels, hit tests, drag, show / hide |
 | `Art.cs` | `Files.SetMulPath` and `Ultima.Art.GetStatic`; art pixels for the grid |
 | `Packets.cs` | the injected packets: `0x1A` below `0x4000`, `0xF3` at and above it, `0x1D` delete, `0x6C` target cursor |
 | `Bundled.cs` | loads the embedded `Assistant.Ultima.dll` from memory, so the plugin folder holds one file |
@@ -331,9 +331,15 @@ gate**).
   plugin in this client.
 - The title strip above the grid is a drag handle. The panel is kept inside the
   window and rebuilt only when the window size changes.
-- Two tabs: **art** (10 by 8 cells, 48 pixels each, one page of 80 art ids from
+- Two tabs: **art** (10 by 8 cells, 53 pixels each, one page of 80 art ids from
   `0x0E00` to `0xB55F`, skipping ids with no art) and **hues** (80 hues per page,
   0 to 2999). Hue 0 keeps the art's own colours.
+- The whole panel is scaled 10% from the first layout: cells are 53 pixels instead
+  of 48, the panel is 530 by 569 pixels (was 480 by 516), and the footer buttons,
+  gaps and footer strip labels scale with it (`TitleHeight` 26, `ControlHeight` 119,
+  label font 13.2 pixels). `Bake` scales each art sprite up by 1.1 with nearest
+  neighbour pixels into its 53 by 53 cell, so the art is larger as well as the box.
+  Grid borders stay one pixel wide so the cells stay crisp.
 - The footer has the page arrows, a number field, **stage**, **next**, **del**,
   **sel**, the six move buttons **X- X+ Y- Y+ Z- Z+**, and **save**, **save as**,
   **load**. Click the number field, type a decimal id or `0x` hex id and press
@@ -453,9 +459,11 @@ the page checks it again before storing it.
 - **Refuse the whole scene on one bad item.** Rejected: skip bad items and place
   the rest. Placement is all or nothing, and the upload validation already
   holds ranges, so a refusal here means the map layout does not fit the scene.
-- **Placed items are plain world items.** They are not static tiles and do not
-  block movement. They cannot be picked up (`Movable = false`) and are removed
-  only by Remove, expiry or deleting them in game.
+- **Placed items are plain world items.** They are not static tiles; they keep
+  the movement flags of their own art, so an impassable graphic blocks
+  movement and a walkable one does not. They cannot be picked up
+  (`Movable = false`) and are removed only by Remove, expiry or deleting them
+  in game.
 
 ## Verification status
 
@@ -481,11 +489,18 @@ the page checks it again before storing it.
   `{"ok":false,"error":"Not signed in.","login":"/login"}`; `/login` answered
   `200`. After an API call that builds the discovered API list, the shard's
   output had no `[Kestrel] Could not create API [WandaApi]` line.
+- **User-run check, 2026-12-15:** the user reported that save and load in the
+  client and import (upload) and load on the WebUX page work. That run covers
+  the upload flow, the stored document and the page's file flow; this session
+  did not watch it and read no log from it.
+- **Scheduled placement from the page, user-run, 2026-12-15:** the user loaded
+  a scene JSON on the page, scheduled a future run with a five-minute
+  duration, saw the items appear in the world at the start of the window and
+  saw them gone after five minutes. This covers the page's Place form and the
+  scheduled start and expiry path, not only the command route.
 - **Not verified:** a replace, a delete and the 403 for a lower rank were not
-  seen, because that needs a signed-in Seer session and no account was used.
-  The page has not been opened in a browser, so its JavaScript, the file
-  picker, the preview line, the placement controls and the list are unread by
-  eye. History restore for `kind=decoration` is untested.
+  seen. The selection reset after a delete, the Remove button on a placed
+  scene and History restore for `kind=decoration` are untested.
 - **Placement, 2026-12-15.** See the placement build and run notes below.
 
 ### Placement
@@ -519,8 +534,9 @@ the page checks it again before storing it.
   client, the panel drawing, stage, move and delete working, and a second client
   seeing none of the staged items. The `Wanda` rename (DLL, install folder, log
   file) is recorded there as built and copied to `Data/Plugins/Wanda/Wanda.dll`.
-- **Not verified here:** this session did not watch the **Import Plugin** step
-  with `Wanda.zip`, or test **save as** and **load** in the client. `Wanda.zip`
+- **User-run check, 2026-12-15:** the user reported that **save** and **load**
+  work in the client. This session did not watch the launcher's **Import
+  Plugin** step with `Wanda.zip` or the **save as** dialog itself; `Wanda.zip`
   is the owner's release copy in the root folder.
 - **Shift repeat and Shift+F10 wipe, 2026-12-15:** `Stage.Target`, `Stage.Wipe`
   and `Engine` gained the Shift checks and the deferred cursor request, and the
@@ -528,6 +544,16 @@ the page checks it again before storing it.
   2026-12-15 that Shift+click repeat and the Shift+F10 wipe both work. The new
   `Wanda.dll` (209,920 bytes) was copied to `Data/Plugins/Wanda/Wanda.dll` and
   packed into `Wanda.zip` in the root folder.
+- **Grid and panel scaled 10%, 2026-12-15:** `Batch.cs` changed `CellSize` 48 to
+  53, `TitleHeight` 24 to 26, `ControlHeight` 108 to 119, the footer button sizes
+  and gaps to rounded 1.1x values, the label font 12 to 13.2 pixels and `Bake` to
+  resample art at 110%. `dotnet build "../Seer Plugin/InClient/InClient.csproj"`
+  gave 0 warnings and 0 errors. The built `Wanda.dll` (209,920 bytes) was copied
+  to `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll` (same SHA-256 as the build
+  output) and packed as the only entry in `Wanda.zip`. The shard was not rebuilt
+  because only the plugin source changed. The panel was **not opened in
+  ClassicUO** in this session, so the new size, label fit and art pixels are not
+  visually verified yet; restarting ClassicUO is needed to load the new DLL.
 - **Run in process:** a throwaway net10 harness against the built `Scripts.dll`
   passed 18 of 18 checks: `testscene.json` re-parses as 8 items on facet 1 and
   passes `Validate`; `FormatUtc` gives `2026-12-15T04:00:00Z` and `TryParseUtc`
@@ -544,9 +570,14 @@ the page checks it again before storing it.
   `Saves/Wanda/placements.json` now holds an empty `Placements` list. The user
   saw the scene appear at the selected time and saw the items gone after the
   window ended, so the whole scheduled path is verified in the live world.
-- **Not yet verified in the world:** `[Wanda list` output in game, the page's
-  Remove button, and the save/delete `409` while placed. These need a Seer
-  session or a character in game.
+- **Items block movement as their art does, user-run, 2026-12-15.** While
+  testing a placed scene, the owner saw that items whose art is normally
+  impassable could not be walked through and behaved as they normally do in
+  the client. This corrects an earlier note that said plain placed items never
+  block movement.
+- **Not yet verified in the world:** `[Wanda list` and `[Wanda remove` output
+  in game, the page's Remove button, and the save/delete `409` while placed.
+  These need a character in game or a signed-in Seer session.
 
 ## Known gaps and next step
 
@@ -554,9 +585,11 @@ the page checks it again before storing it.
   the window is placed once and cleaned up at its end. The state file already
   carries a start and an end, so a repeat field can be added without a
   migration.
-- **A placed scene gets no collision or surface check.** Items land at the
-  exact x, y, z Wanda saved. They are plain items, so they do not block
-  movement; a wall built from Wanda can be walked through.
+- **A placed scene gets no map check.** Items land at the exact x, y, z Wanda
+  saved; the shard does not check the tile or height beneath them. Movement
+  follows each item's own art: an impassable graphic blocks walking, a walkable
+  one does not. A scene can still put an item at a height or on a tile that
+  does not fit.
 - **Re-uploading a placed scene is refused.** Remove it, upload the new file,
   then place it again. The same goes for deleting it.
 - **One placement per scene.** Placing the same id twice is refused; a scene

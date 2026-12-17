@@ -433,6 +433,8 @@ namespace Server.Crucible.Frameworks.Events
                 m_Collector.EventId,
                 worth);
 
+            EventEngine.RecordTurnIn(m_Collector.EventId, player, worth);
+
             m_Collector.SayTo(
                 player,
                 $"That is worth {worth} point{(worth == 1 ? string.Empty : "s")}. " +
@@ -661,6 +663,8 @@ namespace Server.Crucible.Frameworks.Events
                 player,
                 m_Collector.EventId,
                 worth);
+
+            EventEngine.RecordTurnIn(m_Collector.EventId, player, worth);
 
             m_Collector.SayTo(
                 player,

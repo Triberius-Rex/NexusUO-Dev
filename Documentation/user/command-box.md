@@ -26,7 +26,7 @@ know which document you want.
 | Line | Access | What it answers |
 | --- | --- | --- |
 | `Events list` | Seer | Every event document with its phase, duration and step count |
-| `Events status <id>` | Seer | One run: phase, steps fired, outcome, objectives, next start, validation issues |
+| `Events status <id>` | Seer | One run: phase, steps fired, outcome, participants, per-player progress and turn-ins, objectives, next start, validation issues |
 | `Events start <id> [force]` | Seer | Starts the run now; `force` starts past validation errors |
 | `Events stop <id>` | Seer | Stops the run and pays the top donors |
 | `Events reload` | Seer | Re-reads `Encyclopedia/events/` |
@@ -39,9 +39,9 @@ know which document you want.
 `PrototypeQuest` also works in place of `Quests`, so a line you know from the
 client can be pasted as it is.
 
-The page itself needs GameMaster, so every row above is open to anyone who can
-open it. The ranks are the ones the game commands ask for, and the shard checks
-them again.
+The page itself needs GameMaster, so the quest rows are open to anyone who can
+open it; the event rows need Seer, which is above GameMaster. The ranks are the
+ones the game commands ask for, and the shard checks them again.
 
 The reply is what the command would send to your character, and it goes to the
 page instead, not to your client.
@@ -69,7 +69,7 @@ page instead, not to your client.
 - `Events start` and `Events stop` change the running shard. Check the id with
   `Events list` first.
 - `Events reload` and `Quests reload` only re-read the files; they do not save.
-- A box line is not written to the content audit, so tell the other staff what
-  you changed.
+- A box line is not written to the content audit, but it is recorded in the panel
+  audit with who, address, outcome and line. Tell the other staff what you changed.
 
 Need the internals? See `../Engineering/command-box.md`.

@@ -25,6 +25,17 @@ namespace Server.Engines.JsonSpawner
                 return;
             }
 
+            if (JsonSpawnerAdmin.HasLiveRouteNodes(out var liveRoutes))
+            {
+                string warning = JsonSpawnerAdmin.LiveRouteWarning(
+                    liveRoutes,
+                    "BuildWorld");
+
+                admin.SendMessage(33, warning);
+                Console.WriteLine("[BuildWorld] " + warning);
+                return;
+            }
+
             var total = Stopwatch.StartNew();
 
             TimeSpan migrationTime = TimeSpan.Zero;

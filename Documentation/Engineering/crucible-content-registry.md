@@ -359,17 +359,17 @@ that an event slays or places, or that a quest targets, for the same reason.
 - `dotnet build NexusUO.sln -o %LOCALAPPDATA%/Temp/nexusuo-build-check`:
   **0 errors** (36 warnings on the incremental run; the 35-warning baseline plus
   `-o` solution-output warnings on a clean build).
-- Node vocabulary checked mechanically against `PrototypeGraph.Execute`: all 38
+- Node vocabulary checked mechanically against `PrototypeGraph.Execute`: all 47
   switch ids are in the catalog; `value.random` and `value.constant` are added
   because they are evaluated in `ReadValue`, outside the switch.
-- Editor palette checked against the catalog: 37 of 37 palette ids are registered.
+- Editor palette checked against the catalog: 49 of 49 palette ids are registered.
   Since 2026-12-11 the palette is built from the catalog itself, so the two
   cannot diverge; see `prototyping-framework.md`.
 - Every node type used by the existing `Encyclopedia/*.json` files is registered.
 - Every `LoadDatabaseStreaming()` call site (`Initialize`,
   `ReconcileChangedNodes`, `Reload`) now also refreshes the spawn slice.
 - The editor palette in `Server/Crucible/Pages/prototyping-lab.html` was compared
-  against the node catalog: all 37 palette ids are registered, and the registry's
+  against the node catalog: all 49 palette ids are registered, and the registry's
   only extra id was the `ability.summonundead` alias, which was not offered. A
   save could therefore not be rejected for a palette-authored node type. The page
   now reads the catalog, and the alias is offered as "Summon Undead (alias)".
@@ -414,7 +414,7 @@ that an event slays or places, or that a quest targets, for the same reason.
   `flow.chance`, `flow.delay`, `value.random` and `value.constant`. Other nodes
   declare no properties, so a property typo there is not reported
   (`ValidateNode` only checks declared lists).
-- `Spawns/all_spawns.json` (11.1 MB, 6,539 nodes) is parsed at initialization.
+- `Spawns/all_spawns.json` (11.1 MB, 6,540 nodes) is parsed at initialization.
   Startup cost was not measured. There is no file watcher: hand edits need
   `[JsonReload` (or `[ContentRegistry reload`); in-game and web edits refresh the
   index themselves.

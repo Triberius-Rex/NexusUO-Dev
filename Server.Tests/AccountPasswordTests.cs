@@ -70,6 +70,68 @@ namespace Server.Tests
         }
 
         [Fact]
+        public void PasswordPolicyRequiresEightCharacters()
+        {
+            Assert.False(AccountHandler.IsPasswordLongEnough(null, out string message));
+            Assert.NotEmpty(message);
+
+            Assert.False(AccountHandler.IsPasswordLongEnough("1234567", out message));
+            Assert.NotEmpty(message);
+
+            Assert.True(AccountHandler.IsPasswordLongEnough("12345678", out message));
+            Assert.Null(message);
+        }
+
+        [Fact]
+        public void RegistrationCreatesAnAccountWithTheGivenPassword()
+        {
+            string name = NewName("register");
+
+            As(
+                PasswordProtection.Pbkdf2,
+                () =>
+                {
+                    Account account = AccountHandler.RegisterAccount(
+                        name,
+                        "longenough",
+                        null,
+                        out string error);
+
+                    try
+                    {
+                        Assert.Null(error);
+                        Assert.NotNull(account);
+                        Assert.Equal(name, account.Username);
+                        Assert.Equal(AccessLevel.Player, account.AccessLevel);
+                        Assert.True(account.CheckPassword("longenough"));
+                        Assert.NotNull(Accounts.GetAccount(name));
+                    }
+                    finally
+                    {
+                        account?.Delete();
+                    }
+
+                    Assert.Null(Accounts.GetAccount(name));
+                });
+        }
+
+        [Fact]
+        public void RegistrationAppliesTheNameAndPasswordRules()
+        {
+            Assert.Null(AccountHandler.RegisterAccount("", "longenough", null, out string error));
+            Assert.NotEmpty(error);
+
+            Assert.Null(AccountHandler.RegisterAccount("bad name", "longenough", null, out error));
+            Assert.NotEmpty(error);
+
+            Assert.Null(AccountHandler.RegisterAccount("bad.", "longenough", null, out error));
+            Assert.NotEmpty(error);
+
+            Assert.Null(AccountHandler.RegisterAccount("goodname", "short", null, out error));
+            Assert.NotEmpty(error);
+        }
+
+        [Fact]
         public void Pbkdf2ReadsOnlyTheFirst256Characters()
         {
             string longPassword = new string('a', 260) + "tail";

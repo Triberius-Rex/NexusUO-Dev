@@ -42,6 +42,28 @@ namespace Server.Tests
                     StringComparison.OrdinalIgnoreCase));
 
         [Fact]
+        public void RemoveAllForUserSignsOutEverySessionForThatAccount()
+        {
+            string username = "session-test-" + Guid.NewGuid().ToString("N");
+
+            WebSession first = WebSessions.Create(username, AccessLevel.Player);
+            WebSession second = WebSessions.Create(username, AccessLevel.Player);
+            WebSession other = WebSessions.Create(username + "-other", AccessLevel.Player);
+
+            try
+            {
+                Assert.Equal(2, WebSessions.RemoveAllForUser(username));
+                Assert.Null(WebSessions.Find(first.Token));
+                Assert.Null(WebSessions.Find(second.Token));
+                Assert.NotNull(WebSessions.Find(other.Token));
+            }
+            finally
+            {
+                WebSessions.Remove(other);
+            }
+        }
+
+        [Fact]
         public void SecureFlagFollowsTheScheme()
         {
             string overTls = IssueCookie("https", null);

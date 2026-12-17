@@ -16,7 +16,7 @@ cannot express. The genuinely missing pieces are few and specific.
 
 ## Method, and what "complete" means here
 
-`Scripts/` holds **6,218 `.cs` files**. This survey does not claim to have read
+`Scripts/` holds **6,258 `.cs` files**. This survey does not claim to have read
 them line by line. It enumerates by *mechanism* instead, which is what matters
 for node extraction:
 
@@ -42,10 +42,10 @@ tree, not as a census of features.
 | `Scripts/Spells/` | 212 | Magery, necromancy, chivalry, spell fields, masteries |
 | `Scripts/Quests/` | 173 | Quest engine content |
 | `Scripts/Abilities/` | 40 | `WeaponAbility` subclasses plus slayer data |
-| `Scripts/Crucible/` | 89 | The framework itself: prototyping, spawn engine, tribes, web |
+| `Scripts/Crucible/` | 103 | The framework itself: prototyping, spawn engine, tribes, web |
 | `Scripts/Custom/` | 47 | Shard content, DeathKnight among it |
 | `Scripts/Regions/` | 17 | `DamagingRegion`, `GuardedRegion`, `TeleportRegion`, `Jail`, spawning regions |
-| `Scripts/Gumps/`, `Commands/`, `Multis/` | 66 / 69 / 66 | UI, admin commands, house and boat multies |
+| `Scripts/Gumps/`, `Commands/`, `Multis/` | 66 / 73 / 84 | UI, admin commands, house and boat multies |
 
 Behaviour hooks, by number of files that override them:
 

@@ -199,7 +199,7 @@
         </a>
 
         <a href="/my-characters">
-            My Characters
+            My NexusUO
         </a>
 
     </div>
@@ -275,7 +275,7 @@
         </a>
 
         <a href="/roadmap" data-config-link="Links.Roadmap">
-            Roadmap
+            Website
         </a>
 
         <a href="/community" data-config-link="Links.Community">
@@ -289,6 +289,10 @@
         <div class="nav-group-title">
             Session
         </div>
+
+        <a href="/account">
+            Account
+        </a>
 
         <a href="#" id="signOut">
             Sign Out
@@ -337,9 +341,12 @@
                 <a href="#content-generators">Content generators</a>
                 <a href="#factions">Factions</a>
                 <a href="#ultima-store">Ultima Store</a>
+                <a href="#character-profiles">Character profiles</a>
                 <a href="#backups">Backups</a>
                 <a href="#diagnostics">Diagnostics</a>
                 <a href="#stock-commands-you-will-need">Stock commands you will need</a>
+                <a href="#housing">Housing</a>
+                <a href="#fun-and-effects">Fun, effects and encounters</a>
                 <a href="#cautions">Cautions</a>
         </nav>
 
@@ -408,7 +415,7 @@
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[Events list</code></td><td>Seer</td><td>Lists every event document with its phase, duration and step count.</td></tr>
-<tr><td><code>[Events status &lt;id&gt;</code></td><td>Seer</td><td>Shows one run: phase, steps fired, outcome, each objective's progress, the next start time and any validation issues.</td></tr>
+<tr><td><code>[Events status &lt;id&gt;</code></td><td>Seer</td><td>Shows one run: phase, steps fired, outcome, participants, per-player progress and turn-ins, each objective's progress, the next start time and any validation issues.</td></tr>
 <tr><td><code>[Events start &lt;id&gt; [force]</code></td><td>Seer</td><td>Starts the event now, ignoring its schedule. Refuses while the document has validation errors; <code>force</code> starts anyway.</td></tr>
 <tr><td><code>[Events stop &lt;id&gt;</code></td><td>Seer</td><td>Stops a running event.</td></tr>
 <tr><td><code>[Events reload</code></td><td>Seer</td><td>Re-reads the event documents from disk.</td></tr>
@@ -572,14 +579,22 @@
 <tr><td><code>[xmlset &lt;property&gt; &lt;value&gt;</code></td><td>Administrator</td><td>Then target: sets a property by name on the object you target.</td></tr>
 <tr><td><code>[Unfirewall [address]</code></td><td>Administrator</td><td>With no argument it lists the firewall entries. With an address, a range (<code>10.0.0.0/24</code>) or a pattern (<code>10.0.0.*</code>), it removes that entry so the address can connect again.</td></tr>
 <tr><td><code>[SetSaves &lt;true|false&gt;</code></td><td>Administrator</td><td>Turns automatic saving on or off for the running shard. It does not save; use <code>[save</code> for that.</td></tr>
+</tbody></table></div></article>
+<article class="cmd-section" id="housing"><h2>Housing</h2><div class="cmd-table-wrap">
+<table class="cmd-table">
+<thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
+<tbody>
 <tr><td><code>[Condemn</code></td><td>Administrator</td><td>Then target a house sign. The house is condemned (private, friends and co-owners cleared) and collapsed at once, through the same path the decay tick uses: contents packed into barrels, fence up, plot raffle started. Destructive: the house is gone.</td></tr>
 <tr><td><code>[IdocStage [time]</code></td><td>Administrator</td><td>Then target a house sign. With no time the house moves one decay stage forward, and the use past In Danger of Collapsing collapses it. With a time such as <code>2h</code>, <code>45m</code> or <code>30s</code> the house goes to In Danger of Collapsing with that much time left and falls when it runs out. The command condemns the house and makes it decay even for an active owner. The countdown shows on mouse over.</td></tr>
 <tr><td><code>[IdocDraw</code></td><td>Administrator</td><td>Then target the Plot Broker's Ledger. The raffle draws at the next clock tick, at most a minute later, so the draw and the claim can be tested without waiting out the 24 to 48 hours. It refuses a ledger with no ticket, because a draw with no tickets releases the plot at once.</td></tr>
 </tbody></table></div></article>
-<article class="cmd-section" id="fun-and-effects"><h2>Fun and effects</h2><div class="cmd-table-wrap">
+<article class="cmd-section" id="fun-and-effects"><h2>Fun, effects and encounters</h2><div class="cmd-table-wrap">
 <table class="cmd-table">
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
+<tr><td><code>[EchoOfMondain [arena|start|stop|status]</code></td><td>GameMaster</td><td>Places the Echo of Mondain statue, or runs and inspects a solo encounter.</td></tr>
+<tr><td><code>[FireCircle [radius] | FireCircle stop</code></td><td>Owner</td><td>Sends a closed ring of fire spreading out from you, one tile per step, up to the given radius (20 unless told otherwise). A segment that meets an impassable tile is put out; the rest carry on.</td></tr>
+<tr><td><code>[MovingFireWall &lt;north|south|east|west&gt; [width] | MovingFireWall stop</code></td><td>Owner</td><td>Sends a wall of fire of the given width (20 unless told otherwise) walking in one direction. A segment that meets an impassable tile is put out; the rest carry on.</td></tr>
 <tr><td><code>[FlameText [word]</code></td><td>GameMaster</td><td>Sends up pillars of flame three tiles north of you, spelling the word one letter at a time. With no word it spells NEXUSUO. Letters, digits, a space, a hyphen and a full stop, up to 12 characters. Nothing is damaged and nothing is spawned; the flames are an effect and go out on their own.</td></tr>
 </tbody></table></div></article>
 <article class="cmd-section" id="cautions"><h2>Cautions</h2><ul><li><code>[MigrateSpawns</code>, <code>[BuildWorld</code> and <code>[JsonSave</code> all overwrite <code>Spawns/all_spawns.json</code>. The first two replace it with the XML migration's output; the third replaces it with what the shard holds in memory.</li><li><code>[JsonReload</code> is the only command that picks up a hand-edited database without overwriting a file that changed on disk.</li><li><code>[SpawnRespawnAll confirm</code> resets tier progression on every node, so a progressive dungeon under way starts again from tier 1.</li><li><code>[SpawnPurge confirm</code> deletes world entities. Read the dry-run list first.</li><li>Generator commands add content; run their delete counterpart before generating again or the world ends up with two copies.</li></ul></article>

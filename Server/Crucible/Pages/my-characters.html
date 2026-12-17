@@ -5,34 +5,51 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>My Characters</title>
+    <title>My NexusUO</title>
 
     <link rel="stylesheet" href="/css/site.css">
 
     <style>
         .profiles {
             display: grid;
-            gap: 1rem;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 0.75rem;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
             margin-top: 1rem;
         }
 
-        .profile {
-            border: 1px solid rgba(255, 255, 255, 0.12);
+        .character-card {
+            appearance: none;
+            background: var(--card-background);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 10px;
-            padding: 1rem;
-        }
-
-        .profile-head {
-            align-items: baseline;
+            color: inherit;
+            cursor: pointer;
             display: flex;
-            gap: 0.5rem;
-            justify-content: space-between;
+            flex-direction: column;
+            font: inherit;
+            gap: 0.2rem;
+            padding: 0.75rem 0.9rem;
+            text-align: left;
+            width: 100%;
         }
 
-        .profile-name {
-            font-size: 1.1rem;
+        .character-card:hover,
+        .character-card:focus-visible {
+            background: rgba(255, 255, 255, 0.07);
+            border-color: rgba(255, 255, 255, 0.4);
+            outline: none;
+        }
+
+        .card-name {
+            font-size: 1rem;
             font-weight: 600;
+        }
+
+        .card-title,
+        .card-guild {
+            color: rgba(255, 255, 255, 0.65);
+            font-size: 0.82rem;
+            overflow-wrap: anywhere;
         }
 
         .badge {
@@ -57,6 +74,7 @@
 
         .profile-stats {
             display: flex;
+            flex-wrap: wrap;
             gap: 0.75rem;
             font-size: 0.85rem;
             margin-top: 0.6rem;
@@ -84,6 +102,7 @@
 
         .search {
             display: flex;
+            flex-wrap: wrap;
             gap: 0.5rem;
             margin-top: 1rem;
         }
@@ -93,13 +112,173 @@
             border: 1px solid rgba(255, 255, 255, 0.2);
             border-radius: 6px;
             color: inherit;
+            flex: 1 1 22rem;
+            max-width: 100%;
             padding: 0.45rem 0.6rem;
-            width: 20rem;
         }
 
         .search button {
             border-radius: 6px;
             padding: 0.45rem 0.9rem;
+        }
+
+        .more {
+            border-radius: 6px;
+            margin-top: 0.75rem;
+            padding: 0.45rem 0.9rem;
+        }
+
+        .guild-cards {
+            display: grid;
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .guild-cards[hidden] {
+            display: none;
+        }
+
+        .guild-card {
+            background: var(--card-background);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            padding: 0.9rem 1rem;
+            width: 100%;
+        }
+
+        .guild-name {
+            font-size: 1rem;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .guild-link {
+            color: var(--accent-color);
+            display: inline-block;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            overflow-wrap: anywhere;
+        }
+
+        .daily {
+            margin-left: 0.75rem;
+            margin-top: 0.15rem;
+        }
+
+        body.detail-open {
+            overflow: hidden;
+        }
+
+        .detail-backdrop {
+            align-items: flex-start;
+            background: rgba(0, 0, 0, 0.72);
+            display: flex;
+            inset: 0;
+            justify-content: center;
+            overflow-y: auto;
+            padding: 2rem;
+            position: fixed;
+            z-index: 200;
+        }
+
+        .detail-backdrop[hidden] {
+            display: none;
+        }
+
+        .detail {
+            background: var(--bg-color);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+            max-width: 860px;
+            padding: 1.5rem 2.5rem;
+            position: relative;
+            width: 100%;
+        }
+
+        .detail-close {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            border-radius: 999px;
+            color: inherit;
+            cursor: pointer;
+            font-size: 1.2rem;
+            line-height: 1;
+            padding: 0.2rem 0.55rem;
+            position: absolute;
+            right: 0.75rem;
+            top: 0.75rem;
+        }
+
+        .detail-layout {
+            align-items: start;
+            display: grid;
+            gap: 2rem;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .doll-box {
+            align-items: center;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            justify-content: center;
+            min-width: 0;
+        }
+
+        .doll {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            display: block;
+            height: auto;
+            image-rendering: pixelated;
+            max-width: 100%;
+            width: 260px;
+        }
+
+        .doll[hidden] {
+            display: none;
+        }
+
+        .doll-note {
+            font-size: 0.8rem;
+            text-align: center;
+        }
+
+        .detail-info {
+            min-width: 0;
+        }
+
+        .detail-head {
+            align-items: baseline;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            padding-right: 2rem;
+        }
+
+        .detail-name {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        @media (max-width: 640px) {
+            .detail-backdrop {
+                padding: 1rem;
+            }
+
+            .detail {
+                padding: 1.25rem;
+            }
+
+            .detail-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .doll-box {
+                justify-self: center;
+            }
         }
     </style>
 </head>
@@ -140,7 +319,7 @@
         </a>
 
         <a href="/my-characters" class="active">
-            My Characters
+            My NexusUO
         </a>
 
     </div>
@@ -215,7 +394,7 @@
         </a>
 
         <a href="/roadmap" data-config-link="Links.Roadmap">
-            Roadmap
+            Website
         </a>
 
         <a href="/community" data-config-link="Links.Community">
@@ -229,6 +408,10 @@
         <div class="nav-group-title">
             Session
         </div>
+
+        <a href="/account">
+            Account
+        </a>
 
         <a href="#" id="signOut">
             Sign Out
@@ -245,7 +428,7 @@
 
 <main class="container">
 
-    <h1>My Characters <span>Profiles</span></h1>
+    <h1>My NexusUO <span>Profiles</span></h1>
 
     <div class="divider"></div>
 
@@ -271,9 +454,10 @@
         <h2>Who else plays</h2>
 
         <p class="muted">
-            Every player character is listed here with its full skills,
-            strongest first. A character whose owner typed
-            <code>[PrivateChar</code> is not shown.
+            Search by character name, guild name or guild abbreviation.
+            Searching by a guild returns every listed member of that guild.
+            A character whose owner typed <code>[PrivateChar</code> is not
+            shown.
         </p>
 
         <form class="search" id="search-form">
@@ -281,9 +465,9 @@
             <input
                 id="search"
                 type="search"
-                placeholder="Search a character name"
+                placeholder="Character name, guild name, or guild abbreviation"
                 autocomplete="off"
-                aria-label="Search a character name">
+                aria-label="Search by character name, guild name, or guild abbreviation">
 
             <button type="submit">
                 Search
@@ -291,22 +475,41 @@
 
         </form>
 
+        <div class="guild-cards" id="guild-cards" hidden></div>
+
         <div class="profiles" id="results"></div>
+
+        <p class="muted" id="directory-info" hidden></p>
+
+        <button type="button" class="more" id="more" hidden>
+            Show more characters
+        </button>
 
     </section>
 
 </main>
 
+<div class="detail-backdrop" id="detail-backdrop" hidden>
+
+    <section class="detail"
+             role="dialog"
+             aria-modal="true"
+             aria-label="Character details">
+
+        <button type="button"
+                class="detail-close"
+                id="detail-close"
+                aria-label="Close character details">
+            &times;
+        </button>
+
+        <div id="detail-body"></div>
+
+    </section>
+
+</div>
+
 <script>
-
-    function text(value) {
-
-        const span = document.createElement("span");
-
-        span.textContent = value == null ? "" : String(value);
-
-        return span;
-    }
 
     function line(label, value) {
 
@@ -322,19 +525,183 @@
         return div;
     }
 
-    function profile(character) {
+    function duration(seconds) {
 
-        const card = document.createElement("div");
+        const total = Math.max(0, Math.floor(seconds || 0));
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
 
-        card.className = "profile";
+        if (hours > 0) {
+            return hours + "h " + minutes + "m";
+        }
 
-        const head = document.createElement("div");
+        if (minutes > 0) {
+            return minutes + "m";
+        }
 
-        head.className = "profile-head";
+        return total + "s";
+    }
+
+    function formatAge(days) {
+
+        const value = Math.max(0, Math.floor(days || 0));
+
+        if (value === 0) {
+            return "less than 1 day";
+        }
+
+        return value === 1 ? "1 day" : value + " days";
+    }
+
+    function formatWhen(value) {
+
+        if (!value) {
+            return "";
+        }
+
+        const when = new Date(value);
+
+        if (isNaN(when.getTime())) {
+            return "";
+        }
+
+        return when.toLocaleString();
+    }
+
+    function guildText(character) {
+
+        if (!character.guild) {
+            return "";
+        }
+
+        return character.guildAbbreviation
+            ? character.guild + " [" + character.guildAbbreviation + "]"
+            : character.guild;
+    }
+
+    function compactCard(character) {
+
+        const card = document.createElement("button");
+
+        card.type = "button";
+        card.className = "character-card";
 
         const name = document.createElement("span");
 
-        name.className = "profile-name";
+        name.className = "card-name";
+        name.textContent = character.name || "(unnamed)";
+
+        card.appendChild(name);
+
+        if (character.title) {
+
+            const title = document.createElement("span");
+
+            title.className = "card-title";
+            title.textContent = "Title: " + character.title;
+
+            card.appendChild(title);
+
+        }
+
+        if (character.guild) {
+
+            const guild = document.createElement("span");
+
+            guild.className = "card-guild";
+            guild.textContent = "Guild: " + guildText(character);
+
+            card.appendChild(guild);
+
+        }
+
+        card.addEventListener("click", function () {
+
+            openDetail(character.serial);
+
+        });
+
+        return card;
+    }
+
+    function render(target, characters, emptyId) {
+
+        target.innerHTML = "";
+
+        (characters || []).forEach(function (character) {
+            target.appendChild(compactCard(character));
+        });
+
+        if (emptyId) {
+
+            const empty = document.getElementById(emptyId);
+
+            if (empty) {
+                empty.hidden = (characters || []).length > 0;
+            }
+
+        }
+
+    }
+
+    let detailRequest = 0;
+    let lastFocused = null;
+
+    function buildDetail(character) {
+
+        const layout = document.createElement("div");
+
+        layout.className = "detail-layout";
+
+        const dollBox = document.createElement("div");
+
+        dollBox.className = "doll-box";
+
+        const doll = document.createElement("img");
+
+        doll.className = "doll";
+        doll.width = 260;
+        doll.height = 237;
+        doll.alt = "Paper doll of " + (character.name || "character");
+        doll.src = "/api/myrunuo/paperdoll?serial=" +
+            encodeURIComponent(character.serial) +
+            "&t=" +
+            Date.now();
+
+        const dollNote = document.createElement("p");
+
+        dollNote.className = "muted doll-note";
+        dollNote.textContent = "Paper doll unavailable.";
+        dollNote.hidden = true;
+
+        doll.addEventListener("error", function () {
+
+            doll.hidden = true;
+            dollNote.hidden = false;
+
+        });
+
+        doll.addEventListener("load", function () {
+
+            doll.hidden = false;
+            dollNote.hidden = true;
+
+        });
+
+        dollBox.appendChild(doll);
+        dollBox.appendChild(dollNote);
+
+        const info = document.createElement("div");
+
+        info.className = "detail-info";
+
+        const head = document.createElement("div");
+
+        head.className = "detail-head";
+
+        const name = document.createElement("h2");
+
+        name.className = "detail-name";
         name.textContent = character.name || "(unnamed)";
 
         head.appendChild(name);
@@ -348,8 +715,7 @@
         badge.textContent = character.online ? "online" : "offline";
 
         head.appendChild(badge);
-
-        card.appendChild(head);
+        info.appendChild(head);
 
         if (character.own) {
 
@@ -358,7 +724,7 @@
                 : "hidden from other players");
 
             if (own) {
-                card.appendChild(own);
+                info.appendChild(own);
             }
 
         }
@@ -368,22 +734,17 @@
             const title = line("Title", character.title);
 
             if (title) {
-                card.appendChild(title);
+                info.appendChild(title);
             }
 
         }
 
         if (character.guild) {
 
-            const guild = line("Guild", character.guildAbbreviation
-                ? character.guild +
-                  " [" +
-                  character.guildAbbreviation +
-                  "]"
-                : character.guild);
+            const guild = line("Guild", guildText(character));
 
             if (guild) {
-                card.appendChild(guild);
+                info.appendChild(guild);
             }
 
         }
@@ -395,7 +756,8 @@
         [["Str", character.str],
          ["Dex", character.dex],
          ["Int", character.int],
-         ["Kills", character.kills]].forEach(function (entry) {
+         ["Kills", character.kills],
+         ["Deaths", character.deaths]].forEach(function (entry) {
 
             const item = document.createElement("span");
 
@@ -405,7 +767,52 @@
 
         });
 
-        card.appendChild(stats);
+        info.appendChild(stats);
+
+        const play = line("Play time", duration(character.playTimeSeconds));
+
+        if (play) {
+            info.appendChild(play);
+        }
+
+        if (character.dailyPlayTime && character.dailyPlayTime.length) {
+
+            const dailyTitle = document.createElement("div");
+
+            dailyTitle.className = "profile-line";
+            dailyTitle.textContent = "Daily play time (UTC):";
+            info.appendChild(dailyTitle);
+
+            character.dailyPlayTime.forEach(function (entry) {
+
+                const row = line(entry.date, duration(entry.seconds));
+
+                if (row) {
+                    row.className += " daily";
+                    info.appendChild(row);
+                }
+
+            });
+
+        }
+
+        const accountAge = line(
+            "Account age",
+            formatAge(character.accountAgeDays));
+
+        if (accountAge) {
+            info.appendChild(accountAge);
+        }
+
+        const lastOnline = line(
+            "Last online",
+            character.online
+                ? "Online now"
+                : formatWhen(character.lastOnline));
+
+        if (lastOnline) {
+            info.appendChild(lastOnline);
+        }
 
         if (character.skills && character.skills.length) {
 
@@ -432,7 +839,7 @@
 
             });
 
-            card.appendChild(table);
+            info.appendChild(table);
 
         }
 
@@ -442,33 +849,119 @@
 
             hint.className = "profile-line hint";
 
-            hint.textContent = character.listed
-                ? "Type [PrivateChar in game to hide this character."
-                : "Type [PublicChar in game to show this character again.";
+            hint.textContent = character.staff
+                ? "Staff characters are never shown to other players."
+                : character.listed
+                    ? "Type [PrivateChar in game to hide this character."
+                    : "Type [PublicChar in game to show this character again.";
 
-            card.appendChild(hint);
+            info.appendChild(hint);
 
         }
 
-        return card;
+        layout.appendChild(info);
+        layout.appendChild(dollBox);
+
+        return layout;
     }
 
-    function render(target, characters, emptyId) {
+    function openDetail(serial) {
 
-        target.innerHTML = "";
+        const backdrop = document.getElementById("detail-backdrop");
+        const body = document.getElementById("detail-body");
 
-        characters.forEach(function (character) {
-            target.appendChild(profile(character));
-        });
+        if (!backdrop || !body) {
+            return;
+        }
 
-        if (emptyId) {
+        lastFocused = document.activeElement;
+        detailRequest += 1;
 
-            const empty = document.getElementById(emptyId);
+        const request = detailRequest;
 
-            if (empty) {
-                empty.hidden = characters.length > 0;
-            }
+        backdrop.hidden = false;
+        document.body.classList.add("detail-open");
+        body.innerHTML = "";
 
+        const loading = document.createElement("p");
+
+        loading.className = "muted";
+        loading.textContent = "Loading character...";
+        body.appendChild(loading);
+
+        const close = document.getElementById("detail-close");
+
+        if (close) {
+            close.focus();
+        }
+
+        fetch(
+            "/api/myrunuo/character?serial=" +
+                encodeURIComponent(serial),
+            { credentials: "same-origin" })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+
+                if (request !== detailRequest) {
+                    return;
+                }
+
+                body.innerHTML = "";
+
+                if (!data.ok || !data.character) {
+
+                    const message = document.createElement("p");
+
+                    message.className = "muted";
+                    message.textContent = data.error ||
+                        "No such character, or its owner hid it from the directory.";
+
+                    body.appendChild(message);
+
+                    return;
+
+                }
+
+                body.appendChild(buildDetail(data.character));
+
+            })
+            .catch(function () {
+
+                if (request !== detailRequest) {
+                    return;
+                }
+
+                body.innerHTML = "";
+
+                const message = document.createElement("p");
+
+                message.className = "muted";
+                message.textContent = "Could not load this character.";
+                body.appendChild(message);
+
+            });
+
+    }
+
+    function closeDetail() {
+
+        const backdrop = document.getElementById("detail-backdrop");
+        const body = document.getElementById("detail-body");
+
+        if (!backdrop || backdrop.hidden) {
+            return;
+        }
+
+        detailRequest += 1;
+        backdrop.hidden = true;
+        document.body.classList.remove("detail-open");
+
+        if (body) {
+            body.innerHTML = "";
+        }
+
+        if (lastFocused && typeof lastFocused.focus === "function") {
+            lastFocused.focus();
         }
 
     }
@@ -493,28 +986,170 @@
 
     }
 
-    function search() {
+    function safeWebsite(value) {
 
-        const query =
-            document.getElementById("search").value.trim();
+        if (!value) {
+            return "";
+        }
+
+        try {
+
+            const url = new URL(value);
+
+            if (url.protocol !== "http:" && url.protocol !== "https:") {
+                return "";
+            }
+
+            return url.href;
+
+        } catch (error) {
+            return "";
+        }
+
+    }
+
+    function renderGuilds(guilds) {
+
+        const target = document.getElementById("guild-cards");
+
+        if (!target) {
+            return;
+        }
+
+        const list = guilds || [];
+
+        target.innerHTML = "";
+        target.hidden = list.length === 0;
+
+        list.forEach(function (guild) {
+
+            const card = document.createElement("div");
+
+            card.className = "guild-card";
+
+            const name = document.createElement("div");
+
+            name.className = "guild-name";
+            name.textContent = guild.name || "(unnamed guild)";
+
+            card.appendChild(name);
+
+            const site = safeWebsite(guild.website);
+
+            if (site) {
+
+                const link = document.createElement("a");
+
+                link.className = "guild-link";
+                link.href = site;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = site;
+
+                card.appendChild(link);
+
+            }
+
+            target.appendChild(card);
+
+        });
+
+    }
+
+    let directoryQuery = "";
+    let directoryPage = 1;
+    let directoryRequest = 0;
+    let directoryLoading = false;
+
+    function loadDirectory(query, page, append) {
+
+        const request = ++directoryRequest;
+        const more = document.getElementById("more");
+
+        directoryLoading = true;
+
+        if (more) {
+            more.disabled = true;
+
+            if (!append) {
+                more.hidden = true;
+            }
+        }
 
         fetch(
-            "/api/myrunuo/directory?q=" + encodeURIComponent(query),
+            "/api/myrunuo/directory?q=" +
+                encodeURIComponent(query) +
+                "&page=" +
+                encodeURIComponent(page),
             { credentials: "same-origin" })
             .then(function (response) { return response.json(); })
             .then(function (data) {
+
+                if (request !== directoryRequest) {
+                    return;
+                }
+
+                directoryLoading = false;
+
+                if (more) {
+                    more.disabled = false;
+                }
 
                 if (!data.ok) {
                     return;
                 }
 
-                render(
-                    document.getElementById("results"),
-                    data.characters,
-                    null);
+                directoryPage = data.page || page;
+
+                const target = document.getElementById("results");
+
+                if (append) {
+
+                    data.characters.forEach(function (character) {
+                        target.appendChild(compactCard(character));
+                    });
+
+                } else {
+
+                    render(target, data.characters, null);
+                    renderGuilds(data.guilds);
+
+                }
+
+                const info = document.getElementById("directory-info");
+
+                if (info) {
+
+                    const shown = target.children.length;
+
+                    info.hidden = false;
+                    info.textContent = data.total
+                        ? "Showing " + shown + " of " + data.total +
+                          " characters."
+                        : (query
+                            ? "No characters match that search."
+                            : "No listed characters.");
+
+                }
+
+                if (more) {
+                    more.hidden = !data.hasMore;
+                }
 
             })
-            .catch(function () { });
+            .catch(function () {
+
+                if (request !== directoryRequest) {
+                    return;
+                }
+
+                directoryLoading = false;
+
+                if (more) {
+                    more.disabled = false;
+                }
+
+            });
 
     }
 
@@ -524,12 +1159,52 @@
 
             event.preventDefault();
 
-            search();
+            directoryQuery =
+                document.getElementById("search").value.trim();
+
+            loadDirectory(directoryQuery, 1, false);
 
         });
 
+    document
+        .getElementById("more")
+        .addEventListener("click", function () {
+
+            if (directoryLoading) {
+                return;
+            }
+
+            loadDirectory(directoryQuery, directoryPage + 1, true);
+
+        });
+
+    document
+        .getElementById("detail-close")
+        .addEventListener("click", function () {
+
+            closeDetail();
+
+        });
+
+    document
+        .getElementById("detail-backdrop")
+        .addEventListener("click", function (event) {
+
+            if (event.target === event.currentTarget) {
+                closeDetail();
+            }
+
+        });
+
+    document.addEventListener("keydown", function (event) {
+
+        if (event.key === "Escape") {
+            closeDetail();
+        }
+
+    });
+
     loadOwn();
-    search();
 
     (function () {
 

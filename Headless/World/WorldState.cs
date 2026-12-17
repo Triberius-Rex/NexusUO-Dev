@@ -35,6 +35,10 @@ namespace NexusUO.Headless.World
 
         public int Flags { get; set; }
 
+        public bool YellowHealthbar { get; set; }
+
+        public int Poison { get; set; }
+
         public string Name { get; set; } = "";
 
         public bool IsPlayer { get; set; }
@@ -374,6 +378,18 @@ namespace NexusUO.Headless.World
         public List<VendorLine> VendorBuy { get; } = new List<VendorLine>();
 
         public List<VendorLine> VendorSell { get; } = new List<VendorLine>();
+
+        /// <summary>How many vendor buy lists (0x74) have arrived, so a check can wait for a new one.</summary>
+        public int VendorBuyListCount { get; set; }
+
+        /// <summary>How many vendor sell lists (0x9E) have arrived, so a check can wait for a new one.</summary>
+        public int VendorSellListCount { get; set; }
+
+        /// <summary>How many vendor end packets (0x3B) have arrived, so a trade can wait for the shard to finish.</summary>
+        public int VendorEndCount { get; set; }
+
+        /// <summary>The buy pack serial named by the last buy list (0x74); its display items arrive in 0x3C.</summary>
+        public int VendorBuyPackSerial { get; set; }
 
         public int OpenVendorSerial { get; set; }
 

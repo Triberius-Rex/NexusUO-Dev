@@ -1,5 +1,7 @@
 using System;
 
+using Server.Misc;
+
 namespace Server.Network
 {
     public class LoginTimer : Timer
@@ -27,6 +29,11 @@ namespace Server.Network
                 _State.BlockAllPackets = false;
 
                 PlayerPackets.DoLogin(_State);
+
+                // Send the version warning after the world starts, now that
+                // BlockAllPackets is off. Sending it from the 0xBD handler while
+                // the login waited dropped every gump and message.
+                ClientVerification.ClientVersionReceived(_State, _State.Version);
 
                 _State = null;
             }

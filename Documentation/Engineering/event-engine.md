@@ -28,7 +28,8 @@ A document can also carry **objectives**: kill the general, get the players to
 the gate, or have them finish a quest first. The objectives are the success condition and the clock is the
 deadline, so an invasion can be won at minute 20 instead of merely running out
 at minute 120. Objectives are the second half of the original mock's
-objectives/success shape; participation-based rewards are still ahead.
+objectives/success shape. Each run also records who took part, and a `reward`
+step pays only those players.
 
 ## File map
 
@@ -37,18 +38,22 @@ objectives/success shape; participation-based rewards are still ahead.
 | `Scripts/Crucible/Frameworks/Events/EventDefinition.cs` | `EventStep`, `EventDefinition`, the loader/validator/serializer `EventDefinitions` |
 | `Scripts/Crucible/Frameworks/Events/EventActionKinds.cs` | The action vocabulary: `EventActionKind` and the `EventActionKinds` table |
 | `Scripts/Crucible/Frameworks/Events/EventObjective.cs` | The objective model: `EventObjective` (slay, visit, quest) and the `EventObjectiveKinds` table |
-| `Scripts/Crucible/Frameworks/Events/EventEngine.cs` | Schedule evaluation, step firing, catch-up, run state, activity log |
+| `Scripts/Crucible/Frameworks/Events/EventEngine.cs` | Schedule evaluation, step firing, catch-up, run state, participant list, per-player progress, activity log |
 | `Scripts/Crucible/Frameworks/Events/EventApi.cs` | `/api/events/` routes (`IKestrelApi`) |
 | `Server/Crucible/Core/ContentAudit.cs` | Revision tokens, previous-version snapshots and the audit line for every event save |
 | `Scripts/Crucible/Frameworks/Events/EventContentSource.cs` | Contributes the document and its references to `ContentRegistry` (`event:` descriptors) |
 | `Scripts/Crucible/Frameworks/Events/EventCollection.cs` | The collection block: the drops (`EventCollectionDrop`: item, per-drop chance, turn-in flag), the facet and region list that scope the season, reward price and rewards, plus the drop-matching rule |
 | `Scripts/Crucible/Frameworks/Events/EventCollector.cs` | The collector NPC and its turn-in and reward gumps |
 | `Scripts/Crucible/Frameworks/Events/EventCollectionState.cs` | Per-character, per-event turn-in counts in `Saves/Events/collections.json` |
+| `Scripts/Crucible/Frameworks/Events/EventRewardHolds.cs` | Held step rewards for offline participants in `Saves/Events/reward-holds.json`, sign-in delivery, backpack then bank placement |
+| `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | Donation-event prizes for the biggest donors in `Saves/Events/awards.json`, handed over on the winner's next sign-in |
 | `Scripts/Crucible/Frameworks/Events/EventCommands.cs` | `[Events list\|status\|start\|stop\|reload` |
 | `Server/Crucible/Pages/event-engine.html` | The editor page (`/event-engine`) |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Access gate: page and API sit at `WebSessions.LabMinimumAccess` (Seer) |
-| `Encyclopedia/events/<id>.json` | The documents (content data, git-ignored) |
-| `Saves/Events/state.json` | Which run is in progress, which steps already fired, objective progress, outcome, and the serials it placed |
+| `Encyclopedia/events/<id>.json` | The documents (content data, tracked in git) |
+| `Saves/Events/state.json` | Which run is in progress, which steps already fired, objective progress, participants (serial, name, per-player objective progress, turn-ins and points), outcome, and the serials it placed |
+| `Saves/Events/reward-holds.json` | Rewards held for participants who were offline when a reward step fired, until handed over on sign-in |
+| `Saves/Events/awards.json` | Paid runs and prizes held for offline winners, until handed over |
 
 ## Save protection
 
@@ -58,6 +63,9 @@ file bytes); the editor sends the token back as `X-Content-Revision`, and a
 missing or stale token is refused with `409` and the current token. The
 previous file is copied to `Saves/Crucible/history/event/<id>/` before the
 write. See `content-audit.md`.
+
+A save is also refused with `409` while the event has a live run; stop the
+run first. A direct edit to the JSON file on disk is not guarded.
 
 ## How it works
 
@@ -92,12 +100,12 @@ definition readers never see an event document.
     { "kind": "visit", "location": "1400,1700,Trammel", "radius": 6 }
   ],
   "steps": [
-    { "atMinutes": 0,   "kind": "announce", "text": "The orcs are marching on Britain!" },
-    { "atMinutes": 0,   "kind": "spawn",    "node": "orc-camp" },
-    { "atMinutes": 0,   "kind": "gate",     "item": "orcishnecromancer", "where": "1400,1700,Trammel" },
-    { "atMinutes": 90,  "kind": "announce", "text": "The orcs are falling back." },
-    { "atMinutes": 120, "kind": "clear",    "node": "orc-camp" },
-    { "atMinutes": 120, "kind": "reward",   "item": "ringofthecircle", "amount": 1 }
+    { "id": "march",   "atMinutes": 0,   "kind": "announce", "text": "The orcs are marching on Britain!" },
+    { "id": "camp",    "atMinutes": 0,   "kind": "spawn",    "node": "orc-camp" },
+    { "id": "gate",    "atMinutes": 0,   "kind": "gate",     "item": "orcishnecromancer", "where": "1400,1700,Trammel" },
+    { "id": "retreat", "atMinutes": 90,  "kind": "announce", "text": "The orcs are falling back." },
+    { "id": "cleanup", "atMinutes": 120, "kind": "clear",    "node": "orc-camp", "missed": "run" },
+    { "id": "reward",  "atMinutes": 120, "kind": "reward",   "item": "ringofthecircle", "amount": 1 }
   ]
 }
 ```
@@ -106,21 +114,35 @@ definition readers never see an event document.
   and `[Events start` or the page's Start now button begins it.
 - `repeatMinutes` > 0 re-runs the timeline every
   `durationMinutes + repeatMinutes`, which turns a document into a daily or
-  weekly fixture without a second concept.
+  weekly fixture without a second concept. If such a document also has a `reward`
+  step, validation adds a `note:` that the reward can be claimed every repeat.
+- `id` is the step's stable identity in the run's fired set, 1-64 characters of
+  `a-z`, `0-9`, `-` or `_`, starting with a letter or digit. The editor
+  generates it and the validator checks it is present and unique. A legacy
+  document without step ids gets deterministic `step-1`, `step-2` fallbacks in
+  memory; saving it writes them to disk. Changing or removing an id makes that
+  step look new to a live run.
+- `missed` is `skip` (default, omitted from canonical JSON) or `run`: what to do
+  when the step is found more than five minutes late. See "Firing steps and
+  catch-up".
 - `atMinutes` is relative to the start of the run, not to the previous step.
 - `item` names an Encyclopedia definition, `amount` is how many each player
   receives (1–100, written only when it is not 1), and `where` is a location
   as `"x,y"` or `"x,y,map"` with Felucca as the default facet. A step carries
-  all four fields whatever its kind; the kind decides which of them it needs
-  and the validator says so.
+  all these fields whatever its kind; the kind decides which of them it needs
+  and the validator says so. A `reward` step can also carry `objective`
+  (1-based objective number, default 0 = all participants) and `minProgress`
+  (minimum personal progress on that objective, default 1, 1–100). Both are
+  written only when they differ from the default.
 - `objectives` is optional and absent means "the clock decides". `complete`
   is a line broadcast when the last objective is met; empty means only the
   console and the activity log record it.
 - An objective uses the quest document's field names: `kind` is `slay`,
   `visit` or `quest`; a slay names a creature `definition` (or a compiled
   `type`) and an `amount`; a visit names a `region` or a `location` with a
-  `radius`; a quest names a quest document `quest` and an `amount` of players.
-  `name` is an optional display override.
+  `radius` and must use `amount` 1, because one arrival completes it; a quest
+  names a quest document `quest` and an `amount` of players. `name` is an
+  optional display override.
 
 `EventDefinitions.Serialize` writes the canonical shape with
 `Utf8JsonWriter { Indented = true }`, so the editor, a hand edit and a re-save
@@ -144,15 +166,29 @@ loads the state file and the same expression picks up the run in progress.
 ### Firing steps and catch-up
 
 `Evaluate` walks the step list each tick and fires any step whose `atMinutes`
-has passed and whose index is not in the run's fired set. Fired indexes are
+has passed and whose id is not in the run's fired set. Fired step ids are
 written to `Saves/Events/state.json` immediately, so a restart inside a run
-does not re-announce what already happened.
+does not re-announce what already happened, and inserting or reordering steps
+in a hand edit does not shift which steps already fired.
 
-The first evaluation of a **new** occurrence is the catch-up pass: a step that
-is already more than `GraceMinutes` (5) stale is marked fired without being
-executed. A shard that was down for forty minutes of a two-hour invasion
-recovers the run without replaying forty minutes of messages; a step that came
-due in the last five minutes still runs.
+State files written before step ids held integer indexes. `LoadState` maps
+those indexes to the current document's step ids and the next save writes the
+`FiredSteps` string list; the old `Fired` index list is only read. A legacy
+document without ids is parsed with `step-1`, `step-2` fallbacks, so its old
+state still maps by position until the document is saved with ids.
+
+A step that is found more than `GraceMinutes` (5) late is **missed**. Its
+`missed` field decides what happens: `skip` (the default) marks it fired
+without executing it, and `run` catches it up now. This rule runs on every
+evaluation, not only the first pass of a new occurrence, so a restart in the
+middle of a run does not replay old messages either. A shard that was down for
+forty minutes of a two-hour invasion recovers the run without replaying forty
+minutes of messages; a step that came due in the last five minutes still runs.
+A cleanup or payout that must happen after downtime can be marked
+`"missed": "run"`. The five-minute grace is global, not per-step; the per-step
+choice is only skip or run. A skipped step is logged as `skipped missed step`
+and the state is saved at once. When objectives win the run, the finale still
+runs every unfired step regardless of its missed rule.
 
 A run whose `now` is past `occurrence + duration` is marked finished. For a
 manual run that happens inside `Evaluate`; for a scheduled event `Tick` never
@@ -174,7 +210,7 @@ the three the shard can answer with what it already knows:
 | Kind | Needs | Met when |
 | --- | --- | --- |
 | `slay` | creature `definition` (or `type`), `amount` | a player kills that many of them |
-| `visit` | `region` or `location` + `radius` | any online player is there |
+| `visit` | `region` or `location` + `radius` (amount 1) | one online player is there |
 | `quest` | quest document `quest`, `amount` | that many online players have finished it |
 
 `EventObjectiveKinds.All` is the vocabulary the validator, the runtime and
@@ -183,18 +219,23 @@ the three the shard can answer with what it already knows:
 Kills are pushed: `EventEngine.Initialize` subscribes `EventSink.MobileDeath`
 and counts a death only when the dead mobile is a `BaseCreature`, the killer
 is a player (or a pet whose control master is one), and the run is inside its
-window. A `slay` by **definition** compares the `PrototypeAttachment` the
-spawner stamps on definition-backed creatures, so "kill the Orcish
-Necromancer" cannot be satisfied by any other creature on the same base type;
-a `slay` by **type** uses `IsInstanceOfType`, so it counts subclasses. Tamed
-and summoned copies never count, the same rule the quest objectives use.
+window. `MobileDeath` fires after `Mobile.OnDeath` deletes a non-player mobile,
+so the handler accepts the deleted creature. `PrototypeAttachment.Find` reads
+the attachment from the mobile table, and collection drops read the corpse's
+map and region because the deleted creature has neither. A `slay` by
+**definition** compares the `PrototypeAttachment` the spawner stamps on
+definition-backed creatures, so "kill the Orcish Necromancer" cannot be
+satisfied by any other creature on the same base type; a `slay` by **type**
+uses `IsInstanceOfType`, so it counts subclasses. Tamed and summoned copies
+never count, the same rule the quest objectives use.
 
 Arrivals are polled once a second, and only for a document that has visit
 objectives and a run that is inside its window. Movement is not pushed because
 no global event carries a player's step cheaply enough for every event, and a
 run lasts minutes, so one check a second against the online players is the
 smaller cost. A visit needs the player on the objective's map as well as inside
-the radius.
+the radius. A visit always needs amount 1; the validator refuses a larger value
+because the first online arrival completes the objective.
 
 A quest objective is polled on the same second and reads
 `PrototypeQuestState.IsCompleted`, not the player's quest log: a finished quest
@@ -206,9 +247,15 @@ means a repeatable quest keeps counting for a character who finished it long
 ago; an event that must be earned inside its own window needs a quest that
 `doneOnce` or a chain step written for the occasion.
 
-Progress is one counter per objective, in document order, persisted with the
-run in `Saves/Events/state.json` alongside the fired set. A restart inside a run
-keeps the kills that already counted.
+Progress has two layers, both persisted with the run in
+`Saves/Events/state.json` alongside the fired set. `EventRuntime.Progress` is
+one run-level counter per objective, in document order, and still decides when
+the run is won. Each `EventParticipant` also carries a `Progress` list with one
+personal counter per objective: a matching slay kill raises the killer's
+counter, a visit sets the arriving player's counter to 1, and a quest objective
+sets the counter to 1 for each online player who has finished the quest. A
+collection turn-in adds to that player's `TurnIns` and `TurnInPoints` instead
+of an objective counter. A restart inside a run keeps both layers.
 
 When the last counter reaches its amount, the run is **won**:
 
@@ -227,6 +274,62 @@ records `disabled`. The outcome is written with the run, shown in `[Events
 status`, in the page's status block and after the list entry, and cleared when
 the next occurrence begins.
 
+### Participation and rewards
+
+Each run keeps `EventRuntime.Participants`, a list of `EventParticipant`
+(serial, name, one `Progress` counter per objective, `TurnIns` and
+`TurnInPoints`) in the order players first took part. A player is added when
+they:
+
+- kill a creature that matches a `slay` objective; the killer's counter for
+  that objective rises by one;
+- kill an unowned creature inside a collection's scope (not a `donationOnly`
+  run), whether or not an item drops;
+- stand in a `visit` objective's place when it is checked; that player's
+  counter for the objective becomes 1;
+- are online and have finished the document a `quest` objective names; that
+  player's counter for the objective becomes 1;
+- hand an item or pet to the run's collector; `EventCollector` calls
+  `EventEngine.RecordTurnIn` after the turn-in is accepted, which adds one
+  turn-in and the item's points to that player's run counters.
+
+The list is deduplicated by serial, persisted in `Saves/Events/state.json`
+(`Participants`), and reset when the next occurrence begins. Old state without
+the per-player fields loads with zeroed progress and turn-ins; `EnsureProgress`
+pads each participant's list to the document's objective count. The file is
+rewritten with the new fields on the next state save, not on load. `[Events
+status`, the page's status block and `/api/events/` responses include the
+participants' names and per-player progress and turn-ins.
+
+`reward` pays only players on that list, and only those whose own progress
+meets the step's filter when it has one. `objective` (1-based) selects one
+objective; `minProgress` (default 1) is the minimum personal progress on it.
+With no `objective` (0), every participant is eligible, as before. A step with
+an objective and no eligible participant logs `no participants reached
+progress N on objective M, so no '<item>' was paid`; a paid step's log line
+names the objective and threshold. `EventDefinitions.Validate` rejects an
+objective outside `1..Objectives.Count`, a `minProgress` outside 1–100,
+`minProgress` without an objective, and either field on a non-reward step.
+Each serial is looked up with `World.FindMobile`. A participant who is online
+gets the item in the backpack.
+A participant who is offline gets a held reward in `Saves/Events/reward-holds.json`
+(`EventRewardHolds.Hold`), keyed by event, occurrence, step id, serial and
+item so a restart cannot hold it twice. The occurrence key is compared and
+stored to whole seconds, because `Saves/Events/state.json` stores the occurrence
+start without fractional seconds. Holds written before step ids have an
+empty `StepId` and fall back to comparing `StepIndex`. `Hold` returns false
+when an existing hold already matches by `StepId` or by the legacy
+`StepIndex`, so a refused duplicate adds no row and is not counted in the
+reward step's `held for next sign-in` line. The event tick calls
+`EventRewardHolds.DeliverPending` while any hold exists, but only for holds
+already tried at sign-in (`ToldUtc` set). `PlayerMobile.OnLogin` calls
+`EventRewardHolds.Deliver(this)` once the login packets are queued, so the
+sign-in message reaches the client; the item goes to the backpack, then the bank
+box. If both are full the reward stays held, the player is told once, and the
+tick delivers it as soon as there is room. `EventRewardHolds.Remove` drops a
+deleted event's holds. A run with no participants pays nobody and logs `no
+participants took part`.
+
 ### The action vocabulary
 
 `EventActionKinds.All` is the single source of truth used by three consumers:
@@ -241,7 +344,7 @@ which is exactly the drift the quest and behaviour vocabularies suffer from.
 | `spawn` | spawn node id | `JsonSpawnerEngine.RespawnNode(node)` — despawn, reset tier progression, refill; an invasion node hands its creatures their route as they spawn (see `invasion-spawners.md`) |
 | `clear` | spawn node id | `JsonSpawnerEngine.DespawnNode(node)` |
 | `gate` | definition id, location | `DefinitionSpawner.TryCreateDefinitionEntity` then `MoveToWorld`; the serial is tracked on the run |
-| `reward` | item definition id, amount | one build and `AddToBackpack` per online player |
+| `reward` | item definition id, amount; optional `objective`, `minProgress` | one build and `AddToBackpack` per eligible online participant; offline eligible participants get a held reward delivered on sign-in |
 | `collector` | location | builds `EventCollector` for this document, moves it to the point and tracks its serial |
 
 `RespawnNode` returns the number it **removed** before refilling, not the number
@@ -256,11 +359,13 @@ Prototyping Lab and the spawn engine already use, so what an event places or
 hands out is the authored definition — base class, overrides, capabilities and
 loot — rather than a compiled type.
 
-`reward` counts a player as reachable when the mobile is a player, is not
-deleted, has a `NetState` (so it is connected) and has a backpack. A stackable
-item goes in as one stack; an item that cannot stack goes in as `amount` copies,
-because setting `Amount` above 1 on a non-stackable item would describe a pile
-the item does not have.
+`reward` walks the run's participants only. A participant counts as reachable
+when the mobile is a player, is not deleted, has a `NetState` (so it is
+connected) and has a backpack; anyone else gets a held reward instead. A
+stackable item goes in as one stack; an item that cannot stack goes in as
+`amount` copies, because setting `Amount` above 1 on a non-stackable item would
+describe a pile the item does not have. Held rewards use the same rule when
+handed over, with the bank box as the fallback before holding again.
 
 ### Collections (a Treasures-of-Tokuno shape)
 
@@ -585,7 +690,7 @@ and evaluates immediately, so a manual run and a scheduled run share every
 line of code after that point.
 
 `TryStop(id)` despawns every node that this run actually activated — collected
-from the fired indexes whose kind is `spawn`, not from the document's `clear`
+from the fired steps whose kind is `spawn`, not from the document's `clear`
 steps — so a stop cleans up even when the author wrote no cleanup step. It then
 removes everything the run's `gate` steps placed and marks the run finished.
 
@@ -650,8 +755,9 @@ creature an event slays or places, or a quest it offers, is refused by
 ### Commands
 
 `[Events list` shows every document and its phase. `[Events status <id>` shows
-the run, its outcome, one line per objective with its progress, the next start
-and every validation issue. `[Events start <id>` and
+the run, its outcome, its participants by name, one line per participant with
+personal objective progress and turn-ins, one line per objective with its
+progress, the next start and every validation issue. `[Events start <id>` and
 `[Events stop <id>` drive the engine. `[Events reload` clears the definition
 cache. All at `AccessLevel.Seer`.
 
@@ -660,19 +766,22 @@ cache. All at `AccessLevel.Seer`.
 `/event-engine` keeps the existing shell (sidebar, canvas) and replaces the
 former description page with the editor: a filterable list on the left, the
 document on the right, a timeline row per step (minutes, kind, and only the
-fields that kind needs — text, spawn node, definition, amount, location), the validator's issues inline, Start now / Stop / Delete / Show JSON, a live status
-block, and the last 25 log lines. It polls `list` and `log` every 15 seconds.
+fields that kind needs — text, spawn node, definition, amount, location, and
+for a reward objective and minimum progress), the validator's issues inline,
+Start now / Stop / Delete / Show JSON, a live status block, and the last 25 log
+lines. It polls `list` and `log` every 15 seconds.
 
 An Objectives panel sits between the description and the timeline: one row per
 objective with the kind, the creature definition (offered from a creature-only
 datalist) or type, the quest (offered from the quest documents the catalog
 returns), the amount, and for a visit the region or location and the radius. Rows show only the fields their kind uses and keep the others, exactly
 like a timeline row. The completion line is a separate one-line input. The
-status block prints each objective's progress and highlights the ones already
-met.
+status block prints the participants' names, each participant's objective
+progress and turn-ins, each objective's progress and highlights the ones
+already met.
 
 Changing a row's kind shows the fields the new kind needs without discarding
-what is already typed in the others, because a step keeps all four values.
+what is already typed in the others, because a step keeps all its values.
 
 ## Decisions and rejected alternatives
 
@@ -693,10 +802,11 @@ what is already typed in the others, because a step keeps all four values.
   player history that must survive; this file holds "which run is in progress",
   which is disposable and easier to inspect during a live event. It lives under
   `Saves/`, which is git-ignored, so it never becomes content.
-- **Skip stale steps, do not replay them.** Replaying an hour of announcements
-  after a restart is worse than a run that quietly started without its opening
-  line; five minutes is the grace window where a late line still reads as
-  current.
+- **Skip missed steps by default, do not replay them.** Replaying an hour of
+  announcements after a restart is worse than a run that quietly started
+  without its opening line; five minutes is the global grace window where a
+  late line still reads as current. A step that must catch up (a cleanup, a
+  payout) opts in with `missed: "run"`; the grace itself is not per-step.
 - **Steps carry no implicit cleanup.** The author writes `clear` where they
   want it; only `TryStop` adds automatic cleanup, because an operator stopping
   a run wants the creatures gone regardless of what the document says.
@@ -727,9 +837,25 @@ what is already typed in the others, because a step keeps all four values.
 - **The finale runs immediately.** The alternative — finish at once and skip
   the rest — would let a won event pay nobody, which reads as a bug to every
   player who fought for it.
-- **Counters, not per-player records.** Progress is a number per objective, so
-  a run is one small state entry. Which player contributed is exactly the
-  participation data the next slice needs, and it is not pretended here.
+- **Per-player progress is per objective, not a task system.** Each participant
+  carries one counter per objective plus collection turn-in totals, so a reward
+  step can filter on one objective's minimum progress without adding accept,
+  completion, cooldown or quest-log state. Rejected alternative: full per-player
+  task state, which belongs to the quest framework.
+- **Reward steps pay participants, not everyone online.** Rejected alternative:
+  reading who is online at reward time, which paid bystanders and missed
+  players who fought and logged off. An offline participant gets a held reward,
+  delivered from `PlayerMobile.OnLogin` on the next sign-in; the event tick
+  retries a hold that sign-in could not fit.
+- **Held step rewards live in their own file.** `EventRewardHolds` follows
+  `EventAwards`' sign-in handover but keeps item definition, amount, occurrence
+  and step id (plus the old step index for pre-id holds), because a `reward`
+  step can run many times in one timeline and top prizes are ranked, not
+  repeated. The occurrence key is truncated to whole seconds to match the
+  state file; without that, a step re-fired after a restart added a duplicate
+  hold. Rejected alternative: adding step rewards to `awards.json`, which
+  would mix a ranked payout with general held items and complicate the award
+  snapshot.
 - **Points are spent only when the player says so.** Rejected alternative:
   keeping the automatic jump to the prize list at the cheapest price. It reads as
   a demand to spend now, it hides the total as soon as the list is open, and it
@@ -737,6 +863,62 @@ what is already typed in the others, because a step keeps all four values.
   click and makes the balance and the choice visible.
 
 ## Verification
+
+2026-12-15, participation record, participants-only reward steps and held rewards:
+
+- **Built:** `dotnet build Scripts/Scripts.csproj -v q -o
+  %LOCALAPPDATA%\Temp\nexusuo-participants-build` - 0 warnings, 0 errors, to
+  a temporary folder while the shard ran (twice: the participant list, then the
+  held-reward store). That build was not loaded into the shard.
+- **Changed:** `EventRuntime.Participants` (serial and name) is recorded on
+  slay kills, collection-scope kills, visit checks, quest-objective matches and
+  collector turn-ins, saved in `Saves/Events/state.json`, and reset with the
+  next run. `reward` now loops that list instead of every online player, labels
+  the step "Reward participants", and puts an offline participant's item in
+  `EventRewardHolds`. `[Events status` and the editor status block show the
+  names. Deleting an event drops its holds through `EventRewardHolds.Remove`.
+- **Rebuilt and run for the test, 2026-12-15:** the shard was stopped with
+  `shutdown.request` (it saved and exited), `dotnet build NexusUO.sln -v q`
+  built the repository-root binaries with 0 warnings, 0 errors, and the shard
+  was started again. Two test accounts and characters were made through the
+  normal login and character-creation packets: `evtpart_a` / `EvtAlpha` in
+  Britain (1602, 1591, Trammel) and `evtpart_b` / `EvtBeta` in New Haven
+  (3503, 2574, Trammel). A temporary event `participant-reward-test` had a
+  `visit` objective at each start and a minute-5 `reward` step of 1 x
+  `ringofthecircle`.
+- **Run 1, online pay and offline hold:** EvtBeta signed in first and the
+  event was started manually. The status showed `participants:["EvtBeta"]` and
+  `objective 1/2 met: travel to New Haven start`. EvtBeta signed out; the agent
+  players list was empty. EvtAlpha then signed in at Britain: the status showed
+  `participants:["EvtBeta","EvtAlpha"]`, both objectives complete, phase
+  `finished`, outcome `won`, and the log held `rewarded 1 participant(s) with
+  1 x 'ringofthecircle' (1 held for next sign-in)`. EvtAlpha's `packItems` rose
+  from 5 to 6, and a pack probe showed the extra `0x108A` (gold ring) item.
+  `Saves/Events/reward-holds.json` held serial 10413, `EvtBeta`, `ringofthecircle`,
+  1, with `ToldUtc: null`. The next EvtBeta sign-in put the ring in the pack and
+  cleared the hold, but the sign-in reward message was missing from the probe
+  journal.
+- **Bug found in Run 1:** the tick delivered the hold as soon as
+  `player.NetState != null`, during the one-second login wait while
+  `BlockAllPackets` was true. The item went into the backpack, but the message
+  packet was dropped. Fixed by calling `EventRewardHolds.Deliver(this)` from
+  `PlayerMobile.OnLogin`, after the login packets are queued, and making
+  `DeliverPending` skip holds whose `ToldUtc` is null so the tick only retries a
+  hold that sign-in could not fit.
+- **Rebuilt and Run 2, after the fix:** the shard was stopped, rebuilt (0
+  warnings, 0 errors) and restarted. The same event was started again with
+  EvtBeta online, then EvtBeta went offline and EvtAlpha signed in. The log
+  again showed `rewarded 1 participant(s)... (1 held for next sign-in)` and the
+  hold file held EvtBeta's ring. EvtBeta's next sign-in probe journal showed
+  `System: Your reward from 'Participant Reward Test' (1 x RingoftheCircle) is
+  in your backpack.`, the pack held a new `0x108A` ring, the hold file was
+  empty, and the shard log printed `held reward 'ringofthecircle' (1) given to
+  EvtBeta on sign-in` after `Entered World`.
+- **Not tested:** an online non-participant staying unpaid, the full-backpack /
+  bank-box fallback and its tell-once message, a hold surviving a shard
+  restart, and the participant names in the editor page or in game. The two
+  test accounts and characters remain in the account saves; the temporary event
+  document was removed after the test.
 
 2026-12-11, spare points and visible totals (donation events):
 
@@ -1046,15 +1228,295 @@ restart, and the old binary is still the one serving the page.
 - **Not run:** a winner with a full backpack (bank box), a winner with both full
   (hold), and a rank three or more with five prizes named.
 
+2026-12-16, integrity fixes (roadmap phase 1):
+
+- **Changed:** `EventContentSource` now records `collection.topPrizes` item
+  definitions as content references, so deleting a top-prize item is blocked
+  while an event still names it. `EventDefinitions.Validate` rejects a `visit`
+  objective with `amount` above 1, because the runtime completes a visit on the
+  first online arrival and ignores the amount. `EventApi.SaveEvent` refuses a
+  save with `409` while the event has a live run; stop it first. A hand edit to
+  the file on disk is still outside this guard.
+- **Checked live, 2026-12-16:** against the running shard over HTTPS,
+  signed in as `BuffyStaff` (Seer) with a temporary local session:
+  - A `POST /api/events/save` for a temporary event with a `visit` objective at
+    `amount: 2` returned HTTP 200, `ok: false`, `error: "Document has errors."`,
+    and `error: objective 1 (visit) needs amount 1; a visit is met by one online
+    player.` No event file was created.
+  - A temporary manual event saved with revision `18afe27509db4c94` was started
+    with `POST /api/events/start?id=phase1-running-save`. A save with the same
+    revision then returned HTTP 409
+    `{"ok":false,"error":"Event is running; stop it before saving it."}`. The
+    entry still reported the same revision, and the file hash was unchanged.
+    The event was then stopped and deleted through the API.
+  - A temporary item definition `phase1-top-prize-item` (revision
+    `38609179839f8cc7`) was named only in a temporary event's
+    `collection.topPrizes`. `POST /api/proto/delete?id=phase1-top-prize-item`
+    with its revision returned HTTP 409
+    `{"ok":false,"errors":["Definition is still referenced by: event:phase1-top-prize-ref."]}`,
+    and the item file remained. After the event was deleted, the item delete
+    returned HTTP 200.
+  - All temporary documents, history snapshots, state entry and session were
+    removed afterwards. The original two event documents stayed in place.
+- **Checked in a browser, 2026-12-16:** opened `/event-engine` as `BuffyStaff`
+  (Seer), selected a temporary running event (`phase1-ui-running`) and clicked
+  Save. The page's `POST /api/events/save` returned `409`, and the message
+  `Event is running; stop it before saving it.` appeared in red above the Save
+  button and again in the toolbar note. The event stayed running and its file
+  stayed unchanged. The event was then stopped and deleted through the API.
+- **Not run:** loading an old document that already carries a visit amount
+  above 1. A hand edit to an event JSON file on disk is still not guarded.
+- **Browser note:** the local browser rejected the self-signed HTTPS
+  certificate. The browser check temporarily ran the shard with
+  `Kestrel.RedirectHttpToHttps=False` over plain HTTP, then restored the config
+  and restarted the shard.
+- **Environment note:** web-session restore was skipped on this build because
+  `WorldLock.Acquire()` reads `Core.BaseDirectory` before `Core.Setup` sets
+  `Core.Assembly`, which caches `Core.BaseDirectory` as empty and leaves
+  `SessionStore.FilePath` empty. The live checks used a temporary fallback in
+  `SessionStore.Root` and boot logging, then those changes were reverted before
+  the final build. This is separate from the Phase 1 fixes and still needs a
+  fix.
+
+2026-12-16, restart and catch-up safety (roadmap phase 2):
+
+- **Changed:** each step carries a stable `id` in the document, plus a `missed`
+  rule (`skip` default, or `run`). `EventEngine` tracks fired step ids instead
+  of indexes, applies the missed rule on every evaluation when a due step is
+  more than five minutes late, and saves state immediately when it skips a
+  step. Old state files with `Fired` indexes are mapped to the current
+  document's step ids on load; old documents without ids get `step-N`
+  fallbacks. `EventRewardHolds` now records `StepId` and falls back to
+  `StepIndex` for old holds. The editor adds the **If missed** select and
+  preserves or generates step ids.
+- **Build:** `dotnet build NexusUO.sln -v q` succeeded with 0 warnings and
+  0 errors after the changes.
+- **Checked live, 2026-12-16:** against the running shard over HTTPS, signed in
+  as `BuffyStaff` (Seer) with a temporary local session:
+  - Two invalid saves were refused with `ok: false`: duplicate step ids gave
+    `error: step 2 id 'dup' is used more than once.`, and `missed: "later"`
+    gave `error: step 1 missed must be 'skip' or 'run'.` No event file was
+    created for either.
+  - A temporary scheduled event `phase2-missed` with `startUtc` ten minutes in
+    the past had three steps at minute 0 and 30. Its first step had no id and no
+    `missed` field, its second had `missed: "run"`, and its third had no id.
+    The save serialised fallback ids `step-1` and `step-3`, wrote
+    `"missed": "run"` only on the second step, and omitted the default
+    `missed` on the first. After the next tick the status was running with
+    `stepsFired: 2/3`; the activity log showed
+    `skipped missed step 1 (step-1, announce at 0m)` and
+    `announced: MISSED-RUN-SHOULD-SHOW`. The default-skip announcement and the
+    minute-30 step did not run. `Saves/Events/state.json` held
+    `"FiredSteps": ["step-1", "late-run"]`.
+  - A temporary manual event `phase2-ids` started with `fired-first` at minute
+    0, `later-second` at minute 30 and `late-run-restart` at minute 31 with
+    `missed: "run"`. After the minute-0 step fired, the shard was stopped with
+    `shutdown.request`; its file was hand-edited to insert `inserted-top` at
+    minute 60 above `fired-first`, and `phase2-ids`'s saved occurrence start
+    was moved back forty minutes to simulate downtime. After restart the status
+    was running with `stepsFired: 3/4`; the log showed
+    `skipped missed step 3 (later-second, announce at 30m)` and
+    `announced: RESTART-RUN-MARKER`. `STABLE-FIRED-MARKER`, `LATER-MARKER` and
+    `INSERTED-MARKER` did not run. The state held
+    `"FiredSteps": ["fired-first", "later-second", "late-run-restart"]`, so the
+    reordered fired step was not replayed.
+  - A temporary legacy document `phase2-legacy` with two steps and no ids was
+    paired with an old-format state entry (`"Fired": [0]`, `"Primed": true`).
+    After restart only `LEGACY-SECOND-MARKER` was announced, the status read
+    `stepsFired: 2/2`, and the next state write changed the entry to
+    `"FiredSteps": ["step-1", "step-2"]` with no `Fired` field.
+  - The two original documents still listed and loaded. `GET
+    /api/events/entry?id=2026-12-09` showed fallback `step-1` in its serialized
+    entry and only its existing collection note; neither original file was
+    saved or changed.
+  - A temporary manual event `phase2-hold` with visit objectives and a
+    minute-1 reward step `ring-step` for 1 x `ringofthecircle` started while
+    `Buffy Staff` stood in the first objective. The run recorded participant
+    `Buffy Staff`; the headless client then signed out. The reward step fired
+    with the participant offline and the log read
+    `rewarded 0 participant(s) with 1 x 'ringofthecircle' (1 held for next
+    sign-in)`. `Saves/Events/reward-holds.json` held one row with
+    `StepId: "ring-step"`, `StepIndex: 0`, serial 1658 and the event name.
+  - **Bug found and fixed by the hold check:** the first restart re-fired a
+    reward step by the same `StepId` after moving it from index 0 to index 1,
+    but the hold file gained a second row. The state file writes the occurrence
+    start to whole seconds, while the hold stored fractional seconds, so the
+    occurrence keys did not match. `EventRewardHolds` now truncates the
+    occurrence start to whole seconds before comparing and storing it (old
+    holds are truncated for the comparison too). `dotnet build NexusUO.sln -v
+    q` then succeeded with 0 warnings and 0 errors.
+  - After that rebuild, the same test kept one hold row when `ring-step` fired
+    again at index 1 with the same occurrence. The file still read
+    `StepId: "ring-step"`, `StepIndex: 0`.
+  - The same row was then changed to the legacy shape `StepId: ""`,
+    `StepIndex: 1`, and `ring-step` was re-fired at index 1. The hold file still
+    held one row, so the empty-`StepId` fallback compared the index as
+    intended.
+  - After those checks, `EventActionKinds.ExecuteReward` was changed so the
+    `held` counter rises only when `EventRewardHolds.Hold` returns true. A
+    duplicate refused by `StepId` or by the legacy `StepIndex` is no longer
+    counted in the `held for next sign-in` log line. `dotnet build NexusUO.sln
+    -v q` passed with 0 warnings and 0 errors, and the shard restarted on that
+    build.
+  - **Live duplicate re-fire on the new build, 2026-12-16:** a temporary manual
+    event `phase2-duplog` with visit objectives and a minute-1 reward step
+    `ring-step` for 1 x `ringofthecircle` recorded `Buffy Staff` as a
+    participant, then fired with the player offline. The log read
+    `rewarded 0 participant(s) with 1 x 'ringofthecircle' (1 held for next
+    sign-in)`, and `reward-holds.json` held one row with `StepId: "ring-step"`,
+    `StepIndex: 0` and `HeldUtc: 2026-12-16T10:38:26.195454Z`.
+  - `ring-step` was removed from `FiredSteps` in `Saves/Events/state.json`, the
+    shard was stopped and restarted on the same occurrence, and the step fired
+    again at 10:38:48Z with the player still offline. The new log line read
+    `rewarded 0 participant(s) with 1 x 'ringofthecircle'` with no
+    `(1 held for next sign-in)` suffix, while `reward-holds.json` stayed at one
+    row with the same `HeldUtc`. This confirms the log count now follows the
+    refused duplicate from `EventRewardHolds.Hold`. The temporary event,
+    history snapshot, state, hold file and session were removed afterwards.
+  - `Buffy Staff` signed in with the headless client. The journal showed
+    `Your reward from 'Phase 2 Hold Check' (1 x RingoftheCircle) is in your
+    backpack.`, the player's `packItems` rose from 22 to 23, the event log
+    showed `held reward 'ringofthecircle' (1) given to Buffy Staff on sign-in`,
+    and `reward-holds.json` ended as `Rewards: []`.
+  - All temporary documents, history snapshots, `Saves/Events/state.json`,
+    `Saves/Events/reward-holds.json` and the session were removed afterwards.
+    Audit log lines were left.
+- **Checked in local browser preview, 2026-12-16:** opened
+  `Server/Crucible/Pages/event-engine.html` as a local preview, clicked **New
+  event**, and clicked **Add step**. Both step rows rendered the **If missed**
+  select with `Skip if missed` and `Run if missed`, defaulting to `skip`. The
+  page had no JavaScript syntax errors; its API calls returned 404 because the
+  file was served without the shard.
+- **Not run:** the authenticated `/event-engine` page was not opened against
+  the shard in a browser this time. The full-backpack and bank-box fallback
+  for a held reward was not part of this hold-key check.
+
+2026-12-16, per-player event progress (roadmap phase 3):
+
+- **Changed:** `EventParticipant` now carries `Progress` (one counter per
+  objective), `TurnIns` and `TurnInPoints`. `EventEngine` advances the killer's
+  slay counter, sets a visitor's or quest finisher's counter to 1, and records
+  accepted collector turn-ins through `EventEngine.RecordTurnIn` (replacing
+  `RecordParticipant`). `EventStep` gained reward-only `objective` and
+  `minProgress` fields with validation and canonical serialization.
+  `EventActionKinds.ExecuteReward` filters participants by the chosen
+  objective's personal progress and logs an explicit no-eligible message.
+  `[Events status`, the command box and `/api/events/` responses show
+  per-player progress and turn-ins. The editor adds the two reward fields and
+  shows per-player status lines.
+- **Fixed during the live check:** `EventEngine.OnMobileDeath` no longer rejects
+  a deleted creature. `PrototypeAttachment.Find` reads the attachment from
+  `XmlAttach.MobileAttachments` because `XmlAttach.FindAttachment` refuses a
+  deleted object. Collection drops read the corpse's map and region because the
+  deleted creature has neither. `EventSink.MobileDeath` fires after
+  `Mobile.OnDeath` deletes a non-player mobile, so the old check dropped every
+  slay kill. The headless client's `0xA2` packet length was corrected from 6 to
+  9 bytes so it can log in after a mana update. On review, `0xAF` was also
+  corrected from 11 to 13 bytes: `DeathAnimation` sends two serials and a zero,
+  so the old length left two zero bytes that the client read as an unknown
+  `0x00` packet after a kill.
+- **Build:** `dotnet build NexusUO.sln -v q` succeeded with 0 warnings and
+  0 errors after the changes.
+- **Checked live, 2026-12-16:** against the running shard over HTTPS, signed in
+  as `BuffyStaff` (Seer) with a temporary local session:
+  - Two invalid saves were refused with `ok: false`: a reward step with
+    `objective: 2` on a one-objective event gave `error: step 1 objective must
+    be between 1 and 1.`, and `minProgress: 0` gave `error: step 1 minProgress
+    must be between 1 and 100.` No event file was created.
+  - A temporary manual event `phase3-progress` with two visit objectives
+    (`5450,1100,Trammel` and `1000,1000,Trammel`) and three minute-1 reward
+    steps (`pay-obj1` objective 1 minProgress 1, `pay-obj2` objective 2
+    minProgress 1, `pay-threshold` objective 1 minProgress 2) saved with
+    `objective` and `minProgress` serialized only when non-default. While
+    `Buffy Staff` stood at the first place, the status showed
+    `participants: ["Buffy Staff"]` and `participantProgress` with
+    `progress: [1, 0]`, `turnIns: 0`, `turnInPoints: 0`; `Saves/Events/state.json`
+    held the same per-player list and run-level `Progress: [1, 0]`.
+  - The headless client signed out before minute 1. The three reward steps then
+    logged: `rewarded 0 participant(s) with 1 x 'ringofthecircle' for objective
+    1 (progress 1+) (1 held for next sign-in)`, `no participants reached
+    progress 1 on objective 2, so no 'ringofthecircle' was paid`, and `no
+    participants reached progress 2 on objective 1, so no 'ringofthecircle'
+    was paid`. `Saves/Events/reward-holds.json` held one row for `pay-obj1`
+    and serial 1658.
+  - The event was stopped, the shard was stopped and rebuilt, then restarted.
+    `Events status phase3-progress` through the token command route returned
+    `participants: 1 - Buffy Staff` and `player: Buffy Staff - objectives
+    [1, 0], turn-ins 0 (0 points)`, and the state still held the per-player
+    progress after the restart.
+  - All temporary documents, history snapshots, state, hold file and local
+    cookie file were removed afterwards. The original two event documents
+    stayed in place.
+- **Checked live, 2026-12-16, remaining per-player paths:** against the same
+  running shard, signed in as `BuffyStaff` (Seer) with a temporary local
+  session:
+  - **Slay:** a temporary `phase3-rabbit` definition (base `Rabbit`, 1 HP,
+    frozen) was placed by a gate at `5450,1100,Trammel`. `Buffy Staff` used her
+    Staff Orb to become a player, then the headless client attacked the rabbit.
+    The status showed `outcome: won`, `participants: ["Buffy Staff"]` and
+    `participantProgress` with `progress: [1]`, `turnIns: 0`,
+    `turnInPoints: 0`; `Saves/Events/state.json` held `Progress: [1]` and
+    `Placed: []`; the log held `objective 1/1 1/1: slay 1 x Phase 3 Rabbit`,
+    `objectives complete` and `run finished (won)`. The first headless run
+    exited on an unknown packet `0x00`; the shard had already recorded the kill.
+    After the `0xAF` length fix, a second run passed in 6.0 s with 63 packets
+    and no unknown packet.
+  - **Quest:** a temporary `phase3-quest` document with a `visit` objective at
+    `5450,1100,Trammel` and a `phase3-giver` `PrototypeQuester` were placed by a
+    gate. The headless client opened the quester gump, accepted with button 4,
+    waited for the visit, opened the gump again and completed with button 6.
+    The status showed `outcome: won`, `participants: ["Buffy Staff"]` and
+    `participantProgress` with `progress: [1]`; the log held `objective 1/1
+    met: finish 'Phase 3 Quest'` and `run finished (won)`. `[PrototypeQuest
+    clear phase3-quest` ran, and `[PrototypeQuest state` then said `Buffy Staff
+    has no prototype quest history.`
+  - **Collector turn-in:** a temporary `phase3-collector` event placed a
+    collector at `5450,1100,Trammel` with `ringofthecircle` as a `turnIn` drop,
+    `required: 1` and one reward. The headless client used the collector, waited
+    for the collector gump, and clicked button 100. The status showed
+    `participants: ["Buffy Staff"]` and `participantProgress` with
+    `progress: []`, `turnIns: 1`, `turnInPoints: 1`; `Saves/Events/state.json`
+    held the same counters; `Saves/Events/collections.json` held
+    `phase3-collector` with `TurnedIn: 1` and `Donated: 1`. Deleting the event
+    removed that collection row.
+  - **Old state:** the shard was stopped and `Saves/Events/state.json` was
+    written with one `phase3-oldstate` participant
+    `{ "Serial": 1658, "Name": "Buffy Staff" }` and no `Progress`, `TurnIns`
+    or `TurnInPoints`. After restart the status showed `participants: ["Buffy
+    Staff"]` and `participantProgress` with `progress: [0]`, `turnIns: 0`,
+    `turnInPoints: 0`. The file kept the old shape until the event was stopped;
+    that save rewrote it with `Progress: [0]`, `TurnIns: 0` and
+    `TurnInPoints: 0`.
+  - All temporary documents, events, state, collection rows and local cookie
+    file were removed afterwards. The original two event documents stayed in
+    place.
+- **Reward-farm note, 2026-12-17.** `EventDefinitions.Validate` now adds
+  `note: repeat is greater than 0, so reward steps can be claimed on every
+  repeat.` when `RepeatMinutes > 0` and at least one step is `reward`.
+  `event-engine.html` already renders `issues` from the save response, so the note
+  shows with the other issues. Built: 0 errors, 0 warnings.
+  `GapFixTests.RepeatingEventWithRewardStepGetsANote` passes; no live event was
+  saved with a repeating reward after the change.
+- **Not run:** the authenticated editor page in a browser, and a collection kill
+  drop with a facet or region scope after the death-handler change. The editor
+  fields and status lines were read in code and built, not exercised at run
+  time; the corpse map/region path was built, not exercised.
+
 ## Known gaps and the next step
 
 - **No event to event reference.** Composition does not exist yet (no `run`
   step), so a season container contributes no edges and nothing protects a
   sub-event from being deleted.
-- **No participation record.** `reward` is still a flat gift to everyone online
-  at that minute; an invasion can now be won, but the people who won it are not
-  known, so there is no "only those who fought" and no per-player messaging.
-  The objective counters deliberately hold a number, not a list of players.
+- **Held step rewards do not expire.** A hold waits in
+  `Saves/Events/reward-holds.json` until the player signs in or the event is
+  deleted. A long-offline character keeps a row forever; an expiry would need a
+  policy.
+- **Per-player progress is objective contribution only.** A participant's
+  counters record kills, visits, finished quests and collection turn-ins in
+  this run. There is no accept step, completion flag, cooldown, quest-log
+  entry or per-player reward amount; a `reward` step can filter by one
+  objective's minimum progress but still pays the same item and amount to
+  every eligible participant.
 - **`obtain` and `deliver` stay in the quest framework.** They need an
   inventory receipt and an NPC to hand it to. A slay is counted for any
   player's kill, not only for players who joined the event, and a slay cannot
@@ -1070,13 +1532,18 @@ restart, and the old binary is still the one serving the page.
 - **A gate places one entity.** A group of guardians is still a spawn node. If
   events need their own multi-creature placements, a node owned by the run is a
   better answer than N gate steps.
-- **`reward` can be farmed by repeating documents.** An event that repeats and
-  pays out every occurrence pays every occurrence; the validator does not warn
-  about a `repeatMinutes` document with a `reward` step. It should.
-- **Editing a running document can reindex steps.** Fired indexes are positions;
-  inserting a step above a fired one shifts it. The safe rule today is to edit
-  while idle, or to stop the run first. A step id, or storing fired steps by
-  content hash, would fix it.
+- **`reward` can still be farmed by repeating documents.** An event that repeats
+  and pays out every occurrence still pays every occurrence; `Validate` now adds
+  a `note:` when `repeatMinutes > 0` and a reward step exists, and saving is not
+  blocked. The remaining choice is design: pay once per participant across
+  occurrences, or keep the repeat as an explicit reward farm.
+- **Hand edits during a run are still not guarded.** Web saves and history
+  restores are refused while the run is live, but a direct edit to the file on
+  disk is not. Step ids keep an already-fired step from shifting when steps
+  above it are inserted or reordered; however, changing or removing a step's id
+  makes it look new, and adding a historical step can fire it if its missed
+  rule allows. The five-minute missed grace is global, not configurable per
+  step; the per-step field only chooses skip or run.
 - **Conditions are run-level, not step-level.** A step always runs when its
   minute arrives; there is no "only if players are online" on an individual
   step and no branching, only the run's own objectives deciding whether it was
@@ -1104,9 +1571,10 @@ restart, and the old binary is still the one serving the page.
 - **The collector counts only its own season.** Counts are keyed by event id,
   so two seasons running at once each need their own collector and their own
   tokens; there is no shared wallet.
-- **Turn-ins are not recorded per player in the log.** The ledger holds a
-  number, so which characters are close to a reward, and who earned one, is
-  only visible by asking the collector.
+- **Turn-ins are recorded per player in run state and status, but not in the
+  activity log.** The ledger holds a number, so which characters are close to
+  a reward, and who earned one, is visible in status and state rather than in
+  the log.
 - **The collector must be double-clicked.** It has no context menu entry and no
   proximity greeting, unlike the stock ToT minister.
 - **Times are UTC in the document and local in the editor input**, converted in
@@ -1122,10 +1590,8 @@ restart, and the old binary is still the one serving the page.
 - **The picker's facet list is fixed** to the six playable facets in
   `event-engine.html`; a new map needs that list and the spawn API's `MapNames`
   updated together.
+- **Next step:** decide whether to build full per-player task state (accept,
+  complete, cooldown, quest-log entry) or keep the shared-activity boundary and
+  add the remaining quest themes as Quest Engine objective kinds or compiled
+  scripts.
 
-Next step: participation. Record which players took part in a run (a kill they
-made that advanced an objective, or an arrival that did), persist it with the
-run's state, and let a `reward` step name its audience so the payout goes to
-them instead of to everyone online. That is the other half of the success
-shape, and it is the only thing standing between this system and a usable
-invasion event.

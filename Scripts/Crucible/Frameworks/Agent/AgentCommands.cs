@@ -299,7 +299,7 @@ namespace Server.Crucible.Frameworks.Agent
                 Row(
                     "Events status <id>",
                     AccessLevel.Seer,
-                    "One run: phase, steps fired, outcome, objectives, next start, validation issues.",
+                    "One run: phase, steps fired, outcome, participants, per-player progress, objectives, next start, validation issues.",
                     EventsStatus),
 
                 Row(
@@ -428,11 +428,29 @@ namespace Server.Crucible.Frameworks.Agent
                 lines.Add("outcome: " + status.Outcome);
             }
 
+            lines.Add(
+                status.Participants.Count == 0
+                    ? "participants: none"
+                    : $"participants: {status.Participants.Count} - " +
+                      string.Join(", ", status.Participants));
+
             foreach (EventEngine.EventObjectiveStatus objective in status.Objectives)
             {
                 lines.Add(
                     $"objective: {objective.Progress}/{objective.Amount} " +
                     objective.Name);
+            }
+
+            foreach (EventEngine.EventParticipantStatus participant in status.ParticipantProgress)
+            {
+                string progress = participant.Progress.Count == 0
+                    ? "none"
+                    : string.Join(", ", participant.Progress);
+
+                lines.Add(
+                    $"player: {participant.Name} - objectives [{progress}], " +
+                    $"turn-ins {participant.TurnIns} " +
+                    $"({participant.TurnInPoints} points)");
             }
 
             if (!string.IsNullOrEmpty(status.NextStartUtc))

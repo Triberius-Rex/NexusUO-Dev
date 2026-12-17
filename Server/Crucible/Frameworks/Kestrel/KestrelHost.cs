@@ -38,6 +38,16 @@ namespace Server.Crucible.Frameworks.Kestrel
         private static bool _httpsListening;
         private static bool _redirectHttpToHttps;
 
+        //
+        // Kestrel.WebAccountCreation=True serves the public /register page and
+        // turns off automatic account creation at game login. False closes
+        // /register and leaves the old game-login method in charge.
+        //
+        private static readonly bool WebAccountCreation =
+            Config.Get("Kestrel.WebAccountCreation", true);
+
+        public static bool WebAccountCreationEnabled => WebAccountCreation;
+
         public static bool Running => _running;
 
         [CallPriority(2000)]
@@ -349,12 +359,20 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "login.html";
                     break;
 
+                case "/register":
+                    pageFile = WebAccountCreation ? "register.html" : "notfound.html";
+                    break;
+
                 case "/status":
                     pageFile = "status.html";
                     break;
 
                 case "/my-characters":
                     pageFile = "my-characters.html";
+                    break;
+
+                case "/account":
+                    pageFile = "account.html";
                     break;
 
                 case "/journal":
@@ -449,9 +467,11 @@ namespace Server.Crucible.Frameworks.Kestrel
                 GlobalTokens.Get());
 
             //
-            // Roadmap and Community read their address from Config/Links.cfg.
+            // Website (Links.Roadmap) and Community read their address from Config/Links.cfg.
             //
             html = ApplyConfigurableLinks(html);
+
+            html = ApplyRegistrationLink(html);
 
             html = HideInaccessibleLinks(
                 html,
@@ -722,7 +742,7 @@ namespace Server.Crucible.Frameworks.Kestrel
             RegexOptions.Compiled);
 
         //
-        // Roadmap and Community have no page here: they point wherever
+        // Website (Links.Roadmap) and Community have no page here: they point wherever
         // the shard owner keeps them, and the address comes from
         // Config/Links.cfg. Each anchor names the key that supplies its
         // href, so the sidebar stays one block on every page and an unset
@@ -899,6 +919,31 @@ namespace Server.Crucible.Frameworks.Kestrel
                 bar);
         }
 
+        private static readonly Regex RegistrationLinkPattern = new Regex(
+            "<p\\b[^>]*\\bdata-registration-link\\b[^>]*>.*?</p>",
+            RegexOptions.IgnoreCase |
+            RegexOptions.Singleline |
+            RegexOptions.Compiled);
+
+        //
+        // The Create an account link on the sign in page is removed when the
+        // WebUX registration switch is off, so the page does not offer a dead
+        // route.
+        //
+        private static string ApplyRegistrationLink(string html)
+        {
+            if (WebAccountCreation ||
+                string.IsNullOrEmpty(html) ||
+                html.IndexOf(
+                    "data-registration-link",
+                    StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return html;
+            }
+
+            return RegistrationLinkPattern.Replace(html, string.Empty);
+        }
+
         private static bool IsPublic(string path)
         {
             switch (path)
@@ -907,6 +952,14 @@ namespace Server.Crucible.Frameworks.Kestrel
                 case "/signin":
                 case "/favicon.ico":
                     return true;
+
+                case "/register":
+                    //
+                    // The registration page is for visitors with no account.
+                    // It is public only while the switch is on; when it is
+                    // off it is treated like any other protected page.
+                    //
+                    return WebAccountCreation;
             }
 
             //

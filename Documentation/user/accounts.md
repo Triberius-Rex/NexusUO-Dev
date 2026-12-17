@@ -13,6 +13,23 @@ form and forgets the old one.
 
 Your account name and password are the same on the web panel as in the game.
 
+## Creating an account
+
+With the default settings, the game client does not make an account for an
+unknown name. To create one, open the web panel's sign-in page and select
+**Create an account**, or open `/register`. Choose an account name and a
+password of at least **8 characters**, type the password twice, and select
+**Create Account**. You are signed in to the web panel after the account is
+made, and the same name and password work in the game client.
+
+An operator can turn this off with `Kestrel.WebAccountCreation=False` in
+`Config/Kestrel.cfg`. Then `/register` is off and the game client creates an
+account on first sign in again, as it did before.
+
+The account name may not contain spaces or any of `< > : " / \ | ? *`, and it
+may not end with a dot. The `AccountsPerIp` setting in `Config/Accounts.cfg`
+limits how many accounts one address may create.
+
 ## If a sign in stops working
 
 The change was made with a way back. If nobody can sign in after an update:
@@ -27,12 +44,21 @@ once under the new setting is already rewritten and keeps working either way.
 
 ## Changing a password
 
+- On the web panel, open **Account** in the sidebar under **Session**. Enter your
+  current password, then the new password twice, and select **Change Password**.
+  The new password must be at least **8 characters**. Changing the password
+  signs out every web panel session for the account and disconnects the account
+  from the game client. Sign in again with the new password on every device.
 - The `[password` command lets a player change their own password. It is off in a
   fresh install. To turn it on, set `PasswordCommandEnabled=True` in
   `Config/Accounts.cfg` and restart.
 - The command takes the new password twice: `[password newpass newpass`. Your
   connection must come from the same IP range as the one that created the
   account.
+- A new password must be at least **8 characters**. Shorter ones are refused
+  when a player changes a password, when staff add an account or set a password,
+  when an account is created on the web panel, and in the server console and
+  Remote Admin tools.
 - A staff member can set an account's password from the admin gump.
 - There is no password reset by email. A forgotten password is replaced by
   staff.
@@ -56,9 +82,12 @@ Both values live in `Config/Accounts.cfg`: `LoginFailureLimit` (5) and
 
 - The shard reads the first 256 characters of a password. Anything past that is
   ignored, so make sure the first 256 characters are the part you will type.
-- There is no minimum length and no rule about letters and numbers. Nothing stops
-  a weak password, so choose a long one.
+- New passwords need at least 8 characters, but there is no rule about letters,
+  numbers or symbols. An account created before this rule keeps working with a
+  shorter password until someone changes it, so choose a long one.
 - The web panel and the game share one account, so a password used here should not
   be the one you use on another site.
+- Changing the password disconnects a character that is in the game. Save or
+  finish what you are doing before you change it.
 
 Need the internals? See [../Engineering/accounts.md](../Engineering/accounts.md).

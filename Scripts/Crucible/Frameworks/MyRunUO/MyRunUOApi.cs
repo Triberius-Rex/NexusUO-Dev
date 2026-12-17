@@ -7,12 +7,13 @@ using Microsoft.AspNetCore.Http;
 
 using Server.Accounting;
 using Server.Crucible.Kestrel;
+using Server.Guilds;
 using Server.Mobiles;
 
 namespace Server.Crucible.Frameworks.MyRunUO
 {
     //
-    // /api/myrunuo/* - the profile data behind the My Characters page.
+    // /api/myrunuo/* - the profile data behind the My NexusUO page.
     //
     // Signed in only: the host already refuses a request without a session,
     // and every route here works from that session's account. There is no
@@ -26,6 +27,7 @@ namespace Server.Crucible.Frameworks.MyRunUO
     //   me        - every character on the caller's account
     //   directory - characters other players may see, filtered by ?q=
     //   character - one character by ?serial=, own or listed
+    //   paperdoll - the client paper doll art for one character, own or listed
     //
     public sealed class MyRunUOApi : IKestrelApi
     {
@@ -89,7 +91,11 @@ namespace Server.Crucible.Frameworks.MyRunUO
                     return;
 
                 case "character":
-                    await WriteJson(context, await One(context, session));
+                    await Character(context, session);
+                    return;
+
+                case "paperdoll":
+                    await PaperDoll(context, session);
                     return;
 
                 default:
@@ -138,81 +144,229 @@ namespace Server.Crucible.Frameworks.MyRunUO
         private static async Task<object> Directory(HttpContext context, WebSession session)
         {
             string query = context.Request.Query["q"];
+            int page = ReadPage(context.Request.Query["page"]);
 
-            List<CharacterProfile> characters = await GameThread.Run(
+            DirectorySlice slice = await GameThread.Run(
                 () =>
                 {
                     var list = new List<CharacterProfile>();
+                    var guilds = new Dictionary<int, Guild>();
 
                     foreach (Mobile mobile in World.Mobiles.Values)
                     {
                         if (mobile is PlayerMobile player &&
                             CharacterProfiles.Listed(player) &&
-                            Matches(player.Name, query))
+                            CharacterProfiles.Matches(
+                                player.Name,
+                                player.Guild?.Name,
+                                player.Guild?.Abbreviation,
+                                query))
                         {
                             list.Add(CharacterProfiles.Build(player, false));
+
+                            if (player.Guild is Guild guild &&
+                                !guild.Disbanded &&
+                                CharacterProfiles.GuildMatches(
+                                    guild.Name,
+                                    guild.Abbreviation,
+                                    query))
+                            {
+                                guilds[guild.Id] = guild;
+                            }
                         }
                     }
 
                     SortByStrength(list);
 
-                    if (list.Count > CharacterProfiles.DirectoryLimit)
+                    var summaries = new List<GuildProfile>(guilds.Count);
+
+                    foreach (Guild guild in guilds.Values)
                     {
-                        list.RemoveRange(
-                            CharacterProfiles.DirectoryLimit,
-                            list.Count - CharacterProfiles.DirectoryLimit);
+                        summaries.Add(
+                            new GuildProfile
+                            {
+                                Name = guild.Name,
+                                Abbreviation = guild.Abbreviation,
+                                Website = CharacterProfiles.SafeWebsite(guild.Website)
+                            });
                     }
 
-                    return list;
+                    summaries.Sort(
+                        (left, right) => string.Compare(
+                            left.Name,
+                            right.Name,
+                            StringComparison.OrdinalIgnoreCase));
+
+                    int total = list.Count;
+                    long skip = (long)(page - 1) * CharacterProfiles.DirectoryLimit;
+                    var characters = new List<CharacterProfile>();
+
+                    if (skip < total)
+                    {
+                        int start = (int)skip;
+                        int count = Math.Min(
+                            CharacterProfiles.DirectoryLimit,
+                            total - start);
+
+                        characters.AddRange(list.GetRange(start, count));
+                    }
+
+                    return new DirectorySlice
+                    {
+                        Guilds = summaries,
+                        Characters = characters,
+                        Total = total
+                    };
                 });
 
             return new
             {
                 ok = true,
                 query = query ?? string.Empty,
-                characters
+                page,
+                pageSize = CharacterProfiles.DirectoryLimit,
+                total = slice.Total,
+                hasMore = (long)page * CharacterProfiles.DirectoryLimit < slice.Total,
+                guilds = slice.Guilds,
+                characters = slice.Characters
             };
         }
 
-        private static async Task<object> One(HttpContext context, WebSession session)
+        private static int ReadPage(string raw)
         {
-            string raw = context.Request.Query["serial"];
-
-            if (!int.TryParse(raw, out int serial))
+            if (!int.TryParse(raw, out int page) || page < 1)
             {
-                return new { ok = false, error = "A serial is required." };
+                return 1;
             }
+
+            return page;
+        }
+
+        private static async Task Character(HttpContext context, WebSession session)
+        {
+            if (!int.TryParse(context.Request.Query["serial"], out int serial))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "A serial is required." },
+                    400);
+
+                return;
+            }
+
+            bool own = false;
 
             CharacterProfile profile = await GameThread.Run(
                 () =>
                 {
-                    Mobile mobile = World.FindMobile(serial);
+                    PlayerMobile player = FindAccessiblePlayer(
+                        serial,
+                        session.Username,
+                        out own);
 
-                    if (!(mobile is PlayerMobile player) || player.Deleted)
-                    {
-                        return null;
-                    }
-
-                    bool own = Owns(player, session.Username);
-
-                    if (!own && !CharacterProfiles.Listed(player))
-                    {
-                        return null;
-                    }
-
-                    return CharacterProfiles.Build(player, own);
+                    return player == null
+                        ? null
+                        : CharacterProfiles.Build(player, own);
                 });
 
             if (profile == null)
             {
-                return new
-                {
-                    ok = false,
-                    error = "No such character, or its owner hid it from the directory."
-                };
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "No such character, or its owner hid it from the directory."
+                    },
+                    404);
+
+                return;
             }
 
-            return new { ok = true, character = profile };
+            await WriteJson(context, new { ok = true, character = profile });
+        }
+
+        private static async Task PaperDoll(HttpContext context, WebSession session)
+        {
+            if (!int.TryParse(context.Request.Query["serial"], out int serial))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "A serial is required." },
+                    400);
+
+                return;
+            }
+
+            PaperDollSnapshot snapshot = await GameThread.Run(
+                () =>
+                {
+                    PlayerMobile player = FindAccessiblePlayer(
+                        serial,
+                        session.Username,
+                        out _);
+
+                    return player == null
+                        ? null
+                        : PaperDollRenderer.Capture(player);
+                });
+
+            if (snapshot == null)
+            {
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "No such character, or its owner hid it from the directory."
+                    },
+                    404);
+
+                return;
+            }
+
+            byte[] png = await Task.Run(
+                () => PaperDollRenderer.RenderPng(snapshot));
+
+            if (png == null || png.Length == 0)
+            {
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "The paper doll art is unavailable on this shard."
+                    },
+                    503);
+
+                return;
+            }
+
+            context.Response.StatusCode = 200;
+            context.Response.ContentType = "image/png";
+            context.Response.ContentLength = png.Length;
+            context.Response.Headers["Cache-Control"] = "no-store";
+
+            await context.Response.Body.WriteAsync(png, 0, png.Length);
+        }
+
+        private static PlayerMobile FindAccessiblePlayer(
+            int serial,
+            string username,
+            out bool own)
+        {
+            own = false;
+
+            Mobile mobile = World.FindMobile(serial);
+
+            if (!(mobile is PlayerMobile player) || player.Deleted)
+            {
+                return null;
+            }
+
+            own = Owns(player, username);
+
+            return own || CharacterProfiles.Listed(player) ? player : null;
         }
 
         private static bool Owns(Mobile mobile, string username)
@@ -222,17 +376,6 @@ namespace Server.Crucible.Frameworks.MyRunUO
                        account.Username,
                        username,
                        StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool Matches(string name, string query)
-        {
-            if (string.IsNullOrWhiteSpace(query))
-            {
-                return true;
-            }
-
-            return name != null &&
-                   name.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         //
@@ -291,6 +434,15 @@ namespace Server.Crucible.Frameworks.MyRunUO
 
             await context.Response.WriteAsync(
                 JsonSerializer.Serialize(value, SerializerOptions));
+        }
+
+        private sealed class DirectorySlice
+        {
+            public List<GuildProfile> Guilds { get; set; }
+
+            public List<CharacterProfile> Characters { get; set; }
+
+            public int Total { get; set; }
         }
     }
 }

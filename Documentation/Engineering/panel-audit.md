@@ -11,7 +11,10 @@ the process:
   own gap;
 - a config save, added on 2026-12-14, which rewrote a `Config/*.cfg` file and
   answered;
-- a kept backup or a queued restore, added the same day.
+- a kept backup or a queued restore, added the same day;
+- an account creation, added on 2026-12-17, from the public Create Account page;
+- a password change, added on 2026-12-17, which changes the account password
+  through the Account page.
 
 `ContentAudit` covers a definition, a quest, an event and the tribe file. Nothing
 covered the rest of the panel, so "who changed that" was a question with no
@@ -22,7 +25,7 @@ answer after a restart.
 | File | Owns |
 | --- | --- |
 | `Server/Crucible/Core/PanelAudit.cs` | `Record`, the field list, the cleaning, the append |
-| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | A successful sign-in, a refused one and a throttled one |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | A successful sign-in, a refused one, a throttled one, an account creation (`/api/auth/register`) and a password change (`ok` or `refused`) |
 | `Scripts/Crucible/Frameworks/Agent/CommandBoxApi.cs` | One line per `/api/console/run` |
 | `Scripts/Crucible/Frameworks/Configuration/ConfigApi.cs` | One line per `/api/config/save` |
 | `Scripts/Crucible/Frameworks/Kestrel/BackupApi.cs` | One line per keep and per queued restore |
@@ -99,6 +102,13 @@ is not a reason to refuse the change.
 - **Not seen:** a line from `/api/console/run`, `/api/config/save`,
   `/api/backups/keep` or `/api/backups/restore`. All four need a signed-in
   account, and the sign-in needs a game password.
+- **A password change, seen 2026-12-17** on the running shard: the Account page
+  route wrote `{"at":"2026-12-17T07:31:09Z","actor":"HeadlessPlayer","from":"127.0.0.1","method":"POST","path":"/api/auth/password","outcome":"refused","summary":"Current password is incorrect."}`
+  and, after a valid change on the earlier build, `"outcome":"ok","summary":"changed account password"`.
+  The password itself is not in either line. The 2026-12-17 later build adds the
+  session counts to that summary (`changed account password; signed out N web
+  session(s) and kicked N game session(s)`) and records `/api/auth/register` as
+  `ok` or `refused`; those new rows were not read back from the file for this pass.
 - **Not seen:** a `failed` outcome, which needs the disk to refuse a write.
 
 ## Known gaps and next step

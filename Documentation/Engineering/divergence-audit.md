@@ -1,14 +1,14 @@
 # Divergence audit
 
-*Last measured 2026-12-14 on the tree at `3263f1e`. The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-17 on the working tree at `ac247c6` (56 commits, 140 uncommitted paths included). The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
 ## Purpose and the problem it solves
 
-The README says the engine is "16 C# files against upstream, +879/−40, plus a new
-168-line throttle, 0.26 %". The licence page
-says about 6,376 files carry no header. Both statements are measurements, and both are easy to
+The README says "**19 C# files in `Server/` differ from upstream** — fifteen modified,
++905/−40, and four new, 1,607 lines ... 0.31 %". The licence page
+says about 6,403 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
 
@@ -54,9 +54,9 @@ stands.
 Since the import, upstream has taken two commits that touch one file
 (`Scripts/Services/Pathing/Movement.cs`, one character), so in the 2026-12-10 pass every
 difference was ours and none of it was upstream drift. The 2026-12-11 pass found `master` still at
-`7827f45` (2026-12-06), and the 2026-12-12 and 2026-12-13 passes found the same commit in a fresh
-clone, so that was true again. Check it again before quoting a number: if upstream has moved, the
-new pass must say so.
+`7827f45` (2026-12-06), and every fresh clone since, including the 2026-12-14 and 2026-12-17
+passes, found the same commit, so that was true again. Check it again before quoting a number: if
+upstream has moved, the new pass must say so.
 
 ## How it is counted
 
@@ -124,7 +124,7 @@ git diff --numstat edebd10 -- Server/ ':(exclude)Server/Crucible'   # engine cor
 git diff --numstat edebd10 -- Scripts/                   # script layer, Crucible included
 git diff --name-only edebd10 | grep -c '\.cs$'           # .cs touched against the import
 git diff --numstat edebd10 | awk -F'\t' '$1!="-" {n++; a+=$1; d+=$2} END {print n, a, d}'
-awk 'END {print NR}' Spawns/AccurateSpawn.xml            # 261,018
+awk 'END {print NR}' Spawns/AccurateSpawn.xml            # 261,017
 ```
 
 Two traps in that list:
@@ -196,7 +196,7 @@ the same machine.
   and the documentation when the first pass was written.
 - **Hashes instead of a byte compare.** A hash says whether two files differ; it does not say by
   how much, and the per-area line tables need the size of the change.
-- **Counting files only.** `Spawns/AccurateSpawn.xml` is one file and 261,018 lines; a file count
+- **Counting files only.** `Spawns/AccurateSpawn.xml` is one file and 261,017 lines; a file count
   would call it noise.
 - **Counting lines with `wc -l` on Windows.** Line endings differ between checkouts; counting LF
   bytes in the file is stable and needs no text decoding.
@@ -205,24 +205,26 @@ the same machine.
 
 ## Verification status
 
-**Current, measured 2026-12-14.** These are the only figures on this page that describe the tree
+**Current, measured 2026-12-17.** These are the only figures on this page that describe the tree
 today, and the only ones `README.md` quotes. Every dated record below them is history.
 
-- **Upstream baseline:** `7827f45` (2026-12-06), from a fresh fetch made that day: 6,436 paths,
+- **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made 2026-12-17: 6,436 paths,
   6,097 `.cs`. It has not moved since the November import, so every difference is ours.
-- **Our tree:** `3263f1e`, 50 commits, clean: 6,879 paths, 6,420 `.cs`.
-- **Paths that differ:** 581 = 9.0 % — 463 new, 98 modified, 20 removed. 6,318 identical.
-- **`.cs` that differ:** 410 of 6,420 = 6.4 % (326 new, 81 modified, 3 removed).
-- **Engine core:** **16 `.cs`** — fifteen modified at **+879/−40**, plus `LoginThrottle.cs`
-  (168 lines, new) — and `Server.csproj` (+11/−3) with it: 17 paths, **0.26 %** of upstream's
-  `.cs`. `Server/Main.cs` is +462/−22 of the churn, `Server/EventSink.cs` +105/−4 for the event
-  hooks and `Server/Network/Compression.cs` +157 for the Huffman decoder.
-- **Lines in new files:** 414,851, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
-  alone is 261,017 (62.9 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
+- **Our tree:** `ac247c6`, 56 commits, with the working tree included (140 uncommitted paths): 6,916
+  paths, 6,440 `.cs`.
+- **Paths that differ:** 622 = 9.7 % — 500 new, 102 modified, 20 removed. 6,314 identical.
+- **`.cs` that differ:** 434 of 6,440 = 6.7 % (346 new, 85 modified, 3 removed).
+- **Engine core:** **19 `.cs`** — fifteen modified at **+905/−40**, plus four new files
+  (`LoginThrottle.cs` 168, `ConfigEditor.cs` 557, `BackupStore.cs` 561, `WorldLock.cs` 321; 1,607
+  lines) — and `Server.csproj` (+11/−3) with it: 20 paths, **0.31 %** of upstream's `.cs`.
+  `Server/Main.cs` is +488/−22 of the churn, `Server/EventSink.cs` +105/−4 for the event hooks and
+  `Server/Network/Compression.cs` +157 for the Huffman decoder.
+- **Lines in new files:** 434,910, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
+  alone is 261,017 (60.0 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
   `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200, and it is tracked on purpose:
   `Scripts.csproj` references it and `Web/SpawnMapRenderer.cs` draws the spawn-manager map with
   it. The rest is code, pages and documentation.
-- **Outside those trees:** 84 new `.cs` beyond Crucible, factions and tests; 66 modified `.cs`
+- **Outside those trees:** 90 new `.cs` beyond Crucible, factions and tests; 70 modified `.cs`
   outside `Server/`.
 - **The 20 removed paths, named.** Every one is accounted for, and no product code was lost:
   - eight vendor `.dll` files: `zlibwapi32.dll`, `zlibwapi64.dll`, the root
@@ -239,12 +241,18 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   The three removed `.cs` are `Application/TrueUO.cs` and those two gump files. `Bounds.bin` is
   absent on this machine too, so boot prints `Warning: Data/Binary/Bounds.bin does not exist`
   (line 225 of the 2026-12-14 boot log) and every tile bound stays empty until `[GenBounds` runs.
-- **What moved since the 2026-12-13 pass:** two commits, 66 paths, +11,591/−130 — 38 new and 28
-  modified. The new work is `Headless/` (17 files, 5,284 lines), the spawn engine's scheduling
-  (`SpawnSchedule.cs` 577 lines, `JsonSpawnerScheduleGump.cs` 403, and 393 lines in
-  `Server/Crucible/Pages/spawn-manager.html`), seven camps, eleven IDOC housing files, five
-  commands, `Scripts/Misc/BackupRetention.cs`, and `Server/Network/Compression.cs` (+157, the
-  Huffman decoder), which is what took the engine from 15 to 16 `.cs`.
+- **What moved since the 2026-12-14 pass:** six commits to `ac247c6` plus the current working
+  tree — 41 paths added to the difference count: 37 new paths, 4 that moved from identical to
+  modified, and no new removals. The new work is the config editor, backup store and world lock
+  (`Server/ConfigEditor.cs`, `BackupStore.cs`, `WorldLock.cs` and their tests), the session store
+  and panel audit, the Wanda framework, page and `Wanda.zip`, six engineering documents and four
+  user pages, `cuo-probe/`, and an uncommitted layer for account registration and password change,
+  MyRunUO paperdolls, event reward holds, headless scenarios and daily play-time/gap tests. The
+  engine went from 16 to 19 `.cs`: three new files plus +26 lines of churn (`Server/Main.cs`
+  gained the systemd restart guard). New `.cs` outside Crucible, factions and tests rose 84 → 90
+  and modified `.cs` outside `Server/` rose 66 → 70. A later same-day README snapshot at
+  `73f5699` already recorded 598 paths, 420 `.cs` and 19 engine `.cs` at +894/−40; this pass
+  supersedes it.
 - **What moved at the 2026-12-13 pass:** 31 paths — 23 new and 8 that moved from identical to
   modified. The new work is the condemned-housing system (16 files: `Config/Idoc.cfg`, `Condemn.cs`,
   `IdocStage.cs`, ten files under `Scripts/Multis/Houses/Idoc/`, two documentation pages and one
@@ -254,7 +262,7 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   `DynamicDecay.cs`, and the backup retention changes `Scripts/Misc/AutoSave.cs`; `git diff --stat`
   names the rest of the eight.
 
-### Why the engine count reads 13, 14, 15 or 16 in older records
+### Why the engine count reads 13, 14, 15, 16 or 19 in older records
 
 One number was asked of three different measurements, so the history cannot be lined up without
 saying which is which:
@@ -264,22 +272,31 @@ saying which is which:
   deleted paths together, against the import commit.
 - **Thirteen modified plus the throttle (a 2026-12-11 re-check).** The same import diff read as
   14 `.cs`: thirteen modified, +667/−29, and the new `LoginThrottle.cs`.
-- **Fourteen modified plus the throttle (2026-12-12 and 2026-12-13, current).** The byte compare
+- **Fourteen modified plus the throttle (2026-12-12 and 2026-12-13).** The byte compare
   against upstream, where a path counts only if its bytes differ. Its 14th file is
   `Server/Timer/Timer.TimerWheel.cs`, one line each way, which the earlier re-check found
   identical: 14 modified `.cs`, 15 `.cs` with `LoginThrottle.cs`, 16 paths with `Server.csproj`.
   The churn rose from +680 to +722 between those two passes, because `Server/EventSink.cs` gained
   the damage and melee events and `Server/Mobile.cs` raises them.
-- **Fifteen modified plus the throttle (2026-12-14, current).** The newest modified file is
+- **Fifteen modified plus the throttle (2026-12-14).** The newest modified file is
   `Server/Network/Compression.cs`, +157/−0: the decode half of the Huffman table, written so the
   headless client can read our own packets. That makes 16 `.cs`, +879/−40, and 17 paths with
   `Server.csproj`, at 0.26 %.
+- **Fifteen modified plus four new files (2026-12-17, current).** The byte compare against upstream
+  counts 15 modified `.cs` at +905/−40, plus `LoginThrottle.cs` (168), `ConfigEditor.cs` (557),
+  `BackupStore.cs` (561) and `WorldLock.cs` (321) = 19 `.cs`, 1,607 new lines, and 20 paths with
+  `Server.csproj`, at 0.31 %. A README snapshot at `73f5699` on 2026-12-14 had 19 `.cs` at
+  +894/−40; the extra +11 lines are the uncommitted systemd guard in `Server/Main.cs`.
 
 Only the current block above describes today. The records that follow are kept as measured, and
 none of their engine figures is a measurement of the tree as it stands.
 
 ### Past passes
 
+- **2026-12-14, later README snapshot at `73f5699` (not recorded here at the time):** 598 paths
+  differ (480 new, 98 modified, 20 removed), 6,318 identical, 420 `.cs` differing; engine 19 `.cs`
+  (15 modified at +894/−40 plus four new, 1,607 lines), 20 paths, 0.31 %. Our tree: 6,896 files,
+  6,430 `.cs`. New files: 419,748 lines, of which `Spawns/AccurateSpawn.xml` is 261,017 (62.2 %).
 - **2026-12-14, upstream.** The clone was still `7827f45`. 581 paths differ (463 new, 98 modified,
   20 removed), 6,318 identical, 410 `.cs` differing; engine 15 modified at +879/−40 plus the
   throttle, 17 paths, 0.26 %. Our tree: `3263f1e`, 6,879 files, 6,420 `.cs`. New files: 414,851
@@ -313,7 +330,7 @@ none of their engine figures is a measurement of the tree as it stands.
 - **What moved since 2026-12-10.** Paths that differ went 472 → 486, new 366 → 377, modified
   86 → 89, identical 6,330 → 6,327; `.cs` differing 335 → 342. The engine went from 14 files at
   +412/−26 to the 15 paths that pass reported at +678/−38 (its `.cs` half does not reproduce, see
-  "Why the engine count reads 13, 14 or 15"): the two "Core Thread Usage Optimizations" commits
+  "Why the engine count reads 13, 14, 15, 16 or 19"): the two "Core Thread Usage Optimizations" commits
   added +261/−10 to `Server/Main.cs` and +5/−2 to `Server/Network/Packets.cs`, and the fifteenth
   path is `Server/Timer/Timer.TimerWheel.cs` (one line).
 - **The old engine churn figures do not reproduce.** Re-measuring `e6a8145` file by file gives

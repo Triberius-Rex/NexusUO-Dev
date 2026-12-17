@@ -1004,7 +1004,13 @@ namespace Server.Crucible.Frameworks.Quests
                 }
                 else if (parsed != null)
                 {
-                    errors.AddRange(QuestDefinitions.Validate(parsed));
+                    foreach (string issue in QuestDefinitions.Validate(parsed))
+                    {
+                        if (!QuestDefinitions.IsWarning(issue))
+                        {
+                            errors.Add(issue);
+                        }
+                    }
                 }
             }
 

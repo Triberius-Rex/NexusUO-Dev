@@ -123,8 +123,11 @@ and the process exited anyway: `AutoRestart`, `[Restart` and the console's
 `restart` left the shard down on Linux while working on Windows. `Core.StartSelf()`
 now starts `Environment.ProcessPath` - the apphost, or `dotnet` with the
 assembly as its first argument - with `Core.BaseDirectory` as the working
-directory and the flags the shard was started with. `auto-restart.md` has the
-table, the decisions and the verification.
+directory and the flags the shard was started with. `Core.Kill(true)` also
+skips `StartSelf()` when `INVOCATION_ID` is set, so under a `systemd` unit with
+`Restart=always` the exit lets systemd restart the service instead of spawning
+a second child. `auto-restart.md` has the table, the decisions and the
+verification.
 
 ## Verification status
 
@@ -215,9 +218,9 @@ table, the decisions and the verification.
   `map-rendering.md` §History). So "no Linux host has ever run this code" is
   wrong, and an earlier version of this section said it.
 - **What is still unverified** is the portability work in section 1 as it stands
-  today: the POSIX signal handlers, the native library resolver, the GDI+
-  fallbacks and the stdin guards have been built and published for `linux-x64`,
-  not observed. This machine has no Linux host, so the radar path
+  today: the POSIX signal handlers, the GDI+ fallbacks and the stdin guards have
+  been built and published for `linux-x64`, not observed. The native library
+  resolver and the `libz` path did work on ARM64 (above). This machine has no Linux host, so the radar path
   (`NEXUSUO_MAP_RENDERER=radar`) was confirmed on Windows instead. It is the code
   Linux takes by default, which is why the colour fix carries over — an argument
   from the code path, not a run.

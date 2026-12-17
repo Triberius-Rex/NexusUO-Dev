@@ -643,7 +643,7 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   same `NullReferenceException` from `IdocBarrelRules.HasLootRoom`, which called
   `m.Backpack.CheckHold(m, null, false, true, LootItems, LootStones)`.
   `Container.CheckHold` adds the item's own count and weight
-  (`item.TotalItems`, `Server/Items/Container.cs:250`), so a null item threw. That
+  (`item.TotalItems`, `Server/Items/Container.cs:251`), so a null item threw. That
   block runs only below `Counselor` (`if (!m.IsStaff())`), so the `Seer` test
   account never reached it and the first real player's punch stopped the shard.
   `HasLootRoom` now compares `MaxItems` and `MaxWeight` with `TotalItems` and

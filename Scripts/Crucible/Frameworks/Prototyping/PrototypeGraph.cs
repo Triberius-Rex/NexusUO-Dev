@@ -436,6 +436,124 @@ namespace Server.Crucible.Frameworks.Prototyping
             }
         }
 
+        //
+        // Build-pass nodes run once when the creature is built, whether or not
+        // anything is wired to them. If one is also reachable from an event
+        // node, the same node runs again on every event - so stats, loot or
+        // vendor stock can be applied twice. Reported at save time as an
+        // advisory; existing documents are not rejected.
+        //
+        public static List<string> DoubleRunWarnings(JsonElement root)
+        {
+            var warnings = new List<string>();
+
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("nodes", out JsonElement nodes) ||
+                nodes.ValueKind != JsonValueKind.Array)
+            {
+                return warnings;
+            }
+
+            var types = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            var order = new List<string>();
+            var outgoing = new Dictionary<string, List<string>>(
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (JsonElement entry in nodes.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                string id = Str(entry, "id");
+                string type = Str(entry, "type");
+
+                if (id.Length == 0 || type.Length == 0 || types.ContainsKey(id))
+                {
+                    continue;
+                }
+
+                types[id] = type;
+                order.Add(id);
+                outgoing[id] = new List<string>();
+            }
+
+            if (root.TryGetProperty(
+                    "connections",
+                    out JsonElement links) &&
+                links.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement link in links.EnumerateArray())
+                {
+                    if (link.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    string from = PinString(link, "from");
+                    string to = PinString(link, "to");
+
+                    if (from.Length == 0 || to.Length == 0 ||
+                        !types.ContainsKey(from) || !types.ContainsKey(to))
+                    {
+                        continue;
+                    }
+
+                    outgoing[from].Add(to);
+                }
+            }
+
+            var visited = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<string>();
+
+            foreach (string id in order)
+            {
+                if (types[id].StartsWith(
+                        "event.",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    visited.Add(id))
+                {
+                    pending.Enqueue(id);
+                }
+            }
+
+            while (pending.Count > 0)
+            {
+                string current = pending.Dequeue();
+
+                if (!outgoing.TryGetValue(current, out List<string> next))
+                {
+                    continue;
+                }
+
+                foreach (string target in next)
+                {
+                    if (visited.Add(target))
+                    {
+                        pending.Enqueue(target);
+                    }
+                }
+            }
+
+            foreach (string id in order)
+            {
+                if (!visited.Contains(id) || !_declarative.Contains(types[id]))
+                {
+                    continue;
+                }
+
+                warnings.Add(
+                    $"Node '{id}' ({types[id]}) is a build-pass node reached " +
+                    "from an event chain; it runs when the creature is built " +
+                    "and again when the event fires.");
+            }
+
+            return warnings;
+        }
+
         // ============================================================
         //  EVENT PASS
         // ============================================================

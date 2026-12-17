@@ -66,7 +66,8 @@ creature - but a slay objective pointing at a missing definition will never tick
 
 Use **One-time quest** for a step that must happen once. `-1` says almost the same thing but also
 locks a character who merely *quits* the quest, and a mid-chain step that is locked can never be
-retaken, which is how a chain appears to stall at its second step.
+retaken, which is how a chain appears to stall at its second step. Validation shows a warning
+when you use `-1`; it is a note, not a refusal, so the quest still saves.
 
 The lockout is per character, and it survives restarts.
 
@@ -165,6 +166,24 @@ when the only obstacle is an unfinished `Requires` step, and otherwise says "I'm
 
 `[PrototypeQuest state` afterwards shows the completion and its restart time;
 `[PrototypeQuest clear gather-firewood` puts you back to never having done it.
+
+## Quests or events?
+
+Quests and Event Engine documents are different tools. Use a quest when one
+character talks to a giver, accepts a task and gets a reward under a one-time
+or cooldown rule. Use an event for a shared, scheduled activity: announcements,
+spawns, a boss, a turn-in collector, prizes for top donors.
+
+An event cannot do what a quest does for one player. Event goals are counted
+for the whole run, not per player. A reward step pays every player who is
+online at that minute, not only those who took part. Events cannot track a
+quest's accept and completion, and they have no escort, skill training,
+dialogue or puzzle steps. A collection can take listed items at a collector
+for points and prizes, which is the closest event shape to a fetch quest, but
+it has no accept, completion or one-time limit.
+
+The full comparison, with counts from the stock quests, is in
+`../Engineering/quest-themes-and-event-gaps.md`.
 
 ## When something is wrong
 

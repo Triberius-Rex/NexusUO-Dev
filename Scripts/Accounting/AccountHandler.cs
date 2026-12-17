@@ -24,8 +24,18 @@ namespace Server.Misc
     {
         public static PasswordProtection ProtectPasswords = Config.GetEnum("Accounts.ProtectPasswords", PasswordProtection.NewSecureCrypt);
 
+        //
+        // Kestrel.WebAccountCreation=True creates accounts on the WebUX at
+        // /register and turns off automatic creation at game login. False is
+        // the old method: /register is closed and Accounts.AutoCreateAccounts
+        // decides whether a game login creates the account.
+        //
+        public static readonly bool WebAccountCreationEnabled =
+            Config.Get("Kestrel.WebAccountCreation", true);
+
         private static readonly int MaxAccountsPerIP = Config.Get("Accounts.AccountsPerIp", 1);
-        private static readonly bool AutoAccountCreation = Config.Get("Accounts.AutoCreateAccounts", true);
+        private static readonly bool AutoAccountCreation =
+            !WebAccountCreationEnabled && Config.Get("Accounts.AutoCreateAccounts", true);
         private static readonly bool RestrictDeletion = Config.Get("Accounts.RestrictDeletion", !TestCenter.Enabled);
         private static readonly TimeSpan DeleteDelay = Config.Get("Accounts.DeleteDelay", TimeSpan.FromDays(7.0));
 
@@ -50,6 +60,26 @@ namespace Server.Misc
         };
 
         private static readonly bool PasswordCommandEnabled = Config.Get("Accounts.PasswordCommandEnabled", false);
+
+        //
+        // Applied where a person or a staff tool sets a password. Loading and
+        // checking an account is not checked here, so an account created
+        // before the policy still signs in with its short password.
+        //
+        public const int MinimumPasswordLength = 8;
+
+        public static bool IsPasswordLongEnough(string password, out string message)
+        {
+            if (password != null && password.Length >= MinimumPasswordLength)
+            {
+                message = null;
+                return true;
+            }
+
+            message =
+                $"Password must be at least {MinimumPasswordLength} characters.";
+            return false;
+        }
 
         private static readonly char[] m_ForbiddenChars =
         {
@@ -142,6 +172,12 @@ namespace Server.Misc
             if (pass != pass2)
             {
                 from.SendMessage("The passwords do not match.");
+                return;
+            }
+
+            if (!IsPasswordLongEnough(pass, out string passwordMessage))
+            {
+                from.SendMessage(passwordMessage);
                 return;
             }
 
@@ -480,10 +516,87 @@ namespace Server.Misc
             return false;
         }
 
+        //
+        // Creates an account from the WebUX registration form. It runs on the
+        // game thread, like the game login, and applies the same name, password
+        // and per-address limits as CreateAccount so a web account cannot
+        // bypass them.
+        //
+        public static Account RegisterAccount(string username, string password, IPAddress address, out string error)
+        {
+            error = null;
+
+            if (String.IsNullOrEmpty(username))
+            {
+                error = "Account name is required.";
+                return null;
+            }
+
+            if (String.IsNullOrEmpty(password))
+            {
+                error = "Password is required.";
+                return null;
+            }
+
+            if (!IsPasswordLongEnough(password, out string passwordMessage))
+            {
+                error = passwordMessage;
+                return null;
+            }
+
+            bool isSafe = !(username.StartsWith(" ") || username.EndsWith(" ") || username.EndsWith("."));
+
+            for (int i = 0; isSafe && i < username.Length; ++i)
+            {
+                isSafe = username[i] >= 0x20 && username[i] < 0x7F && !IsForbiddenChar(username[i]);
+            }
+
+            for (int i = 0; isSafe && i < password.Length; ++i)
+            {
+                isSafe = password[i] >= 0x20 && password[i] < 0x7F;
+            }
+
+            if (!isSafe)
+            {
+                error = "That is not a valid account name or password.";
+                return null;
+            }
+
+            if (Accounts.GetAccount(username) != null)
+            {
+                error = "That account name is already in use.";
+                return null;
+            }
+
+            if (address != null && !CanCreate(address))
+            {
+                error = "This address cannot create another account.";
+                return null;
+            }
+
+            Account account = new Account(username, password);
+
+            if (address != null)
+            {
+                account.LogAccess(address);
+            }
+
+            return account;
+        }
+
         private static Account CreateAccount(NetState state, string un, string pw)
         {
             if (un.Length == 0 || pw.Length == 0)
                 return null;
+
+            if (!IsPasswordLongEnough(pw, out string passwordMessage))
+            {
+                Utility.PushColor(ConsoleColor.Red);
+                Console.WriteLine(
+                    $"Login: {state}: Account '{un}' not created, {passwordMessage}");
+                Utility.PopColor();
+                return null;
+            }
 
             bool isSafe = !(un.StartsWith(" ") || un.EndsWith(" ") || un.EndsWith("."));
 

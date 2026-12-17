@@ -35,6 +35,29 @@ namespace NexusUO.Headless.Scenarios
 
         public string Prompt { get; set; }
 
+        /// <summary>A vendor name fragment, or "*" for the nearest vendor menu.</summary>
+        public string OpenVendor { get; set; }
+
+        public int VendorRange { get; set; } = 12;
+
+        public bool SellWindow { get; set; }
+
+        /// <summary>A vendor good to buy: a name fragment, a graphic (0xF6B), or "*" for the cheapest good.</summary>
+        public string Buy { get; set; }
+
+        /// <summary>How many units Buy asks for. The default is 1.</summary>
+        public int BuyAmount { get; set; } = 1;
+
+        /// <summary>An item the vendor wants: a name fragment, a graphic (0xF6B), or "*" for the first wanted line.</summary>
+        public string Sell { get; set; }
+
+        /// <summary>How many units Sell offers. The default is 1.</summary>
+        public int SellAmount { get; set; } = 1;
+
+        public bool UseHouseSign { get; set; }
+
+        public int HouseRange { get; set; } = 5;
+
         public int WaitMs { get; set; }
 
         public string WaitJournal { get; set; }
@@ -63,6 +86,10 @@ namespace NexusUO.Headless.Scenarios
 
         public int ExpectMobileCountRange { get; set; } = 20;
 
+        public int ExpectVendorStock { get; set; }
+
+        public int ExpectVendorWanted { get; set; }
+
         public string Note { get; set; }
 
         public override string ToString()
@@ -80,6 +107,35 @@ namespace NexusUO.Headless.Scenarios
             if (!string.IsNullOrEmpty(Command))
             {
                 return $"command {Command}";
+            }
+
+            if (!string.IsNullOrEmpty(OpenVendor))
+            {
+                return $"open vendor {OpenVendor}";
+            }
+
+            if (SellWindow)
+            {
+                return "open the vendor sell window";
+            }
+
+            if (!string.IsNullOrEmpty(Buy))
+            {
+                return BuyAmount == 1
+                    ? $"buy {Buy} from the vendor"
+                    : $"buy {BuyAmount} of {Buy} from the vendor";
+            }
+
+            if (!string.IsNullOrEmpty(Sell))
+            {
+                return SellAmount == 1
+                    ? $"sell {Sell} to the vendor"
+                    : $"sell {SellAmount} of {Sell} to the vendor";
+            }
+
+            if (UseHouseSign)
+            {
+                return "use the house sign";
             }
 
             if (!string.IsNullOrEmpty(ExpectJournal))
@@ -275,6 +331,49 @@ namespace NexusUO.Headless.Scenarios
                 session.PromptReply(step.Prompt);
             }
 
+            if (!string.IsNullOrEmpty(step.OpenVendor))
+            {
+                if (session.OpenNearbyVendor(step.OpenVendor, step.VendorRange) == 0)
+                {
+                    throw new AssertionFailure(
+                        $"No vendor matching \"{step.OpenVendor}\" within {step.VendorRange} tiles opened a buy window. Journal was:\n{session.World.JournalText(4)}");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(step.Buy))
+            {
+                if (!session.BuyFromVendor(step.Buy, step.BuyAmount, out string buyError))
+                {
+                    throw new AssertionFailure(buyError);
+                }
+            }
+
+            if (step.SellWindow)
+            {
+                if (!session.OpenSellWindow())
+                {
+                    throw new AssertionFailure(
+                        $"The open vendor did not answer with a sell window. Journal was:\n{session.World.JournalText(4)}");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(step.Sell))
+            {
+                if (!session.SellToVendor(step.Sell, step.SellAmount, out string sellError))
+                {
+                    throw new AssertionFailure(sellError);
+                }
+            }
+
+            if (step.UseHouseSign)
+            {
+                if (!session.UseHouseSign(step.HouseRange))
+                {
+                    throw new AssertionFailure(
+                        $"No house sign within {step.HouseRange} tiles opened a house window. Journal was:\n{session.World.JournalText(4)}");
+                }
+            }
+
             if (!string.IsNullOrEmpty(step.WaitJournal))
             {
                 Expect.JournalContains(session, step.WaitJournal);
@@ -330,6 +429,16 @@ namespace NexusUO.Headless.Scenarios
             if (step.ExpectMobileCount > 0)
             {
                 Expect.MobileCount(session, step.ExpectMobileCount, step.ExpectMobileCountRange);
+            }
+
+            if (step.ExpectVendorStock > 0)
+            {
+                Expect.VendorStock(session, step.ExpectVendorStock);
+            }
+
+            if (step.ExpectVendorWanted > 0)
+            {
+                Expect.VendorWanted(session, step.ExpectVendorWanted);
             }
         }
     }

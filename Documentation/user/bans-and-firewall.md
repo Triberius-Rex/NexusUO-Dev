@@ -84,9 +84,10 @@ prints something different, and one prints nothing at all.
 | Client cannot connect, console says `Past IP limit threshold` | too many connections from one address (10 for anyone but `127.0.0.1`) | close other clients, or wait |
 | Client waits, then gets nothing, console stays quiet | repeated bad passwords from your address | wait; the wait is seconds at first, then minutes |
 | Client says the name or password is wrong after a few tries, console says `Too many failed sign-ins; refused for N more minutes` | five failed passwords from your address | wait for the count, or restart the shard |
+| Web panel says `This address is blocked.` | a firewall entry | remove it, as above |
 | Client shows a message that the account is blocked or banned, console says `Banned account '<name>'` | account ban | unban the account |
 
-The two temporary refusals are held in memory. A restart clears them.
+The three temporary refusals are held in memory. A restart clears them.
 
 ## Limits to know
 
@@ -99,9 +100,10 @@ The two temporary refusals are held in memory. A restart clears them.
   reconnect, so the block looks delayed.
 - `[Ban` needs the target to be online. To ban an account that is offline, use
   the admin gump's account page.
-- The web panel does not check `firewall.cfg`. A blocked address can still sign
-  in to the panel; only the account ban and the failed-password wait apply
-  there, and a banned account is told only "Invalid account or password."
+- The web panel now checks `firewall.cfg` too. A blocked address is refused at
+  sign-in with "This address is blocked.", and the attempt is logged in the panel
+  audit without counting as a failed password. A banned account is still told
+  only "Invalid account or password."
 - The firewall has no expiry and no note. If nobody wrote down why an entry is
   there, the only trace is the command log line from the moment it was added.
 

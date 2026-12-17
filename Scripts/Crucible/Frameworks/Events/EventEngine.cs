@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Server.Crucible.Frameworks.Prototyping;
 using Server.Crucible.Frameworks.Quests;
@@ -17,16 +18,15 @@ namespace Server.Crucible.Frameworks.Events
     //
     // The schedule is derived from wall-clock time, not from a chain of
     // timers: an occurrence is [StartUtc + k*period, start + duration),
-    // and every due step whose index has not fired is executed on the next
+    // and every due step whose id has not fired is executed on the next
     // tick. That makes a restart safe — nothing depends on a timer having
     // survived — and it makes the editor's "start now" the same code path
     // with an occurrence start of DateTime.UtcNow.
     //
-    // Fired indexes are persisted in Saves/Events/state.json, so a restart
-    // inside a run does not re-announce what already happened. When the
-    // server was down for most of a run, steps that are already more than
-    // GraceMinutes stale are marked fired without executing: a catch-up
-    // pass should recover the run, not replay an hour of messages.
+    // Fired step ids are persisted in Saves/Events/state.json, so a restart
+    // inside a run does not re-announce what already happened. A due step
+    // more than GraceMinutes late is missed: its Missed rule either skips it
+    // or runs it now.
     //
     public static class EventEngine
     {
@@ -55,6 +55,7 @@ namespace Server.Crucible.Frameworks.Events
             LoadState();
             EventCollectionState.Load();
             EventAwards.Load();
+            EventRewardHolds.Load();
 
             // Kills are the only objective signal the shard pushes rather
             // than one this system polls; arrivals are checked on the tick.
@@ -153,8 +154,7 @@ namespace Server.Crucible.Frameworks.Events
             {
                 OccurrenceStartUtc = now,
                 Manual = true,
-                Finished = false,
-                Primed = false
+                Finished = false
             };
 
             if (force && errors.Count > 0)
@@ -262,7 +262,7 @@ namespace Server.Crucible.Frameworks.Events
 
             if (runtime != null)
             {
-                status.StepsFired = runtime.Fired.Count;
+                status.StepsFired = FiredCount(definition, runtime);
                 status.Outcome = runtime.Outcome ?? string.Empty;
                 status.OccurrenceStartUtc = Format(runtime.OccurrenceStartUtc);
                 status.EndsUtc = Format(
@@ -271,6 +271,25 @@ namespace Server.Crucible.Frameworks.Events
                 status.Manual = runtime.Manual || definition.IsManual;
 
                 EnsureProgress(definition, runtime);
+
+                for (int i = 0; i < runtime.Participants.Count; i++)
+                {
+                    EventParticipant participant = runtime.Participants[i];
+                    string name = string.IsNullOrWhiteSpace(participant.Name)
+                        ? "serial " + participant.Serial.ToString(CultureInfo.InvariantCulture)
+                        : participant.Name;
+
+                    status.Participants.Add(name);
+                    status.ParticipantProgress.Add(
+                        new EventParticipantStatus
+                        {
+                            Serial = participant.Serial,
+                            Name = name,
+                            Progress = new List<int>(participant.Progress),
+                            TurnIns = participant.TurnIns,
+                            TurnInPoints = participant.TurnInPoints
+                        });
+                }
 
                 for (int i = 0; i < definition.Objectives.Count; i++)
                 {
@@ -426,7 +445,6 @@ namespace Server.Crucible.Frameworks.Events
                             OccurrenceStartUtc = occurrence,
                             Manual = false,
                             Finished = true,
-                            Primed = false,
                             Outcome = "invalid"
                         };
 
@@ -448,6 +466,11 @@ namespace Server.Crucible.Frameworks.Events
             if (EventAwards.HasHeld)
             {
                 EventAwards.DeliverPending();
+            }
+
+            if (EventRewardHolds.HasHeld)
+            {
+                EventRewardHolds.DeliverPending();
             }
 
             Prune();
@@ -598,8 +621,7 @@ namespace Server.Crucible.Frameworks.Events
                 {
                     OccurrenceStartUtc = occurrence,
                     Manual = manual,
-                    Finished = false,
-                    Primed = false
+                    Finished = false
                 };
 
                 _runtime[definition.Id] = runtime;
@@ -612,39 +634,43 @@ namespace Server.Crucible.Frameworks.Events
 
             double elapsed = (now - occurrence).TotalMinutes;
 
-            bool primed = runtime.Primed;
-            runtime.Primed = true;
-
             var context = new EventActionContext
             {
                 EventId = definition.Id,
-                Placed = runtime.Placed
+                OccurrenceStartUtc = runtime.OccurrenceStartUtc,
+                Placed = runtime.Placed,
+                Participants = runtime.Participants
             };
 
             for (int i = 0; i < definition.Steps.Count; i++)
             {
-                if (runtime.Fired.Contains(i))
+                EventStep step = definition.Steps[i];
+
+                if (IsFired(runtime, step))
                 {
                     continue;
                 }
-
-                EventStep step = definition.Steps[i];
 
                 if (step.AtMinutes > elapsed)
                 {
                     continue;
                 }
 
-                if (!primed && elapsed - step.AtMinutes > GraceMinutes)
+                if (elapsed - step.AtMinutes > GraceMinutes &&
+                    !string.Equals(
+                        step.Missed,
+                        "run",
+                        StringComparison.OrdinalIgnoreCase))
                 {
-                    runtime.Fired.Add(i);
+                    runtime.Fired.Add(step.Id);
 
                     Note(
                         definition.Id,
-                        $"skipped stale step {i + 1} " +
-                        $"({step.Kind} at {step.AtMinutes}m)",
+                        $"skipped missed step {i + 1} ({step.Id}, " +
+                        $"{step.Kind} at {step.AtMinutes}m)",
                         false);
 
+                    SaveState();
                     continue;
                 }
 
@@ -652,7 +678,7 @@ namespace Server.Crucible.Frameworks.Events
 
                 if (kind == null)
                 {
-                    runtime.Fired.Add(i);
+                    runtime.Fired.Add(step.Id);
 
                     Note(
                         definition.Id,
@@ -671,6 +697,36 @@ namespace Server.Crucible.Frameworks.Events
             }
         }
 
+        private static bool IsFired(EventRuntime runtime, EventStep step)
+        {
+            foreach (string id in runtime.Fired)
+            {
+                if (string.Equals(id, step.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static int FiredCount(
+            EventDefinition definition,
+            EventRuntime runtime)
+        {
+            int count = 0;
+
+            foreach (EventStep step in definition.Steps)
+            {
+                if (IsFired(runtime, step))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
         //
         // One place marks a step fired, runs it, logs it and saves, so the
         // timeline and the finale cannot drift apart on any of the four.
@@ -683,7 +739,10 @@ namespace Server.Crucible.Frameworks.Events
             EventActionKind kind,
             EventStep step)
         {
-            runtime.Fired.Add(index);
+            EnsureProgress(definition, runtime);
+            runtime.Fired.Add(step.Id);
+            context.StepId = step.Id;
+            context.StepIndex = index;
 
             try
             {
@@ -744,13 +803,24 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventObjective objective = definition.Objectives[i];
 
-                if (!objective.IsVisit ||
-                    runtime.Progress[i] >= objective.Amount)
+                if (!objective.IsVisit)
                 {
                     continue;
                 }
 
-                if (!AnyPlayerAt(objective))
+                bool found = RecordVisitors(
+                    definition,
+                    runtime,
+                    objective,
+                    i,
+                    out bool participantChanged);
+
+                if (participantChanged)
+                {
+                    changed = true;
+                }
+
+                if (!found || runtime.Progress[i] >= objective.Amount)
                 {
                     continue;
                 }
@@ -793,13 +863,22 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventObjective objective = definition.Objectives[i];
 
-                if (!objective.IsQuest ||
-                    runtime.Progress[i] >= objective.Amount)
+                if (!objective.IsQuest)
                 {
                     continue;
                 }
 
-                int finished = CountPlayersFinished(objective.Quest);
+                int finished = RecordQuestFinishers(
+                    definition,
+                    runtime,
+                    objective,
+                    i,
+                    out bool participantChanged);
+
+                if (participantChanged)
+                {
+                    changed = true;
+                }
 
                 if (finished <= runtime.Progress[i])
                 {
@@ -831,14 +910,21 @@ namespace Server.Crucible.Frameworks.Events
             EvaluateCompletion(definition, runtime);
         }
 
-        private static int CountPlayersFinished(string quest)
+        private static int RecordQuestFinishers(
+            EventDefinition definition,
+            EventRuntime runtime,
+            EventObjective objective,
+            int objectiveIndex,
+            out bool participantChanged)
         {
-            if (string.IsNullOrWhiteSpace(quest))
+            participantChanged = false;
+
+            if (string.IsNullOrWhiteSpace(objective.Quest))
             {
                 return 0;
             }
 
-            string id = quest.Trim().ToLowerInvariant();
+            string id = objective.Quest.Trim().ToLowerInvariant();
             int count = 0;
 
             foreach (Mobile mobile in World.Mobiles.Values)
@@ -850,17 +936,46 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
-                if (PrototypeQuestState.IsCompleted(player, id))
+                if (!PrototypeQuestState.IsCompleted(player, id))
                 {
-                    count++;
+                    continue;
+                }
+
+                count++;
+
+                EventParticipant participant = AddOrGetParticipant(
+                    definition,
+                    runtime,
+                    player,
+                    out _);
+
+                if (participant != null &&
+                    participant.Progress[objectiveIndex] < 1)
+                {
+                    participant.Progress[objectiveIndex] = 1;
+                    participantChanged = true;
                 }
             }
 
             return count;
         }
 
-        private static bool AnyPlayerAt(EventObjective objective)
+        //
+        // Arrivals record every player standing in the objective as a
+        // participant, not just a yes/no, because those are the players a
+        // reward step should pay. Each arrival also records one point of
+        // personal progress for that objective.
+        //
+        private static bool RecordVisitors(
+            EventDefinition definition,
+            EventRuntime runtime,
+            EventObjective objective,
+            int objectiveIndex,
+            out bool participantChanged)
         {
+            bool found = false;
+            participantChanged = false;
+
             foreach (Mobile mobile in World.Mobiles.Values)
             {
                 if (mobile == null ||
@@ -871,24 +986,135 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
-                if (objective.IsAt(mobile))
+                if (!objective.IsAt(mobile))
                 {
-                    return true;
+                    continue;
+                }
+
+                found = true;
+
+                EventParticipant participant = AddOrGetParticipant(
+                    definition,
+                    runtime,
+                    mobile,
+                    out _);
+
+                if (participant != null &&
+                    participant.Progress[objectiveIndex] < 1)
+                {
+                    participant.Progress[objectiveIndex] = 1;
+                    participantChanged = true;
                 }
             }
 
-            return false;
+            return found;
         }
 
         //
-        // Kills arrive through EventSink.MobileDeath, which fires for
-        // every mobile in the world. This handler therefore decides what
-        // it does not care about first: no running event with objectives,
-        // or a killer who is not a player, and it returns.
+        // Adds one character to the run's participant list or returns the
+        // existing row, and keeps its per-objective progress list the same
+        // length as the document. The caller saves state.
+        //
+        private static EventParticipant AddOrGetParticipant(
+            EventDefinition definition,
+            EventRuntime runtime,
+            Mobile player,
+            out bool added)
+        {
+            added = false;
+
+            if (runtime == null ||
+                player == null ||
+                player.Deleted ||
+                !player.Player)
+            {
+                return null;
+            }
+
+            int serial = player.Serial.Value;
+
+            foreach (EventParticipant participant in runtime.Participants)
+            {
+                if (participant.Serial == serial)
+                {
+                    EnsureParticipantProgress(definition, participant);
+                    return participant;
+                }
+            }
+
+            var created = new EventParticipant
+            {
+                Serial = serial,
+                Name = player.Name ?? string.Empty
+            };
+
+            EnsureParticipantProgress(definition, created);
+            runtime.Participants.Add(created);
+            added = true;
+
+            return created;
+        }
+
+        //
+        // Records an accepted turn-in at a collector as participation and
+        // adds to the player's run counters. The collector calls this after
+        // the page has accepted the item or pet, so a refused hand-in cannot
+        // change the counters.
+        //
+        public static bool RecordTurnIn(string id, Mobile player, int points)
+        {
+            if (string.IsNullOrWhiteSpace(id) ||
+                player == null ||
+                player.Deleted ||
+                !player.Player)
+            {
+                return false;
+            }
+
+            EventDefinition definition = EventDefinitions.Load(id);
+
+            if (definition == null ||
+                !_runtime.TryGetValue(definition.Id, out EventRuntime runtime) ||
+                runtime.Finished ||
+                !IsRunActive(definition, runtime, DateTime.UtcNow))
+            {
+                return false;
+            }
+
+            EnsureProgress(definition, runtime);
+
+            EventParticipant participant = AddOrGetParticipant(
+                definition,
+                runtime,
+                player,
+                out _);
+
+            if (participant == null)
+            {
+                return false;
+            }
+
+            participant.TurnIns++;
+            participant.TurnInPoints += Math.Max(0, points);
+
+            SaveState();
+            return true;
+        }
+
+        //
+        // Kills arrive through EventSink.MobileDeath, which fires for every
+        // mobile in the world. This handler ignores anything that is not a
+        // BaseCreature killed by a player (or a player's pet), then checks
+        // each live run for collection drops and slay objectives.
         //
         private static void OnMobileDeath(Mobile killed, Container corpse)
         {
-            if (killed == null || killed.Deleted || killed is not BaseCreature)
+            //
+            // MobileDeath fires after OnDeath, and OnDeath deletes a
+            // non-player mobile. The creature is therefore already Deleted
+            // here; its killer and prototype attachment are still readable.
+            //
+            if (killed == null || killed is not BaseCreature)
             {
                 return;
             }
@@ -927,22 +1153,38 @@ namespace Server.Crucible.Frameworks.Events
                 // for every player kill while it is active, whether or not
                 // it also has objectives to win.
                 //
+                bool tookPart = false;
+
                 if (definition.Collection != null &&
                     definition.Collection.IsConfigured)
                 {
-                    RollCollectionDrop(
+                    tookPart = RollCollectionDrop(
                         definition,
+                        runtime,
                         definition.Collection,
                         killed,
+                        corpse,
                         killer);
                 }
 
                 if (definition.Objectives.Count == 0)
                 {
+                    if (tookPart)
+                    {
+                        SaveState();
+                    }
+
                     continue;
                 }
 
-                if (AdvanceKills(definition, runtime, killed))
+                bool advanced = AdvanceKills(definition, runtime, killed, killer);
+
+                if (tookPart && !advanced)
+                {
+                    SaveState();
+                }
+
+                if (advanced)
                 {
                     EvaluateCompletion(definition, runtime);
                 }
@@ -979,7 +1221,8 @@ namespace Server.Crucible.Frameworks.Events
         private static bool AdvanceKills(
             EventDefinition definition,
             EventRuntime runtime,
-            Mobile killed)
+            Mobile killed,
+            Mobile killer)
         {
             EnsureProgress(definition, runtime);
 
@@ -989,15 +1232,31 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventObjective objective = definition.Objectives[i];
 
-                if (!objective.IsSlay ||
-                    runtime.Progress[i] >= objective.Amount ||
-                    !objective.Matches(killed))
+                if (!objective.IsSlay || !objective.Matches(killed))
+                {
+                    continue;
+                }
+
+                EventParticipant participant = AddOrGetParticipant(
+                    definition,
+                    runtime,
+                    killer,
+                    out _);
+
+                if (participant == null)
+                {
+                    continue;
+                }
+
+                participant.Progress[i]++;
+                changed = true;
+
+                if (runtime.Progress[i] >= objective.Amount)
                 {
                     continue;
                 }
 
                 runtime.Progress[i]++;
-                changed = true;
 
                 Note(
                     definition.Id,
@@ -1024,27 +1283,31 @@ namespace Server.Crucible.Frameworks.Events
         // can rarely produce two. The creature has to be unowned, and in the
         // collection's region when one is named.
         //
-        private static void RollCollectionDrop(
+        private static bool RollCollectionDrop(
             EventDefinition definition,
+            EventRuntime runtime,
             EventCollection collection,
             Mobile killed,
+            Container corpse,
             Mobile killer)
         {
             if (killed is not BaseCreature creature ||
                 creature.Controlled ||
                 creature.Owners.Count > 0)
             {
-                return;
+                return false;
             }
 
             //
             // Where the season is live: a facet, a set of named regions, or
-            // both. One call answers it so the drop rule and the validator
-            // cannot disagree about the scope.
+            // both. The creature is already deleted, so its map and region
+            // are gone; the corpse still has the death place.
             //
-            if (!collection.Covers(killed))
+            if (!collection.Covers(
+                    corpse?.Map ?? killed.Map,
+                    corpse?.GetRegion() ?? killed.Region))
             {
-                return;
+                return false;
             }
 
             //
@@ -1054,8 +1317,10 @@ namespace Server.Crucible.Frameworks.Events
             //
             if (collection.DonationOnly)
             {
-                return;
+                return false;
             }
+
+            AddOrGetParticipant(definition, runtime, killer, out bool recorded);
 
             foreach (EventCollectionDrop drop in collection.Drops)
             {
@@ -1116,6 +1381,8 @@ namespace Server.Crucible.Frameworks.Events
                     $"{killer.Name}",
                     true);
             }
+
+            return recorded;
         }
 
         //
@@ -1216,22 +1483,25 @@ namespace Server.Crucible.Frameworks.Events
             var context = new EventActionContext
             {
                 EventId = definition.Id,
-                Placed = runtime.Placed
+                OccurrenceStartUtc = runtime.OccurrenceStartUtc,
+                Placed = runtime.Placed,
+                Participants = runtime.Participants
             };
 
             for (int i = 0; i < definition.Steps.Count; i++)
             {
-                if (runtime.Fired.Contains(i))
+                EventStep step = definition.Steps[i];
+
+                if (IsFired(runtime, step))
                 {
                     continue;
                 }
 
-                EventStep step = definition.Steps[i];
                 EventActionKind kind = EventActionKinds.Find(step.Kind);
 
                 if (kind == null)
                 {
-                    runtime.Fired.Add(i);
+                    runtime.Fired.Add(step.Id);
 
                     Note(
                         definition.Id,
@@ -1254,6 +1524,31 @@ namespace Server.Crucible.Frameworks.Events
             while (runtime.Progress.Count < definition.Objectives.Count)
             {
                 runtime.Progress.Add(0);
+            }
+
+            foreach (EventParticipant participant in runtime.Participants)
+            {
+                EnsureParticipantProgress(definition, participant);
+            }
+        }
+
+        private static void EnsureParticipantProgress(
+            EventDefinition definition,
+            EventParticipant participant)
+        {
+            if (participant == null)
+            {
+                return;
+            }
+
+            if (participant.Progress == null)
+            {
+                participant.Progress = new List<int>();
+            }
+
+            while (participant.Progress.Count < definition.Objectives.Count)
+            {
+                participant.Progress.Add(0);
             }
         }
 
@@ -1288,16 +1583,13 @@ namespace Server.Crucible.Frameworks.Events
         {
             var nodes = new List<string>();
 
-            foreach (int index in runtime.Fired)
+            foreach (EventStep step in definition.Steps)
             {
-                if (index < 0 || index >= definition.Steps.Count)
-                {
-                    continue;
-                }
-
-                EventStep step = definition.Steps[index];
-
-                if (!string.Equals(step.Kind, "spawn", StringComparison.OrdinalIgnoreCase))
+                if (!IsFired(runtime, step) ||
+                    !string.Equals(
+                        step.Kind,
+                        "spawn",
+                        StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -1442,7 +1734,6 @@ namespace Server.Crucible.Frameworks.Events
             public DateTime OccurrenceStartUtc;
             public bool Manual;
             public bool Finished;
-            public bool Primed;
 
             // won, expired, stopped or disabled; empty while running.
             public string Outcome = string.Empty;
@@ -1451,10 +1742,15 @@ namespace Server.Crucible.Frameworks.Events
             // of its steps cannot start a second finale.
             public bool Completing;
 
-            public readonly List<int> Fired = new List<int>();
+            public readonly List<string> Fired = new List<string>();
 
             // One counter per objective, in document order.
             public readonly List<int> Progress = new List<int>();
+
+            // Players who took part in the run, in the order they first did.
+            // Serial and name; persisted so a restart keeps them.
+            public readonly List<EventParticipant> Participants =
+                new List<EventParticipant>();
 
             // Serials of what gate steps placed, so stop and the end of
             // the run can take them away again.
@@ -1491,8 +1787,27 @@ namespace Server.Crucible.Frameworks.Events
 
             public string Outcome { get; set; } = string.Empty;
 
+            public List<string> Participants { get; set; } =
+                new List<string>();
+
+            public List<EventParticipantStatus> ParticipantProgress { get; set; } =
+                new List<EventParticipantStatus>();
+
             public List<EventObjectiveStatus> Objectives { get; set; } =
                 new List<EventObjectiveStatus>();
+        }
+
+        public sealed class EventParticipantStatus
+        {
+            public int Serial { get; set; }
+
+            public string Name { get; set; } = string.Empty;
+
+            public List<int> Progress { get; set; } = new List<int>();
+
+            public int TurnIns { get; set; }
+
+            public int TurnInPoints { get; set; }
         }
 
         public sealed class EventObjectiveStatus
@@ -1521,15 +1836,20 @@ namespace Server.Crucible.Frameworks.Events
 
             public bool Finished { get; set; }
 
-            public bool Primed { get; set; }
-
             public string Outcome { get; set; } = string.Empty;
 
-            public List<int> Fired { get; set; } = new List<int>();
+            public List<string> FiredSteps { get; set; }
+
+            // State files written before step ids stored fired indexes here.
+            // LoadState maps them to the current document's step ids.
+            public List<int> Fired { get; set; }
 
             public List<int> Progress { get; set; } = new List<int>();
 
             public List<int> Placed { get; set; } = new List<int>();
+
+            public List<EventParticipant> Participants { get; set; } =
+                new List<EventParticipant>();
         }
 
         private static void SaveState()
@@ -1547,11 +1867,12 @@ namespace Server.Crucible.Frameworks.Events
                             OccurrenceStartUtc = Format(pair.Value.OccurrenceStartUtc),
                             Manual = pair.Value.Manual,
                             Finished = pair.Value.Finished,
-                            Primed = pair.Value.Primed,
                             Outcome = pair.Value.Outcome ?? string.Empty,
-                            Fired = new List<int>(pair.Value.Fired),
+                            FiredSteps = new List<string>(pair.Value.Fired),
                             Progress = new List<int>(pair.Value.Progress),
-                            Placed = new List<int>(pair.Value.Placed)
+                            Placed = new List<int>(pair.Value.Placed),
+                            Participants = new List<EventParticipant>(
+                                pair.Value.Participants)
                         });
                 }
 
@@ -1565,7 +1886,12 @@ namespace Server.Crucible.Frameworks.Events
                     temporary,
                     JsonSerializer.Serialize(
                         file,
-                        new JsonSerializerOptions { WriteIndented = true }));
+                        new JsonSerializerOptions
+                        {
+                            WriteIndented = true,
+                            DefaultIgnoreCondition =
+                                JsonIgnoreCondition.WhenWritingNull
+                        }));
 
                 File.Move(temporary, path, true);
             }
@@ -1612,13 +1938,42 @@ namespace Server.Crucible.Frameworks.Events
                         OccurrenceStartUtc = start,
                         Manual = entry.Manual,
                         Finished = entry.Finished,
-                        Primed = entry.Primed,
                         Outcome = entry.Outcome ?? string.Empty
                     };
 
-                    if (entry.Fired != null)
+                    if (entry.FiredSteps != null)
                     {
-                        runtime.Fired.AddRange(entry.Fired);
+                        foreach (string id in entry.FiredSteps)
+                        {
+                            if (!string.IsNullOrWhiteSpace(id))
+                            {
+                                runtime.Fired.Add(id);
+                            }
+                        }
+                    }
+                    else if (entry.Fired != null && entry.Fired.Count > 0)
+                    {
+                        EventDefinition definition =
+                            EventDefinitions.Load(entry.Id);
+
+                        if (definition != null)
+                        {
+                            foreach (int index in entry.Fired)
+                            {
+                                if (index < 0 ||
+                                    index >= definition.Steps.Count)
+                                {
+                                    continue;
+                                }
+
+                                string id = definition.Steps[index].Id;
+
+                                if (!runtime.Fired.Contains(id))
+                                {
+                                    runtime.Fired.Add(id);
+                                }
+                            }
+                        }
                     }
 
                     if (entry.Progress != null)
@@ -1629,6 +1984,17 @@ namespace Server.Crucible.Frameworks.Events
                     if (entry.Placed != null)
                     {
                         runtime.Placed.AddRange(entry.Placed);
+                    }
+
+                    if (entry.Participants != null)
+                    {
+                        foreach (EventParticipant participant in entry.Participants)
+                        {
+                            if (participant != null)
+                            {
+                                runtime.Participants.Add(participant);
+                            }
+                        }
                     }
 
                     _runtime[entry.Id] = runtime;

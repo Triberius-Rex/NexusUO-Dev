@@ -25,7 +25,7 @@ additions were merged.
 | `Scripts/Custom/DeathKnight/LordSoth.cs` | `LordSoth : BaseChampion`, the boss and its two abilities |
 | `Scripts/Custom/DeathKnight/UndeadKnight.cs` | `UndeadKnight : BaseCreature`, a mounted plate knight |
 | `Scripts/Custom/DeathKnight/UnHolysword.cs` | `UnHolysword : BaseSword`, Soth's blade |
-| `Scripts/Custom/DeathKnight/HellishSightLenses.cs` | `HellishSightLenses : BaseHat`, earring-layer lenses |
+| `Scripts/Custom/DeathKnight/HellishSightLenses.cs` | `HellishSightLenses : Glasses`, earring-layer lenses; non-player parents keep them, players drop them like glasses |
 | `Scripts/Custom/DeathKnight/BlackRose*.cs` | Six plate pieces: arms, chest, gloves, helm, legs, shield |
 | `Scripts/Services/ChampionSystem/ChampionSkullType.cs` | `ChampionSkullType.Lust` |
 | `Scripts/Services/ChampionSystem/ChampionSkull.cs` | Hue and name for the Lust skull |
@@ -172,6 +172,20 @@ class already acts on think.
   of the new values has been seen in a shard, because no Soth was spawned after
   the change. A creature saved before the change keeps the hits, damage and
   skills it was created with; only new ones get the new numbers.
+- **Hellish Sight Lenses, 2026-12-17.** Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 errors, 0 warnings. The class now derives
+  from `Glasses` (repairable by tinkering, leather armor, same item id 0x2FB8,
+  name, hue, weight, +20 defend chance, Magic Resist +120%, fire 40 / cold 20),
+  keeps `Layer = Layer.Earrings`, and sets `LootType.Regular`. `OnParentDeath`
+  and `OnInventoryDeath` return `RemainEquiped` / `MoveToBackpack` for a
+  non-player parent, so Soth's pair stays with him and is removed with his
+  body; a `PlayerMobile` parent falls through to `Glasses` and the pair drops on
+  the corpse like ordinary glasses. A binary search of `Saves/` found neither
+  `HellishSightLenses` nor `LordSoth`, and the pack has never been spawned on
+  this shard, so no BaseHat-era instance was expected. **Not verified:** no
+  Soth was spawned and no lens was dropped by a player after this change; the
+  old-base-class save compatibility is therefore reasoned from that empty save
+  search, not observed.
 - **Not verified:** nothing was spawned. No one has fought Soth, seen the Power
   Word Kill or the undead army, mounted him, looted the armour, or advanced a
   Horror of Krynn altar. The champion spawn's art (platform, Z offset +20 in the
@@ -183,9 +197,14 @@ class already acts on think.
 - The Lust skull has no brazier on `ChampionSkullPlatform` (that platform is the
   six-skull Harrower ritual), so it is a trophy only. It also has no cliloc; the
   item is named in its constructor and falls back to the generic label number.
-- `HellishSightLenses` is a `BaseHat` on the `Layer.Earrings` slot, as the pack
-  had it. That collides with real earrings; if that matters, it should become a
-  `BaseArmor` like the shard's `Glasses`.
+- `HellishSightLenses` is a `Glasses` subclass on the `Layer.Earrings` slot, as
+  the pack had it, and Soth's pair is visual-only: it does not appear on his
+  corpse. Any copy a player holds is ordinary glasses that drops on death and is
+  repairable by tinkering. Because the base class changed from `BaseHat` to
+  `Glasses`, a `HellishSightLenses` saved before 2026-12-17 would not deserialize
+  cleanly; no such instance was found in `Saves/` and Soth has never been
+  spawned here. If that assumption is ever wrong, a legacy `BaseHat` type would
+  be needed to read the old record.
 - The Black Rose pieces are only wearable loot; they are not in Soth's
   `GenerateLoot`, so they drop from his corpse equipment only.
 - `ChampionSpawn.EndRestart` only rolls for Horror of Krynn when the spawner's

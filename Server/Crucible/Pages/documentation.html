@@ -245,7 +245,7 @@
         </a>
 
         <a href="/my-characters">
-            My Characters
+            My NexusUO
         </a>
 
     </div>
@@ -320,7 +320,7 @@
         </a>
 
         <a href="/roadmap" data-config-link="Links.Roadmap">
-            Roadmap
+            Website
         </a>
 
         <a href="/community" data-config-link="Links.Community">
@@ -334,6 +334,10 @@
         <div class="nav-group-title">
             Session
         </div>
+
+        <a href="/account">
+            Account
+        </a>
 
         <a href="#" id="signOut">
             Sign Out
@@ -748,7 +752,7 @@
                     <li><strong>Activate spawn group</strong> makes a spawn node fill up right away.</li>
                     <li><strong>Clear spawn group</strong> removes what a spawn node made.</li>
                     <li><strong>Open a gate</strong> puts a definition at a place for the run. The run removes it at the end.</li>
-                    <li><strong>Reward online players</strong> gives every player an item.</li>
+                    <li><strong>Reward participants</strong> gives each player who took part in the run an item. Set <strong>objective</strong> and <strong>minProgress</strong> to pay only participants whose own progress on that objective reaches the minimum. An online player gets it now; a player who is offline gets it on their next sign-in.</li>
                     <li><strong>Place a collector</strong> puts the treasure keeper at a place for the run, where players trade treasure tokens.</li>
                 </ul>
 
@@ -832,7 +836,7 @@
 
                 <ul>
                     <li>Counts are per character and per event. They are written to <code>Saves/Events/collections.json</code>, so a restart in the middle of a season does not lose them.</li>
-                    <li>The count and any tokens left in a pack wait for the next time the same event runs. Tokens are not removed at the end. Deleting the event drops its counts.</li>
+                    <li>The count and any tokens left in a pack wait for the next time the same event runs. Tokens are not removed at the end. Deleting the event drops its counts, top prizes and held rewards.</li>
                     <li>The chance is flat and set per drop: it ignores the creature's fame and the killer's luck, so the cost of a season is easy to predict. This is where it differs from the stock Treasures of Tokuno service.</li>
                     <li>A season does not need objectives. With none, the duration alone ends the run; with some, the last one met can end it early.</li>
                     <li>At most ten drops, ten rewards, and 100 counted items for one reward.</li>
@@ -845,6 +849,7 @@
                     <li>Use <strong>Start now</strong> to test an event. Use <strong>Stop</strong> to end it.</li>
                     <li>If something the event needs has gone since you saved it &mdash; a deleted item, a renamed region, an item class a rebuild removed &mdash; <strong>Start now</strong> refuses and tells you what is wrong. It can be started anyway if you mean to, but the event log records that it was forced. A scheduled event with the same problem is skipped and says so in the log rather than running with nothing to drop.</li>
                     <li><strong>Recent activity</strong> shows what the last runs did.</li>
+                    <li>A player takes part by killing for a slay objective, killing in a collection's area, standing at a visit place, counting for a quest objective, or turning something in at the collector. <strong>Reward participants</strong> pays only players on that list. A player who is offline gets the item on their next sign-in.</li>
                     <li>A quest objective counts players who finished that quest at any time, not only during the event.</li>
                 </ul>
 

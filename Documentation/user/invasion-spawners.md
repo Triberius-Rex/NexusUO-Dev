@@ -127,8 +127,10 @@ timing in the event; see `event-engine.md`.
 ## Cautions
 
 - `[MigrateSpawns` and `[BuildWorld` regenerate `Spawns/all_spawns.json` from the
-  XML files, which know nothing about invasions. **Do not run either once you have
-  authored a route** - the route is erased.
+  XML files, which know nothing about invasions. Both now **refuse** a live run
+  while any node has a route or invasion kind and name the nodes in the refusal,
+  so a route is protected; a scratch `[MigrateSpawns <folder> <file>` still writes
+  a copy elsewhere.
 - The web spawn manager has no route editor. It can move the node and save it, and
   a web save keeps the route, but author waypoints in game.
 - There is no arrival message and no timeout: nothing announces that the column

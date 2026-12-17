@@ -245,6 +245,14 @@ namespace Server.Crucible.Frameworks.Quests
         // this is a [PrototypeQuest validate report and not a save-time
         // rejection: the document can be authored before the type exists.
         //
+        public static bool IsWarning(string issue)
+        {
+            return issue != null &&
+                   issue.StartsWith(
+                       "warning:",
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
         public static List<string> Validate(QuestDefinition definition)
         {
             var issues = new List<string>();
@@ -270,6 +278,12 @@ namespace Server.Crucible.Frameworks.Quests
             if (definition.RestartDelaySeconds < -1)
             {
                 issues.Add("restartDelaySeconds must be -1, 0 or positive.");
+            }
+            else if (definition.RestartDelaySeconds == -1)
+            {
+                issues.Add(
+                    "warning: restartDelaySeconds is -1, so the quest will " +
+                    "not restart after quitting until it is reset by hand.");
             }
 
             for (int i = 0; i < definition.Objectives.Count; i++)

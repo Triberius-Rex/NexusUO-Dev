@@ -143,9 +143,10 @@ follow, and `error` prints in red.
 - **The bracket is optional.** `Events list` and `[Events list` are the same
   line, because people paste what they type in game.
 - **Page at GameMaster.** The box starts and stops events and clears definition
-  caches: the journal's rank, not the player pages'. That is one rank above the
-  events rows, so in practice every row is open to anyone who can open the page;
-  the per-row ranks still match the game commands, which is what keeps a later
+  caches: the journal's rank, not the player pages'. The page gate is below the
+  event rows (Seer) and level with the quest rows (GameMaster), so a GameMaster
+  can open the page and run the quest rows, while the event rows need Seer; the
+  per-row ranks still match the game commands, which is what keeps a later
   Seer-level page or a lower gate from silently widening a row.
 
 ## Verification
@@ -184,9 +185,7 @@ follow, and `error` prints in red.
 - **Seen with a signed-in session, 2026-12-12.** As `BuffyStaff` (Seer),
   `GET /api/console/commands` answered `access: "Seer"` with every row and its
   own `access` value, and `POST /api/console/run` with `Events list` answered
-  `200` with the two event lines and an empty `error`. `Events start` is listed
-  at Seer as well, so there is no rank between the box and the row to test a
-  refusal with; a session below Seer was not tried. No `Events start` or
+  `200` with the two event lines and an empty `error`. `Events start` is listed at Seer; a GameMaster session would be refused on that row, but that was not tried. No `Events start` or
   `Events stop` was sent through the box: both change the running world, and the
   read-only rows already prove the table, the auth and the game-thread crossing.
 - **Not run:** the page itself. Chromium refuses this shard's self-signed
@@ -198,11 +197,10 @@ follow, and `error` prints in red.
 
 - Spawn commands are not in the table. `[SpawnAudit` would fit if the spawn
   engine grew a method that returns its lines instead of printing them.
-- A box run leaves no trace of its own. The event engine writes its activity
-  log, and `Events start`/`stop` write `Saves/Crucible/`, but the line typed into
-  the box is not written to the content audit and does not reach the console
-  feed, so "who ran that" is only in the web server's silence. Adding one
-  `Console.WriteLine` per run would put it in `/feed`.
+- A box run is recorded in `PanelAudit` (who, address, outcome and line), but it
+  is not written to the content audit and does not reach the console feed, so it
+  is not visible in the Journal or `/feed`. Adding one `Console.WriteLine` per
+  run would put it in `/feed`.
 - No confirmation prompt for a world-changing row, and no rate limit. Both are
   cheap to add when a destructive row joins the table.
 - The reply is text only: colours and message numbers are dropped, so a warning

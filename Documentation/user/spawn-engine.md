@@ -266,8 +266,8 @@ commands.
 | `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling (the node total when one is set), counted population, alive. With a node id it prints that node entry by entry. Reports land in `Logs/SpawnAudit/`. |
 | `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands, resetting tier progress. Dry run unless you add `confirm`. |
 | `[SpawnPurge [confirm]` | Administrator | Lists, then with `confirm` deletes, the stray probe creatures left at internal map `0,0,0`. Dry run by default. |
-| `[MigrateSpawns [<folder> <file>]` | Administrator | **Destructive** with no arguments: rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`, undoing hand edits. With a folder and a file it writes to that file instead, so you can read the result before touching the live database. |
-| `[BuildWorld` | Administrator | **Destructive.** Migration, then reload, then `[CreateWorld`. |
+| `[MigrateSpawns [<folder> <file>]` | Administrator | **Destructive** with no arguments: rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`, undoing hand edits. It refuses when any live node has a route or invasion kind, naming the nodes. With a folder and a file it writes to that file instead, so you can read the result before touching the live database. |
+| `[BuildWorld` | Administrator | **Destructive.** Migration, then reload, then `[CreateWorld`. It refuses to start while any live node has a route or invasion kind, naming the nodes. |
 
 Two commands answer questions about a single node without changing anything:
 
@@ -317,7 +317,9 @@ pressing Save twice in a hurry is harmless.
   file's version; Save takes the shard's version. Pick deliberately.
 - `[MigrateSpawns` and `[BuildWorld` replace the database with the XML migration's
   output. Everything hand-authored since the last migration - entry counts,
-  added nodes, tuned delays - is lost.
+  added nodes, tuned delays - is lost. Both now refuse a live write when any node
+  has a route or invasion kind (the XML does not carry those fields), and the
+  refusal names the nodes. A scratch `[MigrateSpawns <folder> <file>` still works.
 - To see a migration without that risk, add two paths:
   `[MigrateSpawns Spawns scratch/migrated.json` writes the result to the second
   path and leaves `Spawns/all_spawns.json` alone. A relative path starts at the

@@ -59,8 +59,8 @@ so nothing is lost: when you press **Resume** the lines that arrived in between 
   `Logs/Exceptions/` for failures and `Saves/Crucible/` for the content audit.
 - It does not show in-game speech, gump text or anything the shard does not print to its
   console window.
-- It cannot run a command. Commands are typed in the game client; the feed only shows what
-  the shard already said.
+- It cannot run a command. Use the Command Box at `/console` for the allowlisted
+  event and quest commands; the feed only shows what the shard already said.
 - One very long line, such as a serialised exception, is cut at 2000 characters and ends
   with `[line cut]`.
 - If the page was paused or behind for more than 500 lines, it says so under the console.

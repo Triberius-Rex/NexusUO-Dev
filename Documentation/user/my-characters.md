@@ -1,44 +1,85 @@
-# My Characters
+# My NexusUO
 
 **Who this is for:** a player who wants to look up their own characters on the
 web, read another player's build, or keep their own character out of the list.
 
-The shard has a web page with two lists: the characters on your account, and
-every player character on the shard with its full skills. You sign in with the
-same account you use to play, so there is nothing new to register.
+The shard has a web page that opens on the characters on your account. Each one
+is a small card; click a card to open its full profile and paper doll. A search
+box finds other players by character name, guild name or guild abbreviation. You
+sign in with the same account you use to play, so there is nothing new to
+register.
 
 ## Open the page
 
 1. Open the shard's web address in a browser, for example
    `https://localhost:5001` on your own machine.
 2. Sign in with your game account name and password.
-3. Select **My Characters** in the sidebar, under **Hello World**.
+3. Select **My NexusUO** in the sidebar, under **Hello World**.
 
 ## Your characters
 
-Every character on the account is listed, whether or not it is shown to other
-players. Each card shows:
+Only the characters on your account are shown when the page opens. Every
+character on the account appears as a small card, whether or not it is shown to
+other players. Each small card shows:
 
+- the character's name;
+- the character's title, if it has one;
+- the guild name and abbreviation, if the character is in a guild.
+
+Click a small card to open its detail card. The detail card loads:
+
+- whether the character is online right now;
+- the account visibility line, if it is your character;
 - name, title and guild;
-- strength, dexterity, intelligence and your kill count;
-- every skill you have trained, with its exact value;
-- whether the character is online right now.
+- strength, dexterity, intelligence, kills and deaths;
+- how long you have played that character and how old the account is;
+- how much you played on each of the last 7 recorded UTC days;
+- when the character was last online;
+- every skill with a value of 0.1 or higher, with its exact value and without
+  racial bonuses such as a Human's Jack of All Trades;
+- a paper doll of the character with its current equipment.
 
-A character with no trained skill shows no skill table.
+The character information is on the left. The paper doll is opposite it on the
+right, and the dialog keeps equal buffer space on both sides of the content.
 
-## Read another player's build
+Close the detail card with its **×** button, by clicking outside it, or with
+Escape. A character with no skill at 0.1 or higher shows no skill table. Last-online
+times use your browser's local time. While the character is in the world, the
+detail card says **Online now** instead of a past time. Daily play time is added
+when the character logs out and uses UTC dates. The paper doll is built from
+the same game art the client uses; if that art is unavailable, the detail card
+says **Paper doll unavailable**.
 
-Under **Who else plays** every player character is listed with its skills, so
-you can see how a finished template looks before you train one yourself.
+## Search for another player's build
 
-- The list is sorted by total skill points, highest first. The strongest
-  characters are at the top, and a character with one trained skill is at the
-  bottom.
-- Each card shows str, dex, int, kills, guild and every trained skill with its
-  exact value, the same detail you see on your own page.
-- Type part of a name in the search box and select **Search** to find one
-  character. The search keeps names that contain what you typed, in any
-  capitalisation.
+Under **Who else plays**, type in the search box and select **Search**. You can
+search by character name, guild name or guild abbreviation, in any
+capitalisation:
+
+- a character name search finds every listed character whose name contains
+  what you typed;
+- a guild name or guild abbreviation search returns every listed member of that
+  guild;
+- an empty search shows all listed characters, strongest first.
+
+When a guild name or abbreviation matches your search, a full-width guild card
+appears below the search box and above the result cards. It shows the guild
+name. If the guild leader set a website in the guild gump, the card also shows
+a link to it; select the link to open it in a new tab. A blank search does not
+show guild cards.
+
+Search results are small cards with name, title and guild. Click a result to
+open its detail card and paper doll, with the same full skills and history you
+see for your own characters.
+
+- Results are sorted by total skill points, highest first. The strongest
+  characters are at the top, and a character with one skill is at the bottom.
+- A search starts again from the first page.
+- The list shows 200 characters at a time. Press **Show more characters** to
+  add the next 200. The line under the list says how many are shown out of the
+  total.
+- Characters hidden with `[PrivateChar` and staff characters are never returned
+  by the search.
 
 ## Hide a character
 
@@ -59,7 +100,8 @@ To put it back:
 ```
 
 **Staff characters are never listed**, so a staff member's test character does
-not appear among player characters.
+not appear among player characters. `[PrivateChar` and `[PublicChar` do
+nothing on a staff character.
 
 ## Turn the page off
 
@@ -72,13 +114,15 @@ sits and how a change is picked up.
 
 - Only signed-in players can see the page. There is no address that shows a
   character to someone without a game account.
-- The list stops at 200 characters, strongest first, and keeps no paging. A
-  character with fewer total skill points than the 200th may not be in it, but
-  the search still finds nothing above the cap.
-- The page reads the shard when you open it or search. It does not update by
-  itself; reload it to see a change.
+- Search results load 200 characters at a time, strongest first. A character
+  far down the results needs one or more presses of **Show more characters**
+  before it appears, or a narrower search by name or guild.
+- The page reads the shard when you open it, search, or open a character card.
+  It does not update by itself; reload it to see a change.
 - The order is by total skill points. It does not tell a template from a crafter
   with many cheap skills.
+- Paper dolls need the shard's Windows host and the local client art files; on a
+  host without that art the detail card shows **Paper doll unavailable** instead.
 
 ## Need the internals?
 

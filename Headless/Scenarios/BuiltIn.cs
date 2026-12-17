@@ -3,9 +3,10 @@ using System.Collections.Generic;
 namespace NexusUO.Headless.Scenarios
 {
     /// <summary>
-    ///     The scenarios that ship with the client. They need a GameMaster account,
-    ///     because every one of them speaks a command. They are deliberately short:
-    ///     a scenario that takes a minute is a scenario nobody runs.
+    ///     The scenarios that ship with the client. Most need a GameMaster account,
+    ///     because they speak a command; the vendor and house checks need a vendor or
+    ///     house sign near the character instead. They are deliberately short: a
+    ///     scenario that takes a minute is a scenario nobody runs.
     /// </summary>
     public static class BuiltIn
     {
@@ -20,7 +21,9 @@ namespace NexusUO.Headless.Scenarios
                 Walk(),
                 FlameText(),
                 FlameTextWord(),
-                ShardAnswers()
+                ShardAnswers(),
+                Vendor(),
+                House()
             };
         }
 
@@ -74,6 +77,48 @@ namespace NexusUO.Headless.Scenarios
             {
                 new ScenarioStep { Command = "FlameText TEST", Note = "run [FlameText TEST" },
                 new ScenarioStep { ExpectJournal = "TEST", Note = "the reply echoes the word" }
+            }
+        };
+
+        public static ScenarioDefinition Vendor() => new ScenarioDefinition
+        {
+            Name = "vendor",
+            Description = "Finds the nearest vendor within 12 tiles, opens its buy window, buys a Torch, opens the sell window and sells a Torch back.",
+            Steps = new List<ScenarioStep>
+            {
+                new ScenarioStep
+                {
+                    OpenVendor = "*",
+                    ExpectVendorStock = 1,
+                    Note = "open the nearest vendor and read its stock"
+                },
+                new ScenarioStep
+                {
+                    Buy = "0xF6B",
+                    Note = "buy one torch (graphic 0xF6B) from the vendor"
+                },
+                new ScenarioStep
+                {
+                    SellWindow = true,
+                    ExpectVendorWanted = 1,
+                    Note = "open the sell window; the bought torch is wanted"
+                },
+                new ScenarioStep
+                {
+                    Sell = "0xF6B",
+                    Note = "sell one torch back to the vendor"
+                }
+            }
+        };
+
+        public static ScenarioDefinition House() => new ScenarioDefinition
+        {
+            Name = "house",
+            Description = "Uses the nearest house sign within 5 tiles as the owner or a friend, and expects the house window with its Information button.",
+            Steps = new List<ScenarioStep>
+            {
+                new ScenarioStep { UseHouseSign = true, Note = "use the nearest house sign" },
+                new ScenarioStep { ExpectGumpButton = 2, Note = "the house window has the Information page button" }
             }
         };
 

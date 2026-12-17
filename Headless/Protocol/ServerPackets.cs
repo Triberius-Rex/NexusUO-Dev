@@ -24,6 +24,8 @@ namespace NexusUO.Headless.Protocol
             public List<(int Index, string Name, int Address)> Servers { get; } = new List<(int, string, int)>();
 
             public List<(string Name, int Slot)> Characters { get; } = new List<(string, int)>();
+
+            public bool CharacterListReceived { get; set; }
         }
 
         public static void Apply(WorldState world, PacketRecord record, LoginAnswer login)
@@ -57,6 +59,10 @@ namespace NexusUO.Headless.Protocol
                 case 0xA3:
                     StamUpdate(world, b);
                     break;
+                case 0x16:
+                case 0x17:
+                    Healthbar(world, b);
+                    break;
                 case 0x1C:
                     AsciiMessage(world, b);
                     break;
@@ -86,6 +92,9 @@ namespace NexusUO.Headless.Protocol
                     break;
                 case 0x3C:
                     ContainerContent(world, b);
+                    break;
+                case 0x3B:
+                    ++world.VendorEndCount;
                     break;
                 case 0xBF:
                     Extended(world, b);
@@ -184,6 +193,7 @@ namespace NexusUO.Headless.Protocol
         private static void CharacterList(LoginAnswer login, byte[] b)
         {
             login.Characters.Clear();
+            login.CharacterListReceived = true;
 
             int slots = Bin.U8(b, VariableStart);
             int pos = VariableStart + 1;
@@ -263,6 +273,29 @@ namespace NexusUO.Headless.Protocol
 
             m.StamMax = Bin.U16(b, 5);
             m.Stam = Bin.U16(b, 7);
+        }
+
+        /// <summary>
+        ///     0x16 and 0x17, 12 bytes: id, length (2), serial (4), two shorts,
+        ///     then one byte. The first short is 1; the second is 1 for poison and
+        ///     2 for the yellow bar. As <c>HealthbarPoisonEC</c> and
+        ///     <c>HealthbarYellowEC</c> write them in
+        ///     <c>Server/Network/Packets.cs</c>.
+        /// </summary>
+        private static void Healthbar(WorldState world, byte[] b)
+        {
+            MobileState m = GetMobile(world, Bin.U32(b, VariableStart));
+            int kind = Bin.U16(b, VariableStart + 6);
+            int value = Bin.U8(b, VariableStart + 8);
+
+            if (kind == 2)
+            {
+                m.YellowHealthbar = value != 0;
+            }
+            else if (kind == 1)
+            {
+                m.Poison = value;
+            }
         }
 
         private static void AsciiMessage(WorldState world, byte[] b)
@@ -480,15 +513,34 @@ namespace NexusUO.Headless.Protocol
         }
 
         /// <summary>
-        ///     0xBF: id, length (2), subcommand (2). The context menu is subcommand
-        ///     0x14 and writes a second short, the target serial, then a byte count and
-        ///     one 8-byte line per entry: cliloc (4), index (2), flags (2), as
+        ///     0xBF: id, length (2), subcommand (2). Subcommand 0x08 is the map
+        ///     change, with one map id byte at offset 5, as `MapChange` writes it
+        ///     (`Server/Network/Packets.cs:1539`). Subcommand 0x14 is the context
+        ///     menu: a second short, the target serial, then a byte count and one
+        ///     8-byte line per entry: cliloc (4), index (2), flags (2), as
         ///     `DisplayContextMenu` writes it (`Server/Network/Packets.cs:340`).
         ///     Other subcommands are left alone.
         /// </summary>
         private static void Extended(WorldState world, byte[] b)
         {
-            if (b.Length < 12 || Bin.U16(b, 3) != 0x14)
+            if (b.Length < 5)
+            {
+                return;
+            }
+
+            int subcommand = Bin.U16(b, 3);
+
+            if (subcommand == 0x08)
+            {
+                if (b.Length >= 6)
+                {
+                    world.MapId = Bin.U8(b, 5);
+                }
+
+                return;
+            }
+
+            if (subcommand != 0x14 || b.Length < 12)
             {
                 return;
             }
@@ -550,6 +602,8 @@ namespace NexusUO.Headless.Protocol
 
         private static void VendorBuyList(WorldState world, byte[] b)
         {
+            ++world.VendorBuyListCount;
+            world.VendorBuyPackSerial = Bin.U32(b, VariableStart);
             world.VendorBuy.Clear();
 
             int lines = Bin.U8(b, VariableStart + 4);
@@ -570,6 +624,8 @@ namespace NexusUO.Headless.Protocol
 
         private static void VendorSellList(WorldState world, byte[] b)
         {
+            ++world.VendorSellListCount;
+            world.OpenVendorSerial = Bin.U32(b, VariableStart);
             world.VendorSell.Clear();
 
             int lines = Bin.U16(b, VariableStart + 4);
@@ -800,9 +856,10 @@ namespace NexusUO.Headless.Protocol
         }
 
         /// <summary>
-        ///     Reads button, switch and text-entry ids out of the layout text. The id
-        ///     is the last number of a button or switch block, and the sixth number of
-        ///     a text entry.
+        ///     Reads button, switch and text-entry ids out of the layout text. A
+        ///     <c>button</c> or <c>buttontileart</c> block carries its button id at
+        ///     token 7, after x, y, normal id, pressed id, type and param. A switch
+        ///     uses its last token, and a text entry uses token 6.
         /// </summary>
         public static void ParseEntries(GumpState gump)
         {
@@ -839,7 +896,9 @@ namespace NexusUO.Headless.Protocol
                 {
                     case "button":
                     case "buttontileart":
-                        if (int.TryParse(tokens[tokens.Length - 1], out int buttonId))
+                        // A buttontileart block carries item, hue, width and height
+                        // after the button id, so its last token is not the id.
+                        if (tokens.Length > 7 && int.TryParse(tokens[7], out int buttonId))
                         {
                             gump.Buttons.Add(new GumpButton { ButtonId = buttonId, X = ToInt(tokens, 1), Y = ToInt(tokens, 2) });
                         }

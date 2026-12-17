@@ -53,6 +53,7 @@ namespace Server.Tests
         [InlineData("/")]
         [InlineData("/status")]
         [InlineData("/my-characters")]
+        [InlineData("/account")]
         [InlineData("/not-a-page")]
         public void PlayerPagesStayAtPlayer(string path)
         {

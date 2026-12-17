@@ -225,6 +225,7 @@ namespace Server.Mobiles
         private int m_ExecutesLightningStrike; // move to Server.Mobiles??
 
         private DateTime m_LastOnline;
+        private Dictionary<int, TimeSpan> m_DailyPlayTime;
         private RankDefinition m_GuildRank;
         private bool m_NextEnhanceSuccess;
 
@@ -391,6 +392,8 @@ namespace Server.Mobiles
 
         [CommandProperty(AccessLevel.GameMaster)]
         public DateTime LastOnline { get => m_LastOnline; set => m_LastOnline = value; }
+
+        public const int DailyPlayTimeDays = 30;
 
         [CommandProperty(AccessLevel.GameMaster)]
         public TimeSpan NpcGuildGameTime { get => m_NpcGuildGameTime; set => m_NpcGuildGameTime = value; }
@@ -1290,6 +1293,7 @@ namespace Server.Mobiles
             GiftOfLifeSpell.OnLogin(this);
             HouseRegion.OnLogin(this);
             IdocHold.Deliver(this);
+            Server.Crucible.Frameworks.Events.EventRewardHolds.Deliver(this);
             HumilityProofGump.OnLogin(this);
             KhaldunTastyTreat.OnLogin(this);
             LampRoomRegion.OnLogin(this);
@@ -1639,14 +1643,17 @@ namespace Server.Mobiles
 
             if (m is PlayerMobile pm)
             {
-                pm.m_GameTime += DateTime.UtcNow - pm.m_SessionStart;
+                DateTime sessionEnd = DateTime.UtcNow;
+
+                pm.m_GameTime += sessionEnd - pm.m_SessionStart;
+                pm.RecordDailyPlayTime(pm.m_SessionStart, sessionEnd);
 
                 pm.m_Quest?.StopTimer();
 
                 QuestHelper.StopTimer(pm);
 
                 pm.m_SpeechLog = null;
-                pm.LastOnline = DateTime.UtcNow;
+                pm.LastOnline = sessionEnd;
 
                 pm.AutoStablePets();
             }
@@ -4009,6 +4016,7 @@ namespace Server.Mobiles
             m_RecentlyReported = new List<Mobile>();
 
             m_GameTime = TimeSpan.Zero;
+            m_DailyPlayTime = new Dictionary<int, TimeSpan>();
             m_ShortTermElapse = TimeSpan.FromHours(8.0);
             m_LongTermElapse = TimeSpan.FromHours(40.0);
 
@@ -4245,6 +4253,23 @@ namespace Server.Mobiles
 
             switch (version)
             {
+                case 43:
+                    {
+                        m_DailyPlayTime = new Dictionary<int, TimeSpan>();
+
+                        for (int i = reader.ReadEncodedInt(); i > 0; i--)
+                        {
+                            int day = reader.ReadInt();
+                            TimeSpan time = reader.ReadTimeSpan();
+
+                            if (time > TimeSpan.Zero)
+                            {
+                                m_DailyPlayTime[day] = time;
+                            }
+                        }
+
+                        goto case 42;
+                    }
                 case 42: // upgraded quest serialization
                 case 41: // removed PeacedUntil - no need to serialize this
                 case 40: // Version 40, moved gauntlet points, virtua artys and TOT convert to PointsSystem
@@ -4560,6 +4585,11 @@ namespace Server.Mobiles
                 m_LastOnline = ((Account)Account).LastLogin;
             }
 
+            if (m_DailyPlayTime == null)
+            {
+                m_DailyPlayTime = new Dictionary<int, TimeSpan>();
+            }
+
             if (m_ChampionTitles == null)
             {
                 m_ChampionTitles = new ChampionTitleInfo();
@@ -4603,7 +4633,19 @@ namespace Server.Mobiles
             CheckAtrophies(this);
 
             base.Serialize(writer);
-            writer.Write(42); // version
+            writer.Write(43); // version
+
+            writer.WriteEncodedInt(
+                m_DailyPlayTime == null ? 0 : m_DailyPlayTime.Count);
+
+            if (m_DailyPlayTime != null)
+            {
+                foreach (KeyValuePair<int, TimeSpan> pair in m_DailyPlayTime)
+                {
+                    writer.Write(pair.Key);
+                    writer.Write(pair.Value);
+                }
+            }
 
             writer.Write(NextGemOfSalvationUse);
 
@@ -4823,6 +4865,94 @@ namespace Server.Mobiles
                 }
 
                 return m_GameTime;
+            }
+        }
+
+        public void RecordDailyPlayTime(DateTime startUtc, DateTime endUtc)
+        {
+            if (m_DailyPlayTime == null)
+            {
+                m_DailyPlayTime = new Dictionary<int, TimeSpan>();
+            }
+
+            AccumulateDailyPlayTime(m_DailyPlayTime, startUtc, endUtc, DailyPlayTimeDays);
+        }
+
+        public List<KeyValuePair<int, TimeSpan>> GetDailyPlayTime()
+        {
+            var result = new List<KeyValuePair<int, TimeSpan>>();
+
+            if (m_DailyPlayTime != null)
+            {
+                result.AddRange(m_DailyPlayTime);
+                result.Sort((left, right) => right.Key.CompareTo(left.Key));
+            }
+
+            return result;
+        }
+
+        public static int DailyPlayTimeKey(DateTime utc)
+        {
+            return (int)(utc.Date.Ticks / TimeSpan.TicksPerDay);
+        }
+
+        public static DateTime DailyPlayTimeDate(int key)
+        {
+            return new DateTime((long)key * TimeSpan.TicksPerDay, DateTimeKind.Utc);
+        }
+
+        public static void AccumulateDailyPlayTime(
+            Dictionary<int, TimeSpan> buckets,
+            DateTime startUtc,
+            DateTime endUtc,
+            int keepDays)
+        {
+            if (buckets == null ||
+                keepDays <= 0 ||
+                startUtc == DateTime.MinValue ||
+                endUtc <= startUtc)
+            {
+                return;
+            }
+
+            DateTime cursor = startUtc;
+
+            while (cursor < endUtc)
+            {
+                DateTime midnight = new DateTime(
+                    cursor.Date.Ticks + TimeSpan.TicksPerDay,
+                    DateTimeKind.Utc);
+                DateTime chunkEnd = endUtc < midnight ? endUtc : midnight;
+                int key = DailyPlayTimeKey(cursor);
+                TimeSpan part = chunkEnd - cursor;
+
+                if (buckets.TryGetValue(key, out TimeSpan existing))
+                {
+                    buckets[key] = existing + part;
+                }
+                else
+                {
+                    buckets[key] = part;
+                }
+
+                cursor = chunkEnd;
+            }
+
+            int newest = DailyPlayTimeKey(endUtc.AddTicks(-1));
+            int cutoff = newest - keepDays + 1;
+            var expired = new List<int>();
+
+            foreach (int key in buckets.Keys)
+            {
+                if (key < cutoff)
+                {
+                    expired.Add(key);
+                }
+            }
+
+            for (int i = 0; i < expired.Count; i++)
+            {
+                buckets.Remove(expired[i]);
             }
         }
 

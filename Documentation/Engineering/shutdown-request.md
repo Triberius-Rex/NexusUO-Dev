@@ -19,7 +19,7 @@ This system adds a second, local way to ask for the same thing: a file.
 | `Scripts/Misc/ShutdownRequest.cs` | `ShutdownRequest.Initialize` (the 5 second timer), `Tick`, `FileName`, `FilePath` |
 | `Scripts/Misc/AutoSave.cs` | `AutoSave.Save()` - the save, including its backup, and `AutoSave.TrySave()` - the same save with the shared failure report; returns whether a save reached the disk |
 | `Scripts/Misc/ConsoleCommands.cs` | The console's `shutdown` and `restart`, which call `AutoSave.TrySave()` and stop only on `true` |
-| `Server/Main.cs:724` | `ScriptCompiler.Invoke("Initialize")`, which calls `ShutdownRequest.Initialize` by name |
+| `Server/Main.cs:750` | `ScriptCompiler.Invoke("Initialize")`, which calls `ShutdownRequest.Initialize` by name |
 | `shutdown.request` (shard root) | The request itself; ignored by `.gitignore` |
 
 ## How it works
@@ -76,10 +76,9 @@ This system adds a second, local way to ask for the same thing: a file.
   does not.
 - **One rule for the console and the request.** `AutoSave.TrySave()` holds it:
   save, report a failure or a throw, and stop only on `true`. The console's
-  `shutdown` and `restart` and the request file all call it, so a fix to one
-  cannot leave the other stopping over an unwritten world. It is not every stop:
-  `AutoRestart` still saves and stops without reading the result (see the gaps).
-  The rejected alternative for the console was to keep stopping regardless, on
+  `shutdown` and `restart`, the request file, and now `AutoRestart`'s
+  `SaveBeforeStop` all call it, so a fix to one cannot leave another stopping
+  over an unwritten world. The rejected alternative for the console was to keep stopping regardless, on
   the grounds that a person is watching - that is exactly the case where a failed
   save is easiest to miss, because the warning scrolls past the kill.
 
@@ -108,6 +107,9 @@ This system adds a second, local way to ask for the same thing: a file.
   was run again after the change and still produced `[Shutdown] shutdown.request
   found; saving and stopping.`, `World: Saving...`, `Save finished in 0.31
   seconds.`, `Exiting...done`, so the shared helper's success path is unchanged.
+- On 2026-12-17 the rebuilt shard was stopped twice through this file. Both
+  stops printed `[Shutdown] shutdown.request found; saving and stopping.`,
+  `Save finished in 0.31 seconds.` / `0.34 seconds.`, and `Exiting...done`.
 - Not observed: the broadcast lines in a client (no player was signed in), the
   refusal path where the file cannot be deleted, and the failed-save and
   thrown-save branches. Those need a save that fails on a running shard, which
@@ -129,9 +131,8 @@ This system adds a second, local way to ask for the same thing: a file.
   this call's state having been written. The request inherits that: it stops on
   the answer it is given, and the previous save is still on disk, so the loss is
   bounded by one autosave interval rather than by a failed write.
-- **`AutoRestart` does not follow the rule.** Its scheduled restart, its
-  `[Shutdown`-driven stop, its `[Restart` and its recompile restart all call
-  `AutoSave.Save()` and then stop without reading the result, so a failed save
-  loses the world there. Wiring them to `AutoSave.TrySave()` is a small change
-  with a real consequence - a shard that cannot save would stay up past its
-  restart hour - so it needs its own decision, not a side effect of this one.
+- **`AutoRestart` now follows the rule.** Its scheduled restart and its
+  `[Shutdown`/`[Restart` paths call `AutoSave.TrySave()` through
+  `SaveBeforeStop`; a failed save leaves the shard up and the schedule retries
+  in five minutes. See `auto-restart.md` for that policy and its unverified
+  branches.

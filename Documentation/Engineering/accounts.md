@@ -18,14 +18,20 @@ instead of one hash.
 | File | Owns |
 | --- | --- |
 | `Scripts/Accounting/Account.cs` | `PlainPassword`, `_MD5Password`, `_SHA1Password`, `_SHA512Password`, `_Pbkdf2Password`; `SetPassword`; `CheckPassword`; `HashMD5`, `HashSHA1`, `HashSHA512`, `HashPbkdf2`, `CheckPbkdf2`; the `password` / `cryptPassword` / `newCryptPassword` / `newSecureCryptPassword` / `pbkdf2Password` XML elements in the load switch and in `Save` |
-| `Scripts/Accounting/AccountHandler.cs` | `enum PasswordProtection` and `ProtectPasswords`, read once at start up from `Accounts.ProtectPasswords` |
-| `Config/Accounts.cfg` | the `ProtectPasswords` setting and its comment |
+| `Scripts/Accounting/AccountHandler.cs` | `enum PasswordProtection` and `ProtectPasswords`, read once at start up from `Accounts.ProtectPasswords`; `MinimumPasswordLength` (8) and `IsPasswordLongEnough`, used by account creation and password-change entry points; `WebAccountCreationEnabled`, `AutoAccountCreation` and `RegisterAccount` for WebUX account creation |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | Web sign in, sign out, account registration at `/api/auth/register` and the signed-in password change route `/api/auth/password`; checks the current password on the game thread, calls `Account.SetPassword`, removes all web sessions and kicks game connections |
+| `Server/Crucible/Pages/account.html` | The Account page form: current password, new password, confirmation |
+| `Server/Crucible/Pages/register.html` | The public Create Account form: account name, password, confirmation |
+| `Server/Crucible/Pages/login.html` | The sign-in card, with the `Create an account` link the host removes when registration is off |
+| `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.RemoveAllForUser`, which removes every session for one account |
+| `Config/Kestrel.cfg` | `Kestrel.WebAccountCreation`: `True` uses the WebUX form, `False` uses old game-login creation |
+| `Config/Accounts.cfg` | the `ProtectPasswords` setting and its comment, and `AutoCreateAccounts` for the old method |
 | `Server.Tests/*.cs` | the tests that pin this behaviour: `AccountPasswordTests`, `LoginThrottleTests`, `WebSessionCookieTests` |
 
 Callers of `SetPassword` and `CheckPassword`:
 
-- `AccountHandler` lines 165, 281 and 363: game client login and account creation.
-- `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs:221`: web sign in.
+- `AccountHandler`: game client login, game account creation when `AutoAccountCreation` is on, and `RegisterAccount` from the WebUX registration form.
+- `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs`: web sign in (`ValidateAccount`), account registration (`RegisterAccount`) and the Account page password change (`ChangePassword`).
 - `Scripts/Services/RemoteAdmin/PacketHandlers.cs:170` and `Network.cs:190`.
 - `Scripts/Gumps/AdminGump.cs:2369`: a staff member sets another account's password.
 - The `[password` command, only when `PasswordCommandEnabled=True`.
@@ -58,6 +64,58 @@ The iteration count lives in the record, so `Pbkdf2Iterations` can be raised for
 new passwords without invalidating old ones: `CheckPbkdf2` uses the count it
 reads, not the constant.
 
+### Minimum password length
+
+`AccountHandler.MinimumPasswordLength` is 8 and `IsPasswordLongEnough`
+returns the message used by every interactive entry point:
+
+- game accounts created at login in `AccountHandler.CreateAccount` (only when `Kestrel.WebAccountCreation=False` and `Accounts.AutoCreateAccounts=True`),
+- the `[Password` command when `Accounts.PasswordCommandEnabled` is on,
+- adding an account and changing a password in `AdminGump`,
+- creating or updating an account in RemoteAdmin's `UpdateAccount`,
+- the console's first-owner `AccountPrompt`,
+- the WebUX Create Account page through `POST /api/auth/register`,
+- the WebUX Account page through `POST /api/auth/password`.
+
+`Account.SetPassword` itself is not gated: the loader's `"empty"` placeholder,
+legacy accounts and test fixtures use shorter values, and sign-in must keep
+working for accounts created before the rule. A short password is refused on
+creation or change, not on sign-in.
+
+## Account creation and password changes
+
+`Kestrel.WebAccountCreation` in `Config/Kestrel.cfg` chooses where new accounts
+come from:
+
+- `True` (shipped): `/register` and `POST /api/auth/register` are public, and the
+  sign-in page links to the form. The game client does not create an account at
+  login, even when `Accounts.AutoCreateAccounts=True`. `AccountHandler.RegisterAccount`
+  applies the same empty-name, forbidden-character, printable-character,
+  eight-character and `Accounts.AccountsPerIp` rules as `CreateAccount`, creates
+  the account on the game thread, records the address with `LogAccess`, and
+  returns it. The route signs the new account in with a `WebSession` and audits
+  the result.
+- `False`: `/register` is not public (`KestrelHost.IsPublic` returns false and
+  the page switch serves `notfound.html`), the sign-in link is removed by
+  `KestrelHost.ApplyRegistrationLink`, `POST /api/auth/register` answers `403`,
+  and game login uses the old path: `Accounts.AutoCreateAccounts` decides
+  whether an unknown name is created by `CreateAccount`.
+
+The register page is public without a session. `/login`, `/signin`,
+`/favicon.ico`, `/css/*` and `/api/auth/*` were already public;
+`/api/auth/register` checks the switch itself because the whole `/api/auth/`
+prefix bypasses `AuthorizeAsync`.
+
+A successful password change through `POST /api/auth/password` calls
+`WebSessions.RemoveAllForUser(username)` and `WebSessions.Clear(context)`, so
+every web session for that account, including the one that made the change, is
+removed from memory and `Saves/Crucible/web-sessions.json`, and the page redirects
+to `/login`. On the game thread `ChangePassword` calls `KickGameSessions(username)`,
+which finds every `NetState` whose `Account.Username` matches, sends the player a
+message, and calls `NetState.Dispose()` like `[Kick`. The route answers
+`{"ok":true,"relogin":true}` and records the number of web sessions signed out
+and game sessions kicked.
+
 ## Decisions
 
 - **PBKDF2-SHA256 rather than bcrypt or Argon2.** Both are better choices on
@@ -81,9 +139,35 @@ reads, not the constant.
 - **Constant time compare.** `CheckPbkdf2` ends in
   `CryptographicOperations.FixedTimeEquals`, so a wrong password cannot be
   narrowed down by timing.
+- **Eight-character minimum, checked at entry points.** Long enough to stop
+  empty and trivial passwords without making staff reset workflows painful;
+  no complexity classes are required because the 256-character cut and a long
+  passphrase already cover that better. The rejected alternative of enforcing
+  in `SetPassword` would have broken the loader's `"empty"` fallback, test
+  fixtures, and PBKDF2 migration of an old short-password account. The policy
+  does not force existing accounts to change.
 - **Config left able to roll back.** `Config/Accounts.cfg` ships `Pbkdf2`. Setting
   `NewCrypt` and restarting restores the old behaviour for any account that has
   not signed in since the switch, because its old field is still in the file.
+- **The web form asks for the current password.** A session cookie proves
+  sign-in, but requiring the current password stops a borrowed browser session
+  from silently taking over the account. `POST /api/auth/password` checks the
+  session itself because `/api/auth/` is public in `KestrelHost.IsPublic`,
+  validates the confirmation and length before crossing to the game thread, and
+  calls `Account.SetPassword` inside `GameThread.Run`. Rejected alternative:
+  trusting the session alone.
+- **One switch in `Kestrel.cfg` for where accounts come from.**
+  `Kestrel.WebAccountCreation` defaults to `True`: the public `/register` form is
+  on and game-login auto creation is off. `False` restores the old method: the
+  page and route are closed and `Accounts.AutoCreateAccounts` controls
+  game-login creation again. Rejected alternative: changing
+  `Accounts.AutoCreateAccounts` alone, which gives no way to disable the public
+  form and leaves two settings that can contradict each other.
+- **A password change signs out everywhere.** Removing every web session for the
+  account and kicking its game connections means an old cookie or a running
+  client cannot keep access after the password changes. Rejected alternative:
+  keeping the current session signed in, which leaves a stolen cookie working
+  until its timeout.
 
 Rejected: batch rehash of `accounts.xml` (no plaintext), salted SHA-512 (one
 fast iteration, still cheap to attack), and leaving the mode at `NewCrypt` with
@@ -143,6 +227,73 @@ a note (nothing changes for a shard owner who never reads the note).
   wrote in memory is the record in the file. The tooling still does not read the
   file.
 
+- **Built and tested, 2026-12-17.** `dotnet build NexusUO.sln -v q` -> 0 errors,
+  0 warnings. `GapFixTests` and `AccountPasswordTests` -> 8 passed, including
+  `PasswordPolicyRequiresEightCharacters` (null and 7 characters rejected, 8
+  accepted). A rebuilt shard started and an existing account signed in on the
+  web panel (200, Player).
+- **Short-password rejection observed live, 2026-12-17.** A game login that tried
+  to auto-create an account with a short password was refused, and the console
+  printed `Login: 127.0.0.1: Account '<name>' not created, Password must be at
+  least 8 characters.` No account was created. The RemoteAdmin rejection message
+  was not exercised live.
+- **Observed by the owner, 2026-12-17:** the admin gump refuses short passwords.
+  The `[Password` command is not registered in this install
+  (`Accounts.PasswordCommandEnabled=False`), so the game reports it as an
+  invalid command; that is the shipped setting, not a fault.
+- **Web password form built and run, 2026-12-17.** `dotnet build NexusUO.sln -v q`
+  -> 0 warnings, 0 errors. `dotnet test Server.Tests --no-restore --filter
+  "FullyQualifiedName~GapFixTests|FullyQualifiedName~AccountPasswordTests|FullyQualifiedName~WebAccessRulesTests"`
+  -> 23 passed. On the rebuilt shard, `GET /account` with a Player session
+  answered 200 and served `id="passwordForm"`, `href="/account"` and
+  `Change Password`. `POST /api/auth/password` with no session answered 401;
+  with a wrong current password answered 400 `Current password is incorrect.`;
+  with a 5-character new password answered 400 `Password must be at least 8
+  characters.`; with mismatched confirmation answered 400 `The new passwords do
+  not match.`; with the correct current password and a temporary 8+ character
+  password answered 200 `{"ok":true}`. The old password then answered 401 and
+  the new one 200; the password was changed back and the original signed in
+  again. The form itself was not clicked in a browser.
+  `Saves/Crucible/panel-audit.jsonl` recorded `refused` with `Current password
+  is incorrect.` and `ok` with `changed account password`; the console printed
+  `[Web Auth] HeadlessPlayer changed the account password from 127.0.0.1.`
+- **Account registration, Website label, password-change sign-out and the
+  Kestrel switch, 2026-12-17 (later build).** Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors. `dotnet test
+  Server.Tests --no-restore --filter
+  "FullyQualifiedName~GapFixTests|FullyQualifiedName~AccountPasswordTests|FullyQualifiedName~WebAccessRulesTests|FullyQualifiedName~WebSessionCookieTests"`
+  -> 27 passed, including `RegistrationAppliesTheNameAndPasswordRules`,
+  `RegistrationCreatesAnAccountWithTheGivenPassword` and
+  `RemoveAllForUserSignsOutEverySessionForThatAccount`. On the rebuilt shard
+  with `WebAccountCreation=True`: anonymous `GET /register` answered 200 with
+  `id="registerForm"`; anonymous `GET /login` answered 200 with a link to
+  `/register`; anonymous `GET /account` answered 302 to `/login`. Invalid
+  registration posts answered 400 for a short password, mismatched confirmation
+  and an invalid account name. With two web sessions for `HeadlessPlayer`, a
+  password change answered 200 `{"ok":true,"relogin":true}` and cleared the
+  cookie; both old cookies then answered `authenticated:false`; the old password
+  answered 401, the new one 200, and changing the password back restored the
+  original sign-in. The sidebar served `Website` and no `Roadmap` label. After
+  setting `WebAccountCreation=False` and restarting: anonymous `GET /register`
+  answered 302 to `/login?next=%2Fregister`, `/login` had no `/register` link,
+  and `POST /api/auth/register` answered 403 `Account registration is turned
+  off.`   The switch was set back to `True` and the shard restarted; `GET
+  /register` answered 200 and the link was present again.
+- **Password-change kick with a headless game client, 2026-12-17.**
+  `Headless/bin/Debug/NexusUO.Headless.dll stand` logged in as `HeadlessPlayer`
+  with character `Headless Player`, and two WebUX sessions signed in. A password
+  change from the first WebUX session answered 200 `{"ok":true,"relogin":true}`;
+  both WebUX sessions then answered `authenticated:false`, the old password
+  answered 401, and the headless client printed `stopped after 0 s at
+  1602,1591,20 (the shard closed the connection)`. The kick message did not
+  print in the stand output before the close. The temporary password was changed
+  back to the original; the original password answered 200 on WebUX and `run
+  login` as the headless client printed `PASS login`, so `.env.player` stayed
+  valid. **Not verified live:** a successful registration through the route (to
+  avoid adding an account to the shard; `AccountHandler.RegisterAccount`
+  success is covered by the unit test) and game-login auto-create with the
+  switch off.
+
 ## Gaps and next step
 
 - An account that never signs in again keeps its old hash. That is by design;
@@ -164,8 +315,12 @@ a note (nothing changes for a shard owner who never reads the note).
 - The limit is per address, so a school, a cafe or a household behind one NAT
   can lock its neighbours out for the cooldown. Counting per account instead
   would let one script rotate names and never trip the limit.
-- A password has no minimum length and no complexity rule; `[password` and the
-  admin gump accept anything.
+- New passwords need at least eight characters, but existing shorter passwords
+  keep working and are not forced to change; there is no complexity, breached
+  password or reuse check. `Account.SetPassword` and direct account-file edits
+  bypass the check by design.
+- Web registration has no email check, captcha or per-address throttle beyond
+  `Accounts.AccountsPerIp`; the shipped value is 999.
 - The tests do not cover the game-thread hand-off: its timeout is a fixed 30
   seconds, so a test of it would have to wait that long or the shipping code
   would need an injectable clock.

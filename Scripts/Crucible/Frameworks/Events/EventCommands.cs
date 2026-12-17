@@ -101,12 +101,32 @@ namespace Server.Crucible.Frameworks.Events
                         from.SendMessage(0x35, $"outcome: {status.Outcome}");
                     }
 
+                    from.SendMessage(
+                        0x35,
+                        status.Participants.Count == 0
+                            ? "participants: none"
+                            : $"participants: {status.Participants.Count} - " +
+                              string.Join(", ", status.Participants));
+
                     foreach (EventEngine.EventObjectiveStatus objective in status.Objectives)
                     {
                         from.SendMessage(
                             objective.Complete ? 0x40 : 0x35,
                             $"objective: {objective.Progress}/{objective.Amount} " +
                             objective.Name);
+                    }
+
+                    foreach (EventEngine.EventParticipantStatus participant in status.ParticipantProgress)
+                    {
+                        string progress = participant.Progress.Count == 0
+                            ? "none"
+                            : string.Join(", ", participant.Progress);
+
+                        from.SendMessage(
+                            0x35,
+                            $"player: {participant.Name} - objectives [{progress}], " +
+                            $"turn-ins {participant.TurnIns} " +
+                            $"({participant.TurnInPoints} points)");
                     }
 
                     if (!string.IsNullOrEmpty(status.NextStartUtc))

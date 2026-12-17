@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -8,6 +9,8 @@ using Microsoft.AspNetCore.Http;
 using Server.Accounting;
 using Server.Crucible.Audit;
 using Server.Crucible.Kestrel;
+using Server.Misc;
+using Server.Network;
 
 namespace Server.Crucible.Frameworks.Kestrel.Auth
 {
@@ -49,6 +52,14 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
                 case "/api/auth/logout":
                     await HandleLogoutAsync(context);
+                    return;
+
+                case "/api/auth/register":
+                    await HandleRegisterAsync(context);
+                    return;
+
+                case "/api/auth/password":
+                    await HandleChangePasswordAsync(context);
                     return;
             }
 
@@ -123,8 +134,32 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
-            string address =
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            IPAddress remote = context.Connection.RemoteIpAddress;
+
+            if (remote != null && remote.IsIPv4MappedToIPv6)
+            {
+                remote = remote.MapToIPv4();
+            }
+
+            string address = remote?.ToString() ?? "unknown";
+
+            if (remote != null && global::Server.Firewall.IsBlocked(remote))
+            {
+                PanelAudit.Record(
+                    "-",
+                    address,
+                    "POST",
+                    "/api/auth/login",
+                    "refused",
+                    "firewall blocked this address");
+
+                await WriteJsonAsync(
+                    context,
+                    403,
+                    "{\"ok\":false,\"error\":\"This address is blocked.\"}");
+
+                return;
+            }
 
             //
             // Shared with the game login, so both surfaces stop at the same
@@ -244,6 +279,389 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             await WriteJsonAsync(context, 200, "{\"ok\":true}");
         }
 
+        private static async Task HandleChangePasswordAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJsonAsync(
+                    context,
+                    405,
+                    "{\"ok\":false,\"error\":\"Use POST to change the password.\"}");
+
+                return;
+            }
+
+            WebSession session = WebSessions.FromRequest(context);
+
+            if (session == null)
+            {
+                await WriteJsonAsync(
+                    context,
+                    401,
+                    "{\"ok\":false,\"error\":\"Not signed in.\",\"login\":\"/login\"}");
+
+                return;
+            }
+
+            PasswordChangeRequest request = null;
+
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<PasswordChangeRequest>(
+                    context.Request.Body,
+                    SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            string currentPassword = request?.CurrentPassword;
+            string newPassword = request?.NewPassword;
+            string confirmPassword = request?.ConfirmPassword;
+
+            if (String.IsNullOrEmpty(currentPassword) ||
+                String.IsNullOrEmpty(newPassword) ||
+                String.IsNullOrEmpty(confirmPassword))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":\"Current password, new password and confirmation are required.\"}");
+
+                return;
+            }
+
+            if (!String.Equals(newPassword, confirmPassword, StringComparison.Ordinal))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":\"The new passwords do not match.\"}");
+
+                return;
+            }
+
+            if (!AccountHandler.IsPasswordLongEnough(newPassword, out string policyMessage))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":" + Quote(policyMessage) + "}");
+
+                return;
+            }
+
+            IPAddress remote = context.Connection.RemoteIpAddress;
+
+            if (remote != null && remote.IsIPv4MappedToIPv6)
+            {
+                remote = remote.MapToIPv4();
+            }
+
+            string address = remote?.ToString() ?? "unknown";
+
+            PasswordChangeResult result;
+            string failure;
+
+            try
+            {
+                result = await GameThread.Run(
+                    () => ChangePassword(session.Username, currentPassword, newPassword));
+
+                failure = null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Web Auth] Password change failed: {ex}");
+
+                result = null;
+                failure = "Could not reach the game world.";
+            }
+
+            if (failure != null || !result.Ok)
+            {
+                PanelAudit.Record(
+                    session.Username,
+                    address,
+                    "POST",
+                    "/api/auth/password",
+                    "refused",
+                    failure ?? result.Error);
+
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":" +
+                    Quote(failure ?? result.Error) + "}");
+
+                return;
+            }
+
+            int webSessionsRemoved = WebSessions.RemoveAllForUser(session.Username);
+
+            WebSessions.Clear(context);
+
+            Console.WriteLine(
+                $"[Web Auth] {session.Username} changed the account password from {address}; " +
+                $"signed out {webSessionsRemoved} web session(s) and kicked " +
+                $"{result.GameSessionsKicked} game session(s).");
+
+            PanelAudit.Record(
+                session.Username,
+                address,
+                "POST",
+                "/api/auth/password",
+                "ok",
+                $"changed account password; signed out {webSessionsRemoved} web session(s) " +
+                $"and kicked {result.GameSessionsKicked} game session(s)");
+
+            await WriteJsonAsync(context, 200, "{\"ok\":true,\"relogin\":true}");
+        }
+
+        private static async Task HandleRegisterAsync(HttpContext context)
+        {
+            if (!global::Server.Crucible.Frameworks.Kestrel.KestrelHost.WebAccountCreationEnabled)
+            {
+                await WriteJsonAsync(
+                    context,
+                    403,
+                    "{\"ok\":false,\"error\":\"Account registration is turned off.\"}");
+
+                return;
+            }
+
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJsonAsync(
+                    context,
+                    405,
+                    "{\"ok\":false,\"error\":\"Use POST to create an account.\"}");
+
+                return;
+            }
+
+            RegisterRequest request = null;
+
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<RegisterRequest>(
+                    context.Request.Body,
+                    SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            string username = request?.Username?.Trim();
+            string password = request?.Password;
+            string confirmPassword = request?.ConfirmPassword;
+
+            if (String.IsNullOrEmpty(username) ||
+                String.IsNullOrEmpty(password) ||
+                String.IsNullOrEmpty(confirmPassword))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":\"Account name, password and confirmation are required.\"}");
+
+                return;
+            }
+
+            if (!String.Equals(password, confirmPassword, StringComparison.Ordinal))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":\"The passwords do not match.\"}");
+
+                return;
+            }
+
+            if (!AccountHandler.IsPasswordLongEnough(password, out string policyMessage))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":" + Quote(policyMessage) + "}");
+
+                return;
+            }
+
+            IPAddress remote = context.Connection.RemoteIpAddress;
+
+            if (remote != null && remote.IsIPv4MappedToIPv6)
+            {
+                remote = remote.MapToIPv4();
+            }
+
+            string address = remote?.ToString() ?? "unknown";
+
+            if (remote != null && global::Server.Firewall.IsBlocked(remote))
+            {
+                PanelAudit.Record(
+                    "-",
+                    address,
+                    "POST",
+                    "/api/auth/register",
+                    "refused",
+                    "firewall blocked this address");
+
+                await WriteJsonAsync(
+                    context,
+                    403,
+                    "{\"ok\":false,\"error\":\"This address is blocked.\"}");
+
+                return;
+            }
+
+            LoginResult result;
+            string failure;
+
+            try
+            {
+                result = await GameThread.Run(
+                    () => RegisterAccount(username, password, remote));
+
+                failure = null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Web Auth] Registration failed: {ex}");
+
+                result = null;
+                failure = "Could not reach the game world.";
+            }
+
+            if (failure != null || !result.Ok)
+            {
+                PanelAudit.Record(
+                    username ?? "-",
+                    address,
+                    "POST",
+                    "/api/auth/register",
+                    "refused",
+                    failure ?? result.Error);
+
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":" +
+                    Quote(failure ?? result.Error) + "}");
+
+                return;
+            }
+
+            WebSession session = WebSessions.Create(
+                result.Username,
+                result.AccessLevel);
+
+            WebSessions.Attach(context, session);
+
+            Console.WriteLine(
+                $"[Web Auth] {session.Username} registered from {address}.");
+
+            PanelAudit.Record(
+                session.Username,
+                address,
+                "POST",
+                "/api/auth/register",
+                "ok",
+                "created account and signed in as " + session.AccessLevel);
+
+            await WriteJsonAsync(
+                context,
+                200,
+                "{\"ok\":true" +
+                ",\"username\":" + Quote(session.Username) +
+                ",\"accessLevel\":" + Quote(session.AccessLevel) +
+                ",\"canUseTools\":" + Boolean(session.CanUseTools) +
+                ",\"minimumAccess\":" + Quote(WebSessions.MinimumAccess) +
+                "}");
+        }
+
+        private static PasswordChangeResult ChangePassword(
+            string username,
+            string currentPassword,
+            string newPassword)
+        {
+            IAccount account = Accounts.GetAccount(username);
+
+            if (account == null || account.Banned)
+            {
+                return PasswordChangeResult.Failed("Account not found.");
+            }
+
+            if (!account.CheckPassword(currentPassword))
+            {
+                return PasswordChangeResult.Failed("Current password is incorrect.");
+            }
+
+            account.SetPassword(newPassword);
+
+            int kicked = KickGameSessions(username);
+
+            return PasswordChangeResult.Success(kicked);
+        }
+
+        private static LoginResult RegisterAccount(
+            string username,
+            string password,
+            IPAddress address)
+        {
+            Account account = AccountHandler.RegisterAccount(
+                username,
+                password,
+                address,
+                out string error);
+
+            if (account == null)
+            {
+                return LoginResult.Failed(error ?? "The account could not be created.");
+            }
+
+            return LoginResult.Success(account.Username, account.AccessLevel);
+        }
+
+        //
+        // Disconnects every game client signed in with this account. This
+        // runs on the game thread inside ChangePassword, and mirrors [Kick:
+        // the client is told why and its connection is closed.
+        //
+        private static int KickGameSessions(string username)
+        {
+            var targets = new List<NetState>();
+
+            for (int i = 0; i < NetState.Instances.Count; i++)
+            {
+                NetState state = NetState.Instances[i];
+
+                if (state != null &&
+                    state.Account != null &&
+                    String.Equals(state.Account.Username, username, StringComparison.OrdinalIgnoreCase))
+                {
+                    targets.Add(state);
+                }
+            }
+
+            for (int i = 0; i < targets.Count; i++)
+            {
+                NetState state = targets[i];
+
+                if (state.Mobile != null)
+                {
+                    state.Mobile.SendMessage(
+                        "Your account password was changed. Sign in again with the new password.");
+                }
+
+                state.Dispose();
+            }
+
+            return targets.Count;
+        }
+
         private static LoginResult ValidateAccount(string username, string password)
         {
             IAccount account = Accounts.GetAccount(username);
@@ -284,6 +702,51 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             public string Username { get; set; }
 
             public string Password { get; set; }
+        }
+
+        private sealed class PasswordChangeRequest
+        {
+            public string CurrentPassword { get; set; }
+
+            public string NewPassword { get; set; }
+
+            public string ConfirmPassword { get; set; }
+        }
+
+        private sealed class RegisterRequest
+        {
+            public string Username { get; set; }
+
+            public string Password { get; set; }
+
+            public string ConfirmPassword { get; set; }
+        }
+
+        private sealed class PasswordChangeResult
+        {
+            public bool Ok { get; private set; }
+
+            public string Error { get; private set; }
+
+            public int GameSessionsKicked { get; private set; }
+
+            public static PasswordChangeResult Failed(string error)
+            {
+                return new PasswordChangeResult
+                {
+                    Ok = false,
+                    Error = error
+                };
+            }
+
+            public static PasswordChangeResult Success(int gameSessionsKicked)
+            {
+                return new PasswordChangeResult
+                {
+                    Ok = true,
+                    GameSessionsKicked = gameSessionsKicked
+                };
+            }
         }
 
         private sealed class LoginResult

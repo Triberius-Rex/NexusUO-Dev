@@ -117,9 +117,10 @@ process, so one shard's exit never deletes another shard's lock.
   ```
 
   It exited with code 0 and never reached the world load.
-- **Not seen:** the release before an auto restart. `AutoRestart.Enabled` is
-  `False` on this shard, and forcing a restart writes the world; the ordering is
-  read from the code.
+- **Release before a restart, seen 2026-12-17.** The console's `restart` saved,
+  exited and started a new shard process (`auto-restart.md`); that path calls
+  `Core.Kill(true)`, which releases `world.lock` before `StartSelf()`. The
+  scheduled `AutoRestart` path itself is still unobserved.
 - **A normal stop removes the file, seen 2026-12-14.** `shutdown.request` stopped
   the shard and `world.lock` was gone before the next start, so `Core.Kill`
   reached `WorldLock.Release`. The takeover path is still what covers a crash or
@@ -138,6 +139,6 @@ process, so one shard's exit never deletes another shard's lock.
   only while the holder is on the same machine.
 - **`world.lock` is git-ignored, not removed from the index.** A fresh clone has
   no file until the first start.
-- **Next step:** run one auto restart on a scratch world and confirm the child
+- **Next step:** run one scheduled `AutoRestart` on a scratch world and confirm the child
   takes the lock and the parent's `World lock: released` path leaves no file
   behind.

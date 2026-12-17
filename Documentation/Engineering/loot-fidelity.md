@@ -215,7 +215,7 @@ Caveats that make this a worklist rather than a defect list:
   relative to the record.
 - **Retune the shared ladder by percentile, not by the ratio.** Each tier's dice were
   fitted to p25(record `GoldMin`) .. p75(record `GoldMax`) of its own consumers
-  (`LootPack.cs:492`, `:501`, `:511`, `:522`, `:535`, `:549`, `:570`). Accepted because
+  (`LootPack.cs:488`, `:497`, `:507`, `:518`, `:531`, `:545`, `:566`). Accepted because
   a flat multiplier would have kept each tier's spread wrong and pushed `Poor` below
   the creatures that use it. Rejected: scaling every tier by its measured ratio
   (preserves the wrong shape); adding an eighth tier (scope, and the bimodal group is

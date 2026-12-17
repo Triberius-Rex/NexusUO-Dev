@@ -287,6 +287,10 @@ the same ownership table. Put the route in the node, the timing in the event.
   11. An event document with `{"kind":"spawn","node":"test-invasion"}` →
       start spawns and marches the force; stop removes it.
 
+- **Route-loss guard, 2026-12-17.** Built with the shard stopped: 0 errors,
+  0 warnings; `GapFixTests.RouteGuardFindsAnInvasionNodeAndFormatsItsWarning`
+  passes. Not run end-to-end in game because no live route node exists.
+
 ## Known gaps and the next step
 
 - **No route UI in the web editor.** Routes are authored in game or by hand in
@@ -296,9 +300,13 @@ the same ownership table. Put the route in the node, the timing in the event.
 - **Every saved node gains the new fields.** `ForceSaveDatabase` writes `Kind`,
   `Route` and `RoutePatrol` for all nodes, so the first save after this change
   rewrites `Spawns/all_spawns.json` with them (`"standard"`, `[]`, `false`).
-- **`[BuildWorld` and `[MigrateSpawns` would erase routes.** They regenerate
-  `Spawns/all_spawns.json` from the XML files, and the XML has no invasion
-  fields. Do not run either once invasions are authored.
+- **`[BuildWorld` and `[MigrateSpawns` now refuse a live write while routes exist.**
+  Both regenerate `Spawns/all_spawns.json` from XML, which has no invasion
+  fields. `JsonSpawnerAdmin.HasLiveRouteNodes` checks loaded definitions for a
+  non-empty `Route` or `Kind == invasion`; `[BuildWorld` and the no-destination
+  `[MigrateSpawns` return without writing and name the nodes, while
+  `[MigrateSpawns <folder> <file>` still writes a scratch copy. Unit-tested on
+  2026-12-17; no live route node existed to trigger it in a running shard.
 - **Nav points do not persist.** A creature's position along the route is
   re-derived from the nearest waypoint on load, so a column reloaded between
   two distant waypoints restarts that leg, and patrol always resumes forward.

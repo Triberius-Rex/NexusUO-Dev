@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World - Account</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .account-form {
+            display: grid;
+            gap: .9rem;
+            max-width: 420px;
+            margin-top: 1.5rem;
+        }
+
+        .account-form label {
+            display: grid;
+            gap: .35rem;
+            color: var(--secondary-text);
+            font-size: .72rem;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+        }
+
+        .account-form input {
+            background: #1b1b1b;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: .6rem .7rem;
+            color: var(--text-color);
+            font: inherit;
+            font-size: .95rem;
+        }
+
+        .account-form input:focus {
+            outline: none;
+            border-color: var(--accent-color);
+        }
+
+        .account-actions {
+            display: flex;
+            gap: .6rem;
+            margin-top: .35rem;
+        }
+
+        .account-btn {
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 8px;
+            padding: .6rem .9rem;
+            font: inherit;
+            font-size: .9rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .account-btn:disabled {
+            opacity: .6;
+            cursor: default;
+        }
+
+        .account-message {
+            min-height: 1.15rem;
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .account-message.error {
+            color: #ff8b7b;
+        }
+
+        .account-message.ok {
+            color: #8fd18f;
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My NexusUO
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+        <a href="/wanda">
+            Wanda
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
+        <a href="/config">
+            Config
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Website
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="/account" class="active">
+            Account
+        </a>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Account
+    </div>
+
+    <h1>
+        Change <span>Password</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Change the password for your game account. The same password signs you in
+        to the game client and this web panel. Changing it signs you out of the
+        web panel and disconnects you from the game client. Sign in again with the
+        new password.
+    </p>
+
+    <section class="section">
+
+        <h2>
+            Change your password
+        </h2>
+
+        <p>
+            Enter your current password, then the new password twice. The new
+            password must be at least 8 characters.
+        </p>
+
+        <form class="account-form" id="passwordForm">
+
+            <label>
+                Current password
+                <input type="password"
+                       id="currentPassword"
+                       name="currentPassword"
+                       autocomplete="current-password"
+                       required />
+            </label>
+
+            <label>
+                New password
+                <input type="password"
+                       id="newPassword"
+                       name="newPassword"
+                       autocomplete="new-password"
+                       minlength="8"
+                       required />
+            </label>
+
+            <label>
+                Confirm new password
+                <input type="password"
+                       id="confirmPassword"
+                       name="confirmPassword"
+                       autocomplete="new-password"
+                       minlength="8"
+                       required />
+            </label>
+
+            <div class="account-message" id="message" role="status"></div>
+
+            <div class="account-actions">
+                <button type="submit" class="account-btn" id="submitBtn">
+                    Change Password
+                </button>
+            </div>
+
+        </form>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+(function () {
+
+    const form =
+        document.getElementById("passwordForm");
+
+    const currentInput =
+        document.getElementById("currentPassword");
+
+    const newInput =
+        document.getElementById("newPassword");
+
+    const confirmInput =
+        document.getElementById("confirmPassword");
+
+    const submitBtn =
+        document.getElementById("submitBtn");
+
+    const messageEl =
+        document.getElementById("message");
+
+    function showMessage(text, kind) {
+
+        messageEl.textContent = text || "";
+        messageEl.className = "account-message" + (kind ? " " + kind : "");
+
+    }
+
+    form.addEventListener("submit", function (event) {
+
+        event.preventDefault();
+
+        if (newInput.value !== confirmInput.value) {
+
+            showMessage("The new passwords do not match.", "error");
+            confirmInput.focus();
+            return;
+
+        }
+
+        submitBtn.disabled = true;
+        showMessage("Changing password...", "");
+
+        fetch("/api/auth/password", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify({
+                currentPassword: currentInput.value,
+                newPassword: newInput.value,
+                confirmPassword: confirmInput.value
+            })
+        })
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+            })
+            .then(function (result) {
+                if (result.ok && result.data && result.data.ok) {
+                    form.reset();
+                    showMessage(
+                        "Your password has been changed. Sign in again with the new password.",
+                        "ok");
+                    setTimeout(function () {
+                        window.location.href = "/login";
+                    }, 1500);
+                } else {
+                    showMessage(
+                        (result.data && result.data.error) ||
+                        "The password could not be changed.",
+                        "error");
+                }
+            })
+            .catch(function () {
+                showMessage("Could not reach the shard. Try again.", "error");
+            })
+            .then(function () {
+                submitBtn.disabled = false;
+            });
+
+    });
+
+    const signOut =
+        document.getElementById("signOut");
+
+    if (signOut) {
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    }
+
+})();
+
+</script>
+
+</body>
+</html>

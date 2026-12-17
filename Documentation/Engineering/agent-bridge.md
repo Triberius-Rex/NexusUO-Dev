@@ -66,7 +66,8 @@ claim to be local.
 
 ### The routes
 
-Every route is a read. The world work runs inside `GameThread.Run`, one
+The seven read routes are reads; `POST /api/agent/run` acts through the
+allowlist in `command-box.md`. The world work runs inside `GameThread.Run`, one
 crossing per request, because `NetState`, a backpack and the award file all
 belong to the game thread.
 
@@ -190,8 +191,8 @@ is enabled with no token, or
   `IPAddress.IsLoopback`; a null address is refused; the host lowercases `path`
   before the prefix match; the token compare does not stop at the first
   different byte, whitespace never matches, and the token is read once from a
-  file `.gitignore` holds; and no route writes, so even a method that slipped
-  past the check could not change the world.
+  file `.gitignore` holds; and at that point no route wrote, so even a method that slipped
+  past the check could not change the world; `POST /api/agent/run` was added later.
 - **Measured after the edits:** build 0 warnings, 0 errors. No token `401`; a
   `?token=` in the address `401` (the form is gone); `POST` with the right token
   `405`; `POST` from the LAN address `403`; `status` now reads

@@ -2,7 +2,7 @@
 
 ## Purpose and the problem it solves
 
-The shard compiles 6,385 `.cs` files into two assemblies, and nothing could list
+The shard compiles 6,429 `.cs` files into two assemblies, and nothing could list
 them. A creator who heard "there is a `LordSoth` in `Scripts/Custom/DeathKnight`"
 had to know the name already, or read the source tree. The Lab could list the
 types constructible from one base type (`/api/proto/catalog?type=...`), but not
@@ -69,10 +69,10 @@ politeness rather than necessity.
 ### API
 
 All routes require `Seer` (`WebSessions.LabMinimumAccess`) and are
-`Cache-Control: no-store`. The host's own authorisation only demands `Player`
-for an unknown `/api/...` path, so the check is repeated here — reading type
-names is harmless, but command names, their access levels and the writable field
-list are authoring information.
+`Cache-Control: no-store`. The host gates `/api/scripts/` at Seer
+(`WebSessions.LabMinimumAccess`) in `RequiredAccess`; `HandleAsync` repeats the
+check as a second line — reading type names is harmless, but command names,
+their access levels and the writable field list are authoring information.
 
 | Route | Returns |
 | --- | --- |
@@ -106,10 +106,10 @@ Search results render straight into `#protoScriptResults` instead of calling
 - **Reflection over the loaded assembly, not Roslyn over the source.** The
   assembly is always present — a deployed shard may ship `Scripts.dll` without
   `Scripts/` — and it cannot disagree with what runs. Roslyn would add a 6–20 MB
-  dependency, parse 6,100 files, and buy only *intent*, which is the part that
+  dependency, parse about 6,400 files, and buy only *intent*, which is the part that
   cannot be trusted without execution.
 - **A separate `/api/scripts/` prefix.** `PrototypeApi` claims all of
-  `/api/proto/`, so a new route there would have meant editing a 2,791-line file
+  `/api/proto/`, so a new route there would have meant editing a 2,825-line file
   and the Seer gate would have been inherited by accident. A separate prefix
   keeps the feature self-contained and removable.
 - **The host owns the level.** `KestrelHost.RequiredAccess` returns

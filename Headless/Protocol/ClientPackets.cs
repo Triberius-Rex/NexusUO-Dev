@@ -80,6 +80,30 @@ namespace NexusUO.Headless.Protocol
             return b;
         }
 
+        /// <summary>
+        ///     0xF8, 106 bytes. Defaults: human male, city index 0, profession 0,
+        ///     stats 30/30/30, Swords 50 and Tactics 50, hue 0, no hair, shirt
+        ///     and pants hue 0. Offsets follow PlayerPackets.CreateCharacter.
+        /// </summary>
+        public static byte[] CreateCharacter(string name)
+        {
+            var b = new byte[106];
+            b[0] = 0xF8;
+            WriteAsciiFixed(b, 10, name, 30);
+            b[54] = 0; // profession
+            b[70] = 0; // human male
+            b[71] = 30; // strength
+            b[72] = 30; // dexterity
+            b[73] = 30; // intelligence
+            b[74] = 40; // Swords
+            b[75] = 50;
+            b[76] = 27; // Tactics
+            b[77] = 50;
+            b[93] = 0; // city index
+
+            return b;
+        }
+
         /// <summary>0x02, 7 bytes: direction, sequence, fastwalk key.</summary>
         public static byte[] Move(int direction, byte sequence, uint fastWalkKey = 0)
         {

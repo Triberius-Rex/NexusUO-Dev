@@ -26,8 +26,9 @@ learns about the tool.
 
 ### The type list
 
-`DoorPlacer.BuildTypes()` runs once, when the static field initialises, and
-walks `typeof(BaseDoor).Assembly.GetTypes()`:
+`DoorPlacer.BuildTypes()` runs when the static field initialises, again in
+`Initialize()`, and at the start of every `[PlaceDoor`, and walks
+`typeof(BaseDoor).Assembly.GetTypes()`:
 
 - skip abstracts and anything that is not a `BaseDoor`,
 - keep a type only when it has a constructable `(DoorFacing)` constructor **or**

@@ -221,6 +221,30 @@ namespace Server.Crucible.Content
                 }
 
                 //
+                // Top donor prizes are paid at the end of the run and may be a
+                // definition or a class name. Only a document is a content
+                // reference, so deleting one must be refused while an event
+                // still names it.
+                //
+                for (int i = 0; i < collection.TopPrizes.Count; i++)
+                {
+                    string topItem = collection.TopPrizes[i];
+
+                    if (string.IsNullOrWhiteSpace(topItem) ||
+                        !EventCollection.IsDefinitionName(topItem))
+                    {
+                        continue;
+                    }
+
+                    Add(
+                        descriptor,
+                        Trim(topItem),
+                        ContentKind.Item,
+                        "collection.topPrizes[" + (i + 1) + "]",
+                        true);
+                }
+
+                //
                 // A pet row may name a creature definition, which is a
                 // content reference like any other; deleting that definition
                 // must be refused while an event still takes the pet.

@@ -61,9 +61,8 @@ directly; the HTTP route is the one that needs the thread hop.
    are optional, but when present they must parse as integers; an unparseable
    value returns 400 rather than quietly spawning at the character. `x` without
    `y` (or the reverse) is also a 400.
-2. Hops to the game thread (`Timer.DelayCall` + `TaskCompletionSource`, the same
-   pattern `SpawnWebApi` uses) — Kestrel handlers run on pool threads, and
-   creating or moving mobiles from one is a crash waiting to happen.
+2. Hops to the game thread with `GameThread.Run` — Kestrel handlers run on pool
+   threads, and creating or moving mobiles from one is a crash waiting to happen.
 3. Resolves the sign-in's online character for "next to me", or uses the given
    coordinates.
 4. `DefinitionSpawner.Spawn`:

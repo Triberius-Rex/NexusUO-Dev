@@ -2014,7 +2014,15 @@ namespace Server.Network
         {
             CV version = state.Version = new CV(pvSrc.ReadString());
 
-            ClientVerification.ClientVersionReceived(state, version);
+            // PlayCharacter and CreateCharacter block outbound packets while they
+            // wait for this reply. NetState.Send drops packets then, so the
+            // version warning must wait for LoginTimer to clear the block and
+            // start the world. If packets are not blocked (a version sent after
+            // login), answer here.
+            if (!state.BlockAllPackets)
+            {
+                ClientVerification.ClientVersionReceived(state, version);
+            }
         }
 
         public static void AssistVersion(NetState state, PacketReader pvSrc)

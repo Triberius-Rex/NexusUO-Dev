@@ -300,6 +300,38 @@ namespace Server.Crucible.Kestrel
             }
         }
 
+        //
+        // Signs every web session for one account out at once. A password
+        // change uses it so another browser that still holds the old session
+        // cookie cannot stay signed in.
+        //
+        public static int RemoveAllForUser(string username)
+        {
+            if (String.IsNullOrEmpty(username))
+            {
+                return 0;
+            }
+
+            int removed = 0;
+
+            foreach (var pair in _sessions)
+            {
+                if (pair.Value != null &&
+                    String.Equals(pair.Value.Username, username, StringComparison.OrdinalIgnoreCase) &&
+                    _sessions.TryRemove(pair.Key, out _))
+                {
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+            {
+                Persist();
+            }
+
+            return removed;
+        }
+
         public static void Remove(string token)
         {
             string hash = SessionStore.Hash(token);

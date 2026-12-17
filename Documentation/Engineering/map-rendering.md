@@ -39,10 +39,11 @@ all, and is the only one that needs nothing from `radarcol.mul`.
 
 ## Caches
 
-Both renderers write into `SpawnMapRenderer.CacheDirectory`:
+The renderers write into `SpawnMapRenderer.CacheDirectory`:
 
 - art: `<facet>.v2.png`
 - radar: `<facet>.v1.radar.png`
+- terrain: `<facet>.v2.terrain.png`
 
 `Report()` logs the cache directory, the full per-facet path it is trying and a
 "no image could be rendered" line when every renderer declines, which is what to
