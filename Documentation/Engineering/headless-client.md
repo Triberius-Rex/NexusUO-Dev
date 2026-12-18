@@ -857,6 +857,16 @@ so a second session is not the cause either.
   `HeadlessPlayer` (character `Headless Player`) was made the same way on
   2026-12-16; its password is in `.env.player`, which is git-ignored.
   `accounts.xml` was read by neither the client nor this work.
+- **Review fixes, 2026-12-17.** The vendor context menu range in the client is
+  now 8 tiles to match `VendorBuyEntry`/`VendorSellEntry`; `OpenNearbyVendor`
+  continues to the next candidate when one opens no window; `BuyFromVendor`
+  requires the pack to lose gold or gain items after the end packet, so a refusal
+  end packet is not a purchase; `run --repeat N` no longer treats `N` as a
+  scenario name; and the vendor packet and version-matrix comments match the
+  current shard. Built with the shard stopped: `dotnet build NexusUO.sln -v q`
+  -> 0 warnings, 0 errors; focused `Server.Tests` run -> 77 passed, 0 failed.
+  **Not verified live:** a vendor trade or version matrix run on the rebuilt
+  client.
 
 ## Known gaps and next step
 
@@ -877,11 +887,14 @@ so a second session is not the cause either.
 - **There is no pathfinding.** A walk is a list of directions. Loops around
   furniture, doors and stairs have to be written by hand.
 - **The built-in vendor check trades a Torch.** `run vendor` looks for a vendor
-  within 12 tiles, buys one Torch (graphic `0xF6B`) and sells one Torch back, so
-  the vendor must sell a Torch and the character needs 8 gold in the pack or
-  bank unless it is GameMaster or above, which buys free. `Buy` and `Sell` name
-  one item; `BuyAmount` and `SellAmount` set the unit count (default 1), but a
-  step cannot trade several different items at once.
+  within 8 tiles (the vendor context menu entry range is 8), buys one Torch
+  (graphic `0xF6B`) and sells one Torch back, so the vendor must sell a Torch
+  and the character needs 8 gold in the pack or bank unless it is GameMaster or
+  above, which buys free. `BuyFromVendor` waits for the end packet and then for
+  pack gold to fall or the pack's item total to rise, so a refusal end packet is
+  not counted as a purchase; `SellToVendor` waits for pack gold to rise. `Buy`
+  and `Sell` name one item; `BuyAmount` and `SellAmount` set the unit count
+  (default 1), but a step cannot trade several different items at once.
 - **Trade spacing covers a throttle up to 150 ms.** `Session` spaces two buy
   packets and two sell packets by 150 ms from the last send. A raised 130 ms
   `[SetThrottle` delay passed the copy run on 2026-12-16; a 300 ms delay dropped

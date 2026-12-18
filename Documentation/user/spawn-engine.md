@@ -252,6 +252,13 @@ One consequence worth knowing: taming and releasing in a loop adds creatures the
 node does not count. The node replaces each tamed creature, and the released one
 is just a wild animal.
 
+## Evolved creatures
+
+A creature that changes form keeps its place on its node. The node still counts
+it, and killing it frees the same slot for the normal replacement. This is the
+rule for the TerMur void creatures; see `void-creatures.md` for their lines and
+the one-time cleanup of creatures that evolved before the fix.
+
 ## Commands
 
 All of these are typed in game. See `commands.md` for the rest of the shard's

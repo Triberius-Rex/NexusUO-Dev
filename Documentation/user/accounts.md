@@ -46,8 +46,8 @@ once under the new setting is already rewritten and keeps working either way.
 
 - On the web panel, open **Account** in the sidebar under **Session**. Enter your
   current password, then the new password twice, and select **Change Password**.
-  The new password must be at least **8 characters**. Changing the password
-  signs out every web panel session for the account and disconnects the account
+  The new password must be at least **8 characters** and use printable
+  characters. Changing the password signs out every web panel session for the account and disconnects the account
   from the game client. Sign in again with the new password on every device.
 - The `[password` command lets a player change their own password. It is off in a
   fresh install. To turn it on, set `PasswordCommandEnabled=True` in
@@ -66,7 +66,8 @@ once under the new setting is already rewritten and keeps working either way.
 ## Too many wrong passwords
 
 Five wrong passwords from one internet address stop sign-in from that address
-for ten minutes, in the game client and on the web panel. A correct password
+for ten minutes, in the game client and on the web panel. A wrong current
+password on the web Account page counts toward the same five. A correct password
 clears the count, so two typos followed by a good sign-in change nothing.
 
 The count is per address, not per account. If you share a connection with other

@@ -262,4 +262,5 @@ Two rules to know:
 ## Need the internals?
 
 `../Engineering/content-backups.md` covers the save pipeline, the staged move, the
-`Saves/Crucible` hold and restore, and the failure cases behind the warnings above.
+`Saves/Crucible`, `Saves/Events` and `Saves/Wanda` hold and restore, and the failure
+cases behind the warnings above.

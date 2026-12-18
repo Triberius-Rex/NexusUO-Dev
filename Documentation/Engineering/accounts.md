@@ -32,8 +32,8 @@ Callers of `SetPassword` and `CheckPassword`:
 
 - `AccountHandler`: game client login, game account creation when `AutoAccountCreation` is on, and `RegisterAccount` from the WebUX registration form.
 - `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs`: web sign in (`ValidateAccount`), account registration (`RegisterAccount`) and the Account page password change (`ChangePassword`).
-- `Scripts/Services/RemoteAdmin/PacketHandlers.cs:170` and `Network.cs:190`.
-- `Scripts/Gumps/AdminGump.cs:2369`: a staff member sets another account's password.
+- `Scripts/Services/RemoteAdmin/PacketHandlers.cs:177` and `Network.cs:190`.
+- `Scripts/Gumps/AdminGump.cs:2377`: a staff member sets another account's password.
 - The `[password` command, only when `PasswordCommandEnabled=True`.
 
 ## How it works
@@ -82,6 +82,10 @@ legacy accounts and test fixtures use shorter values, and sign-in must keep
 working for accounts created before the rule. A short password is refused on
 creation or change, not on sign-in.
 
+The WebUX Account page also requires printable ASCII characters (0x20-0x7E)
+in a new password; the game account creation paths apply the same character
+rule.
+
 ## Account creation and password changes
 
 `Kestrel.WebAccountCreation` in `Config/Kestrel.cfg` chooses where new accounts
@@ -106,7 +110,9 @@ The register page is public without a session. `/login`, `/signin`,
 `/api/auth/register` checks the switch itself because the whole `/api/auth/`
 prefix bypasses `AuthorizeAsync`.
 
-A successful password change through `POST /api/auth/password` calls
+`POST /api/auth/password` checks the address with the shared `LoginThrottle`
+before crossing to the game thread and records a wrong current password as a
+failed attempt. A successful password change calls
 `WebSessions.RemoveAllForUser(username)` and `WebSessions.Clear(context)`, so
 every web session for that account, including the one that made the change, is
 removed from memory and `Saves/Crucible/web-sessions.json`, and the page redirects
@@ -153,9 +159,10 @@ and game sessions kicked.
   sign-in, but requiring the current password stops a borrowed browser session
   from silently taking over the account. `POST /api/auth/password` checks the
   session itself because `/api/auth/` is public in `KestrelHost.IsPublic`,
-  validates the confirmation and length before crossing to the game thread, and
-  calls `Account.SetPassword` inside `GameThread.Run`. Rejected alternative:
-  trusting the session alone.
+  validates the confirmation, length and printable characters before crossing to
+  the game thread, checks the shared `LoginThrottle` for the address, and calls
+  `Account.SetPassword` inside `GameThread.Run`. Rejected alternative: trusting
+  the session alone.
 - **One switch in `Kestrel.cfg` for where accounts come from.**
   `Kestrel.WebAccountCreation` defaults to `True`: the public `/register` form is
   on and game-login auto creation is off. `False` restores the old method: the
@@ -293,6 +300,17 @@ a note (nothing changes for a shard owner who never reads the note).
   avoid adding an account to the shard; `AccountHandler.RegisterAccount`
   success is covered by the unit test) and game-login auto-create with the
   switch off.
+- **Review fixes, 2026-12-17.** `POST /api/auth/password` now checks the shared
+  `LoginThrottle` before crossing to the game thread, records a wrong current
+  password as a failure, and rejects new passwords with non-printable
+  characters; registration no longer trims the account name, so leading or
+  trailing spaces fail the same check as `CreateAccount`. Built with the shard
+  stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors. Focused
+  `Server.Tests` run (`AccountPasswordTests`, `GapFixTests`,
+  `HeadlessClientTests`, `MyRunUOTests`, `DailyPlayTimeTests`,
+  `WebAccessRulesTests`, `WebSessionCookieTests`) -> 77 passed, 0 failed. **Not
+  verified live:** the throttle and printable responses and the registration
+  space rejection were not exercised against a running shard.
 
 ## Gaps and next step
 

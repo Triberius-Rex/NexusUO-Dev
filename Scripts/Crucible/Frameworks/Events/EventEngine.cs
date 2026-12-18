@@ -60,6 +60,7 @@ namespace Server.Crucible.Frameworks.Events
             // Kills are the only objective signal the shard pushes rather
             // than one this system polls; arrivals are checked on the tick.
             EventSink.MobileDeath += OnMobileDeath;
+            EventSink.WorldSave += OnWorldSave;
 
             _timer = new TickTimer();
             _timer.Start();
@@ -365,6 +366,17 @@ namespace Server.Crucible.Frameworks.Events
         //  SCHEDULING
         // ============================================================
         //
+
+        private static void OnWorldSave(WorldSaveEventArgs e)
+        {
+            if (!World.LastSaveSucceeded)
+            {
+                return;
+            }
+
+            EventAwards.FinalizeSavedWorld();
+            EventRewardHolds.FinalizeSavedWorld();
+        }
 
         private static void Tick()
         {
@@ -1852,7 +1864,12 @@ namespace Server.Crucible.Frameworks.Events
                 new List<EventParticipant>();
         }
 
-        private static void SaveState()
+        //
+        // Returns whether the file was written. A caller that is about to hand
+        // out a reward saves first and keeps the reward pending when the write
+        // fails, so a crash cannot pay the same step twice.
+        //
+        internal static bool SaveState()
         {
             try
             {
@@ -1894,10 +1911,12 @@ namespace Server.Crucible.Frameworks.Events
                         }));
 
                 File.Move(temporary, path, true);
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[Events] could not write state: {ex.Message}");
+                return false;
             }
         }
 

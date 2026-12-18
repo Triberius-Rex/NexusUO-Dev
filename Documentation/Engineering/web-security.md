@@ -20,7 +20,7 @@ Two gaps in the web panel, both found while comparing our tree with UOJS on
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `ApplySecurityHeaders`, `ContentSecurityPolicy`, and the `WebSessions.LoadFromDisk()` call in `Start` |
 | `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSession` (`Hash`, `ExpiresUtc`, `HardExpiresUtc`), `WebSessions.Create/Find/Remove/LoadFromDisk/RemoveAllForUser`, `SessionAccount`, `AccountResolver` |
-| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | The password change route kicks matching game connections, calls `WebSessions.RemoveAllForUser`, then clears its cookie |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | The password change route checks `LoginThrottle`, kicks matching game connections, calls `WebSessions.RemoveAllForUser`, then clears its cookie |
 | `Server/Crucible/Frameworks/Kestrel/SessionStore.cs` | The file: `Read`, `Write`, `Hash`, `FilePath`, `RootOverride` |
 | `Scripts/Crucible/Frameworks/Kestrel/WebSessionAccounts.cs` | `Initialize` registers the account lookup; the lookup itself |
 | `Server.Tests/WebSessionCookieTests.cs` | The cookie's `Secure` flag over TLS, over plain HTTP and with a spoofed proxy header |
@@ -87,8 +87,9 @@ A session is still one `WebSession` in `_sessions`. What changed:
   the account. A demotion, a ban or a deleted account therefore ends the session
   at the next start instead of outliving it.
 - `RemoveAllForUser` removes every session for one username and persists the file.
-  The Account page's password change route kicks matching game connections, calls
-  it, then clears the cookie (`accounts.md`).
+  The Account page's password change route checks the shared `LoginThrottle`,
+  kicks matching game connections, calls it, then clears the cookie
+  (`accounts.md`).
 
 `Scripts` owns the account table and `Server` cannot reference it, so the lookup
 is a `Func<string, SessionAccount>` that Scripts registers. While the delegate
@@ -150,6 +151,12 @@ memory, which is the behaviour before this file existed.
   "WebSessionCookieTests|WebAccessRulesTests|ConfigEditorTests|BackupRetentionTests"`
   → `Passed! - Failed: 0, Passed: 23`. The cookie test also proves `Create` does
   not touch the disk when `Core.BaseDirectory` is null, which is the test case.
+- **Base-directory fix, 2026-12-17:** `Application/NexusUO.cs` assigns
+  `Core.Assembly` before `WorldLock.Acquire()`, so the first `Core.BaseDirectory`
+  read no longer caches an empty path and `SessionStore.Root` resolves to
+  `Saves/Crucible`. Built with the shard stopped: `dotnet build NexusUO.sln -v q`
+  -> 0 warnings, 0 errors; focused `Server.Tests` run -> 35 passed, 0 failed.
+  **Not seen live:** a boot that restores a web session from the file.
 - **Headers, seen 2026-12-14** on the running shard (PID 20520):
   `curl -sk -D - https://127.0.0.1:5001/login` answered `HTTP/1.1 200 OK` with
   all four headers, and the policy text above.

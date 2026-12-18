@@ -1,3 +1,4 @@
+using Server.Engines.JsonSpawner;
 using Server.Items;
 using System;
 using System.Collections.Generic;
@@ -30,7 +31,13 @@ namespace Server.Mobiles
         [CommandProperty(AccessLevel.GameMaster)]
         public DateTime NextMutate { get => m_NextMutate; set => m_NextMutate = value; }
 
-        public override bool PlayerRangeSensitive => Evolution != VoidEvolution.Killing && Stage < 3;
+        //
+        // A void creature sleeps with its sector like any other creature.
+        // It used to return false for Killing evolution and Stage 3, which
+        // kept every stage-3 creature awake for the life of the shard even
+        // when no player was near it.
+        //
+        public override bool PlayerRangeSensitive => true;
         public override bool AlwaysMurderer => true;
 
         public BaseVoidCreature(AIType aiType, int perception, int range, double passive, double active)
@@ -147,6 +154,13 @@ namespace Server.Mobiles
 
                 if (bc is BaseVoidCreature creature)
                     creature.BuddyMutate = m_BuddyMutate;
+
+                //
+                // Keep the spawn node's slot on the mutated creature. Without
+                // this the node sees its creature gone, spawns a replacement,
+                // and the mutant stays in the world forever.
+                //
+                JsonSpawnerEngine.TransferOwnership(this, bc);
 
                 Delete();
             }

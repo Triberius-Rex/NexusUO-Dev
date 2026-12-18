@@ -83,7 +83,7 @@ namespace NexusUO.Headless.Scenarios
         public static ScenarioDefinition Vendor() => new ScenarioDefinition
         {
             Name = "vendor",
-            Description = "Finds the nearest vendor within 12 tiles, opens its buy window, buys a Torch, opens the sell window and sells a Torch back.",
+            Description = "Finds the nearest vendor within 8 tiles, opens its buy window, buys a Torch, opens the sell window and sells a Torch back.",
             Steps = new List<ScenarioStep>
             {
                 new ScenarioStep

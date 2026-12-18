@@ -38,6 +38,11 @@ using (WorldLock guard = WorldLock.Acquire())
 }
 ```
 
+Before the lock, `Main` assigns `Core.Assembly = Assembly.GetEntryAssembly()`.
+`Core.BaseDirectory` reads that assembly's location and caches the result;
+calling it through `Acquire` before `Core.Setup` would catch a null assembly,
+cache an empty directory, and leave `SessionStore` without a path for the run.
+
 `Acquire` creates `world.lock` with `FileMode.CreateNew` and `FileShare.Read`, so
 the file is created only when it does not exist. It holds:
 
@@ -128,6 +133,12 @@ process, so one shard's exit never deletes another shard's lock.
 - **Not seen:** a lock that cannot be deleted.
 - **Not seen on Linux.** `Process.GetProcessById` behaves the same there, but no
   Linux machine was available.
+- **Base-directory fix, 2026-12-17.** `Application/NexusUO.cs` now assigns
+  `Core.Assembly` before `WorldLock.Acquire()`. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused
+  `Server.Tests` run -> 35 passed, 0 failed. **Not seen with this build:** a
+  boot from another working directory, and a restart that restores a web
+  session from `Saves/Crucible/web-sessions.json`.
 
 ## Known gaps and next step
 

@@ -16,7 +16,7 @@ save, so the existing rotation carries them with the save they belong to.
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`), and calls `CopyContent`; `m_Backups` is the three-slot world history and `m_SingleBackup` the one-slot list `DailyBackups` and `FailedSaves` use; `RemoveStaleSlots` deletes a folder whose slot a change removed; `CopyContent` copies the two trees into the snapshot; `CopyDailyContent` and `PruneDailyContent` keep the dated definition folders in `DailyBackups/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
+| `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`, `Saves/Wanda`), and calls `CopyContent`; `m_Backups` is the three-slot world history and `m_SingleBackup` the one-slot list `DailyBackups` and `FailedSaves` use; `RemoveStaleSlots` deletes a folder whose slot a change removed; `CopyContent` copies the two trees into the snapshot; `CopyDailyContent` and `PruneDailyContent` keep the dated definition folders in `DailyBackups/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
 | `Encyclopedia/` | The authored documents, one folder per kind: `creatures/`, `items/`, `quests/`, `events/` and `decorations/`. `CopyFolder` walks it recursively, so a new kind folder is backed up without a code change |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
 
@@ -53,10 +53,11 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
    rotation, so a refused move never costs an existing backup. When the
    container refuses, move its children into `Saves-Pending` one at a time and
    copy only a child that refuses as well, then carry on;
-4. hold `Saves-Pending/Crucible` and `Saves-Pending/Events` in `Temp/`, one
-   sub-folder each (`HeldFolders`);
-5. copy each held folder straight back to `Saves/`, so the live log and the
-   event state are restored before anything else in the run can fail;
+4. hold `Saves-Pending/Crucible`, `Saves-Pending/Events` and
+   `Saves-Pending/Wanda` in `Temp/`, one sub-folder each (`HeldFolders`);
+5. copy each held folder straight back to `Saves/`, so the live log, the event
+   state and the Wanda placement state are restored before anything else in the
+   run can fail;
 6. rotate the three names in `m_Backups` — "Most Recent" → "Second Backup" →
    "Third Backup" → deleted. The oldest is renamed into `Temp/Oldest-<utc>`
    first, because `Temp/` is already holding the trail and cannot itself be the
@@ -67,21 +68,25 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
 
 `World.Save` recreates the rest of `Saves/` afterwards.
 
-`Saves/Crucible` and `Saves/Events` are the exceptions to that move. The content
-audit trail and its version history are written by `ContentAudit`, and the event
-state and its held prizes by `EventEngine`, `EventCollectionState`, `EventAwards`
-and `EventRewardHolds` - none of them by `World.Save` - so a plain move carried them into
-the backup and left the live tree without them. The trail's log restarted after
-every backup and only reappeared when something saved again. The event state did
-worse: `Saves/Events` was empty after the 15-minute save, so an unfinished run
-could not resume and a prize held for an offline winner was lost on the next
-restart. `Backup` holds `Saves-Pending/Crucible` and `Saves-Pending/Events` in
+`Saves/Crucible`, `Saves/Events` and `Saves/Wanda` are the exceptions to that
+move. The content audit trail and its version history are written by
+`ContentAudit`, the event state and its held prizes by `EventEngine`,
+`EventCollectionState`, `EventAwards` and `EventRewardHolds`, and the Wanda
+placement state by `WandaPlacements` - none of them by `World.Save` - so a plain
+move carried them into the backup and left the live tree without them. The
+trail's log restarted after every backup and only reappeared when something
+saved again. The event state did worse: `Saves/Events` was empty after the
+15-minute save, so an unfinished run could not resume and a prize held for an
+offline winner was lost on the next restart. Wanda lost its placement record on
+the first save: the scene items stayed in the world, but the page showed the
+scene as `Not placed.` and Remove could not find its items. `Backup` holds
+`Saves-Pending/Crucible`, `Saves-Pending/Events` and `Saves-Pending/Wanda` in
 `Temp/` while the rotation runs, copies each back once the promotion succeeds,
-and then deletes the held copy. Both folders are therefore continuous on disk
-*and* present in every backup. Only a *move* needs the hold: a folder that was
-copied never left the live tree, so nothing is copied back over whatever the
-shard appended while the copy ran. `HeldFolders` is the list, so a third folder
-to keep is one line.
+and then deletes the held copy. All three folders are therefore continuous on
+disk *and* present in every backup. Only a *move* needs the hold: a folder that
+was copied never left the live tree, so nothing is copied back over whatever
+the shard appended while the copy ran. `HeldFolders` is the list, so a further
+folder to keep is one line.
 
 Both holds and both copies back run inside `ContentAudit.WithLock`, the lock
 `ContentAudit.Record` appends under. Before that, a content save that landed
@@ -577,6 +582,16 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   Not seen: the refused-move path with `Events` in it (the container move
   succeeded every time), a failed hold or copy back for `Events`, and the
   `Preserve` of a leftover `Temp/Events` into `Recovered/`.
+- **`Saves/Wanda` held like `Saves/Crucible`, seen on 2026-12-17.** The owner
+  reported `jaildeco` still in the world but shown as `Not placed.` after a
+  restart. `Saves/Wanda/placements.json` was absent from `Saves/` and from the
+  three automatic backups because `HeldFolders` did not name `Wanda`. After
+  adding it, the rebuilt shard recreated the placement record, a
+  `shutdown.request` save kept `Saves/Wanda/placements.json` live and in
+  `Backups/Automatic/Most Recent/Wanda/`, and `Backups/Temp` was empty. The next
+  boot kept the file. Not seen: the refused-move path with `Wanda` in it, a
+  failed hold or copy back for `Wanda`, and the `Preserve` of a leftover
+  `Temp/Wanda` into `Recovered/`.
 - **Built only.** `dotnet build NexusUO.sln -o %LOCALAPPDATA%\Temp\nexus-backup`
   gave 0 errors (the usual `NETSDK1194` warning for an out-of-tree solution
   build). The shard was running, so nothing was written to the real output

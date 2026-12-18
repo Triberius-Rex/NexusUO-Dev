@@ -119,6 +119,7 @@ namespace Server.Crucible.Frameworks.Wanda
         public static void Initialize()
         {
             Load();
+            AdoptOrphans();
             Reconcile();
 
             if (_timer == null)
@@ -593,6 +594,126 @@ namespace Server.Crucible.Frameworks.Wanda
             }
 
             if (changed)
+            {
+                Save();
+            }
+        }
+
+        //
+        // Recovers a scene whose placement record was lost while its items
+        // stayed in the world (for example, a save before Saves/Wanda was
+        // held across the backup). This only runs when the state file is
+        // absent: a file that exists is the normal path. Every item must
+        // match the stored scene exactly: a plain, immovable, visible ground
+        // item with the same facet, position, graphic and hue. A partial
+        // match is left alone.
+        //
+        private static void AdoptOrphans()
+        {
+            if (File.Exists(StatePath) || World.Items == null || World.Items.Count == 0)
+            {
+                return;
+            }
+
+            List<WandaScene> scenes = WandaScenes.All();
+
+            if (scenes.Count == 0)
+            {
+                return;
+            }
+
+            var candidates =
+                new Dictionary<(int Facet, int X, int Y, int Z, int Graphic, int Hue), List<int>>();
+
+            foreach (Item item in World.Items.Values)
+            {
+                if (item == null ||
+                    item.Deleted ||
+                    item.Parent != null ||
+                    item.Movable ||
+                    !item.Visible ||
+                    item.GetType() != typeof(Item))
+                {
+                    continue;
+                }
+
+                Map map = item.Map;
+
+                if (map == null || map == Map.Internal)
+                {
+                    continue;
+                }
+
+                var key = (map.MapID, item.X, item.Y, item.Z, item.ItemID, item.Hue);
+
+                if (!candidates.TryGetValue(key, out List<int> serials))
+                {
+                    serials = new List<int>();
+                    candidates[key] = serials;
+                }
+
+                serials.Add(item.Serial.Value);
+            }
+
+            foreach (WandaScene scene in scenes)
+            {
+                if (!WandaScenes.Validate(scene.Items, out _))
+                {
+                    continue;
+                }
+
+                var need =
+                    new Dictionary<(int Facet, int X, int Y, int Z, int Graphic, int Hue), int>();
+
+                bool complete = true;
+
+                foreach (WandaItem entry in scene.Items)
+                {
+                    var key = (entry.Facet, entry.X, entry.Y, entry.Z, entry.Graphic, entry.Hue);
+
+                    need.TryGetValue(key, out int count);
+                    count++;
+                    need[key] = count;
+
+                    if (!candidates.TryGetValue(key, out List<int> serials) ||
+                        serials.Count < count)
+                    {
+                        complete = false;
+                        break;
+                    }
+                }
+
+                if (!complete)
+                {
+                    continue;
+                }
+
+                var matched = new List<int>(scene.Items.Count);
+
+                foreach (WandaItem entry in scene.Items)
+                {
+                    var key = (entry.Facet, entry.X, entry.Y, entry.Z, entry.Graphic, entry.Hue);
+                    List<int> serials = candidates[key];
+
+                    matched.Add(serials[0]);
+                    serials.RemoveAt(0);
+                }
+
+                _placements[scene.Id] = new WandaPlacement
+                {
+                    SceneId = scene.Id,
+                    SceneName = scene.Name,
+                    PlacedAt = FormatUtc(DateTime.UtcNow),
+                    Active = true,
+                    Serials = matched
+                };
+
+                Console.WriteLine(
+                    $"[Wanda] {scene.Id}: adopted {matched.Count} existing item(s) " +
+                    "from the world after a lost placement record.");
+            }
+
+            if (_placements.Count > 0)
             {
                 Save();
             }

@@ -38,7 +38,7 @@ namespace NexusUO.Headless.Scenarios
         /// <summary>A vendor name fragment, or "*" for the nearest vendor menu.</summary>
         public string OpenVendor { get; set; }
 
-        public int VendorRange { get; set; } = 12;
+        public int VendorRange { get; set; } = 8;
 
         public bool SellWindow { get; set; }
 

@@ -17,10 +17,11 @@ event systems. It gives the evidence for three conclusions:
 - personal quests - one character accepts a task, carries progress and gets a
   reward - need per-player task state the Event Engine only partly has.
 
-The Event Engine's own `Documentation/Engineering/event-engine.md` already
-records "no participation record" as its next step and keeps `obtain` and
-`deliver` in the quest framework. This document adds the quest-side count that
-shows how much of the corpus depends on those missing pieces.
+The Event Engine now keeps participants, per-player objective progress and
+collection turn-in totals, and a reward step can filter on one objective's
+progress; `Documentation/Engineering/event-engine.md` records that build and
+leaves full per-player task state as the remaining gap. This document adds the
+quest-side count that shows how much of the corpus depends on those pieces.
 
 ## Scope and method
 
@@ -291,8 +292,8 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   personal quests through the Quest Engine and keeping events for shared
   world activity. The recommendation above is the second.
 
-Next step: participation, per-player objective progress, collection turn-in
-totals and filtered `reward` steps are built. Decide whether to build full
+Participation, per-player objective progress, collection turn-in totals and
+filtered `reward` steps are built. Next step: decide whether to build full
 per-player task state (accept, complete, cooldown, quest-log entry) in the
 Event Engine, or keep the shared-activity boundary and add the remaining quest
 themes as Quest Engine objective kinds or compiled scripts.

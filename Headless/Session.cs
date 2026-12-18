@@ -523,7 +523,7 @@ namespace NexusUO.Headless
         ///     mobiles in range and picks the first whose context menu has Buy and Sell
         ///     lines. Either way the vendor window is what proves it opened.
         /// </summary>
-        public int OpenNearbyVendor(string name, int range = 12, TimeSpan? timeout = null)
+        public int OpenNearbyVendor(string name, int range = 8, TimeSpan? timeout = null)
         {
             bool anyName = string.IsNullOrEmpty(name) || name == "*";
             var candidates = new List<MobileState>(World.Mobiles.Values);
@@ -560,8 +560,6 @@ namespace NexusUO.Headless
                 {
                     return mobile.Serial;
                 }
-
-                return 0;
             }
 
             return 0;
@@ -758,14 +756,38 @@ namespace NexusUO.Headless
             return total;
         }
 
+        /// <summary>The total item amount inside the backpack from item updates.</summary>
+        public int PackContentCount()
+        {
+            int pack = World.Player?.BackpackSerial ?? 0;
+
+            if (pack == 0)
+            {
+                return 0;
+            }
+
+            int total = 0;
+
+            foreach (ItemState item in World.Items.Values)
+            {
+                if (item.Parent == pack)
+                {
+                    total += Math.Max(1, item.Amount);
+                }
+            }
+
+            return total;
+        }
+
         /// <summary>Buys one unit of a line in the open buy window.</summary>
         public bool BuyFromVendor(string name, out string error, TimeSpan? timeout = null) =>
             BuyFromVendor(name, 1, out error, timeout);
 
         /// <summary>
         ///     Buys `amount` units of a line in the open buy window and waits for the
-        ///     shard's end packet (0x3B). A failed purchase sends no end packet, so
-        ///     a timeout is a failure; the journal says why the shard refused.
+        ///     shard's end packet (0x3B). The shard also sends that packet when the
+        ///     vendor is gone or out of range, so the purchase also requires pack gold
+        ///     to fall or the pack's item total to rise; the journal says why it refused.
         /// </summary>
         public bool BuyFromVendor(string name, int amount, out string error, TimeSpan? timeout = null)
         {
@@ -800,6 +822,8 @@ namespace NexusUO.Headless
             }
 
             int before = World.VendorEndCount;
+            int goldBefore = PackGold();
+            int itemsBefore = PackContentCount();
 
             Buy(new[] { (serial, amount) });
 
@@ -809,6 +833,16 @@ namespace NexusUO.Headless
                     $"the end of the purchase of {line.Name}"))
             {
                 error = $"The shard did not finish the purchase of \"{line.Name}\". Journal was:\n{World.JournalText(4)}";
+                return false;
+            }
+
+            if (!WaitUntil(
+                    w => PackGold() < goldBefore || PackContentCount() > itemsBefore,
+                    timeout ?? TimeSpan.FromSeconds(5),
+                    $"the pack to change after the purchase of {line.Name}"))
+            {
+                Pump();
+                error = $"The shard ended the purchase of \"{line.Name}\" but the pack did not change (pack gold {goldBefore} -> {PackGold()}, item total {itemsBefore} -> {PackContentCount()}). Journal was:\n{World.JournalText(4)}";
                 return false;
             }
 

@@ -18,6 +18,7 @@ namespace Server
         private static Queue<IEntity> _addQueue, _deleteQueue;
 
         public static bool Saving { get; private set; }
+        public static bool LastSaveSucceeded { get; private set; }
         public static bool Loaded { get; private set; }
         public static bool Loading { get; private set; }
 
@@ -929,6 +930,7 @@ namespace Server
             }
 
             bool successfulSave = strategicSave.Save();
+            LastSaveSucceeded = successfulSave;
 
             try
             {

@@ -81,6 +81,24 @@ namespace Server.Misc
             return false;
         }
 
+        public static bool IsPasswordPrintable(string password)
+        {
+            if (String.IsNullOrEmpty(password))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < password.Length; ++i)
+            {
+                if (password[i] < 0x20 || password[i] >= 0x7F)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static readonly char[] m_ForbiddenChars =
         {
             '<', '>', ':', '"', '/', '\\', '|', '?', '*', ' '

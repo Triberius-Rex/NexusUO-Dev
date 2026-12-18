@@ -25,6 +25,7 @@ engineering page.
 | edit tribe data from the browser safely | [tribe-tools.md](tribe-tools.md) |
 | place a door or gate exactly | [door-placer.md](door-placer.md) |
 | fight or staff a champion spawn | [champion-system.md](champion-system.md) |
+| fight the TerMur void creatures or check their cleanup | [void-creatures.md](void-creatures.md) |
 | know what the Death Knight does and drops | [death-knight.md](death-knight.md) |
 | fight the Echo of Mondain | echo-of-mondain.md (local only) |
 | send a fire wall across the field | moving-fire-wall.md (local only) |
@@ -104,6 +105,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/crucible-content-registry.md` | How definitions are discovered and resolved |
 | `../Engineering/node-survey.md` | Inventory of the behaviour graph; planning material |
 | `../Engineering/game-loop.md` | The loop's inside: one pass, its pacing and its CPU cost; nothing an operator sets or runs |
+| `../Engineering/void-creatures.md` | Void creature mutation, sector sleep and the one-time leak cleanup; the player-facing summary is [void-creatures.md](void-creatures.md) |
 | `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |

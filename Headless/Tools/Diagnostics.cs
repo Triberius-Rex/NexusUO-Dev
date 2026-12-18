@@ -346,9 +346,9 @@ namespace NexusUO.Headless.Tools
     ///     Logs in once per client version. The main account runs with a short
     ///     wait. When a Player account is given, a second pass waits as long as
     ///     the shard's kick delay, so a version below the required one can show
-    ///     up as a disconnect. The shard drops the out-of-date warning while
-    ///     NetState.BlockAllPackets is set during the handshake, so the kick is
-    ///     the only visible part of the rule.
+    ///     up as a disconnect. The shard sends the out-of-date warning after
+    ///     LoginTimer clears NetState.BlockAllPackets, so either the warning
+    ///     gump or chat lines, or the delayed kick, can be reported.
     /// </summary>
     public static class VersionMatrix
     {

@@ -48,8 +48,6 @@ namespace Server.Crucible.Frameworks.MyRunUO
         private const int MaleItemOffset = 50000;
         private const int FemaleItemOffset = 60000;
 
-        private static readonly object _sync = new object();
-
         private static volatile bool _ultimaInitialized;
 
         //
@@ -184,23 +182,22 @@ namespace Server.Crucible.Frameworks.MyRunUO
                 return null;
             }
 
-            lock (_sync)
+            //
+            // Serialize with SpawnMapRenderer too: Ultima.dll and GDI+ are
+            // shared by both renderers, so holding the same lock covers the
+            // file initialization and the drawing calls.
+            //
+            lock (SpawnMapRenderer.SyncRoot)
             {
                 try
                 {
                     if (!_ultimaInitialized)
                     {
-                        lock (SpawnMapRenderer.SyncRoot)
-                        {
-                            if (!_ultimaInitialized)
-                            {
-                                SpawnMapRenderer.EnsureUltimaFiles(clientDirectory);
-                                Ultima.TileData.Initialize();
-                                Ultima.Hues.Initialize();
+                        SpawnMapRenderer.EnsureUltimaFiles(clientDirectory);
+                        Ultima.TileData.Initialize();
+                        Ultima.Hues.Initialize();
 
-                                _ultimaInitialized = true;
-                            }
-                        }
+                        _ultimaInitialized = true;
                     }
 
                     using (var canvas = new Bitmap(

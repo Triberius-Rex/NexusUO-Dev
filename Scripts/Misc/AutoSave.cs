@@ -31,9 +31,12 @@ namespace Server.Misc
         // from the live shard at every save. The Crucible trail restarted its
         // log that way, and the event state did worse: after one save
         // Saves/Events was empty, so held prizes and an unfinished run were
-        // lost on the next restart.
+        // lost on the next restart. Wanda placement state is the same: the
+        // scene items stay in the world, but Saves/Wanda/placements.json was
+        // lost on the first save, so the page showed the scene as not placed
+        // and Remove could not find its items.
         //
-        private static readonly string[] HeldFolders = { "Crucible", "Events" };
+        private static readonly string[] HeldFolders = { "Crucible", "Events", "Wanda" };
 
         //
         // How many dated content folders are kept. The fifth week's save

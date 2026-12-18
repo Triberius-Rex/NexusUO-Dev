@@ -174,13 +174,15 @@ character talks to a giver, accepts a task and gets a reward under a one-time
 or cooldown rule. Use an event for a shared, scheduled activity: announcements,
 spawns, a boss, a turn-in collector, prizes for top donors.
 
-An event cannot do what a quest does for one player. Event goals are counted
-for the whole run, not per player. A reward step pays every player who is
-online at that minute, not only those who took part. Events cannot track a
-quest's accept and completion, and they have no escort, skill training,
-dialogue or puzzle steps. A collection can take listed items at a collector
-for points and prizes, which is the closest event shape to a fetch quest, but
-it has no accept, completion or one-time limit.
+An event cannot replace a quest for one player. Events now record who took
+part, keep each player's own progress and turn-ins, and a reward step can pay
+only participants who took part or reached a progress minimum. An event still
+has no per-player accept, completion, cooldown or quest-log entry, and no
+escort, skill training, dialogue or puzzle steps. A quest objective can check
+that online players finished a quest document, but the event does not start or
+finish quests. A collection can take listed items at a collector for points
+and prizes, which is the closest event shape to a fetch quest, but it has no
+accept, completion or one-time limit.
 
 The full comparison, with counts from the stock quests, is in
 `../Engineering/quest-themes-and-event-gaps.md`.

@@ -71,7 +71,7 @@ that no code reads; the last column names the ones that do nothing.
 | `Client.cfg` | allowed clients | 5 | — |
 | `DataPath.cfg` | client data folder | 0 | — (both example lines are commented out) |
 | `Links.cfg` | sidebar links | 2 | — |
-| `Kestrel.cfg` | web panel TLS | 6 | — |
+| `Kestrel.cfg` | web panel TLS and account registration | 6 | — |
 | `Discord.cfg` | Discord status address | 1 | — |
 | `Agent.cfg` | agent bridge | 1 | — |
 | `MyRunUO.cfg` | character profiles on the web panel | 1 | — |

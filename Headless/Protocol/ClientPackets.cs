@@ -485,8 +485,9 @@ namespace NexusUO.Headless.Protocol
         }
 
         /// <summary>
-        ///     0x3B: vendor buy reply. The shard reads: flag, then a count, then
-        ///     serial and amount pairs, then a second count of zero.
+        ///     0x3B: vendor buy reply. The shard reads the length, vendor serial
+        ///     and flag; when the flag is 2 it reads 7-byte records of a layer
+        ///     byte, serial and amount until the packet ends.
         /// </summary>
         public static byte[] VendorBuy(int vendorSerial, IReadOnlyList<(int Serial, int Amount)> items)
         {

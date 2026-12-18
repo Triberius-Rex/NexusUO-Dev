@@ -75,7 +75,7 @@ already typed in the others.
 | Clear spawn group | node id | Despawns everything the node currently owns |
 | Open a gate | definition + location | Places the creature or item there for the length of the run |
 | Place a collector | location + an enabled collection | Places the NPC that takes the collection's tokens |
-| Reward participants | item definition + amount; optional objective + minProgress | Gives each eligible player who took part in the run that many. With objective and minProgress set, only participants whose own progress on that objective reaches the minimum are paid. An online player gets it in the backpack; an offline player gets it on their next sign-in |
+| Reward participants | item definition + amount; optional objective + minProgress | Gives each eligible player who took part in the run that many. With objective and minProgress set, only participants whose own progress on that objective reaches the minimum are paid. An online player gets it in the backpack, then the bank box; an offline player, or one whose backpack and bank box are both full, gets it held until there is room or on their next sign-in |
 
 A step fires when its minute arrives. When several are due at once - minute 0, or
 the catch-up pass after a restart - they fire in list order, so keep the list
@@ -110,11 +110,19 @@ The list and the per-player counters survive a restart and are shown in
 step pays only the players on that list. By default it pays every participant.
 Set **objective** to an objective number and **minProgress** to a minimum to
 pay only participants whose own progress on that objective reaches the
-minimum. An online participant gets the item at once. An offline participant
-gets it when they next sign in: it goes to their backpack, then their bank box.
-If both are full it stays held, and they get it as soon as they make room. If
-the same reward step runs again, the hold is not added twice and the activity
-line does not report a new held reward. If nobody has taken part yet, the step
+minimum. An online participant gets the item at once, in the backpack or, if
+it is full, the bank box. An offline participant gets it when they next sign
+in: it goes to their backpack, then their bank box. Any part that fits in
+neither stays held, and they get it as soon as they make room. The hold list is written before the step is marked done, so a crash does not
+pay the same reward twice. If the handover cannot be written to the hold file,
+the newly placed item is removed and the reward stays held for a later try. If
+the handover is written but the next world save does not finish, a restart puts
+the reward back in the hold and delivers it once, so it is not lost or given
+twice. A handed-out reward is a normal item at once. Tests of moving, merging
+and using a potion before the next world save showed that a crash rolls back the
+world and hands the reward over once, with no second copy, but the move, merge
+or use is undone (see **Before you promise a reward**). If the same reward step runs again, the hold is not added twice and the
+activity line does not report a new held reward. If nobody has taken part yet, the step
 pays nobody. If an objective filter is set and nobody reaches the minimum, the
 step pays nobody and the activity log says so.
 
@@ -208,11 +216,23 @@ Close it to hand more things in.
 **Top donor prizes** are paid when the run ends: at its duration, or when you
 press **Stop**. The biggest donors are ranked by everything they handed in, so
 buying a prize does not cost rank. The 1st name goes to the 1st donor, the 2nd
-name to the 2nd donor, and so on. A rank with no donor is skipped. A winner who
+name to the 2nd donor, and so on. A rank with no donor is skipped. The run and
+its prizes are written to `Saves/Events/awards.json` before any prize is handed
+over, so a crash does not pay the same run twice. A prize handover is recorded
+with the item's serial and is closed only after a successful world save. If
+that record cannot be written, the placed item is removed and the prize stays
+pending. If the record is written but the world save does not finish, a restart
+removes any saved copy, returns the prize to pending, and hands it over once,
+so the prize is not lost or duplicated. A placed prize is a normal item at
+once; tests of moving, merging and using a reward showed that a crash before the
+next world save rolls the change back and hands the prize over once, without a
+second copy (see **Before you promise a reward**). A winner who
 is online gets the item in their backpack at once. If the backpack is full, the
 item goes to their bank box. A prize that fits in neither is held until they
-make room, and a winner who is offline gets it on their next sign-in: the award
-waits in `Saves/Events/awards.json`. A world save keeps that file: the 15-minute
+make room. A winner who is offline is meant to get it on their next sign-in from
+`Saves/Events/awards.json`, but in the 2026-12-17 test a winner who had just
+logged off still got the prize placed silently in their backpack at payout, with
+no prize message; see **Before you promise a reward**. A world save keeps that file: the 15-minute
 save moves the save folder into a backup, and the bridge copies the event files
 back, so a held prize survives both the save and a restart. A restart does not pay
 the same run twice, and a later run of the same event does not throw away a prize that is still held from
@@ -291,5 +311,24 @@ per-player progress and turn-in totals are saved with the run; finished runs
 are cleared from the state file after 24 hours. A reward held for an offline
 participant waits in `Saves/Events/reward-holds.json` until sign-in, and
 deleting the event drops its holds.
+
+**Unconfirmed reward items:** a reward from a reward step or a top-donor prize
+is a normal item as soon as it is handed over. The shard confirms it only after
+its next world save. In that time a player can move, trade, merge or use it. On
+restart the shard removes a saved copy by its serial and pays the reward again,
+so a moved or traded item is not duplicated. In the 2026-12-17 real shard
+tests, a crash before the save after moving, merging or using a potion undid
+that change, restored the saved world, and handed over one reward; no second
+copy appeared. A saved merge stayed merged and a saved potion stayed used after
+a clean save and restart. If using the item changed something kept outside the
+world save files, that change can stay while the reward is handed over again.
+There is no way to lock a new reward item. Tell winners to keep a new prize
+unchanged until the next world save when this matters.
+
+**Known issue, offline top-donor winner:** if a top-donor winner disconnects
+before the run ends but their character is still loaded in the world, the prize
+is placed in their backpack or bank box at payout without the usual prize
+message. It is not held for sign-in. A world save still keeps the prize, and a
+restart does not pay it twice.
 
 Need the internals? `../Engineering/event-engine.md`.

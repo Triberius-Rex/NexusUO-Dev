@@ -183,7 +183,7 @@ presentation, not authorisation: the page answers `302` to `/`, the API answers
 **One navigation block, seventeen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
 Status, My NexusUO), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
-Tribe Tools, Wanda), `Operations` (Journal, Shard Feed, Command Box), `Community` (Documentation, Commands,
+Tribe Tools, Wanda), `Operations` (Journal, Shard Feed, Command Box, Config), `Community` (Documentation, Commands,
 Website, Community) and `Session` (Account, Sign Out). Only the `active` class moves - the
 page's own address on its own page, and none on `notfound.html`. Pages are not
 templated, so a new entry is still an edit to each file, but the block is
@@ -818,14 +818,14 @@ rotate names to escape it.
   login auto-create path with the switch off, and the browser click on either
   form.
 
-## Known issue (not changed here)
+## Stylesheet layout
 
-`site.css` contains two stylesheets in one file and the first
-`@media (max-width: 900px)` block is never closed, so every rule after it —
-the second sheet's `main`, `.page-title`, `.info-card` and `.footer` — applies
-only below 900px. The pages look right because the first sheet defines the
-classes they use, and closing the block would change desktop layout. Worth a
-separate pass with a visual check on status and home.
+`site.css` still contains two sheets in one file, but the earlier report that
+its first `@media (max-width: 900px)` block never closed does not match the
+file. On 2026-12-17 its braces balance to zero, and the second `:root` block
+starts at depth 0 after the first media block closes. The second sheet's
+`main`, `.page-title`, `.info-card` and `.footer` rules therefore apply at
+every width. No browser visual check was run for this note.
 
 ## Backlog: ideas from other admin tools (not built)
 

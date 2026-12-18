@@ -23,6 +23,7 @@ be before the world goes quiet" needed a source change and a rebuild.
 | `Server/Sector.cs` | `Sector.Activate()` / `Deactivate()`, which call `OnSectorActivate` / `OnSectorDeactivate` on every mobile and item in the sector; `Sector.OnEnter` fires `m_Owner.ActivateSectors(m_X, m_Y)` the first time a player enters |
 | `Server/Mobile.cs` | the virtual `OnSectorActivate()` / `OnSectorDeactivate()` hooks |
 | `Scripts/Mobiles/Normal/BaseCreature.cs` | `OnSectorActivate` → `m_AI.Activate()` when `PlayerRangeSensitive`; `OnSectorDeactivate` → `m_AI.Deactivate()`, plus the queued "return home" for spawner-bound creatures |
+| `Scripts/Mobiles/Void Creatures/BaseVoidCreature.cs` | `PlayerRangeSensitive` override; since 2026-12-17 always `true`, so TerMur void creatures sleep with their sector (see `void-creatures.md`) |
 | `Scripts/Mobiles/AI/BaseAI.cs` | `Activate()` (start the AI timer with `Delay = TimeSpan.Zero`), `Deactivate()` (stop it), the private `AITimer` (interval `m_Mobile.CurrentSpeed`), and every `CurrentSpeed = ActiveSpeed/PassiveSpeed` handoff |
 | `Config/Server.cfg` | the `SectorActiveRange` key |
 
@@ -47,6 +48,13 @@ be before the world goes quiet" needed a source change and a rebuild.
 
 Activation and deactivation use the *same* range through `PlayersInRange`, so the
 two cannot drift apart and oscillate.
+
+`PlayerRangeSensitive` is virtual. A subclass that returns `false` opts out of
+both the wake rule and the per-tick sector check in `AITimer.OnTick`, so its AI
+timer runs for the life of the shard. `BaseVoidCreature` returned `false` for
+Killing evolution and for stage 3; on 2026-12-17 that was changed to always
+`true`, and the 1,404 creatures it had left awake were cleaned up. See
+`Documentation/Engineering/void-creatures.md`.
 
 ## The change
 
@@ -123,7 +131,9 @@ Alternatives considered and rejected:
   creatures that are simply out of range of an active sector.
 - **Make `PlayerRangeSensitive` false for spawner creatures.** That leaves every
   creature in the world ticking forever; on this population it is the thing the
-  sector system exists to prevent.
+  sector system exists to prevent. `BaseVoidCreature` did exactly that for
+  Killing and stage 3 and was the source of the TerMur CPU load fixed in
+  `void-creatures.md`.
 
 Being awake is still not the same as moving: an awake creature wanders on its
 own timer at `PassiveSpeed` and only switches to `ActiveSpeed` when the AI

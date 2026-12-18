@@ -126,6 +126,11 @@ namespace Server.Engines.JsonSpawner
 
             ReconcileWorld();
 
+            CleanupLeakedVoidCreatures();
+
+            EventSink.AfterWorldSave -= HandleVoidCleanupAfterWorldSave;
+            EventSink.AfterWorldSave += HandleVoidCleanupAfterWorldSave;
+
             //
             // NavPoints are not serialized, so a saved invasion resumes
             // its route here rather than after the first respawn.
@@ -2748,6 +2753,230 @@ namespace Server.Engines.JsonSpawner
             }
 
             return false;
+        }
+
+        //
+        // ============================================================
+        //  MUTATION OWNERSHIP
+        // ============================================================
+        //
+
+        //
+        // A mutation replaces one creature with the next stage of the same
+        // spawn entry. The node counts a slot per entry, not per mobile, so
+        // the new creature takes over the old attachment and ownership
+        // record. The count does not change and the old Delete is not a
+        // death, so no replacement is queued.
+        //
+        public static bool TransferOwnership(Mobile from, Mobile to)
+        {
+            if (from == null || to == null || from.Deleted || to.Deleted)
+            {
+                return false;
+            }
+
+            var attachment = FindAttachment(from);
+
+            if (attachment == null)
+            {
+                return false;
+            }
+
+            var carried =
+                new JsonSpawnerAttachment(
+                    attachment.SpawnerId,
+                    attachment.SpawnEntryId,
+                    attachment.TemplateName);
+
+            XmlAttach.AttachTo(to, carried);
+            attachment.Delete();
+
+            if (Ownership.TryGetValue(from, out var info))
+            {
+                Ownership.Remove(from);
+                info.State?.UnregisterEntity(from);
+
+                Ownership[to] = info;
+                info.State?.RegisterEntity(to);
+            }
+
+            return true;
+        }
+
+        //
+        // One-time sweep for void creatures that mutations left behind
+        // before the transfer above existed. They have no spawner
+        // attachment, so no node counts them and nothing removes them.
+        // The marker stops later restarts from deleting a void creature a
+        // GM placed on purpose.
+        //
+        private const int VoidCleanupVersion = 1;
+
+        private static readonly string VoidCleanupMarkerPath =
+            Path.Combine("Saves/Misc", "void-leak-cleanup.txt");
+
+        private static string _voidCleanupRecord;
+
+        //
+        // AutoSave moves Saves/ aside before World.Save writes a new tree, so
+        // a marker moved with the old tree must be put back in the new one.
+        // Writing it after a successful save keeps the marker tied to a saved
+        // world that no longer has the leak: a marker that was moved into the
+        // backup travels with the cleaned world, and a save that failed or a
+        // stop before the first save leaves no marker, so the next boot sweeps
+        // the saved leak again.
+        //
+        private static void HandleVoidCleanupAfterWorldSave(AfterWorldSaveEventArgs e)
+        {
+            if (!World.LastSaveSucceeded || String.IsNullOrEmpty(_voidCleanupRecord))
+            {
+                return;
+            }
+
+            WriteVoidCleanupMarker(_voidCleanupRecord);
+        }
+
+        private static void WriteVoidCleanupMarker(string record)
+        {
+            try
+            {
+                string directory = Path.GetDirectoryName(VoidCleanupMarkerPath);
+
+                if (!String.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                File.WriteAllText(VoidCleanupMarkerPath, record);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[VoidCleanup] marker write failed: {ex.Message}");
+            }
+        }
+
+        private static void CleanupLeakedVoidCreatures()
+        {
+            if (File.Exists(VoidCleanupMarkerPath))
+            {
+                try
+                {
+                    _voidCleanupRecord = File.ReadAllText(VoidCleanupMarkerPath);
+                }
+                catch
+                {
+                    _voidCleanupRecord = $"version={VoidCleanupVersion}";
+                }
+
+                return;
+            }
+
+            List<Mobile> candidates = new List<Mobile>();
+
+            Dictionary<string, int> byType =
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Mobile mob in World.Mobiles.Values)
+            {
+                if (!IsLeakedVoidCreature(mob))
+                {
+                    continue;
+                }
+
+                candidates.Add(mob);
+
+                string typeName = mob.GetType().Name;
+
+                byType.TryGetValue(typeName, out int seen);
+                byType[typeName] = seen + 1;
+            }
+
+            int deleted = 0;
+
+            foreach (Mobile mob in candidates)
+            {
+                mob.Delete();
+
+                if (mob.Deleted)
+                {
+                    deleted++;
+                }
+            }
+
+            List<string> lines = new List<string>();
+
+            lines.Add($"version={VoidCleanupVersion}");
+            lines.Add($"utc={DateTime.UtcNow:O}");
+            lines.Add($"deleted={deleted}");
+
+            foreach (var kv in byType
+                         .OrderByDescending(k => k.Value)
+                         .ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                lines.Add($"{kv.Key}={kv.Value}");
+            }
+
+            _voidCleanupRecord = String.Join(Environment.NewLine, lines);
+
+            if (byType.Count > 0)
+            {
+                Console.WriteLine(
+                    $"[VoidCleanup] deleted {deleted} leaked void creature(s): " +
+                    String.Join(
+                        ", ",
+                        byType
+                            .OrderByDescending(k => k.Value)
+                            .ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase)
+                            .Select(k => $"{k.Key}={k.Value}")));
+            }
+            else
+            {
+                Console.WriteLine("[VoidCleanup] no leaked void creatures found.");
+            }
+        }
+
+        private static bool IsLeakedVoidCreature(Mobile mob)
+        {
+            if (mob == null || mob.Deleted || mob.Player)
+            {
+                return false;
+            }
+
+            if (!(mob is BaseVoidCreature || mob is Ortanord))
+            {
+                return false;
+            }
+
+            if (FindAttachment(mob) != null || Ownership.ContainsKey(mob))
+            {
+                return false;
+            }
+
+            //
+            // A legacy XML spawner still owns its creatures.
+            //
+            if (mob.Spawner != null)
+            {
+                return false;
+            }
+
+            if (mob is BaseCreature creature)
+            {
+                if (creature.Controlled ||
+                    creature.Summoned ||
+                    creature.IsStabled ||
+                    creature.ControlMaster != null)
+                {
+                    return false;
+                }
+
+                if (creature.Owners != null && creature.Owners.Count > 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         //

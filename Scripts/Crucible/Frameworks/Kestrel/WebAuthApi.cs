@@ -352,6 +352,17 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
+            if (!AccountHandler.IsPasswordPrintable(newPassword))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":" +
+                    Quote("Password must use only printable characters.") + "}");
+
+                return;
+            }
+
             IPAddress remote = context.Connection.RemoteIpAddress;
 
             if (remote != null && remote.IsIPv4MappedToIPv6)
@@ -360,6 +371,32 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             }
 
             string address = remote?.ToString() ?? "unknown";
+
+            if (LoginThrottle.IsLocked(address, out TimeSpan cooldown))
+            {
+                PanelAudit.Record(
+                    session.Username,
+                    address,
+                    "POST",
+                    "/api/auth/password",
+                    "refused",
+                    "password change throttled: the address is cooling down");
+
+                int minutes = Math.Max(
+                    1,
+                    (int)Math.Ceiling(cooldown.TotalMinutes));
+
+                await WriteJsonAsync(
+                    context,
+                    429,
+                    "{\"ok\":false,\"error\":" +
+                    Quote(
+                        "Too many failed sign-ins. Try again in " +
+                        minutes + " minute(s).") +
+                    "}");
+
+                return;
+            }
 
             PasswordChangeResult result;
             string failure;
@@ -381,6 +418,8 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
             if (failure != null || !result.Ok)
             {
+                LoginThrottle.RecordFailure(address);
+
                 PanelAudit.Record(
                     session.Username,
                     address,
@@ -397,6 +436,8 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
                 return;
             }
+
+            LoginThrottle.RecordSuccess(address);
 
             int webSessionsRemoved = WebSessions.RemoveAllForUser(session.Username);
 
@@ -454,7 +495,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 request = null;
             }
 
-            string username = request?.Username?.Trim();
+            string username = request?.Username;
             string password = request?.Password;
             string confirmPassword = request?.ConfirmPassword;
 

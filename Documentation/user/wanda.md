@@ -72,6 +72,20 @@ strip above the grid to move the panel.
 5. Press **save** to write the scene to `inclient-staged.json` in the plugin
    folder. **save as** lets you pick another name and folder. **load** adds the
    items of a file to what is already staged; it does not clear first.
+6. Press **new session** to start an empty scene in the same game session. If
+   the current session has unsaved changes, Wanda asks first:
+   - **Yes** opens **Save As**. Save the scene, and the new session starts after
+     the save succeeds.
+   - **No** starts the new session without saving.
+   - **Cancel** stays in the current session.
+
+   The items from the previous session stay on your screen as a guide, but they
+   are not counted, selected, saved, moved or deleted with the new session.
+   Press **Shift+F10** to wipe all staged items, both old and new, from your
+   screen. The chosen art and hue stay selected. This is how you build more than
+   2000 items: save each part, press **new session**, build the next part, then
+   upload and place each file as its own scene. A scene holds up to 2000 items;
+   placed scenes can add up to more.
 
 Staged items are on your screen only. The shard and other players do not see
 them. Each item records the facet (map) you were on when you staged it. If you
@@ -177,8 +191,13 @@ movement blocks it; a walkable item stays walkable. The shard does not check
 the tile or height under an item, so a scene can place something where it does
 not fit.
 A placed scene saves with the world, and its placement state is kept in
-`Saves/Wanda/placements.json`. One scene can be placed once at a time. A
-scheduled placement runs once: it is not repeated every day or every week.
+`Saves/Wanda/placements.json`. The automatic save keeps this file, so the scene
+stays listed as placed after a restart. If the file is lost while the scene's
+items are still in the world, the shard matches the stored scene to those items
+at the next start and lists the scene as placed again, so **Remove** works. If
+an item was moved or deleted, the match fails and the scene stays not placed.
+One scene can be placed once at a time. A scheduled placement runs once: it is
+not repeated every day or every week.
 
 ## Need the internals?
 

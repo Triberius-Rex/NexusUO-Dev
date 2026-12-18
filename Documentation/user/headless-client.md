@@ -18,7 +18,7 @@ From the repository root:
 dotnet Headless/bin/Debug/NexusUO.Headless.dll run login --account MyGM --password secret
 ```
 
-Options that every command accepts:
+Connection options (every command accepts them):
 
 | Option | Meaning |
 | --- | --- |
@@ -29,10 +29,11 @@ Options that every command accepts:
 | `--version` | client version to claim, default `7.0.90.4` |
 | `--character` | character name to play, or the name to create, default the first slot |
 | `--slot` | character slot to play |
-| `--player-account` | Player account name for `matrix` |
-| `--player-password` | Player account password for `matrix` |
-| `--player-character` | character on the Player account, default the first slot |
-| `--kick-wait` | seconds the `matrix` Player pass waits per version, default 22 |
+
+`matrix` also takes `--player-account` (Player account name), `--player-password`
+(Player account password), `--player-character` (character on the Player
+account, default the first slot) and `--kick-wait` (seconds the Player pass waits
+per version, default 22).
 
 ## The commands
 
@@ -42,12 +43,12 @@ Options that every command accepts:
 | `stand [--seconds N]` | Logs in and stays in the world doing nothing, so you can act on the character from your own client. It sends only a ping every 20 seconds, which is what keeps the shard from closing an idle connection. Prints each journal line, effect and window as it arrives, and says why the connection ended. Default one hour, or `Ctrl+C`. |
 | `list` | Lists the built-in checks with a sentence each. |
 | `run [name or file.json]` | Runs one or more checks. With no name it runs `login`. `--repeat N` runs each N times. |
-| `probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--pack] [--all]` | Logs in, reads for a few seconds, and prints what the stream says: your name, serial, map, position, facing, hits, mana, stamina, the item worn on each body layer, the mobiles and items in range, the items inside open containers, the journal, any open window with its buttons and strings, a vendor window with its prices, and a count of every packet id. `--use` uses one serial first, `--say` speaks a line first, `--walk` walks a comma-separated list of directions first, `--pack` opens your own backpack first, and `--all` lists every item in range with its tile instead of the nearest twelve. Use it to check a client-visible fact against what the server believes. |
+| `probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--menu serial [--sell]] [--tooltip serial] [--war] [--pack] [--all]` | Logs in, reads for a few seconds, and prints what the stream says: your name, serial, map, position, facing, hits, mana, stamina, the item worn on each body layer, the mobiles and items in range, the items inside open containers, the journal, any open window with its buttons and strings, a vendor window with its prices, and a count of every packet id. `--use` uses one serial first, `--say` speaks a line first, `--walk` walks a comma-separated list of directions first, `--menu` opens a context menu (`--sell` presses its Sell line), `--tooltip` asks for a serial's tooltip, `--war` toggles war mode, `--pack` opens your own backpack first, and `--all` lists every item in range with its tile instead of the nearest twelve. Use it to check a client-visible fact against what the server believes. |
 | `census --seconds N` | Logs in and prints every packet the shard sent, with a count and its size. The first thing to run on a new build. |
 | `sniff --seconds N` | Sends the account login and prints whatever comes back, expecting nothing. For when a login fails. |
 | `fuzz --rounds N [--random]` | Sends broken input on purpose, then proves the shard still serves a fresh login. |
 | `soak --clients N --seconds N` | Opens many sessions at once and reports how many logged in and how many packets each got. |
-| `matrix [--player-account name --player-password pass] [--kick-wait N]` | Logs in once per client version and says which entered the world. With a Player account it runs a second pass and waits `--kick-wait` seconds (default 22) on each version to see whether the shard disconnects the character. |
+| `matrix [--player-account name --player-password pass] [--player-character name] [--kick-wait N]` | Logs in once per client version and says which entered the world. With a Player account it runs a second pass and waits `--kick-wait` seconds (default 22) on each version to see whether the shard disconnects the character. |
 | `template MyCheck --out my-check.json` | Writes a check file to edit. |
 | `golden --image gump.png --golden gump.golden.png` | Waits for the next window, draws its text into a PNG, and compares it with a stored one. |
 
@@ -92,7 +93,7 @@ The built-in checks:
 | `flame-text` | `[FlameText` replies and a flame pillar appears near you. |
 | `flame-text-word` | `[FlameText TEST` echoes the word it was given. |
 | `shard-answers` | A spoken line comes back in the journal. |
-| `vendor` | A vendor within 12 tiles answers its context menu: the check buys a Torch from the buy window, opens the sell window and sells a Torch back. |
+| `vendor` | A vendor within 8 tiles answers its context menu: the check buys a Torch from the buy window, opens the sell window and sells a Torch back. |
 | `house` | The nearest house sign within 5 tiles opens the house window, as owner or friend, with its Information button. |
 
 ## Testing the client version rule
@@ -131,7 +132,7 @@ dotnet Headless/bin/Debug/NexusUO.Headless.dll probe --say "vendor buy" --accoun
 A buy window prints as `vendor window 0x0000633A: 38 for sale, 0 wanted` followed
 by one `buy <name> <price> gp` line per good.
 
-To run the scripted vendor check, stand within 12 tiles of a vendor:
+To run the scripted vendor check, stand within 8 tiles of a vendor:
 
 ```
 dotnet Headless/bin/Debug/NexusUO.Headless.dll run vendor --account MyGM --password secret
@@ -236,7 +237,7 @@ Run `template MyCheck --out my-check.json`, then edit the file. A step does what
 Fields you can use in a step: `Say`, `Command`, `Walk`, `Use`, `Attack`, `Cast`, `GumpButton`, `GumpSwitches`, `Prompt`, `OpenVendor`, `VendorRange`, `SellWindow`, `Buy`, `BuyAmount`, `Sell`, `SellAmount`, `UseHouseSign`, `HouseRange`, `WaitMs`, `WaitJournal`, `WaitEffect`, `WaitForGumpMs`, `ExpectJournal`, `ExpectMissingJournal`, `ExpectEffect`, `ExpectEffectNearRange`, `ExpectGumpText`, `ExpectGumpButton`, `ExpectMobile`, `ExpectMobileRange`, `ExpectMobileCount`, `ExpectMobileCountRange`, `ExpectVendorStock`, `ExpectVendorWanted`, and `Note`.
 
 `OpenVendor` opens a vendor near you: give a name fragment, or `*` for the
-nearest vendor within `VendorRange` (default 12). `SellWindow` clicks Sell on the
+nearest vendor within `VendorRange` (default 8). `SellWindow` clicks Sell on the
 open vendor's menu; it needs at least one item in your pack that the vendor
 wants, because the vendor sends no sell window when it wants nothing. `Buy` buys
 from the open buy window: give a name fragment, a graphic such as `0xF6B`, or `*`
@@ -255,7 +256,8 @@ Sell sent less than 0.1 s after the previous one of the same kind, with no
 reply, so the client waits about 0.15 s between repeated trades itself. A
 `WaitMs` step between trades is allowed but not needed while the shard keeps
 its default delay. `Buy` and `Sell` fail if
-the shard does not finish the trade, if the amount is outside 1 to 32767, and,
+the shard does not finish the trade, if the amount is outside 1 to 32767, if
+`Buy` gets an end packet but the pack neither loses gold nor gains the item, and,
 for `Sell`, if the gold in your pack does not rise. `UseHouseSign` uses the nearest
 house sign within `HouseRange`
 (default 5). `ExpectVendorStock` and `ExpectVendorWanted` expect at least that
@@ -291,7 +293,7 @@ Exit codes: `0` ok, `1` error, `2` the shard sent a packet the client does not k
 - It logs in as a normal connection, so the shard's logs, feed and journal show it. Say so in the feed, or use a private port.
 - It creates characters only with `create-character --confirm`, with fixed defaults (human male, first city, 30/30/30 stats, Swords 50 and Tactics 50). It checks the name before it connects. It cannot delete characters, move items it does not own, or answer a window it never received.
 - A scripted buy or sell step names one item type only; it cannot trade different items in one step. For an item that does not stack, a sell step with `SellAmount` sends one item at a time, about 0.15 s apart; `*` sells one item.
-- A staff account is exempt from the shard's client version check; use `--player-account` to test it. A Player below the required version gets the out-of-date warning gump; only a character older than 10 days with more than 25 hours of play time is kicked, so a new Player character stays connected.
+- A staff account is exempt from the shard's client version check; use `--player-account` to test it. A young Player below the required version gets the out-of-date warning gump and stays connected; only a character older than 10 days with more than 25 hours of play time gets the two chat lines and the kick.
 - The client reads the shard's healthbar status packets `0x16` and `0x17`. A staff access change, such as using the Staff Orb, no longer stops a check. Other unknown packets still stop it.
 - The test accounts on this machine are `nobody-here` (unused) and `HeadlessPlayer` (character `Headless Player`, used by the matrix; password in `.env.player`). Delete them with the admin gump when you are done.
 

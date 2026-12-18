@@ -33,7 +33,7 @@ upload, place, remove or delete a scene, and cannot change shard content.
 | --- | --- |
 | `Scripts/Crucible/Frameworks/Wanda/WandaScene.cs` | `WandaItem` and `WandaScene` models; `WandaScenes.TryParse` (reads the Wanda file), `Validate` (range checks), `Serialize` (the stored shape), `Save`, `Delete`, `All`, `Load`, `Facets`, `IsValidId`, `PathOf` |
 | `Scripts/Crucible/Frameworks/Wanda/WandaApi.cs` | `IKestrelApi` for `/api/wanda/`: `list`, `document`, `save`, `delete`, `place`, `remove` |
-| `Scripts/Crucible/Frameworks/Wanda/WandaPlacements.cs` | `WandaPlacement` (one placement and its window) and `WandaPlacements`: `TryPlace`, `TryRemove`, `Initialize` (load, reconcile, 5-second scan), `MapForFacet`, `Overview`, `Describe` |
+| `Scripts/Crucible/Frameworks/Wanda/WandaPlacements.cs` | `WandaPlacement` (one placement and its window) and `WandaPlacements`: `TryPlace`, `TryRemove`, `Initialize` (load, adopt orphaned items, reconcile, 5-second scan), `AdoptOrphans`, `MapForFacet`, `Overview`, `Describe` |
 | `Scripts/Crucible/Frameworks/Wanda/WandaCommands.cs` | `[Wanda list\|place\|remove` at Seer |
 | `Server/Crucible/Pages/wanda.html` | The upload page: file picker, scene id and name fields, Place a Scene form with an optional window, a required scene dropdown that shows one saved scene at a time with its placement state, View, Remove and Delete, and the read-only Scene Viewer |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `case "/wanda"` maps the page; `RequiredAccess` names `/wanda` and `/api/wanda/` at `WebSessions.LabMinimumAccess` |
@@ -216,7 +216,15 @@ refusal returns.
 `Movable = false`, moved to `(x, y, z)` on the facet's map. It saves with the
 world like any other item. The serials of the items a placement created are
 kept in `Saves/Wanda/placements.json`, so removal deletes exactly those items
-after a restart or a world save without scanning the world.
+after a restart or a world save without scanning the world. `AutoSave.HeldFolders`
+keeps `Saves/Wanda` across the save rotation, so the file survives every
+automatic save and restart. If the file is missing while the scene's items are
+still in the world, `AdoptOrphans` at boot matches every stored item to a plain,
+immovable, visible ground item with the same facet, position, graphic and hue; a
+complete match recreates the placement record and writes it back, so the page
+lists the scene as placed and Remove works. A partial match is left alone.
+`AdoptOrphans` runs only when `placements.json` is absent, so a normal boot
+with the file present skips the world scan.
 
 **Windows.** An unscheduled placement is created immediately and stays until it
 is removed. A scheduled placement carries a start and an end in UTC, the same
@@ -228,7 +236,8 @@ start. A placement whose window ended while the shard was down is cleaned up at
 boot without putting anything in the world.
 
 **The scan.** `WandaPlacements.Initialize` runs at `[CallPriority(1600)]`: it
-loads the state file, reconciles it against the world, then starts a timer that
+loads the state file, adopts any scene whose items are in the world without a
+record, reconciles the state against the world, then starts a timer that
 checks the wall clock every five seconds (`ScanSeconds`, the same interval as
 the spawn engine's `ScheduleWatcher`). Reconcile drops serials that no longer
 resolve to a live item; when none of a placement's items are left (a restored
@@ -342,8 +351,8 @@ gate**).
   Grid borders stay one pixel wide so the cells stay crisp.
 - The footer has the page arrows, a number field, **stage**, **next**, **del**,
   **sel**, the six move buttons **X- X+ Y- Y+ Z- Z+**, and **save**, **save as**,
-  **load**. Click the number field, type a decimal id or `0x` hex id and press
-  Enter to jump to it.
+  **load**, **new session**. Click the number field, type a decimal id or `0x`
+  hex id and press Enter to jump to it.
 - Clicking the panel takes the press and its release, so a panel click cannot
   answer a game target; the rest of the screen passes through to the game.
 
@@ -382,7 +391,7 @@ drawn on the current map anyway, and the file keeps the recorded facet. A file
 read by **load** gets the current facet only when it has no `Facet` line (an
 older file); otherwise it keeps the number in the file.
 
-### Save and load
+### Save, load and new session
 
 **save** writes the default file `inclient-staged.json` in the plugin folder
 (`Data/Plugins/Wanda/`), with no dialog. **save as** opens `SaveFileDialog` and
@@ -391,6 +400,25 @@ keeps running, and the chosen path is handled by `Stage.Pump` on the game
 thread. **load** adds the items to the set and does not clear it first; every
 loaded item gets a fresh serial, because each client run hands out the same
 serial numbers again.
+
+**new session** calls `Stage.NewSession`. When the active set has unsaved
+changes (`Stage._dirty`, set by `Add`, `Move`, `Delete` and `Load`, cleared by a
+successful `Write`, `Wipe` and `StartNewSession`), a `MessageBox` on its own STA
+thread asks Yes/No/Cancel through `PromptNewSession` and `Pump`. **Yes** opens
+Save As; a successful save starts the new session, while cancel or a failed
+write stays in the current session. **No** starts the new session without
+saving. **Cancel** does nothing. A session that is already saved starts the new
+session at once.
+
+`StartNewSession` moves the current items to a private `Retained` list. They
+stay on screen, but they are no longer counted, selected, saved, moved or
+deleted with the active session. The active set becomes empty, the selection
+clears and a waiting cursor is dropped. The chosen art and hue stay, so the next
+part can start at once. The button writes no file itself. **Shift+F10**
+(`Stage.Wipe`) still deletes every item on screen, both active and retained. A
+scene holds at most 2000 items, so a larger build is split into parts: save
+part 1, press **new session**, build part 2, and repeat. Upload and place each
+file as its own scene; together they can exceed 2000 items.
 
 `Stage.Write` writes version 2 (see **The file Wanda saves** above): CRLF, two
 spaces in, one object per item with `Facet`, `Serial`, `Graphic`, `Hue`, `X`,
@@ -448,7 +476,9 @@ the page checks it again before storing it.
 - **Serials in a state file, not an item subclass or a world scan.** Rejected:
   a custom `Item` type and a sweep over `World.Items`. A plain `Item` saves with
   the world; the serial list survives restarts and lets removal delete exactly
-  what placement created, even after players drop other things nearby.
+  what placement created, even after players drop other things nearby. The
+  boot-time `AdoptOrphans` scan is only a recovery path for a lost state file;
+  normal removal still uses the stored serials.
 - **One-off windows, not repeats.** Rejected: the spawner's repeat rules. The
   ask is a date range with cleanup at the end, which is the spawner's one-off
   case with the same start/end semantics. A repeat could be added later without
@@ -459,6 +489,18 @@ the page checks it again before storing it.
 - **Refuse the whole scene on one bad item.** Rejected: skip bad items and place
   the rest. Placement is all or nothing, and the upload validation already
   holds ranges, so a refusal here means the map layout does not fit the scene.
+- **New session keeps the old items on screen and out of the count.** Rejected:
+  delete the old items or hide them. The old items stay visible as a guide for
+  the next part, held in `Stage.Retained` and left out of the count, save, load
+  and selection. Only Shift+F10 wipes them with the active set. The button
+  keeps the chosen art and hue and drops a waiting cursor. The 2000-item scene
+  limit stays: larger builds are split into scenes and placed together.
+- **Unsaved sessions prompt before a new session.** Rejected: save silently or
+  always ask. A clean session starts at once. An unsaved one gets a Yes/No/Cancel
+  message box: Yes opens Save As and starts only after a successful save, No
+  starts without saving, Cancel stays. The message box and Save As run on their
+  own STA thread like the other file windows, and `Stage.Pump` acts on the
+  answer on the game thread.
 - **Placed items are plain world items.** They are not static tiles; they keep
   the movement flags of their own art, so an impassable graphic blocks
   movement and a walkable one does not. They cannot be picked up
@@ -544,6 +586,17 @@ the page checks it again before storing it.
   2026-12-15 that Shift+click repeat and the Shift+F10 wipe both work. The new
   `Wanda.dll` (209,920 bytes) was copied to `Data/Plugins/Wanda/Wanda.dll` and
   packed into `Wanda.zip` in the root folder.
+- **New session button and unsaved prompt, 2026-12-17:** `Batch.cs` adds
+  `ControlNew`, the **new session** button in row 2 after **load**, its quad and
+  label; `Engine.cs` calls `Stage.NewSession`. `Stage.NewSession` prompts through
+  `PromptNewSession` when `Stage._dirty` is set, then `StartNewSession` moves the
+  active items to `Stage.Retained`; `Stage.Wipe` clears both lists.
+  `dotnet build "../Seer Plugin/InClient/InClient.csproj"` gave 0 warnings, 0
+  errors and produced `Wanda.dll` (212,480 bytes). The built DLL was copied to
+  `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll` (same SHA-256), and
+  `Wanda.zip` in the root folder was repacked with that DLL. The button, the
+  message box, the Save As path, the retained items and Shift+F10 were **not
+  seen in ClassicUO** in this session.
 - **Grid and panel scaled 10%, 2026-12-15:** `Batch.cs` changed `CellSize` 48 to
   53, `TitleHeight` 24 to 26, `ControlHeight` 108 to 119, the footer button sizes
   and gaps to rounded 1.1x values, the label font 12 to 13.2 pixels and `Bake` to
@@ -575,6 +628,27 @@ the page checks it again before storing it.
   impassable could not be walked through and behaved as they normally do in
   the client. This corrects an earlier note that said plain placed items never
   block movement.
+- **Lost placement record recovered, 2026-12-17.** The owner reported that
+  `jaildeco` (52 items on facet 1) stayed in the world but the Wanda page showed
+  `Not placed.` after a restart. The cause was `AutoSave.HeldFolders` holding
+  only `Crucible` and `Events`: the save rotation moved `Saves/Wanda` into the
+  backup and did not copy it back, so `placements.json` was gone after the first
+  save. `Wanda` was added to `HeldFolders`, and `AdoptOrphans` was added to
+  recover a scene whose items are still in the world. `dotnet build NexusUO.sln
+  --no-incremental -v q` gave 0 warnings, 0 errors. On the next boot
+  `Saves/Wanda/placements.json` was recreated with `jaildeco`, `Active = true`
+  and 52 serials; `/api/wanda/list` returned `placement.state = placed` and
+  `placement.items = 52` for `jaildeco` and `null` for `testscene`. A
+  `shutdown.request` save kept `Saves/Wanda/placements.json` live and in
+  `Backups/Automatic/Most Recent/Wanda/`, with `Backups/Temp` empty; the next
+  boot kept the file. The page's Remove button was not clicked in this session.
+  A later review simplified `AdoptOrphans` to run only when the state file is
+  missing and to use one count map per scene; it was rebuilt (0 warnings,
+  0 errors) and the same boot check was run again: with `Saves/Wanda` removed,
+  boot recreated `placements.json` (1411 bytes) and `/api/wanda/list` reported
+  `jaildeco` as `placed` with 52 items; a `shutdown.request` save kept the file
+  byte for byte and put a copy in `Most Recent/Wanda/`, and the next boot left
+  the file byte for byte and the API state unchanged.
 - **Not yet verified in the world:** `[Wanda list` and `[Wanda remove` output
   in game, the page's Remove button, and the save/delete `409` while placed.
   These need a character in game or a signed-in Seer session.
@@ -599,6 +673,9 @@ the page checks it again before storing it.
   `kind=decoration`, but the Wanda page has no History view to post one back.
 - **The list reads every file on each request.** Fine for scenes up to 2000
   items and tens of files; there is no index or cache.
+- **Adoption needs every item to match.** If any item of a lost placement was
+  moved or deleted, `AdoptOrphans` leaves the scene not placed; the remaining
+  items then need to be deleted in game.
 - **No paging or search** on the scene list.
 - **Next check:** sign in as a Seer, place `testscene` with no window, press
   Remove and confirm the 8 items are gone; then confirm Delete on a placed

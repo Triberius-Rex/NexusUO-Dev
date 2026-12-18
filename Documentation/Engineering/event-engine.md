@@ -45,14 +45,14 @@ step pays only those players.
 | `Scripts/Crucible/Frameworks/Events/EventCollection.cs` | The collection block: the drops (`EventCollectionDrop`: item, per-drop chance, turn-in flag), the facet and region list that scope the season, reward price and rewards, plus the drop-matching rule |
 | `Scripts/Crucible/Frameworks/Events/EventCollector.cs` | The collector NPC and its turn-in and reward gumps |
 | `Scripts/Crucible/Frameworks/Events/EventCollectionState.cs` | Per-character, per-event turn-in counts in `Saves/Events/collections.json` |
-| `Scripts/Crucible/Frameworks/Events/EventRewardHolds.cs` | Held step rewards for offline participants in `Saves/Events/reward-holds.json`, sign-in delivery, backpack then bank placement |
-| `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | Donation-event prizes for the biggest donors in `Saves/Events/awards.json`, handed over on the winner's next sign-in |
+| `Scripts/Crucible/Frameworks/Events/EventRewardHolds.cs` | Held step rewards for offline participants and online participants whose backpack and bank box are full, in `Saves/Events/reward-holds.json`; sign-in and tick delivery, backpack then bank placement, and delivery markers finalized by a successful world save |
+| `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | Donation-event prizes for the biggest donors in `Saves/Events/awards.json`, handed over on the winner's next sign-in, with delivery markers finalized by a successful world save |
 | `Scripts/Crucible/Frameworks/Events/EventCommands.cs` | `[Events list\|status\|start\|stop\|reload` |
 | `Server/Crucible/Pages/event-engine.html` | The editor page (`/event-engine`) |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Access gate: page and API sit at `WebSessions.LabMinimumAccess` (Seer) |
 | `Encyclopedia/events/<id>.json` | The documents (content data, tracked in git) |
 | `Saves/Events/state.json` | Which run is in progress, which steps already fired, objective progress, participants (serial, name, per-player objective progress, turn-ins and points), outcome, and the serials it placed |
-| `Saves/Events/reward-holds.json` | Rewards held for participants who were offline when a reward step fired, until handed over on sign-in |
+| `Saves/Events/reward-holds.json` | Rewards held for participants who could not take them at a reward step (offline, or full backpack and bank box), until handed over |
 | `Saves/Events/awards.json` | Paid runs and prizes held for offline winners, until handed over |
 
 ## Save protection
@@ -310,25 +310,58 @@ progress N on objective M, so no '<item>' was paid`; a paid step's log line
 names the objective and threshold. `EventDefinitions.Validate` rejects an
 objective outside `1..Objectives.Count`, a `minProgress` outside 1–100,
 `minProgress` without an objective, and either field on a non-reward step.
-Each serial is looked up with `World.FindMobile`. A participant who is online
-gets the item in the backpack.
-A participant who is offline gets a held reward in `Saves/Events/reward-holds.json`
-(`EventRewardHolds.Hold`), keyed by event, occurrence, step id, serial and
-item so a restart cannot hold it twice. The occurrence key is compared and
-stored to whole seconds, because `Saves/Events/state.json` stores the occurrence
-start without fractional seconds. Holds written before step ids have an
-empty `StepId` and fall back to comparing `StepIndex`. `Hold` returns false
-when an existing hold already matches by `StepId` or by the legacy
-`StepIndex`, so a refused duplicate adds no row and is not counted in the
-reward step's `held for next sign-in` line. The event tick calls
+Each serial is looked up with `World.FindMobile`. A reward step first writes a
+pending hold for every eligible participant in `Saves/Events/reward-holds.json`
+(`EventRewardHolds.Hold`), saves the run state with the step fired
+(`EventEngine.SaveState`), and only then hands items to online participants
+through `EventRewardHolds.Deliver(player, false)`. If the state file cannot be
+written, nobody is paid at once; the holds stay pending. This order means a
+crash before the state save re-runs the step against the existing holds without
+adding a second row, and a crash after the save delivers the existing hold once
+on the next tick or sign-in instead of paying online participants twice.
+Delivery is two-phase. `Deliver` places each item as its own item (not merged
+into an existing stack), records its serial in the hold's `Placed` list, and
+saves the ledger with the remaining `Amount`. A failed ledger save reports
+failure, deletes every item placed in that attempt, restores the previous hold
+state, and emits no delivered message or log line. On success the marker stays
+in the ledger. `EventEngine` subscribes to `EventSink.WorldSave` and calls
+`EventRewardHolds.FinalizeSavedWorld` only when `World.LastSaveSucceeded` is
+true. Finalizing clears the marker and removes a hold whose amount is zero; if
+the finalizing save fails, the marker is restored to retry on the next world
+save. A crash after the delivery save but before a successful world save leaves
+the marker behind. On startup `Load` deletes any matching item that is present
+in the loaded world (the world-save-without-finalize case), adds the unconfirmed
+amount back to the hold, clears the marker, and saves; when the world did not
+save, no matching item exists and the full amount is restored the same way. The
+reward is then delivered once instead of being lost, and a later world save
+cannot duplicate it because the unconfirmed item was removed or was never in
+the saved world. While its marker is unconfirmed the placed item is an ordinary
+item, so a player can move, use up or merge it. Real shard tests on 2026-12-17
+(move, merge and potion use) found that a crash before the save restored the
+saved world and redelivered the reward once, with no duplicate and the
+interaction undone. See the unconfirmed-item gap in **Known gaps and the next
+step**.
+Holds are keyed by event, occurrence, step id, serial and item. The occurrence
+key is compared and stored to whole seconds, because
+`Saves/Events/state.json` stores the occurrence start without fractional
+seconds. Holds written before step ids have an empty `StepId` and fall back to
+comparing `StepIndex`. `Hold` returns false when an existing hold already
+matches by `StepId` or by the legacy `StepIndex`; a refused duplicate adds no
+row and does not add to the reward step's `held for next sign-in` line.
+`IsHeld` reports whether a hold still waits after delivery. An online
+participant receives the item in the backpack, then the bank box, one copy at
+a time for a non-stackable item; any part that fits in neither place stays
+held. Offline participants keep their hold. The event tick calls
 `EventRewardHolds.DeliverPending` while any hold exists, but only for holds
-already tried at sign-in (`ToldUtc` set). `PlayerMobile.OnLogin` calls
+already tried (`ToldUtc` set at sign-in, or when an online participant could
+not take the reward). `PlayerMobile.OnLogin` calls
 `EventRewardHolds.Deliver(this)` once the login packets are queued, so the
-sign-in message reaches the client; the item goes to the backpack, then the bank
-box. If both are full the reward stays held, the player is told once, and the
-tick delivers it as soon as there is room. `EventRewardHolds.Remove` drops a
-deleted event's holds. A run with no participants pays nobody and logs `no
-participants took part`.
+sign-in message reaches the client; delivery at a reward step or an online
+retry uses `Deliver(player)` or `Deliver(player, false)`, and the activity line
+adds `on sign-in` only for sign-in delivery. If both containers are full the
+reward stays held, the player is told once, and the tick delivers it as soon
+as there is room. `EventRewardHolds.Remove` drops a deleted event's holds. A
+run with no participants pays nobody and logs `no participants took part`.
 
 ### The action vocabulary
 
@@ -344,7 +377,7 @@ which is exactly the drift the quest and behaviour vocabularies suffer from.
 | `spawn` | spawn node id | `JsonSpawnerEngine.RespawnNode(node)` — despawn, reset tier progression, refill; an invasion node hands its creatures their route as they spawn (see `invasion-spawners.md`) |
 | `clear` | spawn node id | `JsonSpawnerEngine.DespawnNode(node)` |
 | `gate` | definition id, location | `DefinitionSpawner.TryCreateDefinitionEntity` then `MoveToWorld`; the serial is tracked on the run |
-| `reward` | item definition id, amount; optional `objective`, `minProgress` | one build and `AddToBackpack` per eligible online participant; offline eligible participants get a held reward delivered on sign-in |
+| `reward` | item definition id, amount; optional `objective`, `minProgress` | backpack then bank placement per eligible online participant; offline eligible participants, and any part that fits in neither, get a held reward delivered when there is room or on sign-in |
 | `collector` | location | builds `EventCollector` for this document, moves it to the point and tracks its serial |
 
 `RespawnNode` returns the number it **removed** before refilling, not the number
@@ -359,13 +392,17 @@ Prototyping Lab and the spawn engine already use, so what an event places or
 hands out is the authored definition — base class, overrides, capabilities and
 loot — rather than a compiled type.
 
-`reward` walks the run's participants only. A participant counts as reachable
+`reward` walks the run's participants only. A participant counts as online
 when the mobile is a player, is not deleted, has a `NetState` (so it is
-connected) and has a backpack; anyone else gets a held reward instead. A
-stackable item goes in as one stack; an item that cannot stack goes in as
-`amount` copies, because setting `Amount` above 1 on a non-stackable item would
-describe a pile the item does not have. Held rewards use the same rule when
-handed over, with the bank box as the fallback before holding again.
+connected) and has a backpack; anyone else gets a held reward instead. An online
+participant's item goes into the backpack, then the bank box, and any part that
+fits in neither is held like an offline reward. A stackable item goes in as one
+stack; an item that cannot stack goes in as `amount` copies, because setting
+`Amount` above 1 on a non-stackable item would describe a pile the item does not
+have. Held rewards use the same rule when handed over, with the bank box as the
+fallback before holding again. Each placed item is added with `DropItem` as its
+own item, not merged into an existing stack, so the serial recorded in the
+delivery marker stays valid for rollback and startup cleanup.
 
 ### Collections (a Treasures-of-Tokuno shape)
 
@@ -610,14 +647,42 @@ five-prize event pay three prizes and the empty ranks cost nothing.
 - The prize is built with `EventCollection.TryCreateItem`, the path a bought
 prize takes, so a misspelled 2nd prize logs `2nd prize 'X' is neither ...` and
 the other ranks still pay.
+- `PayOut` writes the run and all its unpaid award rows to `awards.json` before
+it places any prize, then places online prizes and records each one's serial in
+the award's `PlacedSerial` (and `PlacedUtc`) marker with a second save. If the
+  first save fails, the built items are deleted and the awards stay pending in
+  memory, but the run is not removed from memory; `awards.json` has no row for
+  it. If the shard stops before a later successful awards save, that run and
+  award are lost. While the winner stays online, the event tick retries
+  `Deliver` each second and logs the failed save each time. If that delivery
+  save fails, the placed prizes are deleted and the award fields are restored
+  so no item is left beside a pending row. The marker
+is not final yet: `EventEngine` waits for a successful world save
+(`World.LastSaveSucceeded`) and then calls `EventAwards.FinalizeSavedWorld`,
+which sets `GivenUtc`, clears the marker, and saves; a failed finalizing save
+restores the marker to retry on the next world save. On startup `Load` finds
+any unconfirmed `PlacedSerial`, deletes the matching item when the world holds
+it, clears the marker and saves, and leaves the award pending for delivery
+once. `Deliver` uses the same placed-marker and rollback pattern for sign-in
+handover. So a failed ledger write leaves no placed prize beside a pending
+award, a ledger marker whose world save did not complete is rolled back instead
+of losing the prize, `DeliverPending` hands it over once, and a second `PayOut`
+for the same occurrence returns without paying. A placed prize is added as its
+own item, not merged into an existing stack, so the marker serial remains
+valid. While its marker is unconfirmed the placed prize is an ordinary item;
+see the unconfirmed-item gap in **Known gaps and the next step**.
 - A winner who is online gets the item in their backpack and a green message.
 `Place` tries the backpack, then the bank box, and holds the prize only when
 both refuse it; the `BankBox` getter creates the box, so it is never null. A
 prize that goes to the bank says so in the player's message and logs
-`, backpack full so it went to the bank box`. A winner who is offline has the
-award held with no attempt. The item is never left on the ground: the ground is
-not the winner. The order is the one `UltimaStore` uses, except that a purchase
-is cancelled and an event prize waits.
+`, backpack full so it went to the bank box`. Current behavior for an offline
+winner: `PayOut` calls `World.FindMobile(award.Serial)` without checking
+`NetState`, so a disconnected character still in `World.Mobiles` is treated as
+online; the prize is placed in their backpack (or bank), `HeldUtc` stays null,
+and the message is lost. Only a serial not found in `World.Mobiles` is held.
+The item is never left on the ground: the ground is not the winner. The order
+is the one `UltimaStore` uses, except that a purchase is cancelled and an event
+prize waits.
 - The hold is handed over by the event tick. `EventEngine.Tick` calls
 `EventAwards.DeliverPending` while `HasHeld` is true, so the prize arrives on
 the winner's next sign-in, within a second of them entering the world. This
@@ -844,9 +909,10 @@ what is already typed in the others, because a step keeps all its values.
   task state, which belongs to the quest framework.
 - **Reward steps pay participants, not everyone online.** Rejected alternative:
   reading who is online at reward time, which paid bystanders and missed
-  players who fought and logged off. An offline participant gets a held reward,
-  delivered from `PlayerMobile.OnLogin` on the next sign-in; the event tick
-  retries a hold that sign-in could not fit.
+  players who fought and logged off. An offline participant, or an online one
+  whose backpack and bank box are both full, gets a held reward; an offline hold
+  is delivered from `PlayerMobile.OnLogin` on the next sign-in, and the event
+  tick retries a hold that could not be placed.
 - **Held step rewards live in their own file.** `EventRewardHolds` follows
   `EventAwards`' sign-in handover but keeps item definition, amount, occurrence
   and step id (plus the old step index for pre-id holds), because a `reward`
@@ -863,6 +929,229 @@ what is already typed in the others, because a step keeps all its values.
   click and makes the balance and the choice visible.
 
 ## Verification
+
+2026-12-17, Event Engine top-donor awards, reward interactions and ledger-write failures (real shard, temp copy):
+
+- **Built:** no code changed; the root binaries from the earlier build were
+  used. No workspace save or account file was read or written.
+- **Temp copy:** runtime files, `Config`, `Data`, `Encyclopedia`, `Spawns`,
+  `Saves` without `Accounts` (and without `Events`/`Crucible`), `Events` and
+  `Crucible` went to `%LOCALAPPDATA%\Temp\nexusuo-event-verify\shard`; port
+  `2594`, `Kestrel` HTTPS off, web account creation off, `AutoSave.Web` and
+  `Agent` off. Only the copy's `Saves/Events` and its own accounts were
+  written. `shutdown.request` did clean saves; `taskkill /F` did hard crashes;
+  an external PowerShell `FileShare.None` lock on
+  `Saves/Events/reward-holds.json.tmp` or `awards.json.tmp` made ledger writes
+  fail. The copy, baseline and logs were deleted after the run.
+- **Accounts, items and events:** `saveowner` (staff `Save Owner`,
+  `0x0000B7E7`), `donorone` (`Donor One`, `0x0000B7E8`) and `donortwo`
+  (`Donor Two`, `0x0000B7E9`) were created in the copy through the game login
+  prompt or `create-character`, all at Trammel `3503,2574,14`. Test item
+  definitions were `savechecktoken` (GoldRing), `savecheckgift`, `savecheckprize1`,
+  `savecheckprize2`, `savecheckpotion` (AgilityPotion), `checkgold` and
+  `savecheckgold` (Gold). Events were `savecheck-topdonor`,
+  `savecheck-topfail`, `savecheck-hold-ledger`,
+  `savecheck-token-move-crash`, `savecheck-gold-merge-crash`,
+  `savecheck-gold-merge-crash2` and `savecheck-potion-consume-crash`.
+- **Top-donor awards, real collector turn-ins:** staff started
+  `savecheck-topdonor`; `Donor One` turned in 1000 Gold (1000 points) and
+  `Donor Two` turned in a `savecheckgift` (5 points) at the real collector.
+  `Donor Two` disconnected before staff stopped the run. The log showed
+  `1st prize 'savecheckprize1' given to Donor One (1000 pts)` and
+  `2nd prize 'savecheckprize2' given to Donor Two (5 pts)`. `Donor One` got
+  prize `0x4000BFE7` and the prize message. `Donor Two`, after reconnect, had
+  prize `0x4000C074` in the pack but no prize message. `awards.json` had both
+  awards with `GivenUtc: null` and `PlacedSerial` markers (`1073790951` and
+  `1073791092`), `HeldUtc: null`. A `shutdown.request` save logged
+  `totalItemCount: 173216 original: 173216` and `Save finished in 0.25
+  seconds.`; it set `GivenUtc` for both awards and cleared the markers. After
+  restart the log again reported held prizes restored, and both donors had
+  exactly one prize each with no duplicate. **Defect confirmed:** an offline
+  winner loaded in `World.Mobiles` is treated as online by
+  `EventAwards.PayOut`; the prize is not held and no message is sent. Not
+  fixed in this round (see **Known gaps and the next step**).
+- **Top-donor payout with a failing ledger write:** `awards.json.tmp` was held
+  with `FileShare.None` while staff started and stopped `savecheck-topfail`
+  with `Donor Two` online and 1000 Gold turned in. `PayOut`'s first save failed
+  with `could not write held prizes`; the built prize was deleted, `Donor Two`
+  received no prize and no message, and `awards.json` had no row for that run.
+  While the donor stayed online and the lock remained, the tick attempted
+  delivery five times; each attempt logged `could not write held prizes` and
+  `could not write prize delivery; the placed item(s) were removed and the
+  awards stay pending.` and left no item in the pack. After the lock was
+  released and `Donor Two` signed in again, the tick handed over one
+  `savecheckprize1` (`0x4000C5CF`) with the prize message, wrote the run and
+  `PlacedSerial` to `awards.json`, and a clean world save finalized `GivenUtc`
+  and cleared the marker. The run existed only in memory before that later
+  save; a crash in between would lose it from `awards.json`.
+- **Reward move, crash and save:** `savecheck-token-move-crash` delivered one
+  `savechecktoken` to online `Donor Two` (`Placed` marker `1073799806`). The
+  token was dropped on the ground at `3504,2574,18` and picked up by `Donor
+  One`. The shard was killed before any world save; on restart
+  `reward-holds.json` returned to `Amount: 1` with no marker, and `Donor Two`
+  received the token on sign-in (`0x4000E27E`, the serial was reused because the
+  saved world predated it). `Donor One` had none and there was no duplicate.
+  In a second run the token was moved from `Donor Two` to `Donor One`, then a
+  clean `shutdown.request` save ran: `reward-holds.json` became
+  `Rewards: []`, the token stayed in `Donor One`'s pack after restart, and
+  `Donor Two` got no message or second copy.
+- **Reward merge, crash and save:** a `savecheckgold` reward stack of 5 was
+  delivered to `Donor Two` and merged onto a same-named `Gold` stack of 5
+  (serial `1073790914`, amount 5 became 10; the reward serial `1073795664` was
+  deleted). A hard crash before save restored the saved stack of 5 and
+  redelivered 5 as a new stack on sign-in (`0x4000D250`), total 10 with no
+  duplicate. A second merge, then a clean save, left 10 in the saved world and
+  `reward-holds.json` empty after restart; no reward was redelivered. A reward
+  built from an item definition named `Gold` did not stack with the default
+  starting Gold stack (empty `Name`); it stacked with the named `Gold` stack.
+- **Reward potion consume, crash and save:** `savecheck-potion-consume-crash`
+  delivered one `savecheckpotion` (`0x400073E3`) to `Donor Two`. Using it
+  deleted the potion and created an empty bottle (`0x4000C0FC`). A hard crash
+  before save restored the world without either item; on sign-in the potion was
+  redelivered once (`0x400073E3`) and no bottle remained. A second use followed
+  by a clean save left the bottle saved, `reward-holds.json` empty, and after
+  restart no potion and no redelivery.
+- **Held reward delivery with a failing ledger write:** after an offline
+  collector turn-in and logout, `savecheck-hold-ledger`'s minute-1 reward
+  saved a pending hold (`Amount: 1`, no `Placed`). With
+  `reward-holds.json.tmp` locked, `Donor Two`'s sign-in logged `could not write
+  held rewards` (file in use) and `could not write reward delivery; the placed
+  item(s) were removed and the reward stays pending.`; the pack had no token,
+  no reward message appeared, and the hold file stayed `Amount: 1` with no
+  marker. After unlock, sign-in delivered one token (`0x4000E240`) with the
+  reward message and wrote the marker.
+- **Finalize after a real world save with a failing ledger write:** with the
+  marker for `0x4000E240` in place, `reward-holds.json.tmp` was locked during a
+  `shutdown.request` save. The world saved and `Save finished in 0.25 seconds.`;
+  the log showed `could not write held rewards` and `could not finalize reward
+  deliveries after the world save; they stay marked and will retry on the next
+  save.` and the marker stayed. After unlock and restart the log showed
+  `rolled back 1 unconfirmed reward item(s) from an interrupted delivery.`; the
+  saved token was deleted, `reward-holds.json` returned to `Amount: 1` with no
+  marker, and `Donor Two`'s sign-in delivered one new token (`1073771495`)
+  with no duplicate. A later clean save finalized the hold and the top-donor
+  award (both `Rewards: []` and `GivenUtc` set, markers cleared).
+- **Not tested:** the offline top-donor hold path (blocked by the
+  `NetState` defect), a crash/restart during the failed first top-donor ledger
+  save (the missing row was observed, not the restart), a ledger lock during
+  top-donor world-save finalization (`awards.json.tmp` was locked for payout
+  only), bank-box fallback and full backpacks, trading or mailing an
+  unconfirmed reward, a ledger lock on `state.json` or `collections.json`, and
+  a fix or regression test for the offline top-donor defect.
+
+2026-12-17, real shard save and restart (temp copy):
+
+- **Built:** no code changed; the root binaries from the earlier build were
+  used.
+- **Temp copy:** the shard runtime files, `Config` (without token files),
+  `Data`, `Encyclopedia` (events folder emptied and a temporary
+  `savechecktoken` item definition added), `Spawns`, `runtimes` and a copy of
+  `Saves` without `Accounts`, `Events` or `Crucible` went to
+  `%LOCALAPPDATA%\Temp\nexusuo-real-save-check`; the copy got an empty
+  `Saves/Accounts`. In the copy only: `Server.cfg` `Port=2594`, `Kestrel.cfg`
+  `WebAccountCreation=False` and `HttpsPort=0`, `AutoSave.cfg` `Enabled=False`
+  and `BackupsEnabled=False`, `Agent.cfg` `Enabled=False`. No workspace save or
+  account file was read or written. The copy was stopped and deleted after the
+  run.
+- **Disposable account and item:** the disposable game account `savecheck` and
+  character `Save Check` (`0x0000B7C7`, Trammel `3503,2574,14`) were made
+  through the game login and `create-character` on the headless client, which
+  also created the copy's account file. The test item was `savechecktoken`
+  ("Save Check Token", a `GoldRing` definition) in the copy's
+  `Encyclopedia/items`. Two temporary scheduled events (`savecheck-reward` and
+  `savecheck-reward2`) each had a `visit` objective at the character's spot
+  and a `reward` step at minute 5; the visit won the run at start, so the
+  finale paid one token to the online participant. A headless `stand` held the
+  connection through the start and printed the reward journal line.
+- **Real save finalized the marker:** after `savecheck-reward` delivered one
+  token, `Saves/Events/reward-holds.json` held `Amount: 0` with a `Placed`
+  marker for serial `0x4000C0FB`, and the world files still had their
+  pre-delivery timestamps. A `shutdown.request` ran `AutoSave.Save` ->
+  `World.Save` with `ThreadedSaveStrategy`: the log showed
+  `totalItemCount: 173119 original: 173119` and
+  `Save finished in 0.25 seconds.`; the ledger then held `Rewards: []`. After
+  restart, `World.Load` restored the world and a probe of Save Check's pack
+  showed the token with the same serial `0x4000C0FB`; no reward message or
+  extra token appeared.
+- **Real crash before save:** after `savecheck-reward2` delivered a second
+  token (marker serial `0x4000E117`), the shard process was killed with
+  `taskkill /F` while the world files still had the previous save's timestamps
+  and the ledger still held the marker. On restart `EventRewardHolds.Load`
+  rewrote the ledger to `Amount: 1` with no `Placed` marker before login.
+  Sign-in printed `Your reward from 'Save Check Reward Two' (1 x Save Check
+  Token) is in your backpack.` and wrote a new marker for serial `0x4000CC8D`.
+  The pack then held exactly two tokens (`0x4000C0FB` and `0x4000CC8D`). A
+  `shutdown.request` save logged `totalItemCount: 173146 original: 173146` and
+  `Save finished in 0.26 seconds.`, and the ledger held `Rewards: []`. A final
+  restart again showed the same two token serials and no reward message.
+- **Not tested:** the top-donor `EventAwards.PayOut` path through a real world
+  save and restart (this run tested `EventRewardHolds`; `EventAwards` was last
+  checked with a stub save), a ledger file write failing inside the real
+  shard, and moving, using, trading or merging a reward before the world save.
+
+2026-12-17, reward-delivery crash windows (ledger/world save split):
+
+- **Built:** `dotnet build NexusUO.sln -v q` - 0 warnings, 0 errors, with the
+  shard stopped.
+- **Temp-copy crash harness passed.** A temporary console project under
+  `%LOCALAPPDATA%\Temp\nexusuo-event-crash-check` referenced the built
+  `Server.dll` and `Scripts.dll`, copied `Encyclopedia/items/ringofthecircle.json`
+  and `Encyclopedia/events/top-prize-test.json` into its own output folder, used
+  a zero-filled temporary `Data/tiledata.mul` and temporary `Saves`, and was
+  deleted after the run. No workspace save file was touched and no shard process
+  was started.
+- **Delivery ledger write failure:** the ledger file was held open with
+  `FileShare.None` so the save failed. `EventRewardHolds.Deliver` and
+  `EventAwards.Deliver` both removed the placed item, kept the hold or award
+  pending, reported no delivery, and produced no delivered log line. After the
+  lock was released, a retry placed exactly one copy; a failed world save
+  (`World.Save` with a stub `ISaveStrategy` returning false) kept the marker,
+  and a successful one finalized the ledger. A later delivery added nothing.
+- **Ledger saved, world not saved:** a separate harness process placed an item
+  and wrote its ledger marker, then exited without calling `World.Save`. A fresh
+  process loaded the same temporary `Saves` with no matching world item;
+  `EventRewardHolds.Load` and `EventAwards.Load` restored the pending amount or
+  award and cleared the marker, then delivery placed exactly one copy and a
+  successful stub world save finalized it. No reward was lost and no duplicate
+  appeared.
+- **World saved, ledger not finalized:** a fresh process pre-seeded the matching
+  item serial from the marker in `World.Items`; startup deleted that item,
+  rolled the marker back to pending, and redelivery placed exactly one copy.
+- **Not tested:** a real shard restart or real `World.Load`/`World.Save` file
+  serialization (the harness used a stub save strategy and in-memory world
+  containers), and the second ledger save inside `EventAwards.PayOut` when an
+  online winner is paid (the harness exercised the same rollback through
+  `EventAwards.Deliver` after an offline payout). That PayOut path was tested
+  separately in the entry below.
+
+2026-12-17, second ledger save inside `EventAwards.PayOut` (online winner):
+
+- **Temp-copy check passed.** A temporary console project under
+  `%LOCALAPPDATA%\Temp\nexusuo-event-payout-check` referenced the built
+  `Server.dll` and `Scripts.dll`, used its own output folder with a copied
+  `Encyclopedia/events/top-prize-test.json`, a zero-filled temporary
+  `Data/tiledata.mul` and temporary `Saves`, and was deleted after the run. No
+  workspace files or save files were changed.
+- **Setup:** a `PlayerMobile` was in `World.Mobiles` with a hooked `Bag` as its
+  backpack. The donor was seeded through `EventCollectionState.Add`; the hooked
+  backpack opened `awards.json.tmp` with `FileShare.None` during its `DropItem`
+  override, after `PayOut`'s first ledger save and before its delivery save, so
+  only that second save failed.
+- **Checks passed (25):** `PayOut` placed the `FancyShirt` prize, the second save
+  failed with `could not write held prizes`, and `PayOut` removed the item from
+  the backpack and `World.Items`, kept the award pending, sent no message
+  (captured through `Mobile.OnSendMessage`), and wrote no activity log line.
+  `awards.json` kept the first-save row (`GivenUtc` and `HeldUtc` null, no
+  `PlacedSerial`/`PlacedUtc`). A second `PayOut` for the same occurrence did
+  nothing. `EventAwards.Deliver(player)` then placed one new copy, wrote
+  `PlacedSerial`/`PlacedUtc` with `GivenUtc` still null, and sent one prize
+  message. A successful stub `World.Save` (`World.LastSaveSucceeded` true) ran
+  `EventEngine.OnWorldSave` -> `EventAwards.FinalizeSavedWorld`, which set
+  `GivenUtc` and cleared the marker; a later `Deliver` added nothing.
+- **Not tested:** a real shard or connected client (the harness was a headless
+  console project; the winner had no `NetState` and its messages were captured
+  through `Mobile.OnSendMessage`), and real `World.Load`/`World.Save` file
+  serialization (the save used a stub `ISaveStrategy`).
 
 2026-12-15, participation record, participants-only reward steps and held rewards:
 
@@ -1497,6 +1786,47 @@ restart, and the old binary is still the one serving the page.
   shows with the other issues. Built: 0 errors, 0 warnings.
   `GapFixTests.RepeatingEventWithRewardStepGetsANote` passes; no live event was
   saved with a repeating reward after the change.
+- **Review fixes, 2026-12-17.** `EventActionKinds.ExecuteReward` now places each
+  reward copy with `TryDropItem` in the backpack, then the bank box, and holds
+  any remainder instead of discarding it; an online participant with both full
+  gets the hold marked tried at once. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; the focused
+  `Server.Tests` run -> 77 passed, 0 failed. **Not verified live:** an online
+  participant with a full backpack and bank box receiving the rest of a reward
+  after making room.
+- **Gap fixes, 2026-12-17.** `EventActionKinds.ExecuteReward` now writes pending
+  holds for every eligible participant and saves the fired step before it hands
+  any item to an online participant; `EventRewardHolds.Deliver` returns the
+  number of copies delivered, and `IsHeld` reports a remaining hold.
+  `EventAwards.PayOut` now writes the paid run and all unpaid award rows to
+  `awards.json` before it places any prize, then writes the delivery stamps; a
+  failed first write deletes the built items and leaves the awards pending for
+  the tick. `Application/NexusUO.cs` assigns `Core.Assembly` before
+  `WorldLock.Acquire()` so the first `Core.BaseDirectory` read does not cache an
+  empty path and `SessionStore` resolves its file. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused
+  `Server.Tests` run (`GapFixTests`, `MyRunUOTests`, `WebSessionCookieTests`,
+  `WebAccessRulesTests`) -> 35 passed, 0 failed; `git diff --check` -> exit 0.
+  **Crash simulation, 2026-12-17, on a temp copy:** a copy of `Server/` and
+  `Scripts/` was built in `%TEMP%` with temporary crash switches that killed the
+  process at the two boundaries; the temp copy's own `Saves/` was used and the
+  workspace was untouched. Reward, crash before `SaveState`: `reward-holds.json`
+  had one pending row while `state.json` still had `FiredSteps: []`; after
+  restart the step re-ran, the log showed `rewarded 0 participant(s) ...` with
+  no second hold, and the row was delivered once (`Deliver` returned 1, then 0;
+  backpack stayed at one item; hold file empty). Reward, crash after `SaveState`
+  before delivery: restart resumed with `1 step(s) already fired`, left the one
+  hold, and the same delivery checks passed. Award, crash after the first
+  `awards.json` write before placement: restart loaded `[Events] held prizes:
+  1 event(s), 1 run(s) restored from Saves/Events/awards.json.`, one unpaid
+  award row remained, delivery put one item in the backpack and cleared the
+  hold, a second `Deliver` did not add another, and a second `PayOut` for the
+  same occurrence left one award row. This was a headless harness, not the
+  running shard: no browser, no real network client and no live `NexusUO.exe`;
+  the reward was delivered by calling the same `Deliver` path sign-in uses, not
+  through a connected `NetState`. **Still not verified live:** the boot line
+  `web session(s) restored from ...` after a real shard restart, and the item
+  handover to a genuinely connected client.
 - **Not run:** the authenticated editor page in a browser, and a collection kill
   drop with a facet or region scope after the death-handler change. The editor
   fields and status lines were read in code and built, not exercised at run
@@ -1504,6 +1834,22 @@ restart, and the old binary is still the one serving the page.
 
 ## Known gaps and the next step
 
+- **Offline top-donor winners are not held (2026-12-17).**
+  `EventAwards.PayOut` uses `World.FindMobile` without checking `NetState`, so a
+  winner who disconnected before the run ended but is still loaded in
+  `World.Mobiles` gets the prize placed silently in their backpack (or bank box)
+  at payout, with no prize message and no `HeldUtc`; the award is marked
+  `PlacedSerial` and later `GivenUtc` by the next world save. Only a winner
+  absent from `World.Mobiles` is held for next sign-in. The planned fix is to
+  treat `NetState == null` as offline, delete the built prize, and set
+  `HeldUtc`.
+- **A failed first top-donor ledger save leaves an unsaved run in memory.**
+  `EventAwards.PayOut` adds the run and its awards to `_records` before the
+  first `Save()`. If that save fails, the items are deleted, but the run stays
+  in memory with null `GivenUtc`/`HeldUtc`; `awards.json` has no row. For an
+  online winner the tick retries `Deliver` each second. A later successful save
+  persists the run, but a crash or restart before that loses the run and award
+  from the ledger.
 - **No event to event reference.** Composition does not exist yet (no `run`
   step), so a season container contributes no edges and nothing protects a
   sub-event from being deleted.
@@ -1511,6 +1857,19 @@ restart, and the old binary is still the one serving the page.
   `Saves/Events/reward-holds.json` until the player signs in or the event is
   deleted. A long-offline character keeps a row forever; an expiry would need a
   policy.
+- **An unconfirmed reward item is usable at once.** Items placed by
+  `EventRewardHolds.Deliver`, `EventAwards.PayOut` and `EventAwards.Deliver` are
+  ordinary items until the next successful world save finalizes their marker.
+  A player can move, store, trade, merge, use up or consume them in that
+  window. Rollback and startup reconciliation delete the item by serial, so a
+  moved, stored or traded item is still removed. A consumed or merged-away
+  serial is gone, so on restart the hold or award goes back to pending and is
+  delivered once. If using the item changed state saved outside the world save
+  files (another saved system or ledger), and the shard stops before the next
+  world save, that effect can stay while the reward is delivered again. There
+  is no interaction lock on unconfirmed items. Rejected alternative for now:
+  marking or locking unconfirmed rewards until finalization, which needs a
+  visible item state and blocks normal use during the save interval.
 - **Per-player progress is objective contribution only.** A participant's
   counters record kills, visits, finished quests and collection turn-ins in
   this run. There is no accept step, completion flag, cooldown, quest-log

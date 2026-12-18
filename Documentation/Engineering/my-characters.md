@@ -106,10 +106,10 @@ prints each UTC date with its duration.
 
 The flag is `PlayerFlag.PublicMyRunUO = 0x00000100`, which has been in the engine
 since RunUO, and the old save format carries it. The name belongs to the core
-enum, so the script-side property is called `PrivateMyRunUO` and reads the same
-bit **inverted**: set means hidden. A character saved while the earlier opt-in
+enum, so the script-side property is called `PrivateMyRunUO` and reads that same
+bit: set means hidden. A character saved while the earlier opt-in
 rule was in place keeps the bit, so it would arrive hidden; that rule never
-shipped in a commit, which is why the inversion cost nothing.
+shipped in a commit, which is why the polarity cost nothing.
 
 ### Routes
 
@@ -456,6 +456,13 @@ markup is shown as text.
   verified that the guild card and its website link display correctly in the
   browser. This was the user's check on their own session; the chat did not run
   or view it.
+- **Review fixes, 2026-12-17.** `PaperDollRenderer.RenderPng` now holds
+  `SpawnMapRenderer.SyncRoot` for the whole render, not only initialization, so
+  paper-doll and spawn-map rendering cannot call `Ultima.dll`/GDI+ at the same
+  time. Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0
+  warnings, 0 errors; focused `Server.Tests` run -> 77 passed, 0 failed. **Not
+  verified live:** concurrent paper-doll and spawn-map requests on a running
+  shard.
 
 ## Gaps
 

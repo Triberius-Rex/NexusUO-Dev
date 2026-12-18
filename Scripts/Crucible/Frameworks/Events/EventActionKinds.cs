@@ -379,32 +379,61 @@ namespace Server.Crucible.Frameworks.Events
                        $"objective {step.Objective}, so no '{step.Item}' was paid";
             }
 
+            var fresh = new List<bool>(eligible.Count);
+
             foreach (EventParticipant participant in eligible)
             {
+                fresh.Add(
+                    EventRewardHolds.Hold(
+                        context.EventId,
+                        context.OccurrenceStartUtc,
+                        context.StepId,
+                        context.StepIndex,
+                        participant,
+                        step.Item,
+                        amount));
+            }
+
+            //
+            // Hold first, then save the fired step, then hand the items over.
+            // A crash before the save finds the hold and runs this step again
+            // without adding a second row; a crash after the save finds the
+            // step fired and delivers the existing hold once.
+            //
+            bool saved = EventEngine.SaveState();
+
+            for (int i = 0; i < eligible.Count; i++)
+            {
+                EventParticipant participant = eligible[i];
                 Mobile player = World.FindMobile(participant.Serial);
+                int delivered = 0;
 
-                if (!IsOnlinePlayer(player))
+                if (saved && IsOnlinePlayer(player))
                 {
-                    if (EventRewardHolds.Hold(
-                            context.EventId,
-                            context.OccurrenceStartUtc,
-                            context.StepId,
-                            context.StepIndex,
-                            participant,
-                            step.Item,
-                            amount))
-                    {
-                        held++;
-                    }
-
-                    continue;
+                    delivered = EventRewardHolds.Deliver(player, false);
                 }
 
-                if (GiveToPlayer(player, step.Item, amount))
+                if (delivered > 0)
                 {
                     rewarded++;
                 }
-                else
+
+                bool waiting = EventRewardHolds.IsHeld(
+                    context.EventId,
+                    context.OccurrenceStartUtc,
+                    context.StepId,
+                    context.StepIndex,
+                    participant.Serial,
+                    step.Item);
+
+                if (waiting)
+                {
+                    if (fresh[i] || delivered > 0)
+                    {
+                        held++;
+                    }
+                }
+                else if (delivered == 0)
                 {
                     skipped++;
                 }
@@ -439,48 +468,6 @@ namespace Server.Crucible.Frameworks.Events
                    mobile.Player &&
                    mobile.NetState != null &&
                    mobile.Backpack != null;
-        }
-
-        private static bool GiveToPlayer(Mobile player, string definitionId, int amount)
-        {
-            int remaining = amount;
-            bool delivered = false;
-
-            while (remaining > 0)
-            {
-                if (!DefinitionSpawner.TryCreateDefinitionEntity(
-                        definitionId,
-                        out object entity,
-                        out string error))
-                {
-                    return delivered;
-                }
-
-                if (entity is not Item item)
-                {
-                    if (entity is Mobile stray)
-                    {
-                        stray.Delete();
-                    }
-
-                    return delivered;
-                }
-
-                int take = item.Stackable ? remaining : 1;
-
-                item.Amount = take;
-                remaining -= take;
-
-                if (!player.AddToBackpack(item))
-                {
-                    item.Delete();
-                    return delivered;
-                }
-
-                delivered = true;
-            }
-
-            return delivered;
         }
     }
 }

@@ -101,9 +101,11 @@ The three temporary refusals are held in memory. A restart clears them.
 - `[Ban` needs the target to be online. To ban an account that is offline, use
   the admin gump's account page.
 - The web panel now checks `firewall.cfg` too. A blocked address is refused at
-  sign-in with "This address is blocked.", and the attempt is logged in the panel
-  audit without counting as a failed password. A banned account is still told
-  only "Invalid account or password."
+  sign-in and account creation with "This address is blocked.", and the attempt
+  is logged in the panel audit without counting as a failed password. A banned
+  account is still told only "Invalid account or password."
+- A wrong current password on the web Account page counts toward the five-try
+  limit.
 - The firewall has no expiry and no note. If nobody wrote down why an entry is
   there, the only trace is the command log line from the moment it was added.
 

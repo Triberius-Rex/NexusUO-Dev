@@ -119,6 +119,8 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
+            var pending = new List<PendingAward>();
+
             for (int i = 0; i < ranking.Count && i < prizes.Count; i++)
             {
                 EventDonor donor = ranking[i];
@@ -151,7 +153,36 @@ namespace Server.Crucible.Frameworks.Events
                     Item = itemName
                 };
 
-                Mobile online = World.FindMobile(donor.Serial);
+                run.Awards.Add(award);
+                pending.Add(new PendingAward { Award = award, Item = prize });
+            }
+
+            //
+            // Write the run and every unpaid award first. Placing a prize after
+            // that records its serial in the award row and saves again; the row
+            // is finalized only after a successful world save.
+            //
+            if (!Save())
+            {
+                foreach (PendingAward entry in pending)
+                {
+                    entry.Item.Delete();
+                }
+
+                return;
+            }
+
+            var placedPrizes = new List<Item>();
+            var messages = new List<(Mobile Player, int Hue, string Text)>();
+            var logs = new List<(string EventId, string Text, bool Success)>();
+            bool changed = false;
+
+            foreach (PendingAward entry in pending)
+            {
+                Award award = entry.Award;
+                Item prize = entry.Item;
+                string rankLabel = Ordinal(award.Rank);
+                Mobile online = World.FindMobile(award.Serial);
                 DropResult where = DropResult.Held;
 
                 if (online != null)
@@ -165,46 +196,83 @@ namespace Server.Crucible.Frameworks.Events
 
                 if (online != null && where != DropResult.Held)
                 {
-                    award.GivenUtc = DateTime.UtcNow;
+                    award.PlacedSerial = prize.Serial.Value;
+                    award.PlacedUtc = DateTime.UtcNow;
+                    placedPrizes.Add(prize);
+                    changed = true;
 
-                    online.SendMessage(
-                        0x35,
-                        $"You gave the most to '{definition.Name}'. " +
-                        $"As {rankLabel} donor ({donor.Donated} points) you " +
-                        $"receive {EventCollection.DisplayName(itemName)}." +
-                        BankSuffix(where));
+                    messages.Add(
+                        (online,
+                         0x35,
+                         $"You gave the most to '{definition.Name}'. " +
+                         $"As {rankLabel} donor ({award.Points} points) you " +
+                         $"receive {EventCollection.DisplayName(award.Item)}." +
+                         BankSuffix(where)));
 
-                    EventEngine.LogNote(
-                        definition.Id,
-                        $"{rankLabel} prize '{itemName}' given to {name} " +
-                        $"({donor.Donated} pts)" + BankNote(where),
-                        true);
+                    logs.Add(
+                        (definition.Id,
+                         $"{rankLabel} prize '{award.Item}' given to " +
+                         $"{award.Name} ({award.Points} pts)" + BankNote(where),
+                         true));
                 }
                 else
                 {
                     award.HeldUtc = DateTime.UtcNow;
+                    changed = true;
 
                     if (online != null)
                     {
-                        online.SendMessage(
-                            0x22,
-                            $"Your {rankLabel}-place prize for " +
-                            $"'{definition.Name}' is held until you make " +
-                            "room: your backpack and your bank box are both " +
-                            "full.");
+                        messages.Add(
+                            (online,
+                             0x22,
+                             $"Your {rankLabel}-place prize for " +
+                             $"'{definition.Name}' is held until you make " +
+                             "room: your backpack and your bank box are both " +
+                             "full."));
                     }
 
-                    EventEngine.LogNote(
-                        definition.Id,
-                        $"{rankLabel} prize '{itemName}' held for {name} " +
-                        $"({donor.Donated} pts) until the next sign-in",
-                        true);
+                    logs.Add(
+                        (definition.Id,
+                         $"{rankLabel} prize '{award.Item}' held for " +
+                         $"{award.Name} ({award.Points} pts) until the next " +
+                         "sign-in",
+                         true));
                 }
-
-                run.Awards.Add(award);
             }
 
-            Save();
+            if (changed && !Save())
+            {
+                foreach (Item prize in placedPrizes)
+                {
+                    if (prize != null && !prize.Deleted)
+                    {
+                        prize.Delete();
+                    }
+                }
+
+                foreach (PendingAward entry in pending)
+                {
+                    entry.Award.PlacedSerial = 0;
+                    entry.Award.PlacedUtc = null;
+                    entry.Award.HeldUtc = null;
+                }
+
+                Console.WriteLine(
+                    "[Events] could not write prize placement; the placed item(s) " +
+                    "were removed and the awards stay pending.");
+
+                return;
+            }
+
+            foreach (var message in messages)
+            {
+                message.Player.SendMessage(message.Hue, message.Text);
+            }
+
+            foreach (var log in logs)
+            {
+                EventEngine.LogNote(log.EventId, log.Text, log.Success);
+            }
         }
 
         //
@@ -219,6 +287,11 @@ namespace Server.Crucible.Frameworks.Events
             }
 
             bool changed = false;
+            var placedItems = new List<Item>();
+            var messages = new List<(int Hue, string Text)>();
+            var logs = new List<(string EventId, string Text, bool Success)>();
+            var restores =
+                new List<(Award Award, int PlacedSerial, DateTime? PlacedUtc, DateTime? GivenUtc, DateTime? HeldUtc)>();
 
             foreach (KeyValuePair<string, AwardRecord> pair in _records)
             {
@@ -227,10 +300,18 @@ namespace Server.Crucible.Frameworks.Events
                     foreach (Award award in run.Awards)
                     {
                         if (award.Serial != player.Serial.Value ||
-                            award.GivenUtc.HasValue)
+                            award.GivenUtc.HasValue ||
+                            award.PlacedSerial > 0)
                         {
                             continue;
                         }
+
+                        restores.Add(
+                            (award,
+                             award.PlacedSerial,
+                             award.PlacedUtc,
+                             award.GivenUtc,
+                             award.HeldUtc));
 
                         if (!EventCollection.TryCreateItem(
                                 award.Item,
@@ -243,11 +324,11 @@ namespace Server.Crucible.Frameworks.Events
                             award.GivenUtc = DateTime.UtcNow;
                             changed = true;
 
-                            EventEngine.LogNote(
-                                pair.Key,
-                                $"held prize '{award.Item}' for {award.Name} " +
-                                $"{error} and was dropped",
-                                false);
+                            logs.Add(
+                                (pair.Key,
+                                 $"held prize '{award.Item}' for {award.Name} " +
+                                 $"{error} and was dropped",
+                                 false));
 
                             continue;
                         }
@@ -262,40 +343,132 @@ namespace Server.Crucible.Frameworks.Events
                                 changed = true;
                             }
 
-                            player.SendMessage(
-                                0x22,
-                                "Your event prize is still held: your " +
-                                "backpack and bank box are both full. Make " +
-                                "room and sign in again.");
+                            messages.Add(
+                                (0x22,
+                                 "Your event prize is still held: your " +
+                                 "backpack and bank box are both full. Make " +
+                                 "room and sign in again."));
 
                             continue;
                         }
 
-                        award.GivenUtc = DateTime.UtcNow;
+                        award.PlacedSerial = prize.Serial.Value;
+                        award.PlacedUtc = DateTime.UtcNow;
+                        placedItems.Add(prize);
                         changed = true;
 
-                        player.SendMessage(
-                            0x35,
-                            $"Your {Ordinal(award.Rank)}-place prize from " +
-                            $"'{EventName(pair.Key)}' is in your " +
-                            (where == DropResult.Bank
-                                ? "bank box."
-                                : "backpack."));
+                        messages.Add(
+                            (0x35,
+                             $"Your {Ordinal(award.Rank)}-place prize from " +
+                             $"'{EventName(pair.Key)}' is in your " +
+                             (where == DropResult.Bank
+                                 ? "bank box."
+                                 : "backpack.")));
 
-                        EventEngine.LogNote(
-                            pair.Key,
-                            $"held {Ordinal(award.Rank)} prize '{award.Item}' " +
-                            $"given to {award.Name} on sign-in" +
-                            BankNote(where),
-                            true);
+                        logs.Add(
+                            (pair.Key,
+                             $"held {Ordinal(award.Rank)} prize '{award.Item}' " +
+                             $"given to {award.Name} on sign-in" +
+                             BankNote(where),
+                             true));
                     }
                 }
             }
 
             if (changed)
             {
-                Save();
+                if (!Save())
+                {
+                    foreach (Item item in placedItems)
+                    {
+                        if (item != null && !item.Deleted)
+                        {
+                            item.Delete();
+                        }
+                    }
+
+                    foreach (var restore in restores)
+                    {
+                        restore.Award.PlacedSerial = restore.PlacedSerial;
+                        restore.Award.PlacedUtc = restore.PlacedUtc;
+                        restore.Award.GivenUtc = restore.GivenUtc;
+                        restore.Award.HeldUtc = restore.HeldUtc;
+                    }
+
+                    Console.WriteLine(
+                        "[Events] could not write prize delivery; the placed item(s) " +
+                        "were removed and the awards stay pending.");
+
+                    return;
+                }
             }
+
+            foreach (var message in messages)
+            {
+                player.SendMessage(message.Hue, message.Text);
+            }
+
+            foreach (var log in logs)
+            {
+                EventEngine.LogNote(log.EventId, log.Text, log.Success);
+            }
+        }
+
+        //
+        // Called from EventEngine after a successful world save. PlacedSerial
+        // marks a prize handed over by the last delivery; it becomes final
+        // only after the world file that contains the prize is on disk.
+        //
+        public static void FinalizeSavedWorld()
+        {
+            var marked =
+                new List<(Award Award, int PlacedSerial, DateTime? PlacedUtc, DateTime? GivenUtc)>();
+
+            foreach (KeyValuePair<string, AwardRecord> pair in _records)
+            {
+                foreach (AwardRun run in pair.Value.Runs)
+                {
+                    foreach (Award award in run.Awards)
+                    {
+                        if (award.PlacedSerial > 0)
+                        {
+                            marked.Add(
+                                (award,
+                                 award.PlacedSerial,
+                                 award.PlacedUtc,
+                                 award.GivenUtc));
+                        }
+                    }
+                }
+            }
+
+            if (marked.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var mark in marked)
+            {
+                mark.Award.GivenUtc = mark.PlacedUtc ?? DateTime.UtcNow;
+                mark.Award.PlacedSerial = 0;
+                mark.Award.PlacedUtc = null;
+            }
+
+            if (Save())
+            {
+                return;
+            }
+
+            foreach (var mark in marked)
+            {
+                mark.Award.GivenUtc = mark.GivenUtc;
+                mark.Award.PlacedSerial = mark.PlacedSerial;
+                mark.Award.PlacedUtc = mark.PlacedUtc;
+            }
+
+            Console.WriteLine(
+                "[Events] could not finalize prize deliveries after the world " +
+                "save; they stay marked and will retry on the next save.");
         }
 
         //
@@ -381,7 +554,7 @@ namespace Server.Crucible.Frameworks.Events
                     {
                         foreach (Award award in run.Awards)
                         {
-                            if (!award.GivenUtc.HasValue)
+                            if (!award.GivenUtc.HasValue && award.PlacedSerial <= 0)
                             {
                                 return true;
                             }
@@ -409,6 +582,7 @@ namespace Server.Crucible.Frameworks.Events
                     foreach (Award award in run.Awards)
                     {
                         if (!award.GivenUtc.HasValue &&
+                            award.PlacedSerial <= 0 &&
                             !waiting.Contains(award.Serial))
                         {
                             waiting.Add(award.Serial);
@@ -485,6 +659,49 @@ namespace Server.Crucible.Frameworks.Events
 
                     _records[entry.Id] = entry;
                     runs += entry.Runs.Count;
+                }
+
+                bool changed = false;
+                int rolledBack = 0;
+
+                foreach (KeyValuePair<string, AwardRecord> pair in _records)
+                {
+                    foreach (AwardRun run in pair.Value.Runs)
+                    {
+                        foreach (Award award in run.Awards)
+                        {
+                            if (award.PlacedSerial <= 0)
+                            {
+                                continue;
+                            }
+
+                            Item item = World.FindItem(award.PlacedSerial);
+
+                            if (item != null && !item.Deleted)
+                            {
+                                item.Delete();
+                                rolledBack++;
+                            }
+
+                            award.PlacedSerial = 0;
+                            award.PlacedUtc = null;
+                            changed = true;
+                        }
+                    }
+                }
+
+                if (rolledBack > 0)
+                {
+                    Console.WriteLine(
+                        $"[Events] rolled back {rolledBack} unconfirmed prize item(s) " +
+                        "from an interrupted delivery.");
+                }
+
+                if (changed && !Save())
+                {
+                    Console.WriteLine(
+                        "[Events] could not save the rolled-back prize markers; " +
+                        "the awards stay pending in memory.");
                 }
 
                 //
@@ -569,14 +786,14 @@ namespace Server.Crucible.Frameworks.Events
         {
             Container pack = player.Backpack;
 
-            if (pack != null && pack.TryDropItem(player, item, false))
+            if (pack != null && TryPut(pack, player, item))
             {
                 return DropResult.Backpack;
             }
 
             BankBox bank = player.BankBox;
 
-            if (bank != null && bank.TryDropItem(player, item, false))
+            if (bank != null && TryPut(bank, player, item))
             {
                 return DropResult.Bank;
             }
@@ -584,6 +801,22 @@ namespace Server.Crucible.Frameworks.Events
             item.Delete();
 
             return DropResult.Held;
+        }
+
+        //
+        // The marker stores the serial of the exact item placed. TryDropItem
+        // would merge a stackable prize into an older stack and delete the new
+        // serial, so a prize is always placed as its own item.
+        //
+        private static bool TryPut(Container container, Mobile player, Item item)
+        {
+            if (!container.CheckHold(player, item, false))
+            {
+                return false;
+            }
+
+            container.DropItem(item);
+            return true;
         }
 
         private static string BankSuffix(DropResult where)
@@ -607,7 +840,7 @@ namespace Server.Crucible.Frameworks.Events
             Held
         }
 
-        private static void Save()
+        private static bool Save()
         {
             try
             {
@@ -629,12 +862,22 @@ namespace Server.Crucible.Frameworks.Events
                         new JsonSerializerOptions { WriteIndented = true }));
 
                 File.Move(temporary, FilePath, true);
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine(
                     $"[Events] could not write held prizes: {ex.Message}");
+
+                return false;
             }
+        }
+
+        private sealed class PendingAward
+        {
+            public Award Award { get; set; }
+
+            public Item Item { get; set; }
         }
 
         private sealed class AwardFile
@@ -686,6 +929,12 @@ namespace Server.Crucible.Frameworks.Events
             public DateTime? GivenUtc { get; set; }
 
             public DateTime? HeldUtc { get; set; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+            public int PlacedSerial { get; set; }
+
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public DateTime? PlacedUtc { get; set; }
         }
     }
 }

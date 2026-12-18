@@ -1,6 +1,6 @@
 # Divergence audit
 
-*Last measured 2026-12-17 on the working tree at `ac247c6` (56 commits, 140 uncommitted paths included). The dated passes and the per-area tables were kept in a
+*Last measured 2026-12-17 (57 commits, follow-up fixes included). The dated passes and the per-area tables were kept in a
 working note outside the repository. This page is the method that produced them, and it is what a
 later pass follows.*
 
@@ -210,7 +210,7 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
 
 - **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made 2026-12-17: 6,436 paths,
   6,097 `.cs`. It has not moved since the November import, so every difference is ours.
-- **Our tree:** `ac247c6`, 56 commits, with the working tree included (140 uncommitted paths): 6,916
+- **Our tree:** `8cc197a` plus the follow-up fixes, 57 commits: 6,916
   paths, 6,440 `.cs`.
 - **Paths that differ:** 622 = 9.7 % — 500 new, 102 modified, 20 removed. 6,314 identical.
 - **`.cs` that differ:** 434 of 6,440 = 6.7 % (346 new, 85 modified, 3 removed).
@@ -219,7 +219,7 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   lines) — and `Server.csproj` (+11/−3) with it: 20 paths, **0.31 %** of upstream's `.cs`.
   `Server/Main.cs` is +488/−22 of the churn, `Server/EventSink.cs` +105/−4 for the event hooks and
   `Server/Network/Compression.cs` +157 for the Huffman decoder.
-- **Lines in new files:** 434,910, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
+- **Lines in new files:** 435,243, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
   alone is 261,017 (60.0 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
   `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200, and it is tracked on purpose:
   `Scripts.csproj` references it and `Web/SpawnMapRenderer.cs` draws the spawn-manager map with
@@ -241,13 +241,13 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   The three removed `.cs` are `Application/TrueUO.cs` and those two gump files. `Bounds.bin` is
   absent on this machine too, so boot prints `Warning: Data/Binary/Bounds.bin does not exist`
   (line 225 of the 2026-12-14 boot log) and every tile bound stays empty until `[GenBounds` runs.
-- **What moved since the 2026-12-14 pass:** six commits to `ac247c6` plus the current working
-  tree — 41 paths added to the difference count: 37 new paths, 4 that moved from identical to
+- **What moved since the 2026-12-14 pass:** seven commits to `8cc197a` plus the follow-up fixes —
+  41 paths added to the difference count: 37 new paths, 4 that moved from identical to
   modified, and no new removals. The new work is the config editor, backup store and world lock
   (`Server/ConfigEditor.cs`, `BackupStore.cs`, `WorldLock.cs` and their tests), the session store
   and panel audit, the Wanda framework, page and `Wanda.zip`, six engineering documents and four
-  user pages, `cuo-probe/`, and an uncommitted layer for account registration and password change,
-  MyRunUO paperdolls, event reward holds, headless scenarios and daily play-time/gap tests. The
+  user pages, `cuo-probe/`, and the account registration and password change, MyRunUO paperdolls,
+  event reward holds, headless scenarios and daily play-time/gap tests. The
   engine went from 16 to 19 `.cs`: three new files plus +26 lines of churn (`Server/Main.cs`
   gained the systemd restart guard). New `.cs` outside Crucible, factions and tests rose 84 → 90
   and modified `.cs` outside `Server/` rose 66 → 70. A later same-day README snapshot at
@@ -286,7 +286,7 @@ saying which is which:
   counts 15 modified `.cs` at +905/−40, plus `LoginThrottle.cs` (168), `ConfigEditor.cs` (557),
   `BackupStore.cs` (561) and `WorldLock.cs` (321) = 19 `.cs`, 1,607 new lines, and 20 paths with
   `Server.csproj`, at 0.31 %. A README snapshot at `73f5699` on 2026-12-14 had 19 `.cs` at
-  +894/−40; the extra +11 lines are the uncommitted systemd guard in `Server/Main.cs`.
+  +894/−40; the extra +11 lines are the systemd guard in `Server/Main.cs`.
 
 Only the current block above describes today. The records that follow are kept as measured, and
 none of their engine figures is a measurement of the tree as it stands.

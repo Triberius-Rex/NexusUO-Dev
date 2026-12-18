@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Server.Crucible.Frameworks.Prototyping;
 using Server.Items;
@@ -54,24 +55,14 @@ namespace Server.Crucible.Frameworks.Events
 
             foreach (HeldReward existing in _holds)
             {
-                bool sameStep = !string.IsNullOrEmpty(existing.StepId)
-                    ? string.Equals(
-                        existing.StepId,
-                        stepId,
-                        StringComparison.OrdinalIgnoreCase)
-                    : existing.StepIndex == stepIndex;
-
-                if (existing.Serial == participant.Serial &&
-                    sameStep &&
-                    NormalizeOccurrence(existing.OccurrenceStartUtc) == occurrence &&
-                    string.Equals(
-                        existing.EventId,
+                if (Matches(
+                        existing,
                         eventId,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(
-                        existing.Item,
-                        item,
-                        StringComparison.OrdinalIgnoreCase))
+                        occurrence,
+                        stepId,
+                        stepIndex,
+                        participant.Serial,
+                        item))
                 {
                     return false;
                 }
@@ -95,6 +86,42 @@ namespace Server.Crucible.Frameworks.Events
             return true;
         }
 
+        public static bool IsHeld(
+            string eventId,
+            DateTime occurrenceStartUtc,
+            string stepId,
+            int stepIndex,
+            int serial,
+            string item)
+        {
+            if (string.IsNullOrWhiteSpace(eventId) ||
+                serial <= 0 ||
+                string.IsNullOrWhiteSpace(item))
+            {
+                return false;
+            }
+
+            DateTime occurrence = NormalizeOccurrence(occurrenceStartUtc);
+
+            foreach (HeldReward existing in _holds)
+            {
+                if (existing.Amount > 0 &&
+                    Matches(
+                        existing,
+                        eventId,
+                        occurrence,
+                        stepId,
+                        stepIndex,
+                        serial,
+                        item))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static void DeliverPending()
         {
             var waiting = new List<int>();
@@ -108,7 +135,7 @@ namespace Server.Crucible.Frameworks.Events
                 // told the player about (ToldUtc is set when the pack and bank
                 // were full or only partly filled).
                 //
-                if (!hold.ToldUtc.HasValue)
+                if (hold.Amount <= 0 || !hold.ToldUtc.HasValue)
                 {
                     continue;
                 }
@@ -130,29 +157,36 @@ namespace Server.Crucible.Frameworks.Events
             }
         }
 
-        public static void Deliver(Mobile player)
+        public static int Deliver(Mobile player, bool signIn = true)
         {
             if (player == null || player.Deleted || !player.Player)
             {
-                return;
+                return 0;
             }
 
+            List<HeldReward> snapshot = Snapshot();
+            var placedItems = new List<Item>();
+            var messages = new List<(int Hue, string Text)>();
+            var logs = new List<(string EventId, string Text, bool Success)>();
             bool changed = false;
+            int totalDelivered = 0;
 
             for (int i = _holds.Count - 1; i >= 0; i--)
             {
                 HeldReward hold = _holds[i];
 
-                if (hold.Serial != player.Serial.Value)
+                if (hold.Serial != player.Serial.Value ||
+                    hold.Amount <= 0)
                 {
                     continue;
                 }
 
-                int remaining = Math.Max(1, hold.Amount);
+                int amountOwed = hold.Amount;
+                int remaining = amountOwed;
                 int delivered = 0;
                 bool toBackpack = false;
                 bool toBank = false;
-                bool failed = false;
+                bool buildFailed = false;
 
                 while (remaining > 0)
                 {
@@ -163,15 +197,25 @@ namespace Server.Crucible.Frameworks.Events
                             out int take,
                             out string error))
                     {
-                        EventEngine.LogNote(
-                            hold.EventId,
-                            $"held reward '{hold.Item}' for {DisplayName(hold)} " +
-                            $"could not be built ({error}) and was dropped",
-                            false);
+                        logs.Add(
+                            (hold.EventId,
+                             $"held reward '{hold.Item}' for {DisplayName(hold)} " +
+                             $"could not be built ({error}) and was dropped",
+                             false));
 
-                        _holds.RemoveAt(i);
-                        changed = true;
-                        failed = true;
+                        if (delivered == 0)
+                        {
+                            _holds.RemoveAt(i);
+                            changed = true;
+                        }
+                        else
+                        {
+                            hold.Amount = remaining;
+                            hold.ToldUtc = DateTime.UtcNow;
+                            changed = true;
+                        }
+
+                        buildFailed = true;
                         break;
                     }
 
@@ -191,74 +235,185 @@ namespace Server.Crucible.Frameworks.Events
                         toBackpack = true;
                     }
 
+                    placedItems.Add(reward);
+                    hold.Placed ??= new List<PlacedReward>();
+                    hold.Placed.Add(
+                        new PlacedReward
+                        {
+                            Serial = reward.Serial.Value,
+                            Amount = take,
+                            PlacedUtc = DateTime.UtcNow
+                        });
+
                     delivered += take;
                     remaining -= take;
                 }
 
-                if (failed)
+                totalDelivered += delivered;
+
+                if (buildFailed)
                 {
-                    continue;
-                }
-
-                if (remaining <= 0)
-                {
-                    _holds.RemoveAt(i);
-                    changed = true;
-
-                    string whereText = toBank && toBackpack
-                        ? "backpack and bank box"
-                        : toBank
-                            ? "bank box"
-                            : "backpack";
-
-                    player.SendMessage(
-                        0x35,
-                        $"Your reward from '{EventName(hold.EventId)}' " +
-                        $"({hold.Amount} x " +
-                        $"{EventCollection.DisplayName(hold.Item)}) is in your " +
-                        $"{whereText}.");
-
-                    EventEngine.LogNote(
-                        hold.EventId,
-                        $"held reward '{hold.Item}' ({hold.Amount}) given to " +
-                        $"{DisplayName(hold)} on sign-in" +
-                        (toBank ? ", went to the bank box" : string.Empty),
-                        true);
-
                     continue;
                 }
 
                 if (delivered > 0)
                 {
                     hold.Amount = remaining;
+                    changed = true;
+                }
+
+                if (remaining <= 0)
+                {
+                    string whereText = toBackpack && toBank
+                        ? "backpack and bank box"
+                        : toBank
+                            ? "bank box"
+                            : "backpack";
+
+                    messages.Add(
+                        (0x35,
+                         $"Your reward from '{EventName(hold.EventId)}' " +
+                         $"({amountOwed} x " +
+                         $"{EventCollection.DisplayName(hold.Item)}) is in your " +
+                         $"{whereText}."));
+
+                    logs.Add(
+                        (hold.EventId,
+                         $"held reward '{hold.Item}' ({amountOwed}) given to " +
+                         $"{DisplayName(hold)}" +
+                         (signIn ? " on sign-in" : string.Empty) +
+                         (toBank ? ", went to the bank box" : string.Empty),
+                         true));
+
+                    continue;
+                }
+
+                if (delivered > 0)
+                {
                     hold.ToldUtc = DateTime.UtcNow;
                     changed = true;
 
-                    player.SendMessage(
-                        0x35,
-                        $"Part of your reward from '{EventName(hold.EventId)}' " +
-                        $"({delivered} x " +
-                        $"{EventCollection.DisplayName(hold.Item)}) is in your " +
-                        "backpack or bank box. The remaining " +
-                        $"{remaining} is held until you make room.");
+                    messages.Add(
+                        (0x35,
+                         $"Part of your reward from '{EventName(hold.EventId)}' " +
+                         $"({delivered} x " +
+                         $"{EventCollection.DisplayName(hold.Item)}) is in your " +
+                         "backpack or bank box. The remaining " +
+                         $"{remaining} is held until you make room."));
                 }
                 else if (!hold.ToldUtc.HasValue)
                 {
                     hold.ToldUtc = DateTime.UtcNow;
                     changed = true;
 
-                    player.SendMessage(
-                        0x22,
-                        $"Your reward from '{EventName(hold.EventId)}' " +
-                        $"({hold.Amount} x " +
-                        $"{EventCollection.DisplayName(hold.Item)}) is held " +
-                        "until you make room in your backpack or bank box.");
+                    messages.Add(
+                        (0x22,
+                         $"Your reward from '{EventName(hold.EventId)}' " +
+                         $"({amountOwed} x " +
+                         $"{EventCollection.DisplayName(hold.Item)}) is held " +
+                         "until you make room in your backpack or bank box."));
                 }
             }
 
             if (changed)
             {
-                Save();
+                if (!Save())
+                {
+                    foreach (Item item in placedItems)
+                    {
+                        if (item != null && !item.Deleted)
+                        {
+                            item.Delete();
+                        }
+                    }
+
+                    _holds.Clear();
+                    _holds.AddRange(snapshot);
+
+                    Console.WriteLine(
+                        "[Events] could not write reward delivery; the placed item(s) " +
+                        "were removed and the reward stays pending.");
+
+                    return 0;
+                }
+            }
+
+            foreach (var message in messages)
+            {
+                player.SendMessage(message.Hue, message.Text);
+            }
+
+            foreach (var log in logs)
+            {
+                EventEngine.LogNote(log.EventId, log.Text, log.Success);
+            }
+
+            return totalDelivered;
+        }
+
+        //
+        // Called from EventEngine after a successful world save. A placed item
+        // is kept in the ledger as Placed until the save that contains it has
+        // finished, so a crash before that save can put it back to pending.
+        //
+        public static void FinalizeSavedWorld()
+        {
+            if (_holds.Count == 0)
+            {
+                return;
+            }
+
+            bool hasMarkers = false;
+
+            foreach (HeldReward hold in _holds)
+            {
+                if (hold.Placed != null && hold.Placed.Count > 0)
+                {
+                    hasMarkers = true;
+                    break;
+                }
+            }
+
+            if (!hasMarkers)
+            {
+                return;
+            }
+
+            List<HeldReward> snapshot = Snapshot();
+            bool changed = false;
+
+            for (int i = _holds.Count - 1; i >= 0; i--)
+            {
+                HeldReward hold = _holds[i];
+
+                if (hold.Placed == null || hold.Placed.Count == 0)
+                {
+                    continue;
+                }
+
+                hold.Placed.Clear();
+                hold.Placed = null;
+                changed = true;
+
+                if (hold.Amount <= 0)
+                {
+                    _holds.RemoveAt(i);
+                }
+            }
+
+            if (!changed)
+            {
+                return;
+            }
+
+            if (!Save())
+            {
+                _holds.Clear();
+                _holds.AddRange(snapshot);
+
+                Console.WriteLine(
+                    "[Events] could not finalize reward deliveries after the world " +
+                    "save; they stay marked and will retry on the next save.");
             }
         }
 
@@ -303,6 +458,9 @@ namespace Server.Crucible.Frameworks.Events
                     return;
                 }
 
+                bool changed = false;
+                int rolledBack = 0;
+
                 foreach (HeldReward hold in file.Rewards)
                 {
                     if (hold == null ||
@@ -313,8 +471,52 @@ namespace Server.Crucible.Frameworks.Events
                         continue;
                     }
 
+                    hold.Placed ??= new List<PlacedReward>();
+
+                    if (hold.Placed.Count > 0)
+                    {
+                        int restored = 0;
+
+                        foreach (PlacedReward placed in hold.Placed)
+                        {
+                            if (placed == null || placed.Serial <= 0)
+                            {
+                                continue;
+                            }
+
+                            Item item = World.FindItem(placed.Serial);
+
+                            if (item != null && !item.Deleted)
+                            {
+                                item.Delete();
+                                rolledBack++;
+                            }
+
+                            restored += Math.Max(1, placed.Amount);
+                        }
+
+                        hold.Amount = Math.Max(0, hold.Amount) + restored;
+                        hold.Placed.Clear();
+                        hold.Placed = null;
+                        changed = true;
+                    }
+
                     hold.Amount = Math.Max(1, hold.Amount);
                     _holds.Add(hold);
+                }
+
+                if (rolledBack > 0)
+                {
+                    Console.WriteLine(
+                        $"[Events] rolled back {rolledBack} unconfirmed reward item(s) " +
+                        "from an interrupted delivery.");
+                }
+
+                if (changed && !Save())
+                {
+                    Console.WriteLine(
+                        "[Events] could not save the rolled-back reward holds; they " +
+                        "stay pending in memory.");
                 }
             }
             catch (Exception ex)
@@ -369,20 +571,36 @@ namespace Server.Crucible.Frameworks.Events
         {
             Container pack = player.Backpack;
 
-            if (pack != null && pack.TryDropItem(player, item, false))
+            if (pack != null && TryPut(pack, player, item))
             {
                 return DropResult.Backpack;
             }
 
             BankBox bank = player.BankBox;
 
-            if (bank != null && bank.TryDropItem(player, item, false))
+            if (bank != null && TryPut(bank, player, item))
             {
                 return DropResult.Bank;
             }
 
             item.Delete();
             return DropResult.Held;
+        }
+
+        //
+        // Place a separate item instead of letting TryDropItem merge it into an
+        // existing stack. The delivery marker needs the serial of the exact
+        // item it placed, so a rollback or startup recovery can remove it.
+        //
+        private static bool TryPut(Container container, Mobile player, Item item)
+        {
+            if (!container.CheckHold(player, item, false))
+            {
+                return false;
+            }
+
+            container.DropItem(item);
+            return true;
         }
 
         private static string EventName(string id)
@@ -415,7 +633,51 @@ namespace Server.Crucible.Frameworks.Events
             return new DateTime(ticks, value.Kind);
         }
 
-        private static void Save()
+        private static List<HeldReward> Snapshot()
+        {
+            var copy = new List<HeldReward>(_holds.Count);
+
+            foreach (HeldReward hold in _holds)
+            {
+                if (hold != null)
+                {
+                    copy.Add(hold.Clone());
+                }
+            }
+
+            return copy;
+        }
+
+        private static bool Matches(
+            HeldReward existing,
+            string eventId,
+            DateTime occurrence,
+            string stepId,
+            int stepIndex,
+            int serial,
+            string item)
+        {
+            bool sameStep = !string.IsNullOrEmpty(existing.StepId)
+                ? string.Equals(
+                    existing.StepId,
+                    stepId,
+                    StringComparison.OrdinalIgnoreCase)
+                : existing.StepIndex == stepIndex;
+
+            return existing.Serial == serial &&
+                   sameStep &&
+                   NormalizeOccurrence(existing.OccurrenceStartUtc) == occurrence &&
+                   string.Equals(
+                       existing.EventId,
+                       eventId,
+                       StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(
+                       existing.Item,
+                       item,
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool Save()
         {
             try
             {
@@ -437,11 +699,14 @@ namespace Server.Crucible.Frameworks.Events
                         new JsonSerializerOptions { WriteIndented = true }));
 
                 File.Move(temporary, FilePath, true);
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine(
                     $"[Events] could not write held rewards: {ex.Message}");
+
+                return false;
             }
         }
 
@@ -472,6 +737,61 @@ namespace Server.Crucible.Frameworks.Events
             public DateTime HeldUtc { get; set; }
 
             public DateTime? ToldUtc { get; set; }
+
+            //
+            // Items handed over from this row that the next successful world
+            // save has not confirmed yet. Amount is still owed; each entry
+            // here has already left Amount and is in the player's container.
+            //
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public List<PlacedReward> Placed { get; set; }
+
+            public HeldReward Clone()
+            {
+                var copy = new HeldReward
+                {
+                    EventId = EventId,
+                    OccurrenceStartUtc = OccurrenceStartUtc,
+                    StepId = StepId,
+                    StepIndex = StepIndex,
+                    Serial = Serial,
+                    Name = Name,
+                    Item = Item,
+                    Amount = Amount,
+                    HeldUtc = HeldUtc,
+                    ToldUtc = ToldUtc
+                };
+
+                if (Placed != null)
+                {
+                    copy.Placed = new List<PlacedReward>();
+
+                    foreach (PlacedReward placed in Placed)
+                    {
+                        if (placed != null)
+                        {
+                            copy.Placed.Add(
+                                new PlacedReward
+                                {
+                                    Serial = placed.Serial,
+                                    Amount = placed.Amount,
+                                    PlacedUtc = placed.PlacedUtc
+                                });
+                        }
+                    }
+                }
+
+                return copy;
+            }
+        }
+
+        private sealed class PlacedReward
+        {
+            public int Serial { get; set; }
+
+            public int Amount { get; set; } = 1;
+
+            public DateTime PlacedUtc { get; set; }
         }
 
         private enum DropResult

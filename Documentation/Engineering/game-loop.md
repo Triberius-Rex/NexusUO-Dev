@@ -472,6 +472,17 @@ their AI timers and they are saved with the world if the shard saves mid-run.
       later minute is unrecorded, and a rise in timer work is the only sign that
       the count did not drop.
 
+- **TerMur void-creature regression, fixed 2026-12-17.** Before the fix the
+  loop read `4,650–4,900 passes in 60 s` (`21–27%` CPU, worst `1,067–1,344 ms`,
+  timer `3.0–3.4 ms/pass`) while the player was at Trammel and 1,109 stage-3
+  void creatures on TerMur kept their AI timers running on inactive sectors.
+  After the fix and the cleanup of 1,404 unowned void creatures, the first
+  minute (with world load) read `5,334 passes (88.9/s)`, worst `167.01 ms`, CPU
+  `17.58%`, timer `0.17`; the next minute read **`6,001 passes in 60.0 s
+  (100.0/s)`**, work median `0.05 ms`, p95 `0.45 ms`, worst `24.22 ms`, CPU
+  **`1.61%`**, timer `0.14`, `gc 2/1`. See
+  `Documentation/Engineering/void-creatures.md`.
+
 ## Known gaps
 
 - **What the three hosts already agree on.** Same command, same 1,000 creatures,

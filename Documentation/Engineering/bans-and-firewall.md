@@ -31,7 +31,7 @@ session on 2026-12-11, and the fix was not written down anywhere.
 | `Scripts/Accounting/IPLimiter.cs` | the per-address connection cap, `ipLimits.log` |
 | `Server/LoginThrottle.cs` | failed-password counting per address, shared by the game and the web sign in |
 | `Scripts/Accounting/AccountAttackLimiter.cs` | the packet-level throttle for invalid login attempts, `throttle.log` |
-| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | the web sign in: `Firewall`, `account.Banned` and `LoginThrottle` |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | the web sign in and registration firewall check, `account.Banned`, and `LoginThrottle` for sign-in and password change |
 
 Nothing here reads `Saves/Accounts/accounts.xml`; the account file is named only
 so a reader knows where the ban persists.
@@ -132,6 +132,10 @@ before `LoginThrottle` and before the password. A blocked address receives HTTP
 `Saves/Crucible/panel-audit.jsonl` reading `firewall blocked this address`, and
 no failed-password count; the `[Web Auth]` console line is not printed. The
 order in `HandleLoginAsync` is firewall, throttle, password/Banned.
+Registration checks the same firewall in `HandleRegisterAsync`, with the same
+`403`, audit line and no account created. The signed-in password change route
+checks `LoginThrottle` for the address and records a wrong current password as
+a failure.
 
 ### Temporary refusals
 
@@ -144,8 +148,8 @@ line.
   `Accounts.LoginFailureCooldown` in `Config/Accounts.cfg`). The game reports
   `Too many failed sign-ins; refused for N more minutes` to its console and
   answers `ALRReason.BadPass`; the web answers `Too many failed sign-ins. Try
-  again in ...`. A successful sign in clears the count. The game and the web
-  share the count.
+  again in ...`. A successful sign in clears the count. The game, the web sign
+  in and the web password change share the count.
 - `AccountAttackLimiter` drops the three login packets (`0x80`, `0x91`, `0xCF`)
   after invalid accesses from one address. The wait grows: 2 s after the first,
   10 s at 3, 20 s at 5, one minute at 10, five minutes at 15. The address is

@@ -70,7 +70,7 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 ## The distance to TrueUO
 
-Measured 2026-12-17 on the working tree at `ac247c6` (56 commits, 140 uncommitted paths included),
+Measured 2026-12-17 (57 commits, follow-up fixes included),
 against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06), with a fresh clone made that day. Upstream
 had not moved since the November import and is still at that commit, so every difference below is
 this tree's work and none of it is upstream drift. The method, the commands, the limits and the way
@@ -84,7 +84,7 @@ to repeat the pass are in [divergence-audit.md](Documentation/Engineering/diverg
 | Paths that differ | **622** = 9.7 %: 500 new, 102 modified, 20 removed |
 | `.cs` paths that differ | **434** of 6,440 = 6.7 % |
 | Engine core (`Server/`) | **19 `.cs`**: 15 modified (+905/−40) and 4 new, 1,607 lines (`LoginThrottle.cs` 168, `ConfigEditor.cs` 557, `BackupStore.cs` 561, `WorldLock.cs` 321), plus `Server.csproj` = 20 paths, **0.31 %** |
-| Lines in new files | +434,910 |
+| Lines in new files | +435,243 |
 | `Spawns/AccurateSpawn.xml` | 261,017 lines = **60.0 %** of every new line |
 
 Read the last row first. Strip the spawn XML (261,017 lines) and the committed `Ultima.dll`

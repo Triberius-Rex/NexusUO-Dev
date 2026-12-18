@@ -1657,6 +1657,23 @@ four were fixed on 2026-12-10.
   the count does not come back; delete a node a pet was tamed from and confirm the pet survives;
   attempt to tame a progressive node's creature and be refused at the skill check.
 
+## Void creature mutation
+
+TerMur void creatures evolve in place (`BaseVoidCreature.Mutate`). Since
+2026-12-17 the new mobile takes over the old mobile's spawn slot through
+`JsonSpawnerEngine.TransferOwnership(old, new)`: it copies the
+`JsonSpawnerAttachment` (`SpawnerId`, `SpawnEntryId`, `TemplateName`), moves the
+`Ownership` record and the node's `LiveEntities` entry to the new mobile, and
+leaves `entry.CurrentCount` unchanged. The old mobile's `Delete` is not a death,
+so `HandleMobileDeath` is not called and no respawn is queued. Before this, a
+mutation left the new creature unowned while the node replaced the old one;
+`JsonSpawnerEngine.CleanupLeakedVoidCreatures` runs once at startup (marker
+`Saves/Misc/void-leak-cleanup.txt`, written by `HandleVoidCleanupAfterWorldSave`
+only after a successful save) to delete the unowned `BaseVoidCreature` and
+`Ortanord` mobiles already saved.
+See `Documentation/Engineering/void-creatures.md` for the full design and
+verification.
+
 ## A consumer in game: the Moonglow Zoo
 
 The community collections system is the one shipped feature whose content is

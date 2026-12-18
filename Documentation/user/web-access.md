@@ -43,9 +43,10 @@ sidebar ends it at once, and you should use it on a shared computer.
 
 Open **Account** in the sidebar under **Session**. Enter your current password,
 then the new password twice, and select **Change Password**. The new password
-must be at least **8 characters**. The same password works in the game client.
-Changing the password signs out every web panel session for the account and
-disconnects the account from the game client. Sign in again with the new
+must be at least **8 characters** and use printable characters. A wrong current
+password counts toward the five-try limit. The same password works in the game
+client. Changing the password signs out every web panel session for the account
+and disconnects the account from the game client. Sign in again with the new
 password.
 
 ## On a phone or a small screen

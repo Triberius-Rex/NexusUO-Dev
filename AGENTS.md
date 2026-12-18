@@ -71,6 +71,7 @@ Systems documented so far:
 - `Documentation/Engineering/headless-client.md`
 - `Documentation/Engineering/seer-plugin.md`
 - `Documentation/Engineering/wanda.md`
+- `Documentation/Engineering/void-creatures.md`
 
 `Documentation/Engineering/upstream-review.md` and
 `Documentation/Engineering/ghost-site.md` are local references and the

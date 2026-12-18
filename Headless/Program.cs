@@ -104,7 +104,29 @@ namespace NexusUO.Headless
 
                         return 0;
                     case "run":
-                        return RunScenarios(options, rest.Skip(1).Where(a => !a.StartsWith("--")).ToList(), Int("--repeat", 1));
+                        {
+                            var names = new List<string>();
+
+                            for (int index = 1; index < rest.Count; ++index)
+                            {
+                                string arg = rest[index];
+
+                                if (arg == "--repeat")
+                                {
+                                    ++index;
+                                    continue;
+                                }
+
+                                if (arg.StartsWith("--"))
+                                {
+                                    continue;
+                                }
+
+                                names.Add(arg);
+                            }
+
+                            return RunScenarios(options, names, Int("--repeat", 1));
+                        }
                     case "stand":
                         return Stand.Run(options, Int("--seconds", 3600), Console.Out);
                     case "probe":
