@@ -246,6 +246,12 @@ with the variable set, but not yet under a real systemd unit.
   directly and writes the PNG through `PngWriter`. The solution built with 0
   warnings and 0 errors. On Windows, the new renderer matched the old GDI+
   renderer pixel-for-pixel for a body snapshot and a full outfit snapshot
-  (0 differing pixels), and the live route returned a 260x237 RGBA PNG. **Not
-  verified:** not run on Linux in this chat; the MUL fallback was not exercised
-  (this client uses `gumpartLegacyMUL.uop`).
+  (0 differing pixels), and the live route returned a 260x237 RGBA PNG. The
+  route was also exercised on Linux by the user: the paper doll shows on their
+  Linux build after this update (reported 2026-12-20; this chat did not run
+  Linux). On Windows, six bodies (human, elf and gargoyle, male and female),
+  body hues and full outfits matched the old GDI+ renderer with 0 differing
+  pixels (18 snapshots), and the `gumpidx.mul`/`gumpart.mul` fallback matched
+  the old renderer and the UOP output on a generated MUL fixture;
+  `my-characters.md` has the details. **Not verified:** the MUL directory was
+  a generated fixture, not a full pre-UOP client install.

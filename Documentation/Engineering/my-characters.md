@@ -485,11 +485,25 @@ markup is shown as text.
   the restarted Windows shard, signed in as BuffyAdmin,
   `GET /api/myrunuo/paperdoll?serial=45305` answered `200 image/png`,
   `Cache-Control: no-store`, 12,173 bytes, 260x237 RGBA PNG (colour type 6); the
-  image showed Demo Dana with a blue outfit and sword. **Not verified:** the
-  renderer was not run on Linux in this chat (it has no platform check and uses
-  no GDI+/`Ultima.dll` call); the `gumpidx.mul`/`gumpart.mul` fallback was not
-  exercised because this client has `gumpartLegacyMUL.uop`; female, elf and
-  gargoyle bodies were not exercised live.
+  image showed Demo Dana with a blue outfit and sword. **Reported by the user,
+  2026-12-20:** the paper doll shows on their Linux build after this update; the
+  chat did not run Linux.
+- **Paper doll body and fallback coverage, 2026-12-20:** a temporary harness in
+  `%TEMP%` (deleted after the run) compared the portable renderer with the old
+  `Ultima.dll`/GDI+ renderer on Windows for 18 snapshots: human male, human
+  female, elf male, elf female, gargoyle male and gargoyle female, each as a
+  plain body, a body with skin hue 1002 and a full outfit (robe, shirt, pants,
+  shoes, hair, beard). Every snapshot matched with 0 differing pixels on the
+  UOP client directory. A second client directory in `%TEMP%` used
+  `gumpidx.mul` and `gumpart.mul` generated from the same UOP gumps (the 6 body
+  gumps and the 12 item gumps; gump 60801 does not exist in the client, so the
+  female fallback to male item gump 50801 ran), with the client's
+  `tiledata.mul`, `hues.mul` and `artLegacyMUL.uop` (needed because the old SDK
+  picks the 64-bit `tiledata.mul` layout from the art index length). The same
+  18 snapshots matched the old renderer there with 0 differing pixels, and the
+  portable MUL output was byte-identical to the portable UOP output for every
+  snapshot. **Not verified:** the MUL directory is a generated fixture, not a
+  full pre-UOP client install; custom body mods and gump patches are not drawn.
 
 - **Daily play time at save, 2026-12-19 (not yet built or tested).** Online
   players fold the time since the last mark into `m_GameTime` and
@@ -517,8 +531,10 @@ markup is shown as text.
   `gumpidx.mul`/`gumpart.mul`), `tiledata.mul` and `hues.mul`; the route answers
   `503` without them. Only the standard human/elf/gargoyle body and equipment
   gumps are drawn, so a custom body mod or a shard-specific gump patch is not
-  reproduced. The portable renderer was tested on Windows and has not been run
-  on Linux here; the legacy MUL fallback is not exercised by this client.
+  reproduced. The portable renderer works on Linux as reported by the user on
+  2026-12-20. The human, elf and gargoyle bodies and the legacy MUL fallback
+  matched the old renderer on Windows; the MUL fallback was checked on a
+  generated fixture, not a full pre-UOP client install.
 - The `_guilds_wars` table the old system carried is still not here.
 - The `_status` table the old system wrote for its launcher has no counterpart.
   `/api/discord/status` is the status answer a bot should read.

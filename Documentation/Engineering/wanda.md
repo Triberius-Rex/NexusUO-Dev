@@ -730,17 +730,49 @@ the page checks it again before storing it.
   `jaildeco` as `placed` with 52 items; a `shutdown.request` save kept the file
   byte for byte and put a copy in `Most Recent/Wanda/`, and the next boot left
   the file byte for byte and the API state unchanged.
-- **Not yet verified in the world:** `[Wanda list` and `[Wanda remove` output
-  in game, the page's Remove button, and the save/delete `409` while placed.
-  These need a character in game or a signed-in Seer session.
-- **Ground check and history restore, 2026-12-19 (not yet built or tested).**
-  `CheckPlaceable` now also calls `CheckGround` for each item (the height band
-  above). The Wanda page has a **History** button per scene: it lists
-  `kind=decoration` versions from `/api/history/versions`, and **Restore** reads
-  the kept version through `/api/history/version` and posts it to
-  `/api/wanda/save` with the scene's current revision. A placed scene must be
-  removed before a restore, since the save route refuses it with `409`. Not
-  seen in a browser or on a running shard.
+- **Not yet verified in the world before 2026-12-20:** `[Wanda list` and
+  `[Wanda remove` output in game, the page's Remove button, and the
+  save/delete `409` while placed. These needed a character in game or a
+  signed-in Seer session; the live check below closes part of this list.
+- **Live Seer check, 2026-12-20.** The shard was started on the current
+  binaries and restored `jaildeco` as `placed` with 52 items. Signed in through
+  `/api/auth/login` as `BuffyStaff` (`accessLevel` `Seer`). `/api/wanda/list`
+  showed `testscene` with 8 items, `placement: null` and revision
+  `8ddd2240951ff6d5`. `POST /api/wanda/place` with
+  `{"id":"testscene","start":"","end":""}` and the page's `X-CSRF-Token`
+  answered `200` with `placed: 8`, `state: placed` and `placedBy: BuffyStaff`;
+  `Saves/Wanda/placements.json` gained the placement with 8 serials
+  (`1073786313`-`1073786318`, `1073786323`, `1073786324`). A headless `probe`
+  as Buffy Staff after `[go 1073786313` stood at `5448,1095` and the item list
+  showed all 8 serials as plain ground items with the scene graphics and hues;
+  the journal reply to `[Wanda list` read
+  `testscene - Test-Scene [placed] 8 item(s) on facet 1`.
+  `POST /api/wanda/delete?id=testscene` with the scene revision and CSRF token
+  answered `409` with `This scene is placed in the world. Remove it before
+  deleting it.` and `testscene.json` stayed on disk; without the revision
+  header delete answered `409` with `This scene changed since the list was
+  loaded...`. `POST /api/wanda/remove?id=testscene` (the route the page's
+  **Remove** button calls) answered `200` with `removed: 8`; the shard log read
+  `[Wanda] testscene: removed 8 item(s).`. After that `placements.json` held
+  only `jaildeco`, `/api/wanda/list` showed `testscene` with `placement: null`,
+  the headless probe at `5448,1095` listed `items in the update range (0)` with
+  none of the 8 serials, the world item count fell from `171763` to `171755`,
+  and `[Wanda list` read
+  `testscene - Test-Scene [not placed] 8 item(s) on facet 1`. **Not verified:**
+  the page was not clicked in a browser (the routes behind **Remove** and
+  **Delete** were called with the page's CSRF token); the `[Wanda remove`
+  command in game, a save refused with `409` while placed, and History restore
+  were not run.
+- **Ground check and history restore, 2026-12-19 (ground check run
+  2026-12-20; history restore not tested).** `CheckPlaceable` now also calls
+  `CheckGround` for each item (the height band above); the 2026-12-20
+  placement of `testscene` passed it. The Wanda page has a **History** button
+  per scene: it lists `kind=decoration` versions from
+  `/api/history/versions`, and **Restore** reads the kept version through
+  `/api/history/version` and posts it to `/api/wanda/save` with the scene's
+  current revision. A placed scene must be removed before a restore, since the
+  save route refuses it with `409`. Not seen in a browser or on a running
+  shard.
 
 ## Known gaps and next step
 
@@ -764,10 +796,11 @@ the page checks it again before storing it.
   moved or deleted, `AdoptOrphans` leaves the scene not placed; the remaining
   items then need to be deleted in game.
 - **No paging or search** on the scene list.
-- **Next check:** sign in as a Seer, place `testscene` with no window, press
-  Remove and confirm the 8 items are gone; then confirm Delete on a placed
-  scene answers `409` with the remove-first message. The scheduled window has
-  already been seen working end to end.
+- **Next check:** the `[Wanda remove` command in game, a save refused with
+  `409` while a scene is placed, and the page's **History** and **Restore**
+  buttons in a browser remain untested. The Seer place-and-Remove flow with
+  `testscene` and the delete `409` passed on 2026-12-20; the scheduled window
+  was seen working end to end before that.
 
 ## Build and test check (2026-12-19)
 
