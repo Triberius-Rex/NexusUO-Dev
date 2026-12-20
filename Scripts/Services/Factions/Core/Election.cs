@@ -30,6 +30,7 @@ namespace Server.Factions
         {
             m_Faction = faction;
             m_Candidates = new List<Candidate>();
+            m_LastStateTime = DateTime.UtcNow;
 
             StartTimer();
         }

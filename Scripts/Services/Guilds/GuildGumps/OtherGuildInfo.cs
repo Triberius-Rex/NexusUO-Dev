@@ -1,3 +1,4 @@
+using Server.Factions;
 using Server.Gumps;
 using Server.Mobiles;
 using Server.Network;
@@ -373,6 +374,10 @@ namespace Server.Guilds
                                 pm.SendLocalizedMessage(1063239, $"{m_Other.Name}\t{otherAlliance.Name}"); // ~1_val~ is not the leader of the ~2_val~ alliance.
                                 pm.SendLocalizedMessage(1070707, otherAlliance.Leader.Name); // You need to negotiate via ~1_val~ instead.
                             }
+                            else if (Faction.Find(guild.Leader) != null)
+                            {
+                                pm.SendLocalizedMessage(1005288); // You cannot declare war while you are in a faction
+                            }
                             else
                             {
                                 pm.SendGump(new WarDeclarationGump(pm, guild, m_Other));
@@ -389,6 +394,10 @@ namespace Server.Guilds
                             if (!playerRank.GetFlag(RankFlags.AllianceControl))
                             {
                                 pm.SendLocalizedMessage(1070747); // You don't have permission to create an alliance.
+                            }
+                            else if (Faction.Find(guild.Leader) != Faction.Find(m_Other.Leader))
+                            {
+                                pm.SendLocalizedMessage(1070758); // You cannot propose an alliance to a guild with a different faction allegiance.
                             }
                             else if (otherAlliance != null)
                             {
@@ -437,6 +446,10 @@ namespace Server.Guilds
                             else if (guild.AcceptedWars.Count > 0 || guild.PendingWars.Count > 0)
                             {
                                 pm.SendLocalizedMessage(1063427, guild.Name); // ~1_val~ is currently involved in a guild war.
+                            }
+                            else if (Faction.Find(guild.Leader) != Faction.Find(m_Other.Leader))
+                            {
+                                pm.SendLocalizedMessage(1070758); // You cannot propose an alliance to a guild with a different faction allegiance.
                             }
                             else
                             {
@@ -577,6 +590,10 @@ namespace Server.Guilds
             if (!playerRank.GetFlag(RankFlags.AllianceControl))
             {
                 pm.SendLocalizedMessage(1070747); // You don't have permission to create an alliance.
+            }
+            else if (Faction.Find(guild.Leader) != Faction.Find(m_Other.Leader))
+            {
+                pm.SendLocalizedMessage(1070758); // You cannot propose an alliance to a guild with a different faction allegiance.
             }
             else if (otherAlliance != null)
             {

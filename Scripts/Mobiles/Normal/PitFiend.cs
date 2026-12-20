@@ -1,3 +1,6 @@
+using Server.Ethics;
+using Server.Factions;
+
 namespace Server.Mobiles
 {
     [CorpseName("a pit fiend corpse")]
@@ -43,6 +46,15 @@ namespace Server.Mobiles
 
         public override double DispelDifficulty => 125.0;
         public override double DispelFocus => 45.0;
+
+        public override Faction FactionAllegiance
+        {
+            get => Shadowlords.Instance;
+            set { }
+        }
+
+        public override Ethic EthicAllegiance => Ethic.Evil;
+
         public override bool CanRummageCorpses => true;
         public override Poison PoisonImmune => Poison.Regular;
         public override int TreasureMapLevel => 4;

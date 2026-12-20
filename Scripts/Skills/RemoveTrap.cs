@@ -1,4 +1,5 @@
 using Server.Engines.VvV;
+using Server.Factions;
 using Server.Guilds;
 using Server.Items;
 using Server.Network;
@@ -117,6 +118,51 @@ namespace Server.SkillHandlers
                         {
                             from.SendLocalizedMessage(502372); // You fail to disarm the trap... but you don't set it off
                         }
+                    }
+                }
+                else if (targeted is BaseFactionTrap factionTrap)
+                {
+                    Faction faction = Faction.Find(from);
+
+                    FactionTrapRemovalKit kit = (from.Backpack == null ? null : from.Backpack.FindItemByType(typeof(FactionTrapRemovalKit)) as FactionTrapRemovalKit);
+
+                    bool isOwner = (factionTrap.Placer == from || (factionTrap.Faction != null && factionTrap.Faction.IsCommander(from)));
+
+                    if (faction == null)
+                    {
+                        from.SendLocalizedMessage(1010538); // You may not disarm faction traps unless you are in an opposing faction
+                    }
+                    else if (faction == factionTrap.Faction && factionTrap.Faction != null && !isOwner)
+                    {
+                        from.SendLocalizedMessage(1010537); // You may not disarm traps set by your own faction!
+                    }
+                    else if (!isOwner && kit == null)
+                    {
+                        from.SendLocalizedMessage(1042530); // You must have a trap removal kit at the base level of your pack to disarm a faction trap.
+                    }
+                    else
+                    {
+                        if ((Core.Expansion >= Expansion.ML && isOwner) || (from.CheckTargetSkill(SkillName.RemoveTrap, factionTrap, 80.0, 100.0) && from.CheckTargetSkill(SkillName.Tinkering, factionTrap, 80.0, 100.0)))
+                        {
+                            from.PrivateOverheadMessage(MessageType.Regular, factionTrap.MessageHue, factionTrap.DisarmMessage, from.NetState);
+
+                            if (!isOwner)
+                            {
+                                int silver = faction.AwardSilver(from, factionTrap.SilverFromDisarm);
+
+                                if (silver > 0)
+                                    from.SendLocalizedMessage(1008113, true, silver.ToString("N0")); // You have been granted faction silver for removing the enemy trap :
+                            }
+
+                            factionTrap.Delete();
+                        }
+                        else
+                        {
+                            from.SendLocalizedMessage(502372); // You fail to disarm the trap... but you don't set it off
+                        }
+
+                        if (!isOwner && kit != null)
+                            kit.ConsumeCharge(from);
                     }
                 }
                 else if (targeted is VvVTrap trap)

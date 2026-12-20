@@ -63,6 +63,7 @@ namespace Server.Commands
             new CommandEntry("Stealables",          "GenStealArties",   "RemoveStealArties",    Category.Spawn,           108),
             new CommandEntry("Solen Hives",         "SHTelGen",         "SHTelGenDelete",       Category.Dungeon,         109),
             new CommandEntry("Malas Secrets",       "SecretLocGen",     "SecretLocDelete",      Category.System,          110),
+            new CommandEntry("Factions",            "GenerateFactions", "DeleteFactions",       Category.System,          111),
             new CommandEntry("Decorations",         "Decorate",         "DecorateDelete",       Category.Decoration,      113),
             new CommandEntry("ML Decorations",      "DecorateML",       "DecorateMLDelete",     Category.Decoration,      114),
             new CommandEntry("SA Decorations",      "DecorateSA",       "DecorateSADelete",     Category.Decoration,      115),
@@ -336,6 +337,9 @@ namespace Server.Gumps
             {
                 CreateWorld.CommandEntry entry = CreateWorld.Commands[index];
 
+                if (entry.Name == "Factions" && !Server.Factions.Settings.Enabled && !CreateWorldData.HasGenerated(111))
+                    continue;
+
                 bool created = CreateWorldData.CreateTable.ContainsKey(entry.CheckID) && CreateWorldData.CreateTable[entry.CheckID];
 
                 AddLabel(20, y + 1, created ? 200 : 338, $"{entry.Name} {(created ? "[created]" : "[not created]")}");
@@ -414,7 +418,8 @@ namespace Server.Gumps
             }
 
             List<CreateWorld.CommandEntry> commands = new List<CreateWorld.CommandEntry>(CreateWorld.Commands.Where(c =>
-                CategoryFilter == CreateWorld.Category.All || CategoryFilter == c.Category));
+                (CategoryFilter == CreateWorld.Category.All || CategoryFilter == c.Category) &&
+                (c.Name != "Factions" || Server.Factions.Settings.Enabled || CreateWorldData.HasGenerated(111))));
 
             int perpage = CreateWorld.Commands.Count / 2;
             int x = 154;
@@ -515,6 +520,8 @@ namespace Server.Gumps
                     return SHTeleporter.SHTeleporterCreator.FindSHTeleporter(Map.Trammel, new Point3D(5747, 1895, 0)) != null;
                 case 110:
                     return WeakEntityCollection.HasCollection("malas");
+                case 111:
+                    return WeakEntityCollection.HasCollection("factions");
                 case 113:
                     return WeakEntityCollection.HasCollection("deco");
                 case 114:

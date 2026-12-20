@@ -389,7 +389,7 @@ namespace Server.Mobiles
                                        || i is CastleAddon))
                     return true;
 
-                if (i is BoatMountItem || i is Misc.TreasuresOfTokunoPersistence || i is StealableArtifactsSpawner)
+                if (i is BoatMountItem || i is Server.Factions.FactionPersistence || i is Misc.TreasuresOfTokunoPersistence || i is StealableArtifactsSpawner)
                     return true;
 
                 if (i is ArisenController)

@@ -50,6 +50,11 @@ namespace Server.Spells.Seventh
                 Caster.SendLocalizedMessage(1113415); // You cannot use this ability while flying.
                 return false;
             }
+            if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1010521); // You cannot polymorph while you have a Town Sigil
+                return false;
+            }
             if (TransformationSpellHelper.UnderTransformation(Caster))
             {
                 Caster.SendLocalizedMessage(1061633); // You cannot polymorph while in that form.
@@ -86,6 +91,10 @@ namespace Server.Spells.Seventh
             if (Caster.Flying)
             {
                 Caster.SendLocalizedMessage(1113415); // You cannot use this ability while flying.
+            }
+            else if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1010521); // You cannot polymorph while you have a Town Sigil
             }
             else if (!Caster.CanBeginAction(typeof(PolymorphSpell)))
             {

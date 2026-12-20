@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Server.ContextMenus;
 using Server.Engines.Craft;
+using Server.Factions;
 using Server.Misc;
 using Server.Mobiles;
 using Server.Network;
@@ -24,7 +25,7 @@ namespace Server.Items
         SlayerName Slayer2 { get; set; }
     }
 
-    public abstract class BaseWeapon : Item, IWeapon, IUsesRemaining, ICraftable, ISlayer, IDurability, ISetItem, IVvVItem, IOwnerRestricted, IResource, IArtifact, ICombatEquipment, IEngravable, IQuality
+    public abstract class BaseWeapon : Item, IWeapon, IFactionItem, IUsesRemaining, ICraftable, ISlayer, IDurability, ISetItem, IVvVItem, IOwnerRestricted, IResource, IArtifact, ICombatEquipment, IEngravable, IQuality
     {
         private string m_EngravedText;
 
@@ -38,6 +39,26 @@ namespace Server.Items
                 InvalidateProperties();
             }
         }
+
+        #region Factions
+        private FactionItem m_FactionState;
+
+        public FactionItem FactionItemState
+        {
+            get { return m_FactionState; }
+            set
+            {
+                m_FactionState = value;
+
+                if (m_FactionState == null)
+                {
+                    Hue = CraftResources.GetHue(Resource);
+                }
+
+                LootType = (m_FactionState == null ? LootType.Regular : LootType.Blessed);
+            }
+        }
+        #endregion
 
         #region IUsesRemaining members
         private int m_UsesRemaining;
@@ -4425,6 +4446,10 @@ namespace Server.Items
         public override void AddNameProperties(ObjectPropertyList list)
         {
             base.AddNameProperties(list);
+
+            #region Factions
+            FactionEquipment.AddFactionProperties(this, list);
+            #endregion
 
             #region Mondain's Legacy Sets
             if (IsSetItem)

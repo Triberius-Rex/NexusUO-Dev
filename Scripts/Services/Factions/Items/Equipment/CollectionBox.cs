@@ -43,6 +43,9 @@ namespace Server.Factions
             StartTier = 10000000;
             NextTier = 5000000;
             DailyDecay = 100000;
+
+            LoadData();
+            Init();
         }
 
         public override void OnDoubleClick(Mobile from)

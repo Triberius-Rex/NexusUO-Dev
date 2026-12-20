@@ -273,6 +273,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 "creature.identity",
                 "creature.taming",
                 "creature.tribe",
+                "creature.faction",
                 "loot.pack",
                 "loot.item",
                 "loot.gold",
@@ -300,6 +301,7 @@ namespace Server.Crucible.Frameworks.Prototyping
             "creature.identity",
             "creature.taming",
             "creature.tribe",
+            "creature.faction",
             "item.create",
             "item.resource",
             "item.container",
@@ -858,6 +860,9 @@ namespace Server.Crucible.Frameworks.Prototyping
                 case "creature.tribe":
                     return RunTribe(node, context);
 
+                case "creature.faction":
+                    return RunFaction(node, context);
+
                 case "item.create":
                 case "item.resource":
                     return RunItemCreate(node, context);
@@ -1141,6 +1146,35 @@ namespace Server.Crucible.Frameworks.Prototyping
             // its inheritance.
             //
             creature.TribeOverride = group.Length == 0 ? null : group;
+
+            return 0;
+        }
+
+        private int? RunFaction(GraphNode node, GraphContext context)
+        {
+            if (MobileIn(node, 1, context) is not BaseCreature creature)
+            {
+                Warn(context, "creature.faction has no creature target.");
+                return 0;
+            }
+
+            string name = GetString(node, "faction").Trim();
+
+            if (name.Length == 0 || Same(name, "None"))
+            {
+                creature.FactionAllegiance = null;
+                return 0;
+            }
+
+            global::Server.Factions.Faction faction = global::Server.Factions.Faction.Parse(name);
+
+            if (faction == null)
+            {
+                Warn(context, $"creature.faction: unknown faction '{name}'.");
+                return 0;
+            }
+
+            creature.FactionAllegiance = faction;
 
             return 0;
         }

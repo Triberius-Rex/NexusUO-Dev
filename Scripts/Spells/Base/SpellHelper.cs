@@ -742,6 +742,7 @@ namespace Server.Spells
             IsDoomGauntlet,
             IsDoomFerry,
             IsSafeZone,
+            IsFactionStronghold,
             IsChampionSpawn,
             IsTokunoDungeon,
             IsLampRoom,
@@ -758,13 +759,13 @@ namespace Server.Spells
         private static readonly bool[,] m_Rules =
         {
 					/*T2A(Fel),	Khaldun,	Ilshenar,	Wind(Tram),	Wind(Fel),	Dungeons(Fel),	Solen(Tram),	Solen(Fel),	Gauntlet(Malas),	Gauntlet(Ferry),	SafeZone,	ChampionSpawn,	Dungeons(Tokuno[Malas]),	LampRoom(Doom),	GuardianRoom(Doom),	Heartwood,	MLDungeons, SA Dungeons		Tomb of Kings	Maze of Death	SA Entrance,    Eodon*/
-/* Recall From */	{ false, false,      true,       true,       false,      false,          true,           false,      false,              false,              true,       false,          true,                       false,          false,              false,      false,      true,           true,           false,          false,          true} ,
-/* Recall To */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
-/* Gate From */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
-/* Gate To */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
-/* Mark In */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
-/* Tele From */		{ true,     true,       true,       true,       true,       true,           true,           true,       true,               true,               true,       true,           true,                       true,           true,               false,      true,       true,           false,          false,          false,          true },
-/* Tele To */		{ true,     true,       true,       true,       true,       true,           true,           true,       true,               false,              false,      true,           true,                       true,           true,               false,      false,      true,           false,          false,          false,          true },
+/* Recall From */	{ false, false,      true,       true,       false,      false,          true,           false,      false,              false,              true,       true,       false,          true,                       false,          false,              false,      false,      true,           true,           false,          false,          true} ,
+/* Recall To */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
+/* Gate From */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
+/* Gate To */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
+/* Mark In */		{ false,    false,      false,      false,      false,      false,          false,          false,      false,              false,              false,      false,      false,          false,                      false,          false,              false,      false,      false,          false,          false,          false,          false },
+/* Tele From */		{ true,     true,       true,       true,       true,       true,           true,           true,       true,               true,               true,       false,      true,           true,                       true,           true,               false,      true,       true,           false,          false,          false,          true },
+/* Tele To */		{ true,     true,       true,       true,       true,       true,           true,           true,       true,               false,              false,      false,      true,           true,                       true,           true,               false,      false,      true,           false,          false,          false,          true },
         };
 
         public static void SendInvalidMessage(Mobile caster, TravelCheckType type)
@@ -886,6 +887,12 @@ namespace Server.Spells
 
         public static bool CheckCanTravel(Mobile m)
         {
+            if (Server.Factions.Sigil.ExistsOn(m))
+            {
+                m.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (m.Criminal)
             {
                 m.SendLocalizedMessage(1005561, "", 0x22); // Thou'rt a criminal and cannot escape so easily.
@@ -967,6 +974,11 @@ namespace Server.Spells
         public static bool IsSafeZone(Map map, Point3D loc)
         {
             return false;
+        }
+
+        public static bool IsFactionStronghold(Map map, Point3D loc)
+        {
+            return Region.Find(loc, map).IsPartOf<Server.Factions.StrongholdRegion>();
         }
 
         public static bool IsChampionSpawn(Map map, Point3D loc)
@@ -1621,6 +1633,12 @@ namespace Server.Spells
 
         public static bool CheckCast(Mobile caster, Spell spell)
         {
+            if (Server.Factions.Sigil.ExistsOn(caster))
+            {
+                caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (!caster.CanBeginAction(typeof(PolymorphSpell)))
             {
                 caster.SendLocalizedMessage(1061628); // You can't do that while polymorphed.
@@ -1649,7 +1667,11 @@ namespace Server.Spells
             if (transformSpell == null)
                 return false;
 
-            if (!caster.CanBeginAction(typeof(PolymorphSpell)))
+            if (Server.Factions.Sigil.ExistsOn(caster))
+            {
+                caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+            }
+            else if (!caster.CanBeginAction(typeof(PolymorphSpell)))
             {
                 caster.SendLocalizedMessage(1061628); // You can't do that while polymorphed.
             }

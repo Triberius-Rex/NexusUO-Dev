@@ -1,3 +1,4 @@
+using Server.Factions;
 using Server.Gumps;
 using Server.Mobiles;
 using Server.Network;
@@ -42,9 +43,38 @@ namespace Server.Guilds
                     }
                 case 1:
                     {
-                        guild.AddMember(player);
-                        player.SendLocalizedMessage(1063056, guild.Name); // You have joined ~1_val~.
-                        m_Inviter.SendLocalizedMessage(1063249, $"{player.Name}\t{guild.Name}"); // ~1_val~ has accepted your invitation to join ~2_val~.
+                        PlayerState guildState = PlayerState.Find(guild.Leader);
+                        PlayerState targetState = PlayerState.Find(player);
+
+                        Faction guildFaction = (guildState == null ? null : guildState.Faction);
+                        Faction targetFaction = (targetState == null ? null : targetState.Faction);
+
+                        if (player.Young && guildFaction != null)
+                        {
+                            player.SendLocalizedMessage(1070766); // You cannot invite a young player to your faction-aligned guild.
+                        }
+                        else if (guildFaction != targetFaction)
+                        {
+                            if (guildFaction == null)
+                                player.SendLocalizedMessage(1013027); // That player cannot join a non-faction guild.
+                            else if (targetFaction == null)
+                                player.SendLocalizedMessage(1013026); // That player must be in a faction before joining this guild.
+                            else
+                                player.SendLocalizedMessage(1013028); // That person has a different faction affiliation.
+                        }
+                        else if (targetState != null && targetState.IsLeaving)
+                        {
+                            player.SendMessage("That person is quitting their faction and so you may not recruit them.");
+                        }
+                        else
+                        {
+                            if (guildState != null && targetState != null)
+                                targetState.Leaving = guildState.Leaving;
+
+                            guild.AddMember(player);
+                            player.SendLocalizedMessage(1063056, guild.Name); // You have joined ~1_val~.
+                            m_Inviter.SendLocalizedMessage(1063249, $"{player.Name}\t{guild.Name}"); // ~1_val~ has accepted your invitation to join ~2_val~.
+                        }
 
                         break;
                     }

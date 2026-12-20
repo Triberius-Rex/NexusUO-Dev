@@ -1,6 +1,8 @@
 #region References
 using Server.ContextMenus;
 using Server.Crucible.Frameworks.Tribes;
+using Server.Ethics;
+using Server.Factions;
 using Server.Engines.PartySystem;
 using Server.Engines.Quests.Doom;
 using Server.Engines.VvV;
@@ -282,6 +284,8 @@ namespace Server.Mobiles
         private bool m_bDebugAI; // Show debug AI messages
 
         private int m_iTeam; // Monster Team
+
+        private Faction m_FactionAllegiance;
 
         private double m_ForceActiveSpeed;
         private double m_ForcePassiveSpeed;
@@ -1355,9 +1359,68 @@ namespace Server.Mobiles
         }
         #endregion
 
+        #region Allegiance
+        public virtual Ethic EthicAllegiance { get { return null; } }
+
+        public enum Allegiance
+        {
+            None,
+            Ally,
+            Enemy
+        }
+
+        public virtual Allegiance GetFactionAllegiance(Mobile mob)
+        {
+            if (mob == null || mob.Map != Faction.Facet || FactionAllegiance == null)
+            {
+                return Allegiance.None;
+            }
+
+            Faction fac = Faction.Find(mob, true, true);
+
+            if (fac == null)
+            {
+                return Allegiance.None;
+            }
+
+            return (fac == FactionAllegiance ? Allegiance.Ally : Allegiance.Enemy);
+        }
+
+        public virtual Allegiance GetEthicAllegiance(Mobile mob)
+        {
+            if (mob == null || mob.Map != Faction.Facet || EthicAllegiance == null)
+            {
+                return Allegiance.None;
+            }
+
+            Ethic ethic = Ethic.Find(mob, true);
+
+            if (ethic == null)
+            {
+                return Allegiance.None;
+            }
+
+            return (ethic == EthicAllegiance ? Allegiance.Ally : Allegiance.Enemy);
+        }
+        #endregion
+
         public virtual bool IsEnemy(Mobile m)
         {
             if (m is BaseGuard)
+            {
+                return false;
+            }
+
+            if (GetFactionAllegiance(m) == Allegiance.Ally)
+            {
+                return false;
+            }
+
+            Ethic ourEthic = EthicAllegiance;
+            Server.Ethics.Player ethicPlayer = Server.Ethics.Player.Find(m, true);
+
+            if (ethicPlayer != null && ethicPlayer.IsShielded &&
+                (ourEthic == null || ourEthic == ethicPlayer.Ethic))
             {
                 return false;
             }
@@ -1382,10 +1445,26 @@ namespace Server.Mobiles
 
             BaseCreature c = m as BaseCreature;
 
+            // Faction-aligned creatures attack members of other factions on the faction facet.
+            if (GetFactionAllegiance(m) == Allegiance.Enemy)
+            {
+                return true;
+            }
+
             // Are we a non-aggressive FightMode or are they an uncontrolled Summon?
             if (FightMode == FightMode.Aggressor || FightMode == FightMode.Evil || FightMode == FightMode.Good ||
                 c != null && c.m_bSummoned && !c.m_bControlled && c.SummonMaster != null)
             {
+                if (GetFactionAllegiance(m) == Allegiance.Enemy)
+                {
+                    return true;
+                }
+
+                if (GetEthicAllegiance(m) == Allegiance.Enemy)
+                {
+                    return true;
+                }
+
                 // Negative Karma are my enemies
                 if (FightMode == FightMode.Evil)
                 {
@@ -2344,7 +2423,7 @@ namespace Server.Mobiles
         {
             base.Serialize(writer);
 
-            writer.Write(33); // version
+            writer.Write(34); // version
 
             writer.Write(StealPackGenerated);
             writer.Write(HasBeenStolen);
@@ -2521,6 +2600,9 @@ namespace Server.Mobiles
 
             // Version 33 Tribe override
             writer.Write(m_TribeOverride);
+
+            // Version 34 Faction alignment
+            Server.Factions.Faction.WriteReference(writer, m_FactionAllegiance);
         }
 
         public override void Deserialize(GenericReader reader)
@@ -2531,6 +2613,7 @@ namespace Server.Mobiles
 
             switch (version)
             {
+                case 34:
                 case 33:
                 case 32:
                 case 31:
@@ -2837,6 +2920,11 @@ namespace Server.Mobiles
             if (version >= 33)
             {
                 m_TribeOverride = reader.ReadString();
+            }
+
+            if (version >= 34)
+            {
+                m_FactionAllegiance = Server.Factions.Faction.ReadReference(reader);
             }
 
             if (version <= 14 && m_Paragon && Hue == 0x31)
@@ -3229,6 +3317,20 @@ namespace Server.Mobiles
                 m_iTeam = value;
 
                 OnTeamChange();
+            }
+        }
+
+        [CommandProperty(AccessLevel.GameMaster)]
+        public virtual Faction FactionAllegiance
+        {
+            get => m_FactionAllegiance;
+            set
+            {
+                if (m_FactionAllegiance != value)
+                {
+                    m_FactionAllegiance = value;
+                    InvalidateProperties();
+                }
             }
         }
 
@@ -4380,6 +4482,16 @@ namespace Server.Mobiles
             }
 
             ForceReacquire();
+
+            if (!IsEnemy(aggressor))
+            {
+                Server.Ethics.Player pl = Server.Ethics.Player.Find(aggressor, true);
+
+                if (pl != null && pl.IsShielded)
+                {
+                    pl.FinishShield();
+                }
+            }
 
             if (aggressor.ChangingCombatant && (m_bControlled || m_bSummoned) && GuardMode == GuardType.Active)
             {
@@ -5865,6 +5977,8 @@ namespace Server.Mobiles
                     List<int> fame = new List<int>();
                     List<int> karma = new List<int>();
 
+                    bool givenFactionKill = false;
+
                     for (int i = 0; i < list.Count; ++i)
                     {
                         DamageStore ds = list[i];
@@ -5938,6 +6052,12 @@ namespace Server.Mobiles
 
                         if (HumilityVirtue.IsInHunt(ds.m_Mobile) && Karma < 0)
                             HumilityVirtue.RegisterKill(ds.m_Mobile, this, list.Count);
+
+                        if (!givenFactionKill)
+                        {
+                            givenFactionKill = true;
+                            Server.Factions.Faction.HandleDeath(this, ds.m_Mobile);
+                        }
                     }
 
                     for (int i = 0; i < titles.Count; ++i)

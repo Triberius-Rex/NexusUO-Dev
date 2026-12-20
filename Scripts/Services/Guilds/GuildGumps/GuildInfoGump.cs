@@ -1,3 +1,4 @@
+using Server.Factions;
 using Server.Gumps;
 using Server.Mobiles;
 using Server.Network;
@@ -43,6 +44,15 @@ namespace Server.Guilds
                 AddHtml(233, 118, 320, 26, guild.Alliance.Name, false, false);
                 AddButton(40, 120, 0x4B9, 0x4BA, 6, GumpButtonType.Reply, 0);	//Alliance Roster
             }
+
+            AddImageTiled(65, 140, 160, 26, 0xA40);
+            AddImageTiled(67, 142, 156, 22, 0xBBC);
+            AddHtmlLocalized(70, 143, 150, 20, 1063084, 0x0, false, false); // <i>Guild Faction</i>
+
+            Faction faction = Faction.Find(guild.Leader);
+
+            if (faction != null)
+                AddHtml(233, 144, 320, 26, faction.ToString(), false, false);
 
             AddImageTiled(65, 166, 480, 4, 0x238D);
 

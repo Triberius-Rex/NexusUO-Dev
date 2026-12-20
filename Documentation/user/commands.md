@@ -188,11 +188,14 @@ The classic faction war, as an alternative to Vice vs Virtue. See
 | Command | Access | What it does |
 | --- | --- | --- |
 | `[GenerateFactions` | Administrator | Places join stones, faction stones, monoliths, town stones and collection boxes on Felucca. Refuses while VvV is enabled. |
-| `[DeleteFactions` | Administrator | Deletes every object the generator placed. Destructive, with no prompt. |
-| `[FactionElection` | GameMaster | Then target a faction stone to open its election properties. |
+| `[DeleteFactions` | Administrator | Removes the faction system: generated objects, guards, vendors, war horses, traps, faction items, membership, towns, elections and Ethics state. Destructive, with no prompt. |
+| `[FactionElection` | GameMaster | Then target a faction stone to open its election management panel. |
 | `[FactionCommander` | Administrator | Then target a member to make that character the commander. |
+| `[FactionKick` | GameMaster | Then target a player to remove them from their faction. They can join again. |
+| `[FactionBan` | GameMaster | Then target a player to ban their account from factions and remove every character on the account. |
+| `[FactionUnban` | GameMaster | Then target a player to lift the account's faction ban. |
 | `[FactionItemReset` | Administrator | Resets the faction hue on world items and reports how many it reset. |
-| `[FactionReset` | Administrator | Clears every sigil, then puts towns back to no owner and no treasury. |
+| `[FactionReset` | Administrator | Clears every sigil, removes every faction member, and resets towns and traps. |
 | `[FactionTownReset` | Administrator | Clears every sigil and town ownership; member lists are left alone. |
 | `[GrantTownSilver <amount>` | Administrator | Adds silver to the treasury of the town you are standing in. |
 

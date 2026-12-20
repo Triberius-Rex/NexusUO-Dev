@@ -127,10 +127,7 @@ namespace Server.Factions
         public override bool IsEnemy(Mobile m)
         {
             Faction ourFaction = this.m_Faction;
-            Faction theirFaction = Faction.Find(m);
-
-            if (theirFaction == null && m is BaseFactionGuard)
-                theirFaction = ((BaseFactionGuard)m).Faction;
+            Faction theirFaction = Faction.Find(m, true, true);
 
             if (ourFaction != null && theirFaction != null && ourFaction != theirFaction)
             {

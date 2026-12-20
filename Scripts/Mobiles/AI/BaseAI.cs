@@ -337,6 +337,12 @@ namespace Server.Mobiles
                     from.SendAsciiMessage("You can not force your pet to attack a creature you are protected from.");
                     return;
                 }
+
+                if (bc is Server.Factions.BaseFactionGuard)
+                {
+                    m_Mobile.SayTo(from, "Your pet refuses to attack the guard.");
+                    return;
+                }
             }
 
             if (order == LastOrderType.Follow && target is Mobile && m_Mobile.CheckControlChance(from))
@@ -3154,7 +3160,8 @@ namespace Server.Mobiles
                 return false;
             }
 
-            if (acqType == FightMode.Aggressor && m_Mobile.Aggressors.Count == 0 && m_Mobile.Aggressed.Count == 0)
+            if (acqType == FightMode.Aggressor && m_Mobile.Aggressors.Count == 0 && m_Mobile.Aggressed.Count == 0 &&
+                m_Mobile.FactionAllegiance == null && m_Mobile.EthicAllegiance == null)
             {
                 if (m_Mobile.TribeName == null)
                 {

@@ -427,7 +427,9 @@ namespace Server.Engines.VendorSearching
                                 return false;
                             break;
                         case Misc.FactionItem:
-                            return false;
+                            if (!(item is Server.Factions.IFactionItem))
+                                return false;
+                            break;
                         case Misc.PromotionalToken:
                             if (!(item is PromotionalToken))
                                 return false;

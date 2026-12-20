@@ -543,7 +543,7 @@ namespace Server.Items
                 {
                     checkLists = PMList.Lists;
                 }
-                else if (Engines.VvV.VvVSigil.ExistsOn(mobile))
+                else if (Server.Factions.Sigil.ExistsOn(mobile) || Engines.VvV.VvVSigil.ExistsOn(mobile))
                 {
                     checkLists = PMList.SigilLists;
                 }
@@ -672,6 +672,11 @@ namespace Server.Items
                 return;
             }
             else if (m_Mobile.Player && SpellHelper.RestrictRedTravel && m_Mobile.Murderer && map != Map.Felucca && !Siege.SiegeShard)
+            {
+                m_Mobile.SendLocalizedMessage(1019004); // You are not allowed to travel there.
+                return;
+            }
+            else if (Server.Factions.Sigil.ExistsOn(m_Mobile) && map != Server.Factions.Faction.Facet)
             {
                 m_Mobile.SendLocalizedMessage(1019004); // You are not allowed to travel there.
                 return;

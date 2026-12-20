@@ -58,6 +58,10 @@ namespace Server.Items
                 // You are currently suspended from the thieves guild.  They would frown upon your actions.
                 from.SendLocalizedMessage(501703);
             }
+            else if (Server.Factions.Sigil.ExistsOn(from))
+            {
+                from.SendLocalizedMessage(1010465); // You cannot disguise yourself while holding a sigil.
+            }
             else if (!from.CanBeginAction(typeof(IncognitoSpell)))
             {
                 // You cannot disguise yourself while incognitoed.

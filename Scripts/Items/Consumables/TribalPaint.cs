@@ -25,7 +25,11 @@ namespace Server.Items
         {
             if (IsChildOf(from.Backpack))
             {
-                if (!from.CanBeginAction(typeof(Spells.Fifth.IncognitoSpell)))
+                if (Server.Factions.Sigil.ExistsOn(from))
+                {
+                    from.SendLocalizedMessage(1010465); // You cannot disguise yourself while holding a sigil.
+                }
+                else if (!from.CanBeginAction(typeof(Spells.Fifth.IncognitoSpell)))
                 {
                     from.SendLocalizedMessage(501698); // You cannot disguise yourself while incognitoed.
                 }

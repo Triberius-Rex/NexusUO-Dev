@@ -1,3 +1,5 @@
+using Server.Ethics;
+using Server.Factions;
 using Server.Items;
 
 namespace Server.Mobiles
@@ -45,6 +47,14 @@ namespace Server.Mobiles
             : base(serial)
         {
         }
+
+        public override Faction FactionAllegiance
+        {
+            get => TrueBritannians.Instance;
+            set { }
+        }
+
+        public override Ethic EthicAllegiance => Ethic.Hero;
 
         public override bool DeathAdderCharmable => true;
         public override int Meat => 1;

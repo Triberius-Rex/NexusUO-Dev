@@ -57,6 +57,12 @@ namespace Server.Items
                 return false;
             }
 
+            if (Server.Factions.Sigil.ExistsOn(m))
+            {
+                if (message) m.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (Engines.VvV.VvVSigil.ExistsOn(m) || WeightOverloading.IsOverloaded(m))
             {
                 if (message) m.SendMessage("You cannot use this in your current state.");

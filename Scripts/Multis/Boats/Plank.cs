@@ -1,6 +1,7 @@
 using Server.ContextMenus;
 using Server.Mobiles;
 using Server.Multis;
+using Server.Regions;
 using System;
 using System.Collections.Generic;
 
@@ -171,7 +172,7 @@ namespace Server.Items
                     {
                         z = from.Z + j;
 
-                        if (map.CanFit(x, y, z, 16, false, false) && !Spells.SpellHelper.CheckMulti(new Point3D(x, y, z), map))
+                        if (map.CanFit(x, y, z, 16, false, false) && !Spells.SpellHelper.CheckMulti(new Point3D(x, y, z), map) && !Region.Find(new Point3D(x, y, z), map).IsPartOf<Server.Factions.StrongholdRegion>())
                         {
                             if (i == 1 && j >= -2 && j <= 2)
                                 return true;
@@ -183,7 +184,7 @@ namespace Server.Items
 
                     z = map.GetAverageZ(x, y);
 
-                    if (map.CanFit(x, y, z, 16, false, false) && !Spells.SpellHelper.CheckMulti(new Point3D(x, y, z), map))
+                    if (map.CanFit(x, y, z, 16, false, false) && !Spells.SpellHelper.CheckMulti(new Point3D(x, y, z), map) && !Region.Find(new Point3D(x, y, z), map).IsPartOf<Server.Factions.StrongholdRegion>())
                     {
                         if (i == 1)
                             return true;

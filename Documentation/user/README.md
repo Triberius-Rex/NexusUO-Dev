@@ -37,6 +37,7 @@ engineering page.
 | ban an account, block an address, or get back in after doing it to yourself | [bans-and-firewall.md](bans-and-firewall.md) |
 | sign in to the web panel as a Seer guest, and know what that opens | [web-access.md](web-access.md) |
 | run the old faction war instead of Vice vs Virtue | [factions.md](factions.md) |
+| join a Hero or Evil ethic, or align a creature to a faction | [ethics.md](ethics.md) |
 | let a Discord bot read shard status | [discord-status.md](discord-status.md) |
 | read live shard state or run an event/quest command from a tool on the shard machine | [agent-bridge.md](agent-bridge.md) |
 | watch the shard's console in a browser tab | [shard-feed.md](shard-feed.md) |

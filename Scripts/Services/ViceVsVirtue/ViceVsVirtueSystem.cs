@@ -1,6 +1,7 @@
 using Server.Accounting;
 using Server.Engines.ArenaSystem;
 using Server.Engines.Points;
+using Server.Factions;
 using Server.Guilds;
 using Server.Gumps;
 using Server.Items;
@@ -142,7 +143,7 @@ namespace Server.Engines.VvV
 
                 if (statloss)
                 {
-                    ApplySkillLoss(victim);
+                    Faction.ApplySkillLoss(victim);
                 }
 
                 ColUtility.Free(list);
@@ -431,7 +432,7 @@ namespace Server.Engines.VvV
 
                 if (initial)
                 {
-                    VvVEquipment.CheckProperties(item);
+                    FactionEquipment.CheckProperties(item);
                 }
             }
         }
@@ -985,7 +986,11 @@ namespace Server.Engines.VvV
 
             if (Enabled && !enabled)
             {
-                Timer.DelayCall(CreateSilverTraders);
+                Timer.DelayCall(() =>
+                {
+                    Server.Factions.Generator.RemoveFactions();
+                    CreateSilverTraders();
+                });
             }
             else if (!Enabled && enabled)
             {

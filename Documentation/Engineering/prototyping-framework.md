@@ -105,7 +105,7 @@ working.
   **World presence** group for creatures: unique, facets, respawn delay (see
   **Unique definitions**).
 - **Behaviour graph**: the palette is read from `/api/proto/nodes` when the page
-  opens, so it lists exactly the nodes the shard can execute - 50 ids across
+  opens, so it lists exactly the nodes the shard can execute - 51 ids across
   Events / Creatures / Items / Abilities / Stats / Equipment / Loot / Vendors /
   World / Flow / Values - with pan, wheel zoom, draggable nodes, exec/data pins,
   drag-to-wire and node delete. New nodes go to a free grid slot near the viewport
@@ -186,6 +186,7 @@ wiring is needed: dropping one of these nodes in is the entire authoring step.
 | `creature.identity` | name, title, body, hue |
 | `creature.taming` | `Tamable`, `ControlSlots` |
 | `creature.tribe` | `TribeOverride` from the group name; empty keeps the compiled tribe |
+| `creature.faction` | `FactionAllegiance` from the `faction` choice (`None` clears it); serialized with the creature at save version 34 |
 | `loot.pack` | pack generated into the backpack at death stage |
 | `loot.item` | item rolled into the backpack (chance, min-max amount) |
 | `loot.gold` | `Gold` rolled into the backpack |
@@ -200,7 +201,7 @@ in a chain:
 | --- | --- | --- |
 | Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity`, `onDamaged`, `onSpellDamaged`, `onGaveMelee` | Seed Corpse/Killer/Creature, Self, User/Mover, Attacker/Damage or Target, then follow exec pin 0; `onProximity` also says one of its own lines |
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition id and place it near the subject; the creature(s) become the output ref and `Current` |
-| | `creature.identity`, `creature.taming`, `creature.tribe` | Same as the build pass, but on the wired target |
+| | `creature.identity`, `creature.taming`, `creature.tribe`, `creature.faction` | Same as the build pass, but on the wired target |
 | Items | `item.create`, `item.resource` | Type, amount, hue, name; `item.create` also chooses where it lands, within three tiles or in the corpse |
 | | `item.container`, `item.fill` | Container creation and chance/min-max content |
 | | `item.give`, `item.equip` | Backpack/bank, or `EquipItem` |
@@ -486,8 +487,8 @@ addresses them with a dotted path:
   level). `Validate` refuses an unlisted override with
   `Property '<name>' is not in the safe override list.`, and
   `DefinitionSpawner.ApplyOverrides` skips the same key with a warning. The list
-  covers identity and display fields (`Name`, `Title`, `CorpseNameOverride`,
-  `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`,
+  covers identity and display fields (`Name`, `Title`, `TribeOverride`,
+  `CorpseNameOverride`, `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`,
   `HitsMaxSeed`, `StamMaxSeed`, `ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`,
   `Fame`, `VirtualArmor`), damage and resists (`DamageMin`, `DamageMax`,
   `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
@@ -496,7 +497,10 @@ addresses them with a dotted path:
   `Stackable`, `QuestItem`) and the groups `Attributes`, `WeaponAttributes`,
   `ArmorAttributes`, `SkillBonuses`, `AosElementDamages`. Graph property nodes
   and JSON spawn entries are not filtered by this list; they set fixed names
-  from their own props.
+  from their own props. `TribeOverride` was added to `SafeOverrides` on
+  2026-12-20 so a definition's `overrides` can set the tribe; before that a
+  Tribe Lab save was refused with `Property 'TribeOverride' is not in the safe
+  override list.` even though the tribes page documented the key.
 - One setter backs all three authoring paths: definition `overrides`
   (`DefinitionSpawner`), behaviour-graph property nodes
   (`PrototypeGraph.SetProperty`) and a JSON spawn node's entry `Properties`
@@ -1523,8 +1527,9 @@ The tiles are never saved; a copy restored from an old save deletes itself in
   proximity. The palette, the inspector, the save path and the property
   refusals were seen on 2026-12-11, and the first death chain ran the same day.
 
-## Build and test check (2026-12-19)
+## Build and test check (2026-12-20)
 
 - Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
-- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 285 passed, 0 failed, 0 skipped.
+- `creature.faction` (`Set Faction Alignment`) was added on 2026-12-20. `PrototypeGapTests.CreatureFactionNodeIsDeclaredAndValidatesChoices` checks that the node is declared as build-pass and that `Minax` and `None` are accepted while an unknown faction is refused. Applying it at spawn was exercised in the 2026-12-20 scratch-world Ethics check: an `Orc` definition with the node set to `Shadowlords` spawned with `[PrototypeSpawn`, reported `Spawned Ethics Lab Sentry ...`, and was killed on Felucca by a True Britannians character for the 15-silver backpack share of the 30-silver reward (15 to the faction treasury); it gave no Ethic Power. Saving and reloading the aligned creature across a world save were still not exercised.
 - The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

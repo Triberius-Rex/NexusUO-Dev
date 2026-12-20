@@ -1,3 +1,4 @@
+using Server.Factions;
 using Server.Gumps;
 using Server.Mobiles;
 using Server.Network;
@@ -57,6 +58,10 @@ namespace Server.Guilds
                         if (!playerRank.GetFlag(RankFlags.ControlWarStatus))
                         {
                             pm.SendLocalizedMessage(1063440); // You don't have permission to negotiate wars.
+                        }
+                        else if (Faction.Find(guild.Leader) != null)
+                        {
+                            pm.SendLocalizedMessage(1005288); // You cannot declare war while you are in a faction
                         }
                         else if (alliance != null && alliance.Leader != guild)
                         {

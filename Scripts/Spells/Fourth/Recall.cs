@@ -100,7 +100,7 @@ namespace Server.Spells.Fourth
 
         public override bool CheckCast()
         {
-            if (Engines.VvV.VvVSigil.ExistsOn(Caster))
+            if (Server.Factions.Sigil.ExistsOn(Caster) || Engines.VvV.VvVSigil.ExistsOn(Caster))
             {
                 Caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
                 return false;
@@ -158,7 +158,7 @@ namespace Server.Spells.Fourth
 
         public void Effect(Point3D loc, Map map, bool checkMulti, bool isboatkey = false)
         {
-            if (Engines.VvV.VvVSigil.ExistsOn(Caster))
+            if (Server.Factions.Sigil.ExistsOn(Caster) || Engines.VvV.VvVSigil.ExistsOn(Caster))
             {
                 Caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
             }

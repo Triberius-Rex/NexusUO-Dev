@@ -513,11 +513,14 @@
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[GenerateFactions</code></td><td>Administrator</td><td>Places join stones, faction stones, monoliths, town stones and collection boxes on Felucca. Refuses while VvV is enabled.</td></tr>
-<tr><td><code>[DeleteFactions</code></td><td>Administrator</td><td>Deletes every object the generator placed. Destructive, with no prompt.</td></tr>
-<tr><td><code>[FactionElection</code></td><td>GameMaster</td><td>Then target a faction stone to open its election properties.</td></tr>
+<tr><td><code>[DeleteFactions</code></td><td>Administrator</td><td>Removes the faction system: generated objects, guards, vendors, war horses, traps, faction items, membership, towns, elections and Ethics state. Destructive, with no prompt.</td></tr>
+<tr><td><code>[FactionElection</code></td><td>GameMaster</td><td>Then target a faction stone to open its election management panel.</td></tr>
 <tr><td><code>[FactionCommander</code></td><td>Administrator</td><td>Then target a member to make that character the commander.</td></tr>
+<tr><td><code>[FactionKick</code></td><td>GameMaster</td><td>Then target a player to remove them from their faction. They can join again.</td></tr>
+<tr><td><code>[FactionBan</code></td><td>GameMaster</td><td>Then target a player to ban their account from factions and remove every character on the account.</td></tr>
+<tr><td><code>[FactionUnban</code></td><td>GameMaster</td><td>Then target a player to lift the account's faction ban.</td></tr>
 <tr><td><code>[FactionItemReset</code></td><td>Administrator</td><td>Resets the faction hue on world items and reports how many it reset.</td></tr>
-<tr><td><code>[FactionReset</code></td><td>Administrator</td><td>Clears every sigil, then puts towns back to no owner and no treasury.</td></tr>
+<tr><td><code>[FactionReset</code></td><td>Administrator</td><td>Clears every sigil, removes every faction member, and resets towns and traps.</td></tr>
 <tr><td><code>[FactionTownReset</code></td><td>Administrator</td><td>Clears every sigil and town ownership; member lists are left alone.</td></tr>
 <tr><td><code>[GrantTownSilver &lt;amount&gt;</code></td><td>Administrator</td><td>Adds silver to the treasury of the town you are standing in.</td></tr>
 </tbody></table></div></article>

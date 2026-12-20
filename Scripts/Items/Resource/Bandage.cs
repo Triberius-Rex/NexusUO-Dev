@@ -321,7 +321,7 @@ namespace Server.Items
                 double anatomy = m_Healer.Skills[secondarySkill].Value;
                 double chance = (healing - 68.0) / 50.0 - m_Slips * 0.02;
                 
-                if ((checkSkills = healing >= 80.0 && anatomy >= 80.0) && chance > Utility.RandomDouble() || Engines.VvV.ViceVsVirtueSystem.Enabled && petPatient is Engines.VvV.VvVMount && petPatient.ControlMaster == m_Healer || petPatient is IVanityMount && petPatient.TrainingProfile == null)
+                if ((checkSkills = healing >= 80.0 && anatomy >= 80.0) && chance > Utility.RandomDouble() || (Core.Expansion >= Expansion.SE && petPatient is Server.Factions.FactionWarHorse && petPatient.ControlMaster == m_Healer) || Engines.VvV.ViceVsVirtueSystem.Enabled && petPatient is Engines.VvV.VvVMount && petPatient.ControlMaster == m_Healer || petPatient is IVanityMount && petPatient.TrainingProfile == null)
                 {
                     if (m_Patient.Map == null || !m_Patient.Map.CanFit(m_Patient.Location, 16, false, false))
                     {

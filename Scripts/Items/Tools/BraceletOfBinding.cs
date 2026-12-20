@@ -272,6 +272,12 @@ namespace Server.Items
                 return false;
             }
 
+            if (Server.Factions.Sigil.ExistsOn(from))
+            {
+                from.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (!SpellHelper.CheckTravel(from, TravelCheckType.RecallFrom))
             {
                 return false;

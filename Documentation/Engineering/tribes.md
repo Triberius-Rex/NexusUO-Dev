@@ -53,7 +53,8 @@ authored without touching C#.
    TribeType.Orc;`. Fifty-seven creature classes already do this and none were
    changed; the enum name (`"Orc"`) is the group id.
 2. **Definition override** - `BaseCreature.TribeOverride` is a writable string
-   property, so `"overrides": { "TribeOverride": "Barrab" }` in
+   property on the prototype safe override list (`PrototypeApi.SafeOverrides`,
+   added 2026-12-20), so `"overrides": { "TribeOverride": "Barrab" }` in
    `Encyclopedia/<id>.json` places the instance in any group.
 3. **Graph node** - the `creature.tribe` node (`group` prop) does the same
    during the build pass or on a wired target in an event chain.

@@ -1,14 +1,14 @@
 # Divergence audit
 
-*Last measured 2026-12-20 (61 commits; HEAD `e9451f2` plus the uncommitted documentation review
-edits). The dated passes and the per-area tables were kept in a working note outside the
-repository. This page is the method that produced them, and it is what a later pass follows.*
+*Last measured 2026-12-20 (61 commits; HEAD `e9451f2` plus the uncommitted Factions, Ethics and
+documentation edits). The dated passes and the per-area tables were kept in a working note outside
+the repository. This page is the method that produced them, and it is what a later pass follows.*
 
 ## Purpose and the problem it solves
 
 The README says "**23 C# files in `Server/` differ from upstream** — seventeen modified,
 +1,093/−53, and six new, 2,192 lines ... 0.38 %". The licence page
-says 6,241 files carry no header. Both statements are measurements, and both are easy to
+says 6,273 files carry no header. Both statements are measurements, and both are easy to
 repeat wrongly, because the answer depends on what you compare against, whether you count files
 or lines, and whether untracked work is included.
 
@@ -211,23 +211,23 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
 
 - **Upstream baseline:** `7827f45` (2026-12-06), from a fresh clone made 2026-12-20: 6,436 paths,
   6,097 `.cs`. It still has not moved since the November import, so every difference is ours.
-- **Our tree:** `e9451f2` plus the uncommitted documentation review edits, 61 commits: 6,984
-  paths, 6,474 `.cs`.
-- **Paths that differ:** 712 = 11.1 % of upstream's paths — 568 new, 124 modified, 20 removed.
+- **Our tree:** `e9451f2` plus the uncommitted Factions, Ethics and documentation edits, 61
+  commits: 7,014 paths, 6,502 `.cs`.
+- **Paths that differ:** 742 = 11.5 % of upstream's paths — 598 new, 124 modified, 20 removed.
   6,292 identical.
-- **`.cs` that differ:** 490 of 6,474 = 7.6 % (380 new, 107 modified, 3 removed).
+- **`.cs` that differ:** 518 of 6,502 = 8.0 % (408 new, 107 modified, 3 removed).
 - **Engine core:** **23 `.cs`** — seventeen modified at **+1,093/−53**, plus six new files
   (`LoginThrottle.cs` 168, `RegistrationThrottle.cs` 156, `ConfigEditor.cs` 557, `BackupStore.cs`
   789, `RewardHoldLock.cs` 75, `WorldLock.cs` 447; 2,192 lines) — and `Server.csproj` (+11/−3)
   with it: 24 paths, **0.38 %** of upstream's `.cs`. `Server/Main.cs` is +517/−32 of the churn,
   `Server/EventSink.cs` +130/−4 for the event hooks, `Server/Network/Compression.cs` +157 for the
   Huffman decoder and `Server/Item.cs` +70 for the item hardening.
-- **Lines in new files:** 463,817, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
-  alone is 261,017 (56.3 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
+- **Lines in new files:** 466,140, of which `Spawns/` is 267,388 and `Spawns/AccurateSpawn.xml`
+  alone is 261,017 (56.0 %). `Server/Crucible/Pages/favicon.ico` adds 6,751 and the committed
   `Scripts/Crucible/Frameworks/SpawnEngine/Ultima.dll` adds 5,200, and it is tracked on purpose:
   `Scripts.csproj` references it and `Web/SpawnMapRenderer.cs` draws the spawn-manager map with
   it. The rest is code, pages, data and documentation.
-- **Outside those trees:** 95 new `.cs` beyond Crucible, factions and tests; 90 modified `.cs`
+- **Outside those trees:** 123 new `.cs` beyond Crucible, factions and tests; 90 modified `.cs`
   outside `Server/`.
 - **The 20 removed paths, named.** Every one is accounted for, and no product code was lost:
   - eight vendor `.dll` files: `zlibwapi32.dll`, `zlibwapi64.dll`, the root
@@ -244,6 +244,16 @@ today, and the only ones `README.md` quotes. Every dated record below them is hi
   The three removed `.cs` are `Application/TrueUO.cs` and those two gump files. `Bounds.bin` is
   absent on this machine too, so boot prints `Warning: Data/Binary/Bounds.bin does not exist`
   (line 225 of the 2026-12-14 boot log) and every tile bound stays empty until `[GenBounds` runs.
+- **What moved in the Factions/Ethics change (2026-12-20, after the documentation review):**
+  30 new paths — 28 `Scripts/Services/Ethics/**` `.cs` files and 2 documentation pages — took the
+  tree from 6,984 to 7,014 files and 6,474 to 6,502 `.cs`. Paths that differ rose 712 → 742, new
+  568 → 598, modified stayed 124, removed stayed 20; identical stayed 6,292. `.cs` differing rose
+  490 → 518 (new 380 → 408, modified 107, removed 3). New-file lines rose 463,817 → 466,140
+  (28 Ethics files 1,966 lines; two documentation pages 357 lines), and the AccurateSpawn share
+  fell 56.3 % → 56.0 %. Engine core and the modified-path count are unchanged; the edits to
+  Faction, BaseCreature, PlayerMobile, PrototypeGraph, NodeContentSource, tests and existing
+  documentation sit inside paths already in the tree, so they add no new paths beyond the 30
+  above.
 - **What moved since the 2026-12-17 pass:** four commits after `8cc197a`:
   `9b2a318` (void creature spawn leak fix), `d9c3f42` (security hardening and runtime-error
   cleanup), `2052b73` (portable paper doll rendering for Linux) and `e9451f2` (Wanda live-check

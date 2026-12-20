@@ -58,6 +58,12 @@ namespace Server.Items
                 return false;
             }
 
+            if (Server.Factions.Sigil.ExistsOn(m))
+            {
+                if (message) m.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (WeightOverloading.IsOverloaded(m))
             {
                 if (message) m.SendLocalizedMessage(502359, "", 0x22);

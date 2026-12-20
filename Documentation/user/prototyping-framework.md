@@ -90,8 +90,8 @@ The Lab lists these leaves under their dotted names, so you normally click rathe
 them.
 
 Only property names on the shard's safe override list can be saved. The list covers
-identity and display fields (`Name`, `Title`, `CorpseNameOverride`, `BodyValue`, `Female`,
-`Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`, `HitsMaxSeed`, `StamMaxSeed`,
+identity and display fields (`Name`, `Title`, `TribeOverride`, `CorpseNameOverride`,
+`BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`, `HitsMaxSeed`, `StamMaxSeed`,
 `ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`, `Fame`, `VirtualArmor`), damage and resists
 (`DamageMin`, `DamageMax`, `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
 `PoisonResistSeed`, `EnergyResistSeed`, `ChaosDamage`, `PoisonDamage`), `QuestIds`, basic
@@ -147,15 +147,17 @@ the instance as it is created. Dropping them in is the whole step.
 
 ## The behaviour graph
 
-The palette holds 50 entries in eleven families (one of them, Summon Undead, is an old name
+The palette holds 51 entries in eleven families (one of them, Summon Undead, is an old name
 for Summon Adds). It is read from the shard when the page opens, so it always lists the nodes
 that shard can actually run. There are two ways a node can run, and the difference is the
 whole authoring model.
 
 **Build pass** - these describe the instance and run in graph order with no wiring at all:
 `creature.stats`, `creature.skills`, `creature.resist`, `creature.identity`,
-`creature.taming`, `creature.tribe`, `loot.pack`, `loot.item`, `loot.gold` and
-`vendor.catalogue`. Drop one in and it applies to the entity being built.
+`creature.taming`, `creature.tribe`, `creature.faction`, `loot.pack`, `loot.item`,
+`loot.gold` and `vendor.catalogue`. Drop one in and it applies to the entity being built.
+`creature.faction` (`Set Faction Alignment`) chooses the creature's faction: None, Council of
+Mages, Minax, Shadowlords or True Britannians. The choice is saved with the creature.
 
 **Event pass** - `event.onDeath`, `event.onThink`, `event.onDoubleClick`,
 `event.onProximity`, `event.onDamaged`, `event.onSpellDamaged` and `event.onGaveMelee`
@@ -166,7 +168,7 @@ pin, or it never runs.
 | --- | --- | --- |
 | Events | `onDeath`, `onThink`, `onDoubleClick`, `onProximity`, `onDamaged`, `onSpellDamaged`, `onGaveMelee` | Start a chain; proximity speaks a random line and passes the mover, the damage events pass the attacker and the amount |
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition nearby; the output feeds later nodes |
-| Creatures | `creature.identity`, `creature.taming`, `creature.tribe` | Same setters, on a wired target |
+| Creatures | `creature.identity`, `creature.taming`, `creature.tribe`, `creature.faction` | Same setters, on a wired target; `creature.faction` sets the faction alignment |
 | Items | `item.create`, `item.resource`, `item.container`, `item.fill`, `item.give`, `item.equip`, `item.artifact` | Create, fill, hand over, equip or set artifact rarity |
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Stats again, plus AI, fight mode and perception range |
 | Equipment | `weapon.config`, `armor.config` | Weapon damage, skill and slayer; armour rating and durability |

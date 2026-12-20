@@ -1,6 +1,7 @@
 using Server.Commands;
 using Server.Engines.Plants;
 using Server.Engines.Quests;
+using Server.Factions;
 using Server.Items;
 using Server.Mobiles;
 using System;
@@ -169,7 +170,23 @@ namespace Server.Engines.Craft
         {
             if (!_ItemIds.TryGetValue(type, out int itemId))
             {
-                if (type == typeof(ArcaneBookShelfDeedSouth))
+                if (type == typeof(FactionExplosionTrap))
+                {
+                    itemId = 14034;
+                }
+                else if (type == typeof(FactionGasTrap))
+                {
+                    itemId = 4523;
+                }
+                else if (type == typeof(FactionSawTrap))
+                {
+                    itemId = 4359;
+                }
+                else if (type == typeof(FactionSpikeTrap))
+                {
+                    itemId = 4517;
+                }
+                else if (type == typeof(ArcaneBookShelfDeedSouth))
                 {
                     itemId = 0x2DEF;
                 }
@@ -1342,8 +1359,8 @@ namespace Server.Engines.Craft
 
         public bool ResourceValidator(Item item)
         {
-            // VvV Items cannot be used as resources
-            if (item is IVvVItem vItem && vItem.IsVvVItem)
+            // VvV items or Faction Items cannot be used as resources
+            if ((item is IVvVItem && ((IVvVItem)item).IsVvVItem) || (item is IFactionItem && ((IFactionItem)item).FactionItemState != null))
             {
                 return false;
             }
@@ -1988,7 +2005,46 @@ namespace Server.Engines.Craft
                     num = craftSystem.PlayEndingEffect(from, false, true, toolBroken, endquality, makersMark, this);
                 }
 
-                if (tool != null && !tool.Deleted && tool.UsesRemaining > 0)
+                bool queryFactionImbue = false;
+                int availableSilver = 0;
+                FactionItemDefinition def = null;
+                Faction faction = null;
+
+                if (item is IFactionItem)
+                {
+                    def = FactionItemDefinition.Identify(item);
+
+                    if (def != null)
+                    {
+                        faction = Faction.Find(from);
+
+                        if (faction != null)
+                        {
+                            Town town = Town.FromRegion(from.Region);
+
+                            if (town != null && town.Owner == faction)
+                            {
+                                Container pack = from.Backpack;
+
+                                if (pack != null)
+                                {
+                                    availableSilver = pack.GetAmount(typeof(Silver));
+
+                                    if (availableSilver >= def.SilverCost)
+                                    {
+                                        queryFactionImbue = Faction.IsNearType(from, def.VendorType, 12);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (queryFactionImbue)
+                {
+                    from.SendGump(new FactionImbueGump(quality, item, from, craftSystem, tool, num, availableSilver, faction, def));
+                }
+                else if (tool != null && !tool.Deleted && tool.UsesRemaining > 0)
                 {
                     from.SendGump(new CraftGump(from, craftSystem, tool, num));
                 }

@@ -1,4 +1,5 @@
 using Server.Commands;
+using Server.Factions;
 using Server.Network;
 using Server.Targeting;
 using System;
@@ -144,6 +145,16 @@ namespace Server.Engines.PartySystem
 
         public static void Invite(Mobile from, Mobile target)
         {
+            Faction ourFaction = Faction.Find(from);
+            Faction theirFaction = Faction.Find(target);
+
+            if (ourFaction != null && theirFaction != null && ourFaction != theirFaction)
+            {
+                from.SendLocalizedMessage(1008088); // You cannot have players from opposing factions in the same party!
+                target.SendLocalizedMessage(1008093); // The party cannot have members from opposing factions.
+                return;
+            }
+
             Party p = Get(from);
 
             if (p == null)
@@ -217,6 +228,12 @@ namespace Server.Engines.PartySystem
 
         public void OnAccept(Mobile from, bool force)
         {
+            Faction ourFaction = Faction.Find(m_Leader);
+            Faction theirFaction = Faction.Find(from);
+
+            if (!force && ourFaction != null && theirFaction != null && ourFaction != theirFaction)
+                return;
+
             //  : joined the party.
             SendToAll(new MessageLocalizedAffix(Serial.MinusOne, -1, MessageType.Label, 0x3B2, 3, 1008094, "", AffixType.Prepend | AffixType.System, from.Name, ""));
 

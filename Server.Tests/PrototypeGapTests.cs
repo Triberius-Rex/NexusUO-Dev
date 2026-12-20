@@ -108,6 +108,30 @@ namespace Server.Tests
         }
 
         [Fact]
+        public void CreatureFactionNodeIsDeclaredAndValidatesChoices()
+        {
+            EnsureNodesAndAssemblies();
+
+            Assert.True(NodeRegistry.Current.TryGet("creature.faction", out NodeDescriptor descriptor));
+            Assert.True(descriptor.Declarative);
+
+            List<string> valid = ValidateSingleNode(
+                "{\"id\":\"n1\",\"type\":\"creature.faction\",\"props\":{\"faction\":\"Minax\"}}");
+
+            Assert.Empty(valid);
+
+            List<string> none = ValidateSingleNode(
+                "{\"id\":\"n1\",\"type\":\"creature.faction\",\"props\":{\"faction\":\"None\"}}");
+
+            Assert.Empty(none);
+
+            List<string> invalid = ValidateSingleNode(
+                "{\"id\":\"n1\",\"type\":\"creature.faction\",\"props\":{\"faction\":\"Pirates\"}}");
+
+            Assert.Contains(invalid, error => error.Contains("faction") || error.Contains("must be one of"));
+        }
+
+        [Fact]
         public void TableChoicesAndTypeNamesAreValidatedAtSave()
         {
             EnsureNodesAndAssemblies();

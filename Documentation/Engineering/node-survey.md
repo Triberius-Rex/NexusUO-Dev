@@ -96,10 +96,10 @@ Two consequences follow, and they are the spine of this survey:
 
 ## Where the graph stands today
 
-50 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
-dispatched in `PrototypeGraph.Execute`. The count is 50 rather than 49 because
+51 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
+dispatched in `PrototypeGraph.Execute`. The count is 51 rather than 50 because
 `ability.summonUndead` is a legacy alias of `ability.summonAdds` that the palette
-now lists as an alias; the survey counts real mechanisms, so 49 is the working
+now lists as an alias; the survey counts real mechanisms, so 50 is the working
 number. Of those, the "ability" category has seven entries:
 `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`,
 `ability.fireColumn`, `ability.meteorShower`, `ability.gaze` and

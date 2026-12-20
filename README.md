@@ -67,12 +67,12 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 | Crucible (server side) | 69 files, 40,037 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
 | Crucible (script side) | 109 source files at 63,023 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, decoration scenes, backup routes |
 | Web console | 21 HTML files: 19 routed pages, plus not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
-| Documentation | 55 engineering documents, one per distributed system (51 tracked in git, four kept local), plus 39 end-user pages |
-| Tests | 272 test methods in `Server.Tests`: passwords and registration, sign-in and registration limits, sessions, faction switch, Discord token, content audit, config editor and audit, tribe declarations, profile and daily play-time rules, event and quest validation warnings, script-index duplicates, spawn conversion, web access rules, backup retention, reward holds, world lock, IDOC ticket price, headless packet lengths and vendor trades |
+| Documentation | 56 engineering documents, one per distributed system (52 tracked in git, four kept local), plus 40 end-user pages |
+| Tests | 274 test methods in `Server.Tests`: passwords and registration, sign-in and registration limits, sessions, faction switch, ethics switch, faction alignment node, Discord token, content audit, config editor and audit, tribe declarations, profile and daily play-time rules, event and quest validation warnings, script-index duplicates, spawn conversion, web access rules, backup retention, reward holds, world lock, IDOC ticket price, headless packet lengths and vendor trades |
 
 ## The distance to TrueUO
 
-Measured 2026-12-20 (61 commits; `e9451f2` plus the uncommitted documentation review edits),
+Measured 2026-12-20 (61 commits; `e9451f2` plus the uncommitted Factions, Ethics and documentation edits),
 against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06), with a fresh clone made that day.
 Upstream has still not moved since the November import and is at that commit, so every difference
 below is this tree's work and none of it is upstream drift. The method, the commands, the limits
@@ -82,27 +82,27 @@ and the way to repeat the pass are in
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,984 files (6,474 `.cs`) |
+| Our tree | 7,014 files (6,502 `.cs`) |
 | Identical paths | 6,292 |
-| Paths that differ | **712** = 11.1 % of upstream's paths: 568 new, 124 modified, 20 removed |
-| `.cs` paths that differ | **490** of 6,474 = 7.6 % |
+| Paths that differ | **742** = 11.5 % of upstream's paths: 598 new, 124 modified, 20 removed |
+| `.cs` paths that differ | **518** of 6,502 = 8.0 % |
 | Engine core (`Server/`) | **23 `.cs`**: 17 modified (+1,093/−53) and 6 new, 2,192 lines (`LoginThrottle.cs` 168, `RegistrationThrottle.cs` 156, `ConfigEditor.cs` 557, `BackupStore.cs` 789, `RewardHoldLock.cs` 75, `WorldLock.cs` 447), plus `Server.csproj` = 24 paths, **0.38 %** |
-| Lines in new files | +463,817 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **56.3 %** of every new line |
+| Lines in new files | +466,140 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **56.0 %** of every new line |
 
 Read the last row first. Strip the spawn XML (261,017 lines) and the committed `Ultima.dll`
-(5,200) and the fork is about 197,600 lines of code, tools and documentation, most of it the two
-Crucible layers and the 90-file faction port. The 20 removed paths
+(5,200) and the fork is about 199,900 lines of code, tools and documentation, most of it the two
+Crucible layers, the 95-file faction work and the 28-file Ethics port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 568 new paths land beside upstream untouched, so the work is the 124
+**What a merge would cost:** 598 new paths land beside upstream untouched, so the work is the 124
 modified paths — 18 of them engine paths. Upstream has taken only two commits and one file since
 the November import, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
 
 Two things count against the tidy number. `Scripts/Crucible/`, `Server/Crucible/` and the faction
-port all landed inside commits whose subjects name something else, so a review that goes by subject
+and Ethics ports all landed inside commits whose subjects name something else, so a review that goes by subject
 reads less than the commit holds. And eight shard-pack scripts are deliberately outside version
 control, so a backup that trusts git does not carry them.
 
@@ -147,6 +147,9 @@ document for each.
 - **Factions** — the ServUO faction war, four factions and eight towns, ported as an alternative to
   Vice vs Virtue with a veto so only one of the two runs
   ([factions.md](Documentation/Engineering/factions.md)).
+- **Ethics** — the ServUO Hero and Evil faction ethic, tied to the Factions switch: join phrases
+  at ankhs, eight powers per side, kill power transfer, and persistence
+  ([ethics.md](Documentation/Engineering/ethics.md)).
 - **Invasion spawners and the DeathKnight pack** — creatures that march a route
   ([invasion-spawners.md](Documentation/Engineering/invasion-spawners.md)), and the RunUO-era
   DeathKnight pack merged into this shard where it still fits the current code
@@ -208,9 +211,9 @@ document for each.
   ([headless-client.md](Documentation/Engineering/headless-client.md)).
 - **Config reference** — 34 files and 192 live keys, with the two ways a setting is silently
   ignored ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 272 test methods in `Server.Tests` cover the rules that break quietly: password
-  hashing and registration, the sign-in and registration limits, session cookies, the faction
-  switch, the Discord token, content revisions, the config editor and audit, tribe declarations,
+- **Tests** — 274 test methods in `Server.Tests` cover the rules that break quietly: password
+  hashing and registration, the sign-in and registration limits, session cookies, the faction and
+  ethics switches, the faction alignment node, the Discord token, content revisions, the config editor and audit, tribe declarations,
   script-index duplicates, the profile and daily play-time rules, event and quest validation
   warnings, web access rules, backup retention, reward holds, the world lock, the spawn converter,
   and headless packet and vendor-trade handling.
@@ -286,7 +289,7 @@ Server/Crucible/     framework host, definitions registry, Kestrel web layer + 2
 Headless/            protocol client for automated in-game checks
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles, decoration scenes
-Scripts/Services/    ported services: Factions
+Scripts/Services/    ported services: Factions, Ethics
 Scripts/Custom/      shard content: DeathKnight, XmlAttach, DoorPlacer, ...
 Data/                regions, decoration, store data
 Spawns/              XML spawn databases (JSON output is git-ignored)
@@ -334,6 +337,7 @@ One file name per system, in two trees:
 | [tribe-tools.md](Documentation/Engineering/tribe-tools.md) | The tribe pairing editor |
 | [community-collections.md](Documentation/Engineering/community-collections.md) | The inherited donation boxes, and the spawn-node interface behind the zoo cages |
 | [factions.md](Documentation/Engineering/factions.md) | The faction war, ported, and how it shares the shard with Vice vs Virtue |
+| [ethics.md](Documentation/Engineering/ethics.md) | The Hero and Evil faction ethic: join rules, powers, power transfer and persistence |
 | [door-placer.md](Documentation/Engineering/door-placer.md) | Placing doors and gates with exact facing |
 | [ultima-store.md](Documentation/Engineering/ultima-store.md) | The Ultima Store catalog, its pricing and promo codes |
 | [sector-activation.md](Documentation/Engineering/sector-activation.md) | World wake-up behaviour |
@@ -372,7 +376,7 @@ NexusUO is distributed under the **GNU General Public License v3.0**. The full t
 The tree was published as GPL v2.0 until 2026-12-09. It moved to v3 because its files do not all
 carry the same grant:
 
-- **217 NexusUO-authored source files** say GPL **v3 or later** through an SPDX notice
+- **218 NexusUO-authored source files** say GPL **v3 or later** through an SPDX notice
   (`Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**` and four new
   helper files).
 - **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
@@ -380,7 +384,7 @@ carry the same grant:
 - **20 inherited RunUO files** say GPL **v2 or later**, and RunUO's original engine notices say
   the same.
 - **13 X-RunUO files** say LGPL **v3 or later**; **1 Vita-Nex file** carries an MIT notice.
-- **About 6,241 files** carry no header. They take the notice that shipped with TrueUO, which says
+- **About 6,273 files** carry no header. They take the notice that shipped with TrueUO, which says
   "version 2 … or any later version", and GPL v2 §9 gives the recipient that choice when no
   version is specified.
 

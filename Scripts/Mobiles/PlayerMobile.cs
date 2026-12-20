@@ -21,6 +21,8 @@ using Server.Engines.Quests;
 using Server.Engines.Shadowguard;
 using Server.Engines.SphynxFortune;
 using Server.Engines.VendorSearching;
+using Server.Ethics;
+using Server.Factions;
 using Server.Engines.VeteranRewards;
 using Server.Engines.VoidPool;
 using Server.Engines.VvV;
@@ -1224,6 +1226,25 @@ namespace Server.Mobiles
             }
         }
 
+        // Ethics membership. The EthicPlayer state is owned and saved by
+        // Server.Ethics.EthicsPersistence, and restored on load by Player.Attach(),
+        // so nothing here is serialized.
+        private Server.Ethics.Player m_EthicPlayer;
+
+        [CommandProperty(AccessLevel.GameMaster)]
+        public Server.Ethics.Player EthicPlayer
+        {
+            get => m_EthicPlayer;
+            set
+            {
+                if (m_EthicPlayer != value)
+                {
+                    m_EthicPlayer = value;
+                    InvalidateProperties();
+                }
+            }
+        }
+
         public override void OnLogin()
         {
             CheckAtrophies(this);
@@ -1383,7 +1404,15 @@ namespace Server.Mobiles
                 int dex = Dex;
                 int intel = Int;
 
+                #region Factions
+                int factionItemCount = 0;
+                #endregion
+
                 Mobile from = this;
+
+                #region Ethics
+                Ethic ethic = Ethic.Find(from);
+                #endregion
 
                 for (int i = items.Count - 1; i >= 0; --i)
                 {
@@ -1393,6 +1422,35 @@ namespace Server.Mobiles
                     }
 
                     Item item = items[i];
+
+                    #region Ethics
+                    if ((item.SavedFlags & 0x100) != 0)
+                    {
+                        if (item.Hue != Ethic.Hero.Definition.PrimaryHue)
+                        {
+                            item.SavedFlags &= ~0x100;
+                        }
+                        else if (ethic != Ethic.Hero)
+                        {
+                            from.AddToBackpack(item);
+                            moved = true;
+                            continue;
+                        }
+                    }
+                    else if ((item.SavedFlags & 0x200) != 0)
+                    {
+                        if (item.Hue != Ethic.Evil.Definition.PrimaryHue)
+                        {
+                            item.SavedFlags &= ~0x200;
+                        }
+                        else if (ethic != Ethic.Evil)
+                        {
+                            from.AddToBackpack(item);
+                            moved = true;
+                            continue;
+                        }
+                    }
+                    #endregion
 
                     bool drop = !RaceDefinitions.ValidateEquipment(from, item, false);
 
@@ -1528,6 +1586,35 @@ namespace Server.Mobiles
 
                         from.SendLocalizedMessage(1062002, "quiver"); // You can no longer wear your ~1_ARMOR~
                         moved = true;
+                    }
+
+                    FactionItem factionItem = FactionItem.Find(item);
+
+                    if (factionItem != null)
+                    {
+                        bool dropItem = false;
+
+                        PlayerState state = PlayerState.Find(this);
+                        Faction ourFaction = state == null ? null : state.Faction;
+
+                        if (ourFaction == null || ourFaction != factionItem.Faction)
+                        {
+                            dropItem = true;
+                        }
+                        else if (state != null && state.Rank.Rank < factionItem.MinRank)
+                        {
+                            dropItem = true;
+                        }
+                        else if (++factionItemCount > FactionItem.GetMaxWearables(this))
+                        {
+                            dropItem = true;
+                        }
+
+                        if (dropItem)
+                        {
+                            from.AddToBackpack(item);
+                            moved = true;
+                        }
                     }
 
                     #region Vice Vs Virtue
@@ -2621,7 +2708,9 @@ namespace Server.Mobiles
             int imbueWeight = Imbuing.GetTotalWeight(item, -1, false, false);
             int cost = 600; // this handles old items, set items, etc
 
-            if (item is IVvVItem vItem && vItem.IsVvVItem)
+            if (item is IFactionItem factionItem && factionItem.FactionItemState != null)
+                cost = 800;
+            else if (item is IVvVItem vItem && vItem.IsVvVItem)
                 cost = 800;
             else if (imbueWeight > 0)
                 cost = Math.Min(800, Math.Max(10, imbueWeight));
@@ -3152,6 +3241,50 @@ namespace Server.Mobiles
                 return false;
             }
 
+            #region Factions
+            FactionItem factionItem = FactionItem.Find(item);
+
+            if (factionItem != null)
+            {
+                PlayerState state = PlayerState.Find(this);
+                Faction faction = state == null ? null : state.Faction;
+
+                if (faction == null)
+                {
+                    SendLocalizedMessage(1010371); // You cannot equip a faction item!
+                    return false;
+                }
+                else if (faction != factionItem.Faction)
+                {
+                    SendLocalizedMessage(1010372); // You cannot equip an opposing faction's item!
+                    return false;
+                }
+                else if (state != null && state.Rank.Rank < factionItem.MinRank)
+                {
+                    SendLocalizedMessage(1094804); // You are not high enough in rank to equip this item.
+                    return false;
+                }
+                else
+                {
+                    int maxWearables = FactionItem.GetMaxWearables(this);
+
+                    for (int i = 0; i < Items.Count; ++i)
+                    {
+                        Item equiped = Items[i];
+
+                        if (item != equiped && FactionItem.Find(equiped) != null)
+                        {
+                            if (--maxWearables == 0)
+                            {
+                                SendLocalizedMessage(1010373); // You do not have enough rank to equip more faction items!
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            #endregion
+
             #region Vice Vs Virtue
             if (item is IVvVItem vvvItem && vvvItem.IsVvVItem && !ViceVsVirtueSystem.IsVvV(this))
             {
@@ -3235,6 +3368,10 @@ namespace Server.Mobiles
                 else if (to is PlayerMobile pm && pm.RefuseTrades)
                 {
                     msgNum = 1154111; // ~1_NAME~ is refusing all trades.
+                }
+                else if (item is IFactionItem factionItem && factionItem.FactionItemState != null)
+                {
+                    msgNum = 1094803; // This faction reward is bound to you, and cannot be traded.
                 }
             }
 
@@ -3894,6 +4031,8 @@ namespace Server.Mobiles
                     Timer.DelayCall(TimeSpan.FromSeconds(2.5), SendYoungDeathNotice);
                 }
             }
+
+            Server.Factions.Faction.HandleDeath(this, killer);
 
             Guilds.Guild.HandleDeath(this, killer);
 
@@ -5064,6 +5203,13 @@ namespace Server.Mobiles
 
             Instances.Remove(this);
 
+            Faction faction = Faction.Find(this);
+
+            if (faction != null)
+            {
+                faction.RemoveMember(this);
+            }
+
             BaseHouse.HandleDeletion(this);
 
             DisguiseTimers.RemoveTimer(this);
@@ -5112,6 +5258,37 @@ namespace Server.Mobiles
                     else if (m_RewardTitles[m_SelectedTitle] is string)
                     {
                         list.Add(1070722, (string)m_RewardTitles[m_SelectedTitle]);
+                    }
+                }
+            }
+
+            if (Map == Faction.Facet)
+            {
+                PlayerState pl = PlayerState.Find(this);
+
+                if (pl != null)
+                {
+                    Faction faction = pl.Faction;
+
+                    if (faction.Commander == this)
+                    {
+                        list.Add(1042733, faction.Definition.PropName); // Commanding Lord of the ~1_FACTION_NAME~
+                    }
+                    else if (pl.Sheriff != null)
+                    {
+                        list.Add(1042734, "{0}\t{1}", pl.Sheriff.Definition.FriendlyName, faction.Definition.PropName);
+                    }
+                    else if (pl.Finance != null)
+                    {
+                        list.Add(1042735, "{0}\t{1}", pl.Finance.Definition.FriendlyName, faction.Definition.PropName);
+                    }
+                    else if (pl.MerchantTitle != MerchantTitle.None)
+                    {
+                        list.Add(1060776, "{0}\t{1}", MerchantTitles.GetInfo(pl.MerchantTitle).Title, faction.Definition.PropName);
+                    }
+                    else
+                    {
+                        list.Add(1060776, "{0}\t{1}", pl.Rank.Title, faction.Definition.PropName);
                     }
                 }
             }
@@ -5284,6 +5461,21 @@ namespace Server.Mobiles
             {
                 m_Collections[collection] += points;
             }
+        }
+
+        // Drops the reward points earned at the faction collection boxes.
+        // Used by Server.Factions.Generator.RemoveFactions when Factions is removed.
+        public void ClearFactionCollectionPoints()
+        {
+            if (m_Collections == null)
+            {
+                return;
+            }
+
+            m_Collections.Remove(Collection.Minax);
+            m_Collections.Remove(Collection.CouncilOfMages);
+            m_Collections.Remove(Collection.TrueBritannians);
+            m_Collections.Remove(Collection.Shadowlords);
         }
 
         public void SelectRewardTitle(int num, bool silent = false)
@@ -5743,6 +5935,39 @@ namespace Server.Mobiles
             if (Young)
             {
                 suffix = suffix.Length == 0 ? "(Young)" : string.Concat(suffix, " (Young)");
+            }
+
+            #region Ethics
+            if (m_EthicPlayer != null)
+            {
+                if (suffix.Length == 0)
+                {
+                    suffix = m_EthicPlayer.Ethic.Definition.Adjunct.String;
+                }
+                else
+                {
+                    suffix = string.Concat(suffix, " ", m_EthicPlayer.Ethic.Definition.Adjunct.String);
+                }
+            }
+            #endregion
+
+            if (Map == Faction.Facet)
+            {
+                Faction faction = Faction.Find(this);
+
+                if (faction != null)
+                {
+                    string adjunct = $"[{faction.Definition.Abbreviation}]";
+
+                    if (suffix.Length == 0)
+                    {
+                        suffix = adjunct;
+                    }
+                    else
+                    {
+                        suffix = string.Concat(suffix, " ", adjunct);
+                    }
+                }
             }
 
             return base.ApplyNameSuffix(suffix);

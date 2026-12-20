@@ -4,6 +4,7 @@
 using System;
 
 using Server.Engines.VvV;
+using Server.Ethics;
 using Server.Factions;
 
 using Xunit;
@@ -45,6 +46,24 @@ namespace Server.Tests
             // test binaries it does not, so this asserts the default only, and
             // the explicit False lives in the shipped Config/Factions.cfg.
             Assert.Equal(!ViceVsVirtueSystem.Enabled, Settings.Enabled);
+        }
+
+        [Fact]
+        public void EthicsFollowsFactionsSwitch()
+        {
+            ViceVsVirtueSystem.Enabled = false;
+
+            Settings.Configure();
+
+            Assert.True(Settings.Enabled);
+            Assert.True(Ethic.Enabled);
+
+            ViceVsVirtueSystem.Enabled = true;
+
+            Settings.Configure();
+
+            Assert.False(Settings.Enabled);
+            Assert.False(Ethic.Enabled);
         }
     }
 }

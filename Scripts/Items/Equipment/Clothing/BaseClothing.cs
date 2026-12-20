@@ -1,5 +1,6 @@
 using Server.ContextMenus;
 using Server.Engines.Craft;
+using Server.Factions;
 using Server.Network;
 using Server.Misc;
 
@@ -16,8 +17,29 @@ namespace Server.Items
         int TempHue { get; set; }
     }
 
-    public abstract class BaseClothing : Item, IDyable, IScissorable, ICraftable, IWearableDurability, IResource, ISetItem, IVvVItem, IOwnerRestricted, IArtifact, ICombatEquipment, IEngravable, IQuality
+    public abstract class BaseClothing : Item, IDyable, IScissorable, IFactionItem, ICraftable, IWearableDurability, IResource, ISetItem, IVvVItem, IOwnerRestricted, IArtifact, ICombatEquipment, IEngravable, IQuality
     {
+        #region Factions
+        private FactionItem m_FactionState;
+
+        public FactionItem FactionItemState
+        {
+            get
+            {
+                return m_FactionState;
+            }
+            set
+            {
+                m_FactionState = value;
+
+                if (m_FactionState == null)
+                    Hue = 0;
+
+                LootType = (m_FactionState == null ? LootType.Regular : LootType.Blessed);
+            }
+        }
+        #endregion
+
         private string m_EngravedText;
 
         [CommandProperty(AccessLevel.GameMaster)]
@@ -896,6 +918,10 @@ namespace Server.Items
         public override void AddNameProperties(ObjectPropertyList list)
         {
             base.AddNameProperties(list);
+
+            #region Factions
+            FactionEquipment.AddFactionProperties(this, list);
+            #endregion
 
             if (m_GorgonLenseCharges > 0)
                 list.Add(1112590, m_GorgonLenseCharges.ToString()); //Gorgon Lens Charges: ~1_val~

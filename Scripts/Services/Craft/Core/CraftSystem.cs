@@ -32,7 +32,7 @@ namespace Server.Engines.Craft
             typeof(StaffOfTheMagi), typeof(BlackrockMoonstone),
 
             // Tinkering
-            typeof(RingOfTheElements), typeof(HatOfTheMagi), typeof(AutomatonActuator),
+            typeof(Server.Factions.Silver), typeof(RingOfTheElements), typeof(HatOfTheMagi), typeof(AutomatonActuator),
 
             // Inscription
             typeof(AntiqueDocumentsKit)

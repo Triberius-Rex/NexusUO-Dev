@@ -1,3 +1,6 @@
+using Server.Ethics;
+using Server.Factions;
+
 namespace Server.Mobiles
 {
     [CorpseName("an ogre lords corpse")]
@@ -39,6 +42,14 @@ namespace Server.Mobiles
             : base(serial)
         {
         }
+
+        public override Faction FactionAllegiance
+        {
+            get => Minax.Instance;
+            set { }
+        }
+
+        public override Ethic EthicAllegiance => Ethic.Evil;
 
         public override bool CanRummageCorpses => true;
         public override Poison PoisonImmune => Poison.Regular;

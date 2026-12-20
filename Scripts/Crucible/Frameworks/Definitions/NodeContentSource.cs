@@ -233,6 +233,18 @@ namespace Server.Crucible.Content
                     .Out("Out")
                     .Field("group", "Tribe group", NodePropertyType.Text));
 
+            nodes.Register(
+                new NodeDescriptor(
+                    "creature.faction",
+                    "Creatures",
+                    "Aligns the creature with a faction.",
+                    true)
+                    .WithTitle("Set Faction Alignment")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Choice("faction", "Faction", "None", "None", "Council of Mages", "Minax", "Shadowlords", "True Britannians"));
+
             // ---------------- items ----------------
 
             nodes.Register(

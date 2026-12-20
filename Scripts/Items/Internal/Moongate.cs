@@ -103,7 +103,11 @@ namespace Server.Items
         {
             ClientFlags flags = m.NetState == null ? ClientFlags.None : m.NetState.Flags;
 
-            if (Engines.VvV.VvVSigil.ExistsOn(m))
+            if (Server.Factions.Sigil.ExistsOn(m))
+            {
+                m.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+            }
+            else if (Engines.VvV.VvVSigil.ExistsOn(m))
             {
                 m.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
             }

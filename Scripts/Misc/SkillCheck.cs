@@ -217,7 +217,7 @@ namespace Server.Misc
 
         private static bool AllowGain(Mobile from, Skill skill)
         {
-            if (Engines.VvV.ViceVsVirtueSystem.InSkillLoss(from))
+            if (Engines.VvV.ViceVsVirtueSystem.InSkillLoss(from) || Server.Factions.Faction.InSkillLoss(from))
                 return false;
 
             if (from is PlayerMobile mobile)

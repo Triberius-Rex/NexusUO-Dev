@@ -21,6 +21,12 @@ namespace Server.Spells.Third
         public override SpellCircle Circle => SpellCircle.Third;
         public override bool CheckCast()
         {
+            if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+                return false;
+            }
+
             if (Misc.WeightOverloading.IsOverloaded(Caster))
             {
                 Caster.SendLocalizedMessage(502359, "", 0x22); // Thou art too encumbered to move.
@@ -56,7 +62,11 @@ namespace Server.Spells.Third
             Point3D from = Caster.Location;
             Point3D to = new Point3D(p);
 
-            if (Misc.WeightOverloading.IsOverloaded(Caster))
+            if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1061632); // You can't do that while carrying the sigil.
+            }
+            else if (Misc.WeightOverloading.IsOverloaded(Caster))
             {
                 Caster.SendLocalizedMessage(502359, "", 0x22); // Thou art too encumbered to move.
             }

@@ -41,6 +41,12 @@ namespace Server.Spells.Fifth
 
         public override bool CheckCast()
         {
+            if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1010445); // You cannot incognito if you have a sigil
+                return false;
+            }
+
             if (!Caster.CanBeginAction(typeof(IncognitoSpell)))
             {
                 Caster.SendLocalizedMessage(1005559); // This spell is already in effect.
@@ -58,7 +64,11 @@ namespace Server.Spells.Fifth
 
         public override void OnCast()
         {
-            if (!Caster.CanBeginAction(typeof(IncognitoSpell)))
+            if (Server.Factions.Sigil.ExistsOn(Caster))
+            {
+                Caster.SendLocalizedMessage(1010445); // You cannot incognito if you have a sigil
+            }
+            else if (!Caster.CanBeginAction(typeof(IncognitoSpell)))
             {
                 Caster.SendLocalizedMessage(1005559); // This spell is already in effect.
             }

@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The repository is published under GPL v3, but its files do not all carry the same grant. Of 6,500
-scanned source files: 217 NexusUO-authored files carry an SPDX GPL-3.0-or-later notice, 8 carry
+The repository is published under GPL v3, but its files do not all carry the same grant. Of 6,533
+scanned source files: 218 NexusUO-authored files carry an SPDX GPL-3.0-or-later notice, 8 carry
 GPL v3-or-later (ModernUO), 20 carry GPL v2-or-later (RunUO), 13 carry LGPL v3-or-later (X-RunUO),
-1 carries MIT (Vita-Nex), and 6,241 carry no header at all. This document is the provenance and
+1 carries MIT (Vita-Nex), and 6,273 carry no header at all. This document is the provenance and
 licensing record: what is in the tree, where it came from, what permission applies, which
 exceptions exist, and which questions are still open. It is an engineering inventory, not legal
 advice. `divergence-audit.md` is its pair: that page records what NexusUO changed, this page records
@@ -28,20 +28,20 @@ where the inherited material came from and what permissions apply.
 ## What is in the tree
 
 Counted on 2026-12-20 with `bun Documentation/Engineering/license-scan.mjs` over `Server`, `Scripts`,
-`Headless`, `Server.Tests` and `Application` `.cs` files, excluding `bin` and `obj` (6,500 source
+`Headless`, `Server.Tests` and `Application` `.cs` files, excluding `bin` and `obj` (6,533 source
 files):
 
 | Origin | Files | Header says |
 | --- | --- | --- |
-| NexusUO-authored code (`Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**`, and four new helper files: `Server/RewardHoldLock.cs`, `Server/RegistrationThrottle.cs`, `Scripts/Misc/SaveTreeMover.cs`, `Scripts/Multis/Houses/Idoc/IdocPlotCooldown.cs`) | 217 | SPDX `GPL-3.0-or-later`, Copyright (C) 2026 NexusUO |
+| NexusUO-authored code (`Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**`, and five new helper files: `Server/RewardHoldLock.cs`, `Server/RegistrationThrottle.cs`, `Scripts/Misc/SaveTreeMover.cs`, `Scripts/Multis/Houses/Idoc/IdocPlotCooldown.cs`, `Scripts/Services/Factions/Items/Equipment/FactionGargishArtifacts.cs`) | 218 | SPDX `GPL-3.0-or-later`, Copyright (C) 2026 NexusUO |
 | RunUO-era gumps (`Server/Gumps/*`) | 20 | GPL **v2 or later** |
 | ModernUO (`Server/HashUtility.cs`, `Server/Logging/{ILogger,LogFactory,SerilogLogger}.cs`, `Server/Timer/{Timer,Timer.DelayCall,Timer.DelayStateCall,Timer.TimerWheel}.cs`) | 8 | GPL **v3 or later** |
 | X-RunUO `InstancedPeerless` (`Scripts/Services/InstancedPeerless/**`) | 13 | LGPL **v3.0 or later** |
 | Vita-Nex `SpawnArea` (`Scripts/Services/Spawner/SpawnArea.cs`) | 1 | **MIT** |
-| Everything else | 6,241 | no header; provenance and permission recorded in this page |
+| Everything else | 6,273 | no header; provenance and permission recorded in this page |
 
 The NexusUO headers carry the SPDX GPL-3.0-or-later identifier and Copyright (C) 2026 NexusUO;
-the scan counted 217 on 2026-12-20. `Server/AssemblyInfo.cs` contains the word
+the scan counted 218 on 2026-12-20. `Server/AssemblyInfo.cs` contains the word
 "copyright" in an empty assembly attribute; it is not a license header and stays in the unheadered
 count.
 
@@ -200,11 +200,13 @@ settled. Do not guess that a file is "or later" because a neighbour is.
 | Component | Original project and evidence | NexusUO location | License statement | Notices survive | Open question |
 | --- | --- | --- | --- | --- | --- |
 | Engine core and scripts | RunUO, then ServUO, then TrueUO; imported at `edebd10` | `Server/**`, `Scripts/**` | GPL v3 project license; upstream grants as stated above | RunUO gump headers and ModernUO banners survive; most files have no header | Whether TrueUO's unheadered contributions are intended as v2-or-later (request below) |
+| Ethics | ServUO/ServUO `pub57` `d76bf4443cf76d081ddaf8f57c87ff33749256af`, `Scripts/Services/Ethics` (28 `.cs` files; `Core/Ethic.cs` adapted) | `Scripts/Services/Ethics/**` | GPL v3 project license; ServUO declares GPL-2.0 and none of these 28 files has a header | No per-file header; upstream provenance recorded here | ServUO's independent contributions and the "or later" grant (same open question as TrueUO) |
+| Factions | ServUO/ServUO `pub57` `d76bf4443cf76d081ddaf8f57c87ff33749256af`, `Scripts/Services/Factions` (89 upstream `.cs` files) and `Scripts/Mobiles/Factions` (5 upstream war horse `.cs` files, adapted to this core); `Scripts/Services/Factions/Items/Equipment/FactionGargishArtifacts.cs` added by NexusUO; alignments and hooks adapted in existing engine and creature files | `Scripts/Services/Factions/**` (90 files), `Scripts/Mobiles/Factions/**` (5 files); existing files under `Scripts/Mobiles/Normal/`, `Scripts/Mobiles/PlayerMobile.cs`, `Scripts/Skills/Stealing.cs` and `Scripts/Commands/` | GPL v3 project license; ServUO declares GPL-2.0 and none of the 94 upstream Factions files has a header; the NexusUO-added `FactionGargishArtifacts.cs` carries SPDX GPL-3.0-or-later | No per-file header on upstream Factions files; `FactionGargishArtifacts.cs` has the NexusUO SPDX header; upstream provenance recorded here | ServUO's independent contributions and the "or later" grant (same open question as TrueUO) |
 | RunUO gump files | RunUO Software Team | `Server/Gumps/*` (20 files) | GPL-2.0-or-later | Yes | None; text matches ServUO's copies |
 | ModernUO timer, logging, hashing | ModernUO Development Team via TrueUO | `Server/Timer/*`, `Server/Logging/*`, `Server/HashUtility.cs` (8 files) | GPL-3.0-or-later | Yes | None |
 | X-RunUO InstancedPeerless | X-RunUO, Copyright (C) 2015 Pedro Pardal, via ServUO; TrueUO copies lost the header | `Scripts/Services/InstancedPeerless/**` (13 files) | LGPL-3.0-or-later | Restored 2026-12-20 from the ServUO header | None; keep the headers |
 | Vita-Nex SpawnArea | Vorspire / Vita-Nex via ServUO; modified copy; TrueUO copy has no header | `Scripts/Services/Spawner/SpawnArea.cs` | MIT | Copyright line and MIT notice added 2026-12-20 | None; it is used by the Honesty virtue |
-| NexusUO Crucible, web panel, headless client, tests | NexusUO | `Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**`, plus the four helper files named above | GPL-3.0-or-later, Copyright (C) 2026 NexusUO | SPDX headers on all 217 files counted on 2026-12-20 | None |
+| NexusUO Crucible, web panel, headless client, tests | NexusUO | `Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**`, `Scripts/Services/Factions/Items/Equipment/FactionGargishArtifacts.cs`, plus the four helper files named above | GPL-3.0-or-later, Copyright (C) 2026 NexusUO | SPDX headers on all 218 files counted on 2026-12-20 | None |
 | Modified inherited files | RunUO / ServUO / TrueUO | files listed as diverged by `divergence-audit.md` | Inherited upstream license | Original notices are never removed; NexusUO changes are in git history, not claimed as ownership of the whole file | Same TrueUO question as the engine core |
 | Spawn databases | ServUO (20 XML files), shard export (`AccurateSpawn.xml`, `AccurateSpawn.rar`), unrecorded (`OverlandRegs.xml`) | `Spawns/*.xml` | ServUO files: GPL-2.0 under ServUO's license; the shard export is the owner's own content | No per-file header; provenance traced below | None for the 20; OverlandRegs.xml origin is recorded as unrecorded |
 | Generated content | UnityEngine definitions and spawn database | `Spawns/all_spawns.json`, `Encyclopedia/**/*.json` | Shard content, not upstream code; the owner's own definitions | Git-ignored (spawns) or explicitly allowed (Encyclopedia); no header | None |
@@ -218,12 +220,12 @@ settled. Do not guess that a file is "or later" because a neighbour is.
 - **Preserve surviving notices.** Never remove an inherited copyright or license header.
 - **Do not recreate historical headers from guesses.** Where a file has no notice, record its
   known provenance in this page instead of inventing a copyright holder. This applies to the bulk:
-  no guessed headers were added to the 6,241 unheadered inherited files.
+  no guessed headers were added to the 6,273 unheadered inherited files.
 - **Existing inherited files** keep their notices. LGPL and MIT notices that existed upstream were
   restored on 2026-12-20 because the upstream text showed the exact holder and terms.
 - **New NexusUO files** carry two lines at the top: `SPDX-License-Identifier:
   GPL-3.0-or-later` and `Copyright (C) 2026 NexusUO`. That covers the Crucible code, the web panel,
-  the headless client, the tests and new helper files (217 files on 2026-12-20).
+  the headless client, the tests and new helper files (218 files on 2026-12-20).
 - **Modified inherited files** preserve inherited attribution and record NexusUO modifications in
   git history and `divergence-audit.md`; do not claim ownership of the entire original file.
 
@@ -502,7 +504,12 @@ inventory; record them here if their code is ever moved into a released file.
   GPL v2-or-later, 13 X-RunUO LGPL v3-or-later, 1 Vita-Nex MIT, 6,241 without a header; 3 tracked
   binaries (`Ultima.dll`, `Wanda.zip`, `Spawns/AccurateSpawn.rar`). A later scan on 2026-12-20
   after the day's last commits counted 6,500 source files and 217 NexusUO SPDX headers (6,241
-  without a header). Audited tracked binaries and data. Not done: the TrueUO
+  without a header). After the Factions/Ethics change later that day the scan counted 6,528
+  source files and 217 NexusUO SPDX headers, with 6,269 without a header (28 new Ethics `.cs`
+  files). After the Factions mobile import and the SPDX header on `FactionGargishArtifacts.cs`,
+  the scan counted 6,533 source files and 218 NexusUO SPDX headers, with 6,273 without a header
+  (5 upstream war horse `.cs` files added under `Scripts/Mobiles/Factions/`). Audited tracked
+  binaries and data. Not done: the TrueUO
   request was not sent; Wanda plugin license and Ultima SDK status were still open then (the
   binary license research below updates the Wanda and Ultima SDK items).
 - **Binary license research, 2026-12-20:** confirmed the repository `Ultima.dll` came from
@@ -566,7 +573,7 @@ inventory; record them here if their code is ever moved into a released file.
    rewrite of it, so there is no ServUO resource author to credit. The TrueUO credit in
    `README.md` covers the stock parts that remain; the bullet under "What the license does not
    cover" has the detail.
-4. SPDX identifiers are now on the 217 NexusUO-authored files; keep the convention for new files.
+4. SPDX identifiers are now on the 218 NexusUO-authored files; keep the convention for new files.
    Keep the restored LGPL headers on the 13 `InstancedPeerless` files and the MIT notice on
    `SpawnArea.cs` if those files are moved or split. Run
    `bun Documentation/Engineering/license-scan.mjs` after upstream merges so the counts stay

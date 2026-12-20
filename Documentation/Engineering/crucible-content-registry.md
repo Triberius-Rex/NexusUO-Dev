@@ -411,7 +411,7 @@ that an event slays or places, or that a quest targets, for the same reason.
 
 ## Known gaps
 
-- **Node property schemas are closed (2026-12-19).** All 50 node ids have
+- **Node property schemas are closed (2026-12-19).** All 51 node ids have
   descriptors. Seven nodes take no properties by design (`event.onDeath`,
   `event.onDoubleClick`, `event.onDamaged`, `event.onSpellDamaged`,
   `event.onGaveMelee`, `item.equip`, `flow.foreach`) and still reject any prop.

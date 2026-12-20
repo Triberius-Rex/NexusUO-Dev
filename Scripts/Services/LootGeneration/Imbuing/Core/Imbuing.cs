@@ -1,5 +1,6 @@
 using Server.Commands;
 using Server.Engines.Craft;
+using Server.Factions;
 using Server.Gumps;
 using Server.Items;
 using Server.Mobiles;
@@ -85,6 +86,10 @@ namespace Server.SkillHandlers
             {
                 from.SendLocalizedMessage(1079576); // You cannot imbue this item.
             }
+            else if (item is IFactionItem && ((IFactionItem)item).FactionItemState != null)
+            {
+                from.SendLocalizedMessage(1114312); // You cannot imbue faction items.
+            }
             else if (item.GetType() == typeof(JukaBow))
             {
                 if (((JukaBow)item).IsModified)
@@ -156,6 +161,11 @@ namespace Server.SkillHandlers
             {
                 if (message)
                     from.SendLocalizedMessage(1080445); //You cannot magically unravel an item that is under the effects of the ninjitsu focus attack ability.
+            }
+            else if (item is IFactionItem && ((IFactionItem)item).FactionItemState != null)
+            {
+                if (message)
+                    from.SendLocalizedMessage(1112408); // You cannot magically unravel a faction reward item.
             }
             else
             {

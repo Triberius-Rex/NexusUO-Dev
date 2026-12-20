@@ -1,3 +1,4 @@
+using Server.Factions;
 using Server.Items;
 using System;
 using System.Collections.Generic;
@@ -136,8 +137,21 @@ namespace Server.Engines.VvV
         }
     }
 
-    public abstract class VvVPotion : Item
+    public abstract class VvVPotion : Item, IFactionItem
     {
+        #region Factions
+        private FactionItem m_FactionState;
+
+        public FactionItem FactionItemState
+        {
+            get { return m_FactionState; }
+            set
+            {
+                m_FactionState = value;
+            }
+        }
+        #endregion
+
         public virtual TimeSpan CooldownDuration => TimeSpan.MinValue;
         public virtual PotionType CooldownType => PotionType.None;
 
@@ -211,7 +225,10 @@ namespace Server.Engines.VvV
         {
             base.GetProperties(list);
 
-            list.Add(1154937); // VvV Item
+            if (!FactionEquipment.AddFactionProperties(this, list))
+            {
+                list.Add(1154937); // VvV Item
+            }
         }
 
         public bool IsInCooldown(Mobile m, ref DateTime dt)
@@ -271,6 +288,9 @@ namespace Server.Engines.VvV
                 if (m.AccessLevel < AccessLevel.Counselor && ViceVsVirtueSystem.Enabled && !ViceVsVirtueSystem.IsVvV(m))
                 {
                     m.SendLocalizedMessage(1155496); // This item can only be used by VvV participants!
+                }
+                else if (m.AccessLevel < AccessLevel.Counselor && Server.Factions.Settings.Enabled && FactionItemState != null && !FactionEquipment.CanUse(this, m))
+                {
                 }
                 else if (!BasePotion.HasFreeHand(m))
                 {
@@ -488,7 +508,7 @@ namespace Server.Engines.VvV
 
         public override bool CheckUse(Mobile m)
         {
-            if (!ViceVsVirtueSystem.InSkillLoss(m))
+            if (!Server.Factions.Faction.InSkillLoss(m) && !ViceVsVirtueSystem.InSkillLoss(m))
             {
                 m.SendLocalizedMessage(1155542); // You are not currently under the effects of stat loss.
                 return false;
@@ -500,7 +520,12 @@ namespace Server.Engines.VvV
         public override void Use(Mobile m)
         {
             m.SendLocalizedMessage(1155540); // You feel the effects of your stat loss fade.
-            ViceVsVirtueSystem.ClearSkillLoss(m);
+
+            if (Server.Factions.Faction.InSkillLoss(m))
+                Server.Factions.Faction.ClearSkillLoss(m);
+
+            if (ViceVsVirtueSystem.InSkillLoss(m))
+                ViceVsVirtueSystem.ClearSkillLoss(m);
 
             Consume();
         }

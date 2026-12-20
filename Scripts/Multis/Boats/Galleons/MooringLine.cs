@@ -1,6 +1,7 @@
 using Server.ContextMenus;
 using Server.Mobiles;
 using Server.Multis;
+using Server.Regions;
 using System.Collections.Generic;
 
 namespace Server.Items
@@ -156,7 +157,7 @@ namespace Server.Items
 
             Map map = from.Map;
 
-            if (Spells.SpellHelper.CheckMulti(p, map))
+            if (Spells.SpellHelper.CheckMulti(p, map) || Region.Find(p, map).IsPartOf<Server.Factions.StrongholdRegion>())
             {
                 return false;
             }

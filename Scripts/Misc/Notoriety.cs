@@ -67,6 +67,19 @@ namespace Server.Misc
 
             Map map = from.Map;
 
+            if (Server.Factions.Settings.Enabled)
+            {
+                var targetFaction = Server.Factions.Faction.Find(target, true);
+
+                if (map == Server.Factions.Faction.Facet && targetFaction != null)
+                {
+                    if (Server.Factions.Faction.Find(from, true) != targetFaction)
+                    {
+                        return false;
+                    }
+                }
+            }
+
             if (map != null && (map.Rules & MapRules.BeneficialRestrictions) == 0)
             {
                 return true; // In felucca, anything goes
@@ -229,6 +242,15 @@ namespace Server.Misc
                     }
                 }
 
+                if (Server.Factions.Settings.Enabled)
+                {
+                    var srcFaction = Server.Factions.Faction.Find(source, true, true);
+                    var trgFaction = Server.Factions.Faction.Find(creatureOwner, true, true);
+
+                    if (srcFaction != null && trgFaction != null && srcFaction != trgFaction && source.Map == Server.Factions.Faction.Facet)
+                        return Notoriety.Enemy;
+                }
+
                 if (ViceVsVirtueSystem.Enabled && ViceVsVirtueSystem.IsEnemy(source, creatureOwner) && (ViceVsVirtueSystem.EnhancedRules || source.Map == ViceVsVirtueSystem.Facet))
                     return Notoriety.Enemy;
 
@@ -304,6 +326,18 @@ namespace Server.Misc
                     if (sourceGuild.IsEnemy(targetGuild))
                     {
                         return Notoriety.Enemy;
+                    }
+                }
+
+                var srcFaction = Server.Factions.Faction.Find(source, true, true);
+                var trgFaction = Server.Factions.Faction.Find(target.Owner, true, true);
+
+                if (srcFaction != null && trgFaction != null && srcFaction != trgFaction && source.Map == Server.Factions.Faction.Facet)
+                {
+                    foreach (var m in target.Aggressors)
+                    {
+                        if (m == source || m is Server.Factions.BaseFactionGuard)
+                            return Notoriety.Enemy;
                     }
                 }
 
@@ -424,6 +458,15 @@ namespace Server.Misc
                         return Notoriety.Ally;
 
                     if (sourceGuild.IsEnemy(targetGuild))
+                        return Notoriety.Enemy;
+                }
+
+                if (Server.Factions.Settings.Enabled)
+                {
+                    var srcFaction = Server.Factions.Faction.Find(source, true, true);
+                    var trgFaction = Server.Factions.Faction.Find(target, true, true);
+
+                    if (srcFaction != null && trgFaction != null && srcFaction != trgFaction && source.Map == Server.Factions.Faction.Facet)
                         return Notoriety.Enemy;
                 }
 

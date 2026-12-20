@@ -1,5 +1,6 @@
 using Server.ContextMenus;
 using Server.Engines.Craft;
+using Server.Factions;
 using Server.Network;
 using Server.Misc;
 using AMA = Server.Items.ArmorMeditationAllowance;
@@ -10,8 +11,29 @@ using System.Collections.Generic;
 
 namespace Server.Items
 {
-    public abstract class BaseArmor : Item, IScissorable, ICraftable, IWearableDurability, IResource, ISetItem, IVvVItem, IOwnerRestricted, ITalismanProtection, IEngravable, IArtifact, ICombatEquipment, IQuality
+    public abstract class BaseArmor : Item, IScissorable, IFactionItem, ICraftable, IWearableDurability, IResource, ISetItem, IVvVItem, IOwnerRestricted, ITalismanProtection, IEngravable, IArtifact, ICombatEquipment, IQuality
     {
+        #region Factions
+        private FactionItem m_FactionState;
+
+        public FactionItem FactionItemState
+        {
+            get
+            {
+                return m_FactionState;
+            }
+            set
+            {
+                m_FactionState = value;
+
+                if (m_FactionState == null)
+                    Hue = CraftResources.GetHue(Resource);
+
+                LootType = (m_FactionState == null ? LootType.Regular : LootType.Blessed);
+            }
+        }
+        #endregion
+
         private string _EngravedText;
 
         [CommandProperty(AccessLevel.GameMaster)]
@@ -2130,6 +2152,10 @@ namespace Server.Items
         public override void AddNameProperties(ObjectPropertyList list)
         {
             base.AddNameProperties(list);
+
+            #region Factions
+            FactionEquipment.AddFactionProperties(this, list);
+            #endregion
 
             if (m_GorgonLenseCharges > 0)
                 list.Add(1112590, m_GorgonLenseCharges.ToString()); //Gorgon Lens Charges: ~1_val~         

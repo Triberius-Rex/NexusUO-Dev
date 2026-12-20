@@ -1,3 +1,5 @@
+using Server.Ethics;
+using Server.Factions;
 using Server.Items;
 using Server.Misc;
 using System;
@@ -48,6 +50,14 @@ namespace Server.Mobiles
             : base(serial)
         {
         }
+
+        public override Faction FactionAllegiance
+        {
+            get => CouncilOfMages.Instance;
+            set { }
+        }
+
+        public override Ethic EthicAllegiance => Ethic.Hero;
 
         public override InhumanSpeech SpeechType => InhumanSpeech.Wisp;
         public override TimeSpan ReacquireDelay => TimeSpan.FromSeconds(1.0);

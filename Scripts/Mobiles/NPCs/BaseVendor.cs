@@ -217,6 +217,13 @@ namespace Server.Mobiles
 
         public virtual int GetPriceScalar()
         {
+            Server.Factions.Town town = Server.Factions.Town.FromRegion(Region);
+
+            if (town != null)
+            {
+                return 100 + town.Tax;
+            }
+
             return 100;
         }
 

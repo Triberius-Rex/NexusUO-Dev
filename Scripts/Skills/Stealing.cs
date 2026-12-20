@@ -1,5 +1,6 @@
 #region References
 using Server.Engines.VvV;
+using Server.Factions;
 using Server.Items;
 using Server.Mobiles;
 using Server.Network;
@@ -93,11 +94,97 @@ namespace Server.SkillHandlers
                 {
                     m_Thief.SendLocalizedMessage(1048147); // Your backpack can't hold anything else.
                 }
-                else if (toSteal is VvVSigil sig && ViceVsVirtueSystem.Instance != null)
+                else if (toSteal is Sigil factionSigil)
+                {
+                    PlayerState pl = PlayerState.Find(m_Thief);
+                    Faction faction = (pl == null ? null : pl.Faction);
+
+                    if (!m_Thief.InRange(factionSigil.GetWorldLocation(), 1))
+                    {
+                        m_Thief.SendLocalizedMessage(502703); // You must be standing next to an item to steal it.
+                    }
+                    else if (root != null) // not on the ground
+                    {
+                        m_Thief.SendLocalizedMessage(502710); // You can't steal that!
+                    }
+                    else if (faction != null)
+                    {
+                        if (!m_Thief.CanBeginAction(typeof(IncognitoSpell)))
+                        {
+                            m_Thief.SendLocalizedMessage(1010581); //	You cannot steal the sigil when you are incognito
+                        }
+                        else if (DisguiseTimers.IsDisguised(m_Thief))
+                        {
+                            m_Thief.SendLocalizedMessage(1010583); //	You cannot steal the sigil while disguised
+                        }
+                        else if (!m_Thief.CanBeginAction(typeof(PolymorphSpell)))
+                        {
+                            m_Thief.SendLocalizedMessage(1010582); //	You cannot steal the sigil while polymorphed
+                        }
+                        else if (TransformationSpellHelper.UnderTransformation(m_Thief))
+                        {
+                            m_Thief.SendLocalizedMessage(1061622); // You cannot steal the sigil while in that form.
+                        }
+                        else if (AnimalForm.UnderTransformation(m_Thief))
+                        {
+                            m_Thief.SendLocalizedMessage(1063222); // You cannot steal the sigil while mimicking an animal.
+                        }
+                        else if (pl.IsLeaving)
+                        {
+                            m_Thief.SendLocalizedMessage(1005589); // You are currently quitting a faction and cannot steal the town sigil
+                        }
+                        else if (factionSigil.IsBeingCorrupted && factionSigil.LastMonolith.Faction == faction)
+                        {
+                            m_Thief.SendLocalizedMessage(1005590); //	You cannot steal your own sigil
+                        }
+                        else if (factionSigil.IsPurifying)
+                        {
+                            m_Thief.SendLocalizedMessage(1005592); // You cannot steal this sigil until it has been purified
+                        }
+                        else if (m_Thief.CheckTargetSkill(SkillName.Stealing, factionSigil, 80.0, 80.0))
+                        {
+                            if (Sigil.ExistsOn(m_Thief))
+                            {
+                                m_Thief.SendLocalizedMessage(1010258);
+                                //	The sigil has gone back to its home location because you already have a sigil.
+                            }
+                            else if (m_Thief.Backpack == null || !m_Thief.Backpack.CheckHold(m_Thief, factionSigil, false, true))
+                            {
+                                m_Thief.SendLocalizedMessage(1010259); //	The sigil has gone home because your backpack is full
+                            }
+                            else
+                            {
+                                if (factionSigil.IsBeingCorrupted)
+                                {
+                                    factionSigil.GraceStart = DateTime.UtcNow; // begin grace period
+                                }
+
+                                m_Thief.SendLocalizedMessage(1010586); // YOU STOLE THE SIGIL!!!   (woah, calm down now)
+
+                                if (factionSigil.LastMonolith != null && factionSigil.LastMonolith.Sigil != null)
+                                {
+                                    factionSigil.LastMonolith.Sigil = null;
+                                    factionSigil.LastStolen = DateTime.UtcNow;
+                                }
+
+                                return factionSigil;
+                            }
+                        }
+                        else
+                        {
+                            m_Thief.SendLocalizedMessage(1005594); //	You do not have enough skill to steal the sigil
+                        }
+                    }
+                    else
+                    {
+                        m_Thief.SendLocalizedMessage(1005588); //	You must join a faction to do that
+                    }
+                }
+                else if (toSteal is VvVSigil vvvSigil && ViceVsVirtueSystem.Instance != null)
                 {
                     VvVPlayerEntry entry = ViceVsVirtueSystem.Instance.GetPlayerEntry<VvVPlayerEntry>(m_Thief);
 
-                    if (!m_Thief.InRange(sig.GetWorldLocation(), 1))
+                    if (!m_Thief.InRange(vvvSigil.GetWorldLocation(), 1))
                     {
                         m_Thief.SendLocalizedMessage(502703); // You must be standing next to an item to steal it.
                     }
@@ -129,7 +216,7 @@ namespace Server.SkillHandlers
                         }
                         else if (m_Thief.CheckTargetSkill(SkillName.Stealing, toSteal, 100.0, 120.0))
                         {
-                            if (m_Thief.Backpack == null || !m_Thief.Backpack.CheckHold(m_Thief, sig, false, true))
+                            if (m_Thief.Backpack == null || !m_Thief.Backpack.CheckHold(m_Thief, vvvSigil, false, true))
                             {
                                 m_Thief.SendLocalizedMessage(1010259); //	The sigil has gone home because your backpack is full
                             }
@@ -137,9 +224,9 @@ namespace Server.SkillHandlers
                             {
                                 m_Thief.SendLocalizedMessage(1010586); // YOU STOLE THE SIGIL!!!   (woah, calm down now)
 
-                                sig.OnStolen(entry);
+                                vvvSigil.OnStolen(entry);
 
-                                return sig;
+                                return vvvSigil;
                             }
                         }
                         else
