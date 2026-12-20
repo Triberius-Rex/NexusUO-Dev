@@ -120,7 +120,8 @@ It records `ok` or `refused` in `PanelAudit` without the password.
   closes it and restores game-login creation. The sign-in page is still public,
   because a visitor needs it to enter a password. Rejected alternative: letting
   the registration form live on a signed-in page, which a new player could not
-  open.
+  open. `POST /api/auth/register` also uses `RegistrationThrottle` (three
+  attempts per address per hour by default; see `accounts.md`).
 - **A password change ends every session.** The route removes all web sessions
   for the account and kicks its game connections. Rejected alternative:
   leaving other sessions alive until their idle timeout.
@@ -156,6 +157,11 @@ It records `ok` or `refused` in `PanelAudit` without the password.
   A headless game client logged in as `HeadlessPlayer` was disconnected by the
   same password change, and the original password was restored and signed in
   again. See `accounts.md` for the full sequence and the paths not verified live.
+- **Registration rate limit, 2026-12-18.** Built with the shard stopped:
+  0 warnings, 0 errors; full `Server.Tests` -> 154 passed. `POST /api/auth/register`
+  checks `RegistrationThrottle`; on a temporary copy three valid registrations
+  answered 200 and the fourth answered 429 with the cooling-down message. See
+  `accounts.md` for the full sequence.
 - **Not verified:** the fresh sign-in after a level change has not been seen in a browser. Hiding
   for a GameMaster is held by the same comparison that hid both entries for the Player above.
 - **Not verified:** that `AdminGump`'s account list hides accounts ranked above the viewer. The

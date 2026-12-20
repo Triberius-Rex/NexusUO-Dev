@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -332,6 +335,7 @@ namespace Server.Crucible.Frameworks.Prototyping
             "flow.chance",
             "flow.delay",
             "flow.foreach",
+            "value.list",
             "value.random",
             "value.constant"
         };
@@ -440,18 +444,19 @@ namespace Server.Crucible.Frameworks.Prototyping
         // Build-pass nodes run once when the creature is built, whether or not
         // anything is wired to them. If one is also reachable from an event
         // node, the same node runs again on every event - so stats, loot or
-        // vendor stock can be applied twice. Reported at save time as an
-        // advisory; existing documents are not rejected.
+        // vendor stock can be applied twice. Save validation refuses the
+        // document so the author removes the extra event wiring instead of
+        // discovering a second batch in the world.
         //
-        public static List<string> DoubleRunWarnings(JsonElement root)
+        public static List<string> DoubleRunErrors(JsonElement root)
         {
-            var warnings = new List<string>();
+            var errors = new List<string>();
 
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("nodes", out JsonElement nodes) ||
                 nodes.ValueKind != JsonValueKind.Array)
             {
-                return warnings;
+                return errors;
             }
 
             var types = new Dictionary<string, string>(
@@ -545,13 +550,14 @@ namespace Server.Crucible.Frameworks.Prototyping
                     continue;
                 }
 
-                warnings.Add(
+                errors.Add(
                     $"Node '{id}' ({types[id]}) is a build-pass node reached " +
                     "from an event chain; it runs when the creature is built " +
-                    "and again when the event fires.");
+                    "and again when the event fires. Remove the connection or " +
+                    "use a separate node.");
             }
 
-            return warnings;
+            return errors;
         }
 
         // ============================================================
@@ -751,6 +757,13 @@ namespace Server.Crucible.Frameworks.Prototyping
             if (Same(node.Type, "value.constant"))
             {
                 value = GetInt(node, "value", 0);
+                context.Values[key] = value;
+                return value;
+            }
+
+            if (Same(node.Type, "value.list"))
+            {
+                value = GetLines(node, "items");
                 context.Values[key] = value;
                 return value;
             }
@@ -1369,13 +1382,16 @@ namespace Server.Crucible.Frameworks.Prototyping
             // whichever rarity property the item actually exposes and
             // says so when it has none.
             //
-            if (!SetProperty(item, "ArtifactRarity", rarity.ToString(), context) &&
-                !SetProperty(item, "Rarity", rarity.ToString(), context))
+            if (!SetFirstProperty(
+                    item,
+                    new[] { "ArtifactRarity", "Rarity" },
+                    rarity.ToString(),
+                    context))
             {
                 Warn(
                     context,
-                    $"'{item.GetType().Name}' has no artifact rarity property; " +
-                    $"rarity {rarity} was not recorded.");
+                    $"'{item.GetType().Name}' has no writable artifact rarity " +
+                    $"property; rarity {rarity} was not recorded.");
             }
 
             return 0;
@@ -1942,8 +1958,8 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return 0;
             }
 
-            SetProperty(weapon, "MinDamage", GetInt(node, "minDamage", 5).ToString(), context);
-            SetProperty(weapon, "MaxDamage", GetInt(node, "maxDamage", 15).ToString(), context);
+            SetProperty(weapon, "MinimumDamage", GetInt(node, "minDamage", 5).ToString(), context);
+            SetProperty(weapon, "MaximumDamage", GetInt(node, "maxDamage", 15).ToString(), context);
 
             string skill = GetString(node, "skill");
 
@@ -1973,7 +1989,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return 0;
             }
 
-            SetProperty(armor, "ArmorRating", GetInt(node, "rating", 10).ToString(), context);
+            SetProperty(armor, "BaseArmorRating", GetInt(node, "rating", 10).ToString(), context);
 
             int hitsMin = Math.Max(1, GetInt(node, "hitsMin", 20));
             int hitsMax = Math.Max(hitsMin, GetInt(node, "hitsMax", 40));
@@ -2167,19 +2183,27 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             int damage = GetInt(node, "damage", 20);
 
-            if (!SetProperty(trap, "DamageLevel", damage.ToString(), context))
-            {
-                SetProperty(trap, "Damage", damage.ToString(), context);
-            }
+            SetFirstProperty(
+                trap,
+                new[] { "DamageLevel", "Damage" },
+                damage.ToString(),
+                context);
 
-            SetProperty(trap, "Passive", GetBool(node, "passive", false).ToString(), context);
+            SetFirstProperty(
+                trap,
+                new[] { "Passive", "PassivelyTriggered" },
+                GetBool(node, "passive", false).ToString(),
+                context);
 
             int reset = GetInt(node, "reset", 0);
 
             if (reset > 0)
             {
-                SetProperty(trap, "ResetDelay", reset.ToString(), context);
-                SetProperty(trap, "Reset", reset.ToString(), context);
+                SetFirstProperty(
+                    trap,
+                    new[] { "ResetDelay", "Reset" },
+                    reset.ToString(),
+                    context);
             }
 
             Place(trap, context);
@@ -2845,7 +2869,11 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             if (text.Length > 0)
             {
-                if (!SetProperty(item, "Title", text, context))
+                if (HasWritableProperty(item, "Title"))
+                {
+                    SetProperty(item, "Title", text, context);
+                }
+                else
                 {
                     item.Name = text;
                 }
@@ -3230,6 +3258,11 @@ namespace Server.Crucible.Frameworks.Prototyping
             return true;
         }
 
+        //
+        // Strict: a declared property that the target type does not have is
+        // reported, not skipped. A dotted name reaches an item's attribute
+        // sets the same way an override does.
+        //
         private static bool SetProperty(
             object target,
             string name,
@@ -3238,22 +3271,20 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             if (target == null || String.IsNullOrWhiteSpace(name))
             {
+                Warn(context, $"Property '{name}' has no target.");
                 return false;
             }
 
-            //
-            // Callers ask for one name and then another (ArtifactRarity,
-            // then Rarity), so a name that does not exist stays quiet. Only
-            // a value that cannot be applied is worth reporting, and a
-            // dotted name reaches an item's attribute sets the same way an
-            // override does.
-            //
             if (!PrototypeApi.TryFindProperty(
                     target.GetType(),
                     name,
                     out _,
                     out _))
             {
+                Warn(
+                    context,
+                    $"Property '{name}': '{target.GetType().Name}' has no " +
+                    "such property.");
                 return false;
             }
 
@@ -3268,6 +3299,71 @@ namespace Server.Crucible.Frameworks.Prototyping
             }
 
             return true;
+        }
+
+        //
+        // Some item families spell one setting with different property
+        // names (ArtifactRarity or Rarity). Tries each quietly and reports
+        // once when none exists or none is writable.
+        //
+        private static bool SetFirstProperty(
+            object target,
+            string[] names,
+            string raw,
+            GraphContext context)
+        {
+            if (target == null)
+            {
+                Warn(context, "Property target is missing.");
+                return false;
+            }
+
+            string failure = null;
+
+            foreach (string name in names)
+            {
+                if (!PrototypeApi.TryFindProperty(
+                        target.GetType(),
+                        name,
+                        out _,
+                        out _))
+                {
+                    continue;
+                }
+
+                if (PrototypeApi.TrySetProperty(
+                        target,
+                        name,
+                        raw,
+                        out string error))
+                {
+                    return true;
+                }
+
+                if (failure == null)
+                {
+                    failure = $"Property '{name}': {error}";
+                }
+            }
+
+            Warn(
+                context,
+                failure ??
+                $"'{target.GetType().Name}' has none of the properties " +
+                string.Join(", ", names) + ".");
+
+            return false;
+        }
+
+        private static bool HasWritableProperty(object target, string name)
+        {
+            return target != null &&
+                   PrototypeApi.TryFindProperty(
+                       target.GetType(),
+                       name,
+                       out PropertyInfo property,
+                       out _) &&
+                   property.CanWrite;
         }
 
         private static Container BackpackOf(BaseCreature creature)

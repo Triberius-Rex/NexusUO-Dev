@@ -63,6 +63,13 @@ namespace Server
                     return _held;
                 }
 
+                if (IsNetworkShare(path))
+                {
+                    Console.WriteLine(
+                        "World lock: warning: " + path +
+                        " is on a network share; a process id from another machine cannot be checked, so this lock is not reliable there.");
+                }
+
                 for (int attempt = 0; attempt < 2; ++attempt)
                 {
                     try
@@ -82,6 +89,17 @@ namespace Server
                                 DateTime.UtcNow.ToString(
                                     "yyyy-MM-ddTHH:mm:ssZ",
                                     CultureInfo.InvariantCulture));
+
+                            DateTime? processStarted = CurrentProcessStartUtc();
+
+                            if (processStarted.HasValue)
+                            {
+                                writer.WriteLine(
+                                    "processStarted=" +
+                                    processStarted.Value.ToString(
+                                        "yyyy-MM-ddTHH:mm:ssZ",
+                                        CultureInfo.InvariantCulture));
+                            }
                         }
 
                         _held = new WorldLock(path, processId);
@@ -214,25 +232,104 @@ namespace Server
                 return false;
             }
 
+            return !IsLiveShard(processId, ReadProcessStarted(path));
+        }
+
+        //
+        // True when the process that wrote a lock is still the same run. A live
+        // process whose start time differs from the one in the lock file is a
+        // recycled process id, not the shard that wrote the file. An older lock
+        // file with no processStarted line keeps the old check: the id alone.
+        //
+        public static bool IsLiveShard(int processId, DateTime? processStartedUtc)
+        {
+            if (processId <= 0)
+            {
+                return false;
+            }
+
             try
             {
                 using (Process process = Process.GetProcessById(processId))
                 {
-                    return process.HasExited;
+                    if (process.HasExited)
+                    {
+                        return false;
+                    }
+
+                    if (processStartedUtc.HasValue)
+                    {
+                        try
+                        {
+                            DateTime actual = process.StartTime.ToUniversalTime();
+
+                            if (Math.Abs((actual - processStartedUtc.Value).TotalSeconds) > 2.0)
+                            {
+                                return false;
+                            }
+                        }
+                        catch (Exception)
+                        {
+                            //
+                            // The start time is not readable on this host. Fall
+                            // back to the id check; refusing is the safe side.
+                            //
+                            return true;
+                        }
+                    }
+
+                    return true;
                 }
             }
             catch (ArgumentException)
             {
                 //
-                // No process with that id: the writer is gone. A recycled id
-                // would land here as a live process and refuse the start, which
-                // is the safe direction.
+                // No process with that id: the writer is gone.
                 //
-                return true;
+                return false;
             }
             catch (InvalidOperationException)
             {
+                return false;
+            }
+            catch (Exception)
+            {
                 return true;
+            }
+        }
+
+        private static DateTime? CurrentProcessStartUtc()
+        {
+            try
+            {
+                using (Process current = Process.GetCurrentProcess())
+                {
+                    return current.StartTime.ToUniversalTime();
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static bool IsNetworkShare(string path)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return false;
+            }
+
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(path));
+
+                if (String.IsNullOrEmpty(root))
+                {
+                    return false;
+                }
+
+                return new DriveInfo(root).DriveType == DriveType.Network;
             }
             catch (Exception)
             {
@@ -298,6 +395,35 @@ namespace Server
             }
 
             return 0;
+        }
+
+        private static DateTime? ReadProcessStarted(string path)
+        {
+            try
+            {
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    if (!line.StartsWith("processStarted=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (DateTime.TryParse(
+                            line.Substring("processStarted=".Length).Trim(),
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                            out DateTime value))
+                    {
+                        return value;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            return null;
         }
 
         private static bool TryDelete(string path)

@@ -34,6 +34,9 @@ missing.
    that pair is the number you type into a step, a quest or a collection scope.
    Labels stay a fixed size and are kept on screen when their corner scrolls out of
    view.
+4. A panel under the map lists every region on the current facet with its node
+   count, highest first, and the count of nodes outside any region. Press
+   **Regions** again to hide the overlay and the panel.
 
 Three kinds of region are deliberately **not** drawn:
 
@@ -100,7 +103,6 @@ name its map too, or the scope matches every facet with that name.
 - The mirror is read-only and goes stale the moment a node moves.
 - Overlapping regions all draw at once; there is no isolate-by-region control, and
   a dungeon dense with sub-regions reads busy.
-- There is no region list panel with counts, and no filtering of pins by region
-  yet.
+- There is no filtering of pins by region yet.
 
 Need the internals? `../Engineering/spawn-regions.md`.

@@ -35,6 +35,8 @@ namespace Server.Misc
 
         private static SmtpClient _Client;
 
+        private static bool _WarnedNotConfigured;
+
         public static bool IsValid(string address)
         {
             if (address == null || address.Length > 320)
@@ -59,6 +61,18 @@ namespace Server.Misc
 
         public static bool Send(MailMessage message)
         {
+            if (_Client == null)
+            {
+                if (!_WarnedNotConfigured)
+                {
+                    _WarnedNotConfigured = true;
+                    Console.WriteLine(
+                        "WARNING: e-mail is not configured (set Email.EmailServer and Email.FromAddress in Config/Email.cfg); the message was not sent.");
+                }
+
+                return false;
+            }
+
             try
             {
                 lock (_Client)

@@ -145,10 +145,11 @@ game connections; see `accounts.md`.
 **Create Account is the public registration page.** `/register` serves
 `Pages/register.html` without a session while `Kestrel.WebAccountCreation` is
 True. The sign-in page links to it. `POST /api/auth/register` creates the account
-on the game thread and signs it in. Turning the switch off closes `/register`
-and the API, and removes the link from `login.html` through
-`KestrelHost.ApplyRegistrationLink`; game login then uses the old automatic
-creation path.
+on the game thread and signs it in. The route also checks `RegistrationThrottle`
+(three attempts per address per hour by default; see `accounts.md`). Turning the
+switch off closes `/register` and the API, and removes the link from `login.html`
+through `KestrelHost.ApplyRegistrationLink`; game login then uses the old
+automatic creation path.
 
 **Every Creation page is gated, and so is the API behind it.** `RequiredAccess`
 holds one rule per prefix: `/prototyping-lab`, `/quest-engine`, `/event-engine`,
@@ -452,6 +453,14 @@ Both values come from `Config/Accounts.cfg`: `Accounts.LoginFailureLimit` (5)
 and `Accounts.LoginFailureCooldown` (`00:00:10:00`). Either set to zero turns
 the limit off. The count is per address, never per account, so a script cannot
 rotate names to escape it.
+
+Registration has its own per-address limit in `RegistrationThrottle`:
+`Accounts.RegistrationLimit` (3) and `Accounts.RegistrationCooldown`
+(`00:01:00:00`, one hour). A successful registration also counts, because the
+limit is there to stop scripted account creation, not only failed passwords.
+The fourth try from a locked address gets HTTP 429 with `Too many account
+registrations from this address. Try again in N minute(s).`; a try while locked
+does not extend the lock. The counts are in memory and clear on restart.
 
 ## Notes
 
@@ -816,7 +825,13 @@ rotate names to escape it.
   /api/auth/register` answered 403. The switch was returned to `True` and the
   shard restarted. **Not verified:** a successful registration live, the game
   login auto-create path with the switch off, and the browser click on either
-  form.
+  form. (Successful registration and the rate limit were exercised on a
+  temporary copy on 2026-12-18; see `accounts.md`.)
+- **Registration rate limit, 2026-12-18.** `POST /api/auth/register` now checks
+  `RegistrationThrottle` before the game thread. Built: 0 warnings, 0 errors;
+  full `Server.Tests` -> 154 passed. On a temporary copy, three valid
+  registrations answered 200 and the fourth answered 429; the full sequence is
+  in `accounts.md`.
 
 ## Stylesheet layout
 

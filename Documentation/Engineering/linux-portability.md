@@ -73,18 +73,25 @@ why tracking it is acceptable. The backslash `HintPath` is fine on Linux:
 MSBuild resolves it there as it does on Windows, tested on Ubuntu under WSL2
 with the .NET 10 SDK.
 
-It is the **Ultima SDK**: the Ultima Online file-format library created by RunUO
-core developer krrios as part of that SDK, and since maintained by the community
-(`github.com/necr0potenc3/UltimaSDK`, a mirror of the original CodePlex
-project). UOFiddler is one of its consumers — it vendors the SDK as its own
-`Ultima/` project — not its owner, so the DLL is not a UOFiddler component and
-is not proprietary to it. It ships inside UOFiddler's Beerware release; the
-upstream mirror declares no license file of its own, so this document records
-the provenance instead of relying on a header inside the binary. Replace the
-tracked copy only when the SDK itself is updated, and do it in its own commit so
-the binary swap is readable in the history. `make clean` still deletes any copy
-in the repository root; that is a leftover Mono build artifact and not the
-tracked file under `Scripts/Crucible/Frameworks/SpawnEngine/`.
+It is the **Ultima SDK**: the Ultima Online file-format library. The tracked
+copy was built from `polserver/UOFiddler`'s vendored `Ultima` project at
+commit `5146bcff60cf69c469797165279b340ef3e0a6a8` ("Update change log and
+version.", 2026-06-01), assembly version 4.3.2, targeting .NET 10. Its
+`ProductVersion` carries that commit hash (`1.0.0+5146bcff…`) and its types
+(`Ultima.Caching`, `Ultima.Helpers`, `LruBitmapCache`, `MythicDecompress`,
+`UopUtils`) match UOFiddler's `Ultima/` source. UOFiddler publishes its source
+under the **Beerware** license (`README.md`; each `Ultima/` file carries the
+`$Author: Turley` Beerware header), which is permissive and GPLv3-compatible;
+keep the notice. The older upstream trail is the original CodePlex UltimaSDK
+project (`ultimasdk.codeplex.com`, whose archived page declares GNU Library
+General Public License (LGPL), version 2.0); the GitHub mirror
+`necr0potenc3/UltimaSDK` has no license file. UOFiddler's `Ultima/` project is
+derived from it but is published under Beerware. `licensing.md` records that
+caveat and the notice text; no legal review has tested the relicensing. Replace
+the tracked copy only when the SDK itself is updated, and do it in its own
+commit so the binary swap is readable in the history. `make clean` still
+deletes any copy in the repository root; that is a leftover Mono build artifact
+and not the tracked file under `Scripts/Crucible/Frameworks/SpawnEngine/`.
 
 That binary was compiled against `System.IO.Hashing` 10.0.0.8, so
 `Server/Server.csproj` pins the package at 10.0.11 (the newest 10.0.x servicing
@@ -126,14 +133,22 @@ assembly as its first argument - with `Core.BaseDirectory` as the working
 directory and the flags the shard was started with. `Core.Kill(true)` also
 skips `StartSelf()` when `INVOCATION_ID` is set, so under a `systemd` unit with
 `Restart=always` the exit lets systemd restart the service instead of spawning
-a second child. `auto-restart.md` has the table, the decisions and the
-verification.
+a second child. On Windows, `-service` takes the same exit-without-child path for
+the Service Control Manager. `auto-restart.md` has the table, the decisions and
+the verification; the `INVOCATION_ID` branch was exercised on a Windows copy
+with the variable set, but not yet under a real systemd unit.
 
 ## Verification status
 
 - `dotnet build NexusUO.sln`: 0 errors, 0 warnings (the baseline set above is
   cleared; an out-of-tree `-o` build additionally reports `NETSDK1194`).
 - `dotnet publish -r linux-x64`: succeeds.
+- **Restart supervisor branches, 2026-12-18.** On Windows scratch copies,
+  `auto-restart.md` records a scheduled self-restart, a `-service` exit without
+  a child, and an `INVOCATION_ID` exit without a child. All three branches ran;
+  no real systemd unit or SCM service was available, so the supervisor restarts
+  themselves were not observed. The build printed `0 Warning(s), 0 Error(s)` and
+  `Server.Tests` passed 154 of 154.
 - Static checks: no unguarded Windows-only calls reported by the analyzer. The
   game loop no longer makes any Windows call at all.
 - Build on Linux (Ubuntu, WSL2, kernel 5.15, SDK 10.0.115): the `Ultima`

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -89,6 +92,90 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
+        // The stock ToT minister greets a player who walks up and closes its
+        // gumps when they walk away. Match that here: 3 tiles to greet and
+        // open the turn-in list when there is something to hand in or spend,
+        // 7 tiles to close. Double-click still works as a direct open.
+        //
+        public override void OnMovement(Mobile m, Point3D oldLocation)
+        {
+            if (m is not PlayerMobile player)
+            {
+                return;
+            }
+
+            int range = 3;
+
+            if (player.Alive &&
+                Math.Abs(Z - player.Z) < 16 &&
+                InRange(player, range) &&
+                !InRange(oldLocation, range))
+            {
+                EventCollection collection = EventEngine.LiveCollection(m_EventId);
+
+                if (collection != null)
+                {
+                    int points = EventCollectionState.Get(player, m_EventId);
+
+                    Greet(player, collection, points);
+
+                    if (!player.HasGump(typeof(CollectionTurnInGump)) &&
+                        !player.HasGump(typeof(CollectionRewardGump)) &&
+                        !player.HasGump(typeof(CollectionPetGump)))
+                    {
+                        ArrayList buttons = CollectionTurnInGump.FindRedeemable(
+                            player,
+                            collection,
+                            points);
+
+                        if (buttons.Count > 0)
+                        {
+                            player.SendGump(
+                                new CollectionTurnInGump(
+                                    this,
+                                    collection,
+                                    buttons,
+                                    points));
+                        }
+                    }
+                }
+            }
+
+            int leaveRange = 7;
+
+            if (!InRange(m, leaveRange) && InRange(oldLocation, leaveRange))
+            {
+                player.CloseGump(typeof(CollectionTurnInGump));
+                player.CloseGump(typeof(CollectionRewardGump));
+                player.CloseGump(typeof(CollectionPetGump));
+            }
+        }
+
+        //
+        // The spoken line on approach and after a turn-in with nothing left
+        // to hand in. The stock minister says a progress line on approach;
+        // this says the balance and the cheapest prize instead.
+        //
+        public void Greet(PlayerMobile player, EventCollection collection, int points)
+        {
+            int cheapest = collection.CheapestPrize;
+
+            if (points > 0)
+            {
+                SayTo(
+                    player,
+                    $"You have {CollectionTurnInGump.PointsText(points)}. " +
+                    (cheapest > 0
+                        ? $"The cheapest prize is {cheapest}."
+                        : "There is nothing to claim yet."));
+            }
+            else
+            {
+                SayTo(player, AskLine(collection, cheapest));
+            }
+        }
+
+        //
         // One entry point for both the first click and the gump replies, so
         // the player always lands on the list of what they can hand in. The
         // list carries the balance, and a "Spend" tile appears once a prize is
@@ -105,7 +192,6 @@ namespace Server.Crucible.Frameworks.Events
             }
 
             int points = EventCollectionState.Get(player, m_EventId);
-            int cheapest = collection.CheapestPrize;
 
             ArrayList buttons =
                 CollectionTurnInGump.FindRedeemable(player, collection, points);
@@ -122,19 +208,7 @@ namespace Server.Crucible.Frameworks.Events
                 return;
             }
 
-            if (points > 0)
-            {
-                SayTo(
-                    player,
-                    $"You have {points} point{(points == 1 ? string.Empty : "s")}. " +
-                    (cheapest > 0
-                        ? $"The cheapest prize is {cheapest}."
-                        : "There is nothing to claim yet."));
-            }
-            else
-            {
-                SayTo(player, AskLine(collection, cheapest));
-            }
+            Greet(player, collection, points);
         }
 
         //

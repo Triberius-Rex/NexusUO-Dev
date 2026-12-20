@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -56,6 +59,7 @@ namespace Server.Crucible.Frameworks.Events
             EventCollectionState.Load();
             EventAwards.Load();
             EventRewardHolds.Load();
+            EventRewardPayouts.Load();
 
             // Kills are the only objective signal the shard pushes rather
             // than one this system polls; arrivals are checked on the tick.
@@ -108,6 +112,48 @@ namespace Server.Crucible.Frameworks.Events
         //
         public static bool TryStart(string id, bool force, out string error)
         {
+            return TryStart(id, force, "manual start", out error);
+        }
+
+        //
+        // A run step starts another document without operator input. The log
+        // line says so, and the target still passes the same validation gate.
+        //
+        public static bool TryStartFromEvent(
+            string sourceId,
+            string id,
+            out string error)
+        {
+            string source = string.IsNullOrWhiteSpace(sourceId)
+                ? "event"
+                : "event '" + sourceId.Trim().ToLowerInvariant() + "'";
+
+            return TryStart(id, false, "started by " + source, out error);
+        }
+
+        //
+        // A non-event system, such as an invasion arrival, starts a document
+        // through the same validation gate. The log line names the hook so
+        // it is not mistaken for a manual start.
+        //
+        public static bool TryStartFromHook(
+            string source,
+            string id,
+            out string error)
+        {
+            string reason = string.IsNullOrWhiteSpace(source)
+                ? "started by a hook"
+                : "started by " + source.Trim();
+
+            return TryStart(id, false, reason, out error);
+        }
+
+        private static bool TryStart(
+            string id,
+            bool force,
+            string reason,
+            out string error)
+        {
             error = null;
 
             EventDefinition definition = EventDefinitions.Load(id);
@@ -149,6 +195,18 @@ namespace Server.Crucible.Frameworks.Events
                         $"restart removed {cleaned} gate placement(s)",
                         true);
                 }
+
+                int spawners = RemoveSpawners(previous);
+
+                if (spawners > 0)
+                {
+                    Note(
+                        definition.Id,
+                        $"restart removed {spawners} event spawner(s)",
+                        true);
+                }
+
+                StopChildren(definition.Id, previous);
             }
 
             _runtime[definition.Id] = new EventRuntime
@@ -162,12 +220,12 @@ namespace Server.Crucible.Frameworks.Events
             {
                 Note(
                     definition.Id,
-                    $"manual start forced past {errors.Count} validation " +
+                    reason + $" forced past {errors.Count} validation " +
                     $"error(s): {errors[0]}",
                     false);
             }
 
-            Note(definition.Id, "manual start", true);
+            Note(definition.Id, reason, true);
 
             Evaluate(definition, now, true, now);
             SaveState();
@@ -208,6 +266,16 @@ namespace Server.Crucible.Frameworks.Events
                 Note(definition.Id, $"stop removed {placed} gate placement(s)", true);
             }
 
+            int spawners = RemoveSpawners(runtime);
+
+            if (spawners > 0)
+            {
+                Note(definition.Id, $"stop removed {spawners} event spawner(s)", true);
+            }
+
+            StopChildren(definition.Id, runtime);
+
+            runtime.WaitingFor = string.Empty;
             runtime.Finished = true;
             runtime.Outcome = "stopped";
 
@@ -218,7 +286,8 @@ namespace Server.Crucible.Frameworks.Events
             // The awards file remembers the run, so the scheduled end that
             // follows cannot pay it a second time.
             //
-            EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
+            runtime.PayoutPending =
+                !EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
 
             SaveState();
 
@@ -265,6 +334,7 @@ namespace Server.Crucible.Frameworks.Events
             {
                 status.StepsFired = FiredCount(definition, runtime);
                 status.Outcome = runtime.Outcome ?? string.Empty;
+                status.WaitingFor = runtime.WaitingFor ?? string.Empty;
                 status.OccurrenceStartUtc = Format(runtime.OccurrenceStartUtc);
                 status.EndsUtc = Format(
                     runtime.OccurrenceStartUtc +
@@ -362,6 +432,44 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
+        // A top-donor payout whose first ledger write failed is still owed.
+        // The run's state row carries PayoutPending, so this retries once a
+        // second and after a restart until the award row is on disk.
+        //
+        private static void RetryPendingPayouts()
+        {
+            var ids = new List<string>(_runtime.Keys);
+            bool cleared = false;
+
+            foreach (string id in ids)
+            {
+                if (!_runtime.TryGetValue(id, out EventRuntime runtime) ||
+                    !runtime.PayoutPending)
+                {
+                    continue;
+                }
+
+                EventDefinition definition = EventDefinitions.Load(id);
+
+                if (definition == null)
+                {
+                    continue;
+                }
+
+                if (EventAwards.PayOut(definition, runtime.OccurrenceStartUtc))
+                {
+                    runtime.PayoutPending = false;
+                    cleared = true;
+                }
+            }
+
+            if (cleared)
+            {
+                SaveState();
+            }
+        }
+
+        //
         // ============================================================
         //  SCHEDULING
         // ============================================================
@@ -381,6 +489,8 @@ namespace Server.Crucible.Frameworks.Events
         private static void Tick()
         {
             DateTime now = DateTime.UtcNow;
+
+            RetryPendingPayouts();
 
             foreach (EventDefinition definition in EventDefinitions.All())
             {
@@ -515,6 +625,7 @@ namespace Server.Crucible.Frameworks.Events
             EventRuntime runtime,
             string outcome)
         {
+            runtime.WaitingFor = string.Empty;
             runtime.Finished = true;
             runtime.Outcome = outcome ?? string.Empty;
 
@@ -528,6 +639,22 @@ namespace Server.Crucible.Frameworks.Events
                     true);
             }
 
+            int spawners = RemoveSpawners(runtime);
+
+            if (spawners > 0)
+            {
+                Note(
+                    definition.Id,
+                    $"run end removed {spawners} event spawner(s)",
+                    true);
+            }
+
+            //
+            // Every parent ending stops the sub-events it started, including
+            // expiry and a win, so no child outlives its parent's timeline.
+            //
+            StopChildren(definition.Id, runtime);
+
             Note(
                 definition.Id,
                 string.IsNullOrEmpty(outcome)
@@ -535,7 +662,8 @@ namespace Server.Crucible.Frameworks.Events
                     : $"run finished ({outcome})",
                 true);
 
-            EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
+            runtime.PayoutPending =
+                !EventAwards.PayOut(definition, runtime.OccurrenceStartUtc);
 
             SaveState();
         }
@@ -627,6 +755,8 @@ namespace Server.Crucible.Frameworks.Events
                 if (runtime != null && !runtime.Finished)
                 {
                     RemovePlaced(runtime);
+                    RemoveSpawners(runtime);
+                    StopChildren(definition.Id, runtime);
                 }
 
                 runtime = new EventRuntime
@@ -650,8 +780,13 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventId = definition.Id,
                 OccurrenceStartUtc = runtime.OccurrenceStartUtc,
+                Repeat = definition.RepeatMinutes > 0,
+                RewardRepeatLimit = definition.RewardRepeatLimit,
                 Placed = runtime.Placed,
-                Participants = runtime.Participants
+                Spawners = runtime.Spawners,
+                Children = runtime.Children,
+                Participants = runtime.Participants,
+                SequencePositions = runtime.SequencePositions
             };
 
             for (int i = 0; i < definition.Steps.Count; i++)
@@ -668,7 +803,94 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
-                if (elapsed - step.AtMinutes > GraceMinutes &&
+                EventActionKind kind = EventActionKinds.Find(step.Kind);
+
+                bool resumedWait = false;
+
+                if (kind != null &&
+                    string.Equals(
+                        kind.Id,
+                        "wait",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    string waitTarget = WaitTargetOf(definition, step);
+
+                    if (waitTarget.Length > 0 && IsRunning(waitTarget))
+                    {
+                        //
+                        // A paused run still ends on its clock: a manual
+                        // run waiting for an event that never stops must
+                        // not stay live past durationMinutes.
+                        //
+                        if (elapsed >= definition.DurationMinutes)
+                        {
+                            Finish(definition, runtime, "expired");
+                            return;
+                        }
+
+                        if (!string.Equals(
+                                runtime.WaitingFor,
+                                waitTarget,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            runtime.WaitingFor = waitTarget;
+
+                            Note(
+                                definition.Id,
+                                $"waiting for event '{waitTarget}'",
+                                true);
+
+                            SaveState();
+                        }
+
+                        return;
+                    }
+
+                    resumedWait = string.Equals(
+                        runtime.WaitingFor,
+                        waitTarget,
+                        StringComparison.OrdinalIgnoreCase);
+
+                    runtime.WaitingFor = string.Empty;
+                }
+
+                if (kind != null &&
+                    string.Equals(
+                        kind.Id,
+                        "sequence",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    string sequenceTarget = SequenceWaitTarget(runtime, step);
+
+                    if (sequenceTarget.Length > 0)
+                    {
+                        if (elapsed >= definition.DurationMinutes)
+                        {
+                            Finish(definition, runtime, "expired");
+                            return;
+                        }
+
+                        if (!string.Equals(
+                                runtime.WaitingFor,
+                                sequenceTarget,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            runtime.WaitingFor = sequenceTarget;
+
+                            Note(
+                                definition.Id,
+                                $"waiting for event '{sequenceTarget}'",
+                                true);
+
+                            SaveState();
+                        }
+
+                        return;
+                    }
+                }
+
+                if (!resumedWait &&
+                    elapsed - step.AtMinutes > GraceMinutes &&
                     !string.Equals(
                         step.Missed,
                         "run",
@@ -686,8 +908,6 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
-                EventActionKind kind = EventActionKinds.Find(step.Kind);
-
                 if (kind == null)
                 {
                     runtime.Fired.Add(step.Id);
@@ -701,12 +921,73 @@ namespace Server.Crucible.Frameworks.Events
                 }
 
                 FireStep(definition, runtime, context, i, kind, step);
+
+                if (runtime.Finished)
+                {
+                    return;
+                }
             }
 
             if (elapsed >= definition.DurationMinutes)
             {
                 Finish(definition, runtime, "expired");
             }
+        }
+
+        //
+        // The target a sequence step is paused on: either the target it
+        // started last (still running), or a target that was already running
+        // when the step came due. Empty when the next target can start.
+        //
+        private static string SequenceWaitTarget(
+            EventRuntime runtime,
+            EventStep step)
+        {
+            List<string> targets = EventActionKinds.SequenceTargets(step);
+
+            if (targets.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!runtime.SequencePositions.TryGetValue(
+                    step.Id,
+                    out int position))
+            {
+                position = 0;
+            }
+
+            if (position > 0 &&
+                position <= targets.Count &&
+                IsRunning(targets[position - 1]))
+            {
+                return targets[position - 1];
+            }
+
+            if (position < targets.Count && IsRunning(targets[position]))
+            {
+                return targets[position];
+            }
+
+            return string.Empty;
+        }
+
+        private static string WaitTargetOf(
+            EventDefinition definition,
+            EventStep step)
+        {
+            string target = (step.Event ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (target.Length == 0 ||
+                string.Equals(
+                    target,
+                    definition.Id,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Empty;
+            }
+
+            return target;
         }
 
         private static bool IsFired(EventRuntime runtime, EventStep step)
@@ -755,6 +1036,8 @@ namespace Server.Crucible.Frameworks.Events
             runtime.Fired.Add(step.Id);
             context.StepId = step.Id;
             context.StepIndex = index;
+            context.KeepStepOpen = false;
+            context.SequenceWaitingFor = string.Empty;
 
             try
             {
@@ -766,6 +1049,39 @@ namespace Server.Crucible.Frameworks.Events
                     definition.Id,
                     $"step {index + 1} ({kind.Id}) failed: {ex.Message}",
                     false);
+            }
+
+            bool keepOpen = context.KeepStepOpen;
+            string sequenceWaitingFor = context.SequenceWaitingFor ?? string.Empty;
+
+            context.KeepStepOpen = false;
+            context.SequenceWaitingFor = string.Empty;
+
+            bool failed = context.FailureRequested;
+
+            context.FailureRequested = false;
+
+            if (failed && !runtime.Finished)
+            {
+                Finish(definition, runtime, "failed");
+                return;
+            }
+
+            if (keepOpen && !runtime.Finished)
+            {
+                //
+                // A sequence with targets left stays open: the next tick
+                // waits on the target just started, then starts the next.
+                //
+                runtime.Fired.Remove(step.Id);
+                runtime.WaitingFor = sequenceWaitingFor;
+            }
+            else if (string.Equals(
+                         kind.Id,
+                         "sequence",
+                         StringComparison.OrdinalIgnoreCase))
+            {
+                runtime.WaitingFor = string.Empty;
             }
 
             SaveState();
@@ -1204,27 +1520,46 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
-        // A pet's kill is the owner's kill. Anything else (an NPC, a trap,
-        // the environment) is not a player action and does not count.
+        // A pet's or summon's kill is the kill of the player who controls it.
+        // A tamed pet names the owner in ControlMaster; a summon can be
+        // uncontrolled and then names the caster in SummonMaster. Follow the
+        // chain so a pet of a summon still reaches its player. Anything else
+        // (an NPC, a trap, the environment) is not a player action and does
+        // not count.
         //
         private static Mobile PlayerBehind(Mobile killer)
         {
-            if (killer == null)
-            {
-                return null;
-            }
+            Mobile current = killer;
 
-            if (killer.Player)
+            for (int depth = 0; current != null && depth < 8; depth++)
             {
-                return killer;
-            }
+                if (current.Player)
+                {
+                    return current;
+                }
 
-            if (killer is BaseCreature creature &&
-                creature.Controlled &&
-                creature.ControlMaster != null &&
-                creature.ControlMaster.Player)
-            {
-                return creature.ControlMaster;
+                if (current is not BaseCreature creature)
+                {
+                    return null;
+                }
+
+                Mobile master = null;
+
+                if (creature.Controlled && creature.ControlMaster != null)
+                {
+                    master = creature.ControlMaster;
+                }
+                else if (creature.Summoned && creature.SummonMaster != null)
+                {
+                    master = creature.SummonMaster;
+                }
+
+                if (master == null || ReferenceEquals(master, current))
+                {
+                    return null;
+                }
+
+                current = master;
             }
 
             return null;
@@ -1334,8 +1669,28 @@ namespace Server.Crucible.Frameworks.Events
 
             AddOrGetParticipant(definition, runtime, killer, out bool recorded);
 
+            DateTime now = DateTime.UtcNow;
+            int allowance = EventCollectionState.DropAllowance(
+                killer,
+                definition.Id,
+                collection.DailyDropCap,
+                collection.DropCooldownSeconds,
+                now);
+
+            if (allowance <= 0)
+            {
+                return recorded;
+            }
+
+            int dropped = 0;
+
             foreach (EventCollectionDrop drop in collection.Drops)
             {
+                if (allowance <= 0)
+                {
+                    break;
+                }
+
                 if (drop == null || !drop.IsConfigured)
                 {
                     continue;
@@ -1365,6 +1720,9 @@ namespace Server.Crucible.Frameworks.Events
 
                 if (killer.PlaceInBackpack(item))
                 {
+                    allowance--;
+                    dropped++;
+
                     Note(
                         definition.Id,
                         $"collection: '{drop.Item}' dropped for {killer.Name}",
@@ -1376,6 +1734,9 @@ namespace Server.Crucible.Frameworks.Events
                 if (killer.BankBox != null &&
                     killer.BankBox.TryDropItem(killer, item, false))
                 {
+                    allowance--;
+                    dropped++;
+
                     Note(
                         definition.Id,
                         $"collection: '{drop.Item}' went to the bank of " +
@@ -1386,12 +1747,23 @@ namespace Server.Crucible.Frameworks.Events
                 }
 
                 item.MoveToWorld(killer.Location, killer.Map);
+                allowance--;
+                dropped++;
 
                 Note(
                     definition.Id,
                     $"collection: '{drop.Item}' dropped at the feet of " +
                     $"{killer.Name}",
                     true);
+            }
+
+            if (dropped > 0)
+            {
+                EventCollectionState.RecordDrop(
+                    killer,
+                    definition.Id,
+                    dropped,
+                    now);
             }
 
             return recorded;
@@ -1496,8 +1868,13 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventId = definition.Id,
                 OccurrenceStartUtc = runtime.OccurrenceStartUtc,
+                Repeat = definition.RepeatMinutes > 0,
+                RewardRepeatLimit = definition.RewardRepeatLimit,
                 Placed = runtime.Placed,
-                Participants = runtime.Participants
+                Spawners = runtime.Spawners,
+                Children = runtime.Children,
+                Participants = runtime.Participants,
+                SequencePositions = runtime.SequencePositions
             };
 
             for (int i = 0; i < definition.Steps.Count; i++)
@@ -1520,6 +1897,77 @@ namespace Server.Crucible.Frameworks.Events
                         $"step {i + 1} uses unknown kind '{step.Kind}'",
                         false);
 
+                    continue;
+                }
+
+                if (string.Equals(kind.Id, "fail", StringComparison.OrdinalIgnoreCase))
+                {
+                    runtime.Fired.Add(step.Id);
+
+                    Note(
+                        definition.Id,
+                        $"skipped fail step {i + 1} ({step.Id}) on a won run",
+                        true);
+
+                    continue;
+                }
+
+                if (string.Equals(kind.Id, "wait", StringComparison.OrdinalIgnoreCase))
+                {
+                    runtime.Fired.Add(step.Id);
+                    runtime.WaitingFor = string.Empty;
+
+                    Note(
+                        definition.Id,
+                        $"skipped wait step {i + 1} ({step.Id}) on a won run",
+                        true);
+
+                    continue;
+                }
+
+                if (string.Equals(kind.Id, "sequence", StringComparison.OrdinalIgnoreCase))
+                {
+                    runtime.Fired.Add(step.Id);
+
+                    List<string> targets = EventActionKinds.SequenceTargets(step);
+                    int position = runtime.SequencePositions.TryGetValue(
+                        step.Id,
+                        out int started)
+                        ? started
+                        : 0;
+
+                    for (int t = position; t < targets.Count; t++)
+                    {
+                        string target = targets[t];
+
+                        if (string.Equals(
+                                target,
+                                definition.Id,
+                                StringComparison.OrdinalIgnoreCase) ||
+                            IsRunning(target))
+                        {
+                            continue;
+                        }
+
+                        if (TryStartFromEvent(
+                                definition.Id,
+                                target,
+                                out string sequenceError))
+                        {
+                            context.TrackChild(target);
+                            Note(definition.Id, $"started event '{target}'", true);
+                        }
+                        else
+                        {
+                            Note(
+                                definition.Id,
+                                $"event '{target}' not started: {sequenceError}",
+                                false);
+                        }
+                    }
+
+                    runtime.SequencePositions[step.Id] = targets.Count;
+                    runtime.WaitingFor = string.Empty;
                     continue;
                 }
 
@@ -1649,6 +2097,94 @@ namespace Server.Crucible.Frameworks.Events
             return removed;
         }
 
+        //
+        // Removes the spawn nodes the run created. Deleting the node
+        // despawns its creatures and drops its queued respawns, so the
+        // spawner itself is gone from the spawn database and not only
+        // empty. The ids are in the state file, so this works after a
+        // restart as well.
+        //
+        private static int RemoveSpawners(EventRuntime runtime)
+        {
+            int removed = 0;
+
+            if (runtime == null || runtime.Spawners == null)
+            {
+                return 0;
+            }
+
+            foreach (string nodeId in runtime.Spawners)
+            {
+                if (string.IsNullOrWhiteSpace(nodeId))
+                {
+                    continue;
+                }
+
+                JsonSpawnerProxy proxy = JsonSpawnerEngine.GetProxy(nodeId);
+
+                bool known =
+                    JsonSpawnerEngine.Definitions.ContainsKey(nodeId) ||
+                    proxy != null;
+
+                JsonSpawnerEngine.DespawnNode(nodeId);
+                JsonSpawnerEngine.DeleteNode(nodeId);
+
+                if (proxy != null && !proxy.Deleted)
+                {
+                    proxy.Delete();
+                }
+
+                if (known)
+                {
+                    removed++;
+                }
+            }
+
+            runtime.Spawners.Clear();
+            return removed;
+        }
+
+        //
+        // Stops the sub-events this run started with a run step. Every ending
+        // of the parent calls this: stop, disable, restart, delete, fail,
+        // expiry and win.
+        //
+        private static int StopChildren(string parentId, EventRuntime runtime)
+        {
+            if (runtime == null || runtime.Children == null)
+            {
+                return 0;
+            }
+
+            int stopped = 0;
+            var children = new List<string>(runtime.Children);
+
+            runtime.Children.Clear();
+
+            foreach (string childId in children)
+            {
+                if (string.IsNullOrWhiteSpace(childId) || !IsRunning(childId))
+                {
+                    continue;
+                }
+
+                if (TryStop(childId, out string error))
+                {
+                    stopped++;
+                    Note(parentId, $"stopped sub-event '{childId}'", true);
+                }
+                else
+                {
+                    Note(
+                        parentId,
+                        $"could not stop sub-event '{childId}': {error}",
+                        false);
+                }
+            }
+
+            return stopped;
+        }
+
         private static void Prune()
         {
             var stale = new List<string>();
@@ -1663,7 +2199,7 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
-                if (!pair.Value.Finished)
+                if (!pair.Value.Finished || pair.Value.PayoutPending)
                 {
                     continue;
                 }
@@ -1681,6 +2217,8 @@ namespace Server.Crucible.Frameworks.Events
                 if (_runtime.TryGetValue(id, out EventRuntime runtime))
                 {
                     RemovePlaced(runtime);
+                    RemoveSpawners(runtime);
+                    StopChildren(id, runtime);
                 }
 
                 _runtime.Remove(id);
@@ -1702,7 +2240,24 @@ namespace Server.Crucible.Frameworks.Events
             Note(id, message, ok);
         }
 
+        //
+        // Adds a line to the Recent activity list without a second console
+        // echo. A subsystem that already prints its own console line (the
+        // invasion abandoned-waypoint line) uses this so the operator sees
+        // the detail in both places without duplicate output.
+        //
+        public static void LogActivity(string id, string message, bool ok)
+        {
+            AddLog(id, message, ok);
+        }
+
         private static void Note(string id, string message, bool ok)
+        {
+            AddLog(id, message, ok);
+            Console.WriteLine($"[Events] {id}: {message}");
+        }
+
+        private static void AddLog(string id, string message, bool ok)
         {
             lock (_logLock)
             {
@@ -1720,8 +2275,6 @@ namespace Server.Crucible.Frameworks.Events
                     _log.RemoveAt(0);
                 }
             }
-
-            Console.WriteLine($"[Events] {id}: {message}");
         }
 
         public sealed class EventLogEntry
@@ -1747,8 +2300,15 @@ namespace Server.Crucible.Frameworks.Events
             public bool Manual;
             public bool Finished;
 
-            // won, expired, stopped or disabled; empty while running.
+            // won, expired, stopped, disabled, failed or invalid; empty while
+            // running.
             public string Outcome = string.Empty;
+
+            // Event id a wait step is paused on; empty when not waiting.
+            public string WaitingFor = string.Empty;
+
+            // True while a top-donor payout still needs its first ledger write.
+            public bool PayoutPending;
 
             // True only while the finale is firing, so a kill caused by one
             // of its steps cannot start a second finale.
@@ -1767,6 +2327,19 @@ namespace Server.Crucible.Frameworks.Events
             // Serials of what gate steps placed, so stop and the end of
             // the run can take them away again.
             public readonly List<int> Placed = new List<int>();
+
+            // Ids of the spawn nodes spawner steps created, so stop and
+            // the end of the run delete them too.
+            public readonly List<string> Spawners = new List<string>();
+
+            // Ids of the sub-events run steps started, so every ending of
+            // the parent stops them too.
+            public readonly List<string> Children = new List<string>();
+
+            // Next target index per sequence step id, persisted so a
+            // restart does not start the first event of a sequence again.
+            public readonly Dictionary<string, int> SequencePositions =
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
 
         public sealed class EventStatus
@@ -1798,6 +2371,8 @@ namespace Server.Crucible.Frameworks.Events
             public int StepsFired { get; set; }
 
             public string Outcome { get; set; } = string.Empty;
+
+            public string WaitingFor { get; set; } = string.Empty;
 
             public List<string> Participants { get; set; } =
                 new List<string>();
@@ -1848,7 +2423,12 @@ namespace Server.Crucible.Frameworks.Events
 
             public bool Finished { get; set; }
 
+            public bool PayoutPending { get; set; }
+
             public string Outcome { get; set; } = string.Empty;
+
+            // Non-null only while a wait step is paused on a target event.
+            public string WaitingFor { get; set; }
 
             public List<string> FiredSteps { get; set; }
 
@@ -1859,6 +2439,12 @@ namespace Server.Crucible.Frameworks.Events
             public List<int> Progress { get; set; } = new List<int>();
 
             public List<int> Placed { get; set; } = new List<int>();
+
+            public List<string> Spawners { get; set; } = new List<string>();
+
+            public List<string> Children { get; set; } = new List<string>();
+
+            public Dictionary<string, int> SequencePositions { get; set; }
 
             public List<EventParticipant> Participants { get; set; } =
                 new List<EventParticipant>();
@@ -1884,10 +2470,19 @@ namespace Server.Crucible.Frameworks.Events
                             OccurrenceStartUtc = Format(pair.Value.OccurrenceStartUtc),
                             Manual = pair.Value.Manual,
                             Finished = pair.Value.Finished,
+                            PayoutPending = pair.Value.PayoutPending,
                             Outcome = pair.Value.Outcome ?? string.Empty,
+                            WaitingFor = string.IsNullOrEmpty(pair.Value.WaitingFor)
+                                ? null
+                                : pair.Value.WaitingFor,
                             FiredSteps = new List<string>(pair.Value.Fired),
                             Progress = new List<int>(pair.Value.Progress),
                             Placed = new List<int>(pair.Value.Placed),
+                            Spawners = new List<string>(pair.Value.Spawners),
+                            Children = new List<string>(pair.Value.Children),
+                            SequencePositions = new Dictionary<string, int>(
+                                pair.Value.SequencePositions,
+                                StringComparer.OrdinalIgnoreCase),
                             Participants = new List<EventParticipant>(
                                 pair.Value.Participants)
                         });
@@ -1957,7 +2552,9 @@ namespace Server.Crucible.Frameworks.Events
                         OccurrenceStartUtc = start,
                         Manual = entry.Manual,
                         Finished = entry.Finished,
-                        Outcome = entry.Outcome ?? string.Empty
+                        PayoutPending = entry.PayoutPending,
+                        Outcome = entry.Outcome ?? string.Empty,
+                        WaitingFor = entry.WaitingFor ?? string.Empty
                     };
 
                     if (entry.FiredSteps != null)
@@ -2003,6 +2600,39 @@ namespace Server.Crucible.Frameworks.Events
                     if (entry.Placed != null)
                     {
                         runtime.Placed.AddRange(entry.Placed);
+                    }
+
+                    if (entry.Spawners != null)
+                    {
+                        foreach (string nodeId in entry.Spawners)
+                        {
+                            if (!string.IsNullOrWhiteSpace(nodeId))
+                            {
+                                runtime.Spawners.Add(nodeId);
+                            }
+                        }
+                    }
+
+                    if (entry.Children != null)
+                    {
+                        foreach (string childId in entry.Children)
+                        {
+                            if (!string.IsNullOrWhiteSpace(childId))
+                            {
+                                runtime.Children.Add(childId);
+                            }
+                        }
+                    }
+
+                    if (entry.SequencePositions != null)
+                    {
+                        foreach (KeyValuePair<string, int> sequence in entry.SequencePositions)
+                        {
+                            if (!string.IsNullOrWhiteSpace(sequence.Key))
+                            {
+                                runtime.SequencePositions[sequence.Key] = sequence.Value;
+                            }
+                        }
                     }
 
                     if (entry.Participants != null)

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1034,7 +1037,7 @@ namespace Server.Crucible.Frameworks.Quests
             {
                 errors.Add(
                     $"Objective {index}: kind '{kind}' is not supported " +
-                    "(slay, obtain, deliver, visit).");
+                    "(slay, obtain, deliver, visit, ambush).");
             }
 
             string definition = FirstString(
@@ -1103,13 +1106,29 @@ namespace Server.Crucible.Frameworks.Quests
                     $"Objective {index}: amount must be 1-100000.");
             }
 
-            if (objective.TryGetProperty("seconds", out JsonElement seconds) &&
+                        if (objective.TryGetProperty("seconds", out JsonElement seconds) &&
                 (seconds.ValueKind != JsonValueKind.Number ||
                  !seconds.TryGetInt32(out int secondsValue) ||
                  secondsValue < 0))
             {
-                errors.Add(
-                    $"Objective {index}: seconds cannot be negative.");
+                errors.Add($"Objective {index}: seconds cannot be negative.");
+            }
+
+            if (objective.TryGetProperty("consume", out JsonElement consume))
+            {
+                if (consume.ValueKind != JsonValueKind.True &&
+                    consume.ValueKind != JsonValueKind.False)
+                {
+                    errors.Add(
+                        $"Objective {index}: consume must be true or false.");
+                }
+                else if (consume.ValueKind == JsonValueKind.True &&
+                         !Same(kind, "obtain"))
+                {
+                    errors.Add(
+                        $"Objective {index}: consume only applies to an " +
+                        "obtain objective.");
+                }
             }
 
             if (objective.TryGetProperty("label", out JsonElement label) &&
@@ -1120,6 +1139,11 @@ namespace Server.Crucible.Frameworks.Quests
                 errors.Add(
                     $"Objective {index}: label cannot be negative.");
             }
+
+            CheckBool(objective, "onFoot", errors, index);
+            CheckBool(objective, "night", errors, index);
+            CheckBool(objective, "spawnAtPlayer", errors, index);
+            CheckBool(objective, "alone", errors, index);
 
             CheckText(objective, "name", MaxNameLength, errors, index);
             CheckText(objective, "region", 64, errors, index);
@@ -1163,7 +1187,17 @@ namespace Server.Crucible.Frameworks.Quests
                 errors.Add($"Reward {index}: an item reward needs a type.");
             }
 
+            if (reward.TryGetProperty("hue", out JsonElement hue) &&
+                (hue.ValueKind != JsonValueKind.Number ||
+                 !hue.TryGetInt32(out int hueValue) ||
+                 hueValue < 0 ||
+                 hueValue > 0xFFFF))
+            {
+                errors.Add($"Reward {index}: hue must be 0-65535.");
+            }
+
             CheckText(reward, "name", MaxNameLength, errors, index);
+            CheckText(reward, "itemName", MaxNameLength, errors, index);
         }
 
         private static void CheckText(
@@ -1192,6 +1226,25 @@ namespace Server.Crucible.Frameworks.Quests
                 errors.Add(
                     (index > 0 ? $"Row {index}: " : string.Empty) +
                     $"'{property}' must be {maxLength} characters or fewer.");
+            }
+        }
+
+        private static void CheckBool(
+            JsonElement element,
+            string property,
+            List<string> errors,
+            int index)
+        {
+            if (!element.TryGetProperty(property, out JsonElement value))
+            {
+                return;
+            }
+
+            if (value.ValueKind != JsonValueKind.True &&
+                value.ValueKind != JsonValueKind.False)
+            {
+                errors.Add(
+                    $"Objective {index}: {property} must be true or false.");
             }
         }
 

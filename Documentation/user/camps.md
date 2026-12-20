@@ -30,7 +30,7 @@ The camp itself has no art, so you cannot click it. To reach its properties, typ
 `[XmlFind OrcCamp` and use the Props button on the camp you want, or type
 `[props <serial>` with its serial.
 
-The guards do not come back after they are killed. Nothing spawns here on a timer: the camp is one placement, not a spawner.
+A killed guard comes back in the same spot about a minute later while the camp still stands. The camp keeps three guards: it does not spawn more than that, and it goes away on its decay clock as before.
 
 ## Let the camp clean itself up
 

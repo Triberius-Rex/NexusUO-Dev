@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ophidian-venom-sac",
+  "name": "Ophidian Venom Sac",
+  "kind": "item",
+  "baseType": "NoxCrystal",
+  "overrides": {
+    "Name": "Ophidian Venom Sac",
+    "Hue": "1266",
+    "Weight": "1",
+    "Stackable": "true"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

@@ -959,10 +959,18 @@ namespace Server.Mobiles
             {
                 if (m_Mobile.CurrentNavPoint >= 0 && m_Mobile.CurrentNavPoint < m_Mobile.NavPoints[map].Count - 1)
                 {
-                    Point2D next = m_Mobile.NavPoints[map][m_Mobile.CurrentNavPoint + 1];
+                    Point3D next = m_Mobile.NavPoints[map][m_Mobile.CurrentNavPoint + 1];
 
-                    if (m_Mobile.InRange(next, 15))
+                    if (CanSkipNavPoint(
+                            m_Mobile.X,
+                            m_Mobile.Y,
+                            m_Mobile.Z,
+                            next,
+                            m_Mobile.NavPathfinding))
+                    {
                         m_Mobile.CurrentNavPoint++;
+                        Server.Engines.JsonSpawner.InvasionRoute.SyncProgress(m_Mobile);
+                    }
                 }
             }
         }
@@ -985,8 +993,10 @@ namespace Server.Mobiles
             {
                 if (m_Mobile.CurrentNavPoint >= 0 && m_Mobile.CurrentNavPoint < m_Mobile.NavPoints[map].Count)
                 {
-                    Point2D point = m_Mobile.NavPoints[map][m_Mobile.CurrentNavPoint];
-                    if (point.X != m_Mobile.X || point.Y != m_Mobile.Y)
+                    Point3D point = m_Mobile.NavPoints[map][m_Mobile.CurrentNavPoint];
+                    bool sameTile = point.X == m_Mobile.X && point.Y == m_Mobile.Y;
+
+                    if (!AtNavPoint(m_Mobile.X, m_Mobile.Y, m_Mobile.Z, point, m_Mobile.NavPathfinding))
                     {
                         m_Mobile.DebugSay($"I will move towards my navpoint: {point}");
 
@@ -999,39 +1009,45 @@ namespace Server.Mobiles
                         }
                         else
                         {
-                            MoveResult res = DoMoveImpl(m_Mobile.GetDirectionTo(point));
-
-                            if (res == MoveResult.Blocked)
+                            if (m_Mobile.NavPathfinding)
                             {
-                                if (m_Mobile.NavPathfinding)
+                                //
+                                // Routed creatures hand every step to MoveTo:
+                                // it walks straight when the way is clear and
+                                // keeps one PathFollower while a path is active,
+                                // so a climb across stairs or a teleporter keeps
+                                // its path instead of alternating direct steps.
+                                //
+                                // One reference per waypoint: MoveTo only reuses
+                                // its PathFollower when the goal is the same
+                                // object, and a fresh Point3D each tick would run
+                                // A* from scratch every time. The goal keeps the
+                                // waypoint's own Z, so the pathfinder can climb
+                                // to another floor.
+                                //
+                                if (NavGoalNeedsRefresh(
+                                        m_NavGoal,
+                                        m_NavGoalIndex,
+                                        m_Mobile.CurrentNavPoint,
+                                        point))
                                 {
-                                    //
-                                    // A blocked step would otherwise only
-                                    // skip ahead. MoveTo falls back to a
-                                    // PathFollower, so a route can go around
-                                    // a wall instead of needing a waypoint
-                                    // on every corner; if that fails too the
-                                    // next nav point is still taken.
-                                    //
-                                    // One reference per waypoint: MoveTo
-                                    // only reuses its PathFollower when the
-                                    // goal is the same object, and a fresh
-                                    // Point3D each tick would run A* from
-                                    // scratch every time.
-                                    //
-                                    if (m_NavGoal == null ||
-                                        m_NavGoalIndex != m_Mobile.CurrentNavPoint)
-                                    {
-                                        m_NavGoalIndex = m_Mobile.CurrentNavPoint;
-                                        m_NavGoal = new Point3D(point.X, point.Y, m_Mobile.Z);
-                                    }
-
-                                    if (!MoveTo(m_NavGoal, false, 1))
-                                    {
-                                        CheckNavPoint();
-                                    }
+                                    m_NavGoalIndex = m_Mobile.CurrentNavPoint;
+                                    m_NavGoal = point;
                                 }
-                                else
+
+                                if (!MoveTo(m_NavGoal, false, 0) &&
+                                    !(m_Path != null && m_Path.WaitingForTeleport))
+                                {
+                                    CheckNavPoint();
+                                }
+                            }
+                            else
+                            {
+                                MoveResult res = sameTile
+                                    ? MoveResult.Blocked
+                                    : DoMoveImpl(m_Mobile.GetDirectionTo(point));
+
+                                if (res == MoveResult.Blocked)
                                 {
                                     CheckNavPoint();
                                 }
@@ -1047,6 +1063,8 @@ namespace Server.Mobiles
                             m_Mobile.CurrentNavPoint++;
                             m_Mobile.DebugSay($"I will go to the next navpoint: {m_Mobile.NavPoints[map][m_Mobile.CurrentNavPoint]}");
                         }
+
+                        Server.Engines.JsonSpawner.InvasionRoute.SyncProgress(m_Mobile);
                     }
                 }
             }
@@ -2689,59 +2707,87 @@ namespace Server.Mobiles
         // Stuck detection for a routed creature: the tile it last moved
         // from and when it got there.
         //
-        private const int NavStuckMs = 15000;
+        internal const int NavStuckMs = 15000;
+
+        //
+        // A dense column can hold a creature on one tile while the creature
+        // ahead waits its turn. Give that crowd wait more patience than a
+        // wall, but still abandon after a minute so an unresolvable pile-up
+        // does not hold a non-patrol arrival open forever.
+        //
+        internal const int NavCrowdStuckMs = 60000;
+
+        internal static int NavStuckLimitMs(bool crowdBlocked)
+        {
+            return crowdBlocked ? NavCrowdStuckMs : NavStuckMs;
+        }
+
+        //
+        // PathFollower treats a Z difference of 16 or more as another floor.
+        // Routed creatures use the same band to decide whether a waypoint on
+        // the same tile is reached; the older lane walkers keep X/Y only.
+        //
+        private const int NavPointZRange = PathFollower.FloorZRange;
+
+        internal static bool SameNavHeight(int fromZ, int toZ)
+        {
+            return Math.Abs(fromZ - toZ) < NavPointZRange;
+        }
+
+        internal static bool CanSkipNavPoint(
+            int x,
+            int y,
+            int z,
+            Point3D next,
+            bool useHeight)
+        {
+            bool inRange = next.X >= x - 15 && next.X <= x + 15 &&
+                           next.Y >= y - 15 && next.Y <= y + 15;
+
+            return inRange && (!useHeight || SameNavHeight(z, next.Z));
+        }
+
+        internal static bool NavGoalNeedsRefresh(
+            IPoint3D goal,
+            int goalIndex,
+            int currentIndex,
+            Point3D waypoint)
+        {
+            return goal == null ||
+                   goalIndex != currentIndex ||
+                   goal.X != waypoint.X ||
+                   goal.Y != waypoint.Y ||
+                   goal.Z != waypoint.Z;
+        }
+
+        internal static bool AtNavPoint(int x, int y, int z, Point3D point, bool useHeight)
+        {
+            return x == point.X &&
+                   y == point.Y &&
+                   (!useHeight || SameNavHeight(z, point.Z));
+        }
 
         private int m_NavStuckX = int.MinValue;
         private int m_NavStuckY = int.MinValue;
+        private int m_NavStuckZ = int.MinValue;
         private long m_NavStuckAt;
+        private long m_NavStuckCheckAt;
 
         //
         // A waypoint that can never be reached must not stop the column.
-        // The creature's own tile is the progress signal: no change for
-        // NavStuckMs while wandering means the current nav point is
-        // abandoned and the next one is taken. Pathfinding and this rule
-        // are opt-in with BaseCreature.NavPathfinding, so the direct-step
-        // lane walkers are untouched.
+        // The creature's own tile is the progress signal: no change while
+        // wandering means the current nav point is abandoned. A living
+        // creature on the next step is a crowd wait, not a broken route, so
+        // it gets the longer patience limit. Pathfinding and this rule are
+        // opt-in with BaseCreature.NavPathfinding, so the direct-step lane
+        // walkers are untouched.
         //
         private bool AbandonNavPoint()
         {
             Map map = m_Mobile.Map;
 
-            if (map == null)
-            {
-                return false;
-            }
-
-            long now = Core.TickCount;
-
-            if (m_Mobile.X != m_NavStuckX || m_Mobile.Y != m_NavStuckY)
-            {
-                m_NavStuckX = m_Mobile.X;
-                m_NavStuckY = m_Mobile.Y;
-                m_NavStuckAt = now;
-                return false;
-            }
-
-            //
-            // A gap much longer than the check means the AI was not
-            // wandering - a fight, a hold - which is not being stuck.
-            //
-            if (m_NavStuckAt == 0 || now - m_NavStuckAt > NavStuckMs * 4)
-            {
-                m_NavStuckAt = now;
-                return false;
-            }
-
-            if (now - m_NavStuckAt < NavStuckMs)
-            {
-                return false;
-            }
-
-            m_NavStuckAt = now;
-            m_NavGoal = null;
-            m_NavGoalIndex = -1;
-
-            if (!m_Mobile.NavPoints.TryGetValue(map, out List<Point2D> points) ||
+            if (map == null ||
+                !m_Mobile.NavPoints.TryGetValue(map, out List<Point3D> points) ||
                 points == null)
             {
                 return false;
@@ -2754,11 +2800,131 @@ namespace Server.Mobiles
                 return false;
             }
 
+            long now = Core.TickCount;
+
+            if (m_Mobile.X != m_NavStuckX ||
+                m_Mobile.Y != m_NavStuckY ||
+                m_Mobile.Z != m_NavStuckZ)
+            {
+                m_NavStuckX = m_Mobile.X;
+                m_NavStuckY = m_Mobile.Y;
+                m_NavStuckZ = m_Mobile.Z;
+                m_NavStuckAt = now;
+                m_NavStuckCheckAt = now;
+                return false;
+            }
+
+            //
+            // A gap much longer than the check means the AI was not
+            // wandering - a fight, a hold - which is not being stuck.
+            //
+            if (m_NavStuckCheckAt == 0 || now - m_NavStuckCheckAt > NavStuckMs * 4)
+            {
+                m_NavStuckAt = now;
+                m_NavStuckCheckAt = now;
+                return false;
+            }
+
+            m_NavStuckCheckAt = now;
+
+            long stuckMs = now - m_NavStuckAt;
+            bool crowdBlocked = HasCrowdBlockingNavStep(map, points[index]);
+
+            if (stuckMs < NavStuckLimitMs(crowdBlocked))
+            {
+                return false;
+            }
+
+            m_NavStuckAt = now;
+            m_NavStuckCheckAt = now;
+            m_NavGoal = null;
+            m_NavGoalIndex = -1;
+
             m_Mobile.CurrentNavPoint = index + 1 >= points.Count ? -1 : index + 1;
+
+            Server.Engines.JsonSpawner.InvasionRoute.SyncProgress(m_Mobile);
+
+            Server.Engines.JsonSpawner.InvasionRoute.ReportAbandoned(
+                m_Mobile,
+                map,
+                index,
+                new Point2D(points[index]),
+                (int)(stuckMs / 1000));
 
             m_Mobile.DebugSay($"Nav point {index} looks unreachable; taking the next one.");
 
             return true;
+        }
+
+        private bool HasCrowdBlockingNavStep(Map map, Point3D waypoint)
+        {
+            if (map == null)
+            {
+                return false;
+            }
+
+            int x = m_Mobile.X;
+            int y = m_Mobile.Y;
+
+            if (m_Path != null &&
+                !m_Path.WaitingForTeleport &&
+                (m_Path.NextPoint.X != x || m_Path.NextPoint.Y != y))
+            {
+                x = m_Path.NextPoint.X;
+                y = m_Path.NextPoint.Y;
+            }
+            else
+            {
+                Direction direction = m_Mobile.GetDirectionTo(waypoint);
+                Server.Movement.Movement.Offset(direction, ref x, ref y);
+            }
+
+            if (x == m_Mobile.X && y == m_Mobile.Y)
+            {
+                return false;
+            }
+
+            return HasBlockingMobile(map, x, y, m_Mobile.Z);
+        }
+
+        internal static bool HasBlockingMobile(Map map, int x, int y, int z)
+        {
+            if (map == null)
+            {
+                return false;
+            }
+
+            IPooledEnumerable<Mobile> eable =
+                map.GetMobilesInRange(new Point3D(x, y, z), 0);
+
+            try
+            {
+                foreach (Mobile mobile in eable)
+                {
+                    if (mobile == null ||
+                        mobile.Deleted ||
+                        !mobile.Alive ||
+                        mobile.IsDeadBondedPet ||
+                        mobile.Hidden && mobile.IsStaff())
+                    {
+                        continue;
+                    }
+
+                    if (mobile.X == x &&
+                        mobile.Y == y &&
+                        mobile.Z + 15 > z &&
+                        z + 15 > mobile.Z)
+                    {
+                        return true;
+                    }
+                }
+            }
+            finally
+            {
+                eable.Free();
+            }
+
+            return false;
         }
 
         public virtual void OnTeleported()
@@ -2787,21 +2953,40 @@ namespace Server.Mobiles
                 }
             }
 
-            if (m_Mobile.InRange(p, range))
+            Point3D goal = new Point3D(p);
+
+            if (PathFollower.Reached(m_Mobile.Location, goal, range))
             {
                 m_Path = null;
                 return true;
             }
 
-            if (m_Path != null && m_Path.Goal == p)
+            bool sameTile = range <= 1 &&
+                            PathFollower.IsSameTileOtherFloor(m_Mobile.Location, goal);
+
+            if (m_Path != null)
             {
+                //
+                // A route edit can change the current waypoint at the same
+                // index. Keep the creature on a path and replace the follower
+                // with the new goal instead of falling back to a direct step
+                // and dropping the active path.
+                //
+                if (!PathFollower.SameGoal(m_Path.Goal, p))
+                {
+                    m_Path = new PathFollower(m_Mobile, p)
+                    {
+                        Mover = DoMoveImpl
+                    };
+                }
+
                 if (m_Path.Follow(run, 1))
                 {
                     m_Path = null;
                     return true;
                 }
             }
-            else if (!DoMove(m_Mobile.GetDirectionTo(p), true))
+            else if (sameTile || !DoMove(m_Mobile.GetDirectionTo(p), true))
             {
                 m_Path = new PathFollower(m_Mobile, p)
                 {

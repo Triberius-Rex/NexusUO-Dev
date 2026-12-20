@@ -53,6 +53,7 @@ namespace Server.Items
         public static void Initialize()
         {
             CommandSystem.Register("CheckFillables", AccessLevel.Administrator, CheckFillables_OnCommand);
+            CommandSystem.Register("ConvertFillableChests", AccessLevel.Administrator, ConvertFillableChests_OnCommand);
 
             CheckPostLoad();
         }
@@ -111,6 +112,105 @@ namespace Server.Items
             toCheck.Clear();
             toCheck.TrimExcess();
             m.SendMessage("Fixed {0} fillable containers, while {1} failed.", count, fail);
+        }
+
+        //
+        // The plain chest, crate or barrel class a decoration line names, mapped
+        // to the fillable class with the same graphic. Null for a class with no
+        // fillable counterpart (a bookcase).
+        //
+        public static Type FillableReplacement(Type plainType)
+        {
+            if (plainType == typeof(WoodenChest))
+                return typeof(FillableWoodenChest);
+
+            if (plainType == typeof(MetalChest))
+                return typeof(FillableMetalChest);
+
+            if (plainType == typeof(MetalGoldenChest))
+                return typeof(FillableMetalGoldenChest);
+
+            if (plainType == typeof(LargeCrate))
+                return typeof(FillableLargeCrate);
+
+            if (plainType == typeof(SmallCrate))
+                return typeof(FillableSmallCrate);
+
+            if (plainType == typeof(Barrel))
+                return typeof(FillableBarrel);
+
+            return null;
+        }
+
+        //
+        // Replaces the empty, immovable decoration chests inside a dungeon with
+        // their fillable class. The new container picks a trade from the region
+        // and rolls the dungeon loot pack, so the chest fills without a vendor.
+        // A movable chest, a chest that holds something, or a chest outside a
+        // dungeon is skipped; the old chest stays where it is.
+        //
+        public static void ConvertFillableChests_OnCommand(CommandEventArgs e)
+        {
+            Mobile m = e.Mobile;
+            int converted = 0;
+            int skipped = 0;
+
+            List<Item> plain = new List<Item>();
+
+            foreach (Item item in World.Items.Values)
+            {
+                if (item != null && !item.Deleted && item.Parent == null &&
+                    FillableReplacement(item.GetType()) != null)
+                    plain.Add(item);
+            }
+
+            foreach (Item item in plain)
+            {
+                if (item.Deleted || item.Parent != null || item.Map == null || item.Map == Map.Internal)
+                    continue;
+
+                if (item.Movable || item.TotalItems > 0)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                Region region = Region.Find(item.Location, item.Map);
+
+                if (region == null || !region.IsPartOf<DungeonRegion>())
+                {
+                    skipped++;
+                    continue;
+                }
+
+                Type replacementType = FillableReplacement(item.GetType());
+                FillableContainer replacement;
+
+                try
+                {
+                    replacement = (FillableContainer)Activator.CreateInstance(replacementType);
+                }
+                catch
+                {
+                    skipped++;
+                    continue;
+                }
+
+                replacement.Hue = item.Hue;
+                replacement.MoveToWorld(item.Location, item.Map);
+
+                if (replacement.Content == null)
+                {
+                    replacement.Delete();
+                    skipped++;
+                    continue;
+                }
+
+                item.Delete();
+                converted++;
+            }
+
+            m.SendMessage("Converted {0} dungeon chests to fillable chests, skipped {1}.", converted, skipped);
         }
 
         private static readonly string _RespawnTimerID = "FillableContainerTimer";

@@ -51,7 +51,7 @@ and its engineering document, not from a new test run.
 | `Scripts/Mobiles/NPCs/QuestNPCs/` | Quest givers and many quest classes defined beside their giver |
 | `Scripts/Services/Town Cryer/Quests/` | Town Cryer quests (8 files) |
 | `Scripts/Services/Seasonal Events/` | Seasonal quests and fixtures (Jolly Roger, Forsaken Foes, Treasures of Khaldun) |
-| `Scripts/Crucible/Frameworks/Events/EventActionKinds.cs` | `EventActionKinds`: the six step actions and their `Run` functions |
+| `Scripts/Crucible/Frameworks/Events/EventActionKinds.cs` | `EventActionKinds`: the step action kinds and their `Run` functions |
 | `Scripts/Crucible/Frameworks/Events/EventObjective.cs` | `EventObjective` and `EventObjectiveKinds`: `slay`, `visit`, `quest` |
 | `Scripts/Crucible/Frameworks/Events/EventEngine.cs` | Run state, schedule, objective counters, death handler, step firing |
 | `Scripts/Crucible/Frameworks/Events/EventCollection.cs` | Drops, points, prizes, pets, `items`, `rewards`, `topPrizes`, `IsTurnIn`, `PointsFor` |
@@ -77,8 +77,9 @@ Three layers coexist:
    `PlayerMobile.Quest`, runs a 0.5 s timer and uses its own offer gump and
    `QuestConversation` classes.
 3. **Quest documents.** `Encyclopedia/quests/*.json` as implemented by the
-   Quest Engine (`Scripts/Crucible/Frameworks/Quests/`). Three documents exist
-   (`circle-of-rot-1-bones`, `-2-writ`, `-3-site`). They run on the stock
+   Quest Engine (`Scripts/Crucible/Frameworks/Quests/`). Six documents exist
+   (the three `circle-of-rot` steps plus `magincia-ruin-shard-quest`,
+   `ophidian-brood-cull` and `shadowlords-tear-quest`). They run on the stock
    `BaseQuest` gumps and are the only quests recorded in
    `PrototypeQuestState`.
 
@@ -122,10 +123,15 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   and `enabled`; absent `startUtc` means manual only. The run is one global
   clock derived from wall-clock time, not per player.
 - **Steps (`EventActionKinds`):** `announce` (broadcast), `spawn` (refill a
-  JSON spawn node), `clear` (despawn a node), `gate` (place one definition
-  entity at a fixed point, tracked by serial and removed at the end),
-  `collector` (place the turn-in NPC), `reward` (give an item to **each
-  recorded participant**, online now or held for their next sign-in).
+  JSON spawn node), `clear` (despawn a node), `spawner` (create an event-owned
+  node for one definition and count, radius 12 and 30-60 second respawn
+  unless the step overrides them), `gate` (place one definition entity at a fixed point, tracked by
+  serial and removed at the end), `collector` (place the turn-in NPC),
+  `reward` (give an item to **each recorded participant**, online now or held
+  for their next sign-in), `run` (start another event), `stop` (stop one that
+  is running), `wait` (pause later steps until a target stops), `sequence`
+  (start a list of events in order, waiting for each) and `fail` (end
+  the run as failed). A paused run ends on its duration like any other.
 - **Participation:** each run records the players who took part (serial and
   name) with one personal progress counter per objective and collection
   turn-in totals. A player takes part when they kill for a slay objective or in
@@ -147,11 +153,12 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   `required` 1-100, pet rows (up to 10), and the `donationOnly` shape that
   takes any listed item and skips kill drops.
 - **Ending:** when the last objective is met, the remaining steps run at once
-  and the run ends as `won`; otherwise it ends as `expired` when the clock
-  runs out. `reward` pays participants, and holds the item for an offline
-  participant until their next sign-in.
-- **State:** `Saves/Events/state.json`, `collections.json`, `awards.json`, `reward-holds.json`.
-  Editor and API are at Seer.
+  and the run ends as `won`; it ends as `expired` when the clock runs out, or
+  as `failed` when a `fail` step fires. A manual stop, a disable or an invalid
+  target gives `stopped`, `disabled` or `invalid`. `reward` pays participants,
+  and holds the item for an offline participant until their next sign-in.
+- **State:** `Saves/Events/state.json`, `collections.json`, `awards.json`,
+  `reward-holds.json` and `reward-paid.json`. Editor and API are at Seer.
 
 ## Gap analysis against the quest themes
 
@@ -168,7 +175,7 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
 
 | Quest theme | What an event can do | What it cannot do |
 | --- | --- | --- |
-| **Fetch N items** | A collection with `items` and `points` lets a player hand matching items to a collector for prizes; `donationOnly` takes listed items without kill drops. | No accept or completion record per character, no one-time or cooldown rule, no "reward after exactly N handed in" other than the points price, and the balance repeats with no end. `EventCollection.IsTurnIn` takes only listed items. |
+| **Fetch N items** | A collection with `items` and `points` lets a player hand matching items to a collector for prizes; `donationOnly` takes listed items without kill drops. | No accept or completion record per character, no one-time or turn-in cooldown rule, no "reward after exactly N handed in" other than the points price, and the balance repeats with no end. Kill drops do have a per-character cooldown and daily cap. `EventCollection.IsTurnIn` takes only listed items. |
 | **Deliver to an NPC** | A collector can take listed items at a fixed spot. | No starting item created on accept, no named delivery target, no per-player delivery step, no return-to-giver step. |
 | **Kill task / repeatable bounty** | A `slay` objective plus a step; each participant has a personal kill counter and `reward` can filter on one objective's minimum personal progress. | Run progress is global and personal counters are contribution counts only. No accept or completion record, no per-character cooldown, and no per-player reward amount. `EventObjective.IsSlay` does not read a region. |
 | **Tiered repeatable quests** | `repeatMinutes` repeats the run. | No per-character cooldown or tier state, no random variant choice such as the two Boura options in `BouraBouraQuest`, no group tracking. |
@@ -192,12 +199,13 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
 - **Per-player time limits.** The clock is the run's duration. A timed
   objective (`seconds` on `SlayObjective` and the other kinds) has no event
   form.
-- **Custom scripted mechanics.** Steps are the six actions above. There are no
-  temporary quest items, no scripted NPC or creature behaviour, no teleporter
-  or puzzle object built by the event, and no random-mod reward path like
-  `BaseReward.Armor` or `Jewlery`.
-- **Failure condition.** Only the run clock ends a run without a win; there is
-  no `fail` outcome, no per-objective timer and no branching.
+- **Custom scripted mechanics.** Steps are the eleven actions above. There are
+  no temporary quest items, no scripted NPC or creature behaviour, no
+  teleporter or puzzle object built by the event, and no random-mod reward path
+  like `BaseReward.Armor` or `Jewlery`.
+- **Failure condition.** A `fail` step ends a run as `failed`, but it fires by
+  time alone: there is no condition failure, no per-objective timer and no
+  branching.
 - **Rewards beyond items.** Titles and skill or stat changes are not direct
   rewards; a title deed or scroll can only be given as an item.
 
@@ -210,16 +218,23 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   (run-level) and in each `EventParticipant.Progress` (personal, one counter
   per objective), with `TurnIns` and `TurnInPoints` for collection hand-ins. A
   reward step can filter on one objective's personal progress; there is still
-  no accept, completion, cooldown or quest-log state.
+  no accept, completion, per-player task cooldown or quest-log state.
 - `EventObjective.IsSlay` matches a creature definition or class; `Region` is
   read only by `IsAt` for `visit`.
 - `EventActionKinds` can place one entity per `gate` step and clean it up at
-  the end; it cannot place a group, start an escort, open a dialogue or give a
-  starting item to an accepting player.
+  the end, and a `spawner` step creates an event-owned node for one definition
+  and count, with optional radius and respawn seconds (defaults 12 and 30-60).
+  It still cannot
+  place a mixed group, start an escort, open a dialogue or give a starting item
+  to an accepting player.
 - A collection is one block per event (`MaxDrops` 10, `MaxRewards` 10,
-  `MaxRequired` 100, `MaxTopPrizes` 5, `MaxRegions` 24), keyed by event id in
-  `EventCollectionState`, with no per-character cooldown or cap. Two events
-  cannot share a wallet, and a drop is worth one point unless `points` is set.
+  `MaxRequired` 100, `MaxTopPrizes` 5, `MaxRegions` 24, `MaxPets` 10), keyed by
+  event id in `EventCollectionState`, with paid occurrences in
+  `EventRewardPayouts` (`reward-paid.json`). Kill drops have a per-character
+  cooldown and daily cap (default 30 seconds and 200 items; the limits allow up
+  to 86,400 seconds and 100,000 items); these limit drops, not personal task
+  state. Two events still cannot share a wallet. A drop is worth one point
+  unless `points` is set on its row.
 - `EventEngine.OnMobileDeath` counts a kill for any player or player-owned pet
   during the run, not only for players who joined or contributed. A killer
   enters the participant list only when the kill advances a slay objective or
@@ -245,7 +260,8 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
 - **The closest event shape to an existing quest is the collection turn-in.**
   It covers fetch-style hand-ins at a fixed NPC for points and prizes. It is
   not a replacement for a quest: it has no accept, no completion, no chain and
-  no per-character limit.
+  no per-character task limit (kill drops do have a per-character cooldown and
+  daily cap).
 
 ## Verification status
 
@@ -258,6 +274,14 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   temporary folder (`Scripts.csproj`, 0 warnings, 0 errors) while the shard
   ran, but not restarted or run. See `event-engine.md` for what was and was
   not verified.
+- On 2026-12-18 the collection drop gap was narrowed: kills now have a
+  per-character drop cooldown and daily cap, and a repeating document has an
+  authored `rewardRepeatLimit`: once per participant by default, 0 for every
+  repeat with no payout ledger rows (farming allowed), or a manual cap. `dotnet build NexusUO.sln -v q`
+  passed with 0 warnings and 0 errors; temporary xUnit harnesses passed tests
+  for the payout ledger, hold expiry, collection limits and document
+  round-trip. See `event-engine.md` for what was and was not run on a live
+  shard.
 - On 2026-12-16 per-player event progress was added: `EventParticipant`
   carries `Progress`, `TurnIns` and `TurnInPoints`; `reward` steps accept
   `objective` and `minProgress`; status and the editor show per-player
@@ -270,6 +294,12 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   old state file without per-player fields; the slay path needed a fix because
   `MobileDeath` fires after the creature is deleted. The browser editor was not
   exercised; see `event-engine.md` for the full verification block.
+- On 2026-12-19 the code-level statements were re-checked against current
+  source: `fail`, `run`, `stop`, `wait`, `sequence` and `spawner` steps exist,
+  collections accept `points` per drop and pet, and six quest documents are
+  present. The sequence step, wait expiry and spawner radius/respawn options
+  were added that day; tests are in `EventGapTests.cs` (build/test state is in
+  `event-engine.md`).
 - The Event Engine statements are read from `EventActionKinds.cs`,
   `EventObjective.cs`, `EventEngine.cs`, `EventCollection.cs`,
   `EventCollector.cs` and `Documentation/Engineering/event-engine.md`. Runtime
@@ -297,3 +327,9 @@ filtered `reward` steps are built. Next step: decide whether to build full
 per-player task state (accept, complete, cooldown, quest-log entry) in the
 Event Engine, or keep the shared-activity boundary and add the remaining quest
 themes as Quest Engine objective kinds or compiled scripts.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

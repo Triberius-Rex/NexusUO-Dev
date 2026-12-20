@@ -1,0 +1,55 @@
+{
+  "id": "bane-chosen-recruiter",
+  "name": "Bane Chosen Recruiter",
+  "kind": "creature",
+  "baseType": "PrototypeVendor",
+  "overrides": {
+    "Name": "Bane Chosen Recruiter",
+    "Title": "Voice of the Bane Chosen",
+    "Hue": "1157"
+  },
+  "capabilities": [],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "vendor.catalogue",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "buy": [
+          {
+            "type": "bane-chosen-sigil",
+            "price": 500,
+            "amount": 5,
+            "stack": "1"
+          },
+          {
+            "type": "trinsic-guards-halberd",
+            "price": 2500,
+            "amount": 1,
+            "stack": "1"
+          }
+        ],
+        "sell": [
+          {
+            "type": "GoldRing",
+            "price": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "n2",
+      "type": "event.onProximity",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "lines": "Join the Bane Chosen. Bring sigils, take glory.",
+        "radius": 4,
+        "cooldown": 15,
+        "hue": "0x35"
+      }
+    }
+  ],
+  "connections": []
+}

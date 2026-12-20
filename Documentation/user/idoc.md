@@ -50,7 +50,7 @@ counts as one of them. A chest of 125 items fills a whole barrel on its own,
 and one of its items goes into the next barrel with room. A barrel shows no
 tooltip: you cannot tell how full it is until it breaks. If several players hit
 the same barrel, the contents are split between them by how much damage each
-one did.
+one did. A shard restart between hits keeps the damage each player already did.
 
 If the house held nothing, no barrel of loot appears. The plot then has only the
 fence and the ledger.
@@ -94,7 +94,8 @@ sign-ups close.
   its **Time Remaining** row.
 - If the winner never claims, or nobody bought a ticket, the plot stays blocked
   for 24 hours and then opens for anyone to place. A claim without a house in
-  the three days ends the same way: 24 hours closed, then open.
+  the three days ends the same way: 24 hours closed, then open. A restart does
+  not end the closed window early: it lasts until the same time it would have.
 
 ## The Trade Minister
 
@@ -139,6 +140,15 @@ most a minute later, and the winner is told. With no ticket bought the command
 refuses, because a draw with no tickets would release the plot at once. The
 command needs Administrator access. The claim deletes the ledger, so testing
 again takes a new collapse.
+
+### Finding held items after a character is deleted
+
+A barrel's overflow goes into a held crate for the character. When that
+character is deleted, a Game Master or higher can list those crates with
+`[IdocHolds`. The list numbers each crate, and shows its serial, the former
+owner's serial and the number of items. `[IdocHolds <number> <character>` gives
+that crate's items to a living character, into the backpack first and the bank
+box after.
 
 ### Stepping the decay stages
 

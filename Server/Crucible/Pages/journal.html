@@ -103,6 +103,10 @@
             Config
         </a>
 
+        <a href="/accounts">
+            Accounts
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -191,6 +195,28 @@
 
             <div id="journalEntries" class="journal-entries">
                 <p class="journal-empty">Loading content changes...</p>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="journal-toolbar">
+                <h2>Panel actions</h2>
+
+                <div class="journal-actions">
+                    <span id="panelStatus" class="journal-status">Loading...</span>
+                    <button type="button" id="panelRefresh" class="journal-refresh">Refresh</button>
+                </div>
+            </div>
+
+            <p>
+                Sign-ins, failed sign-ins, account creation, password changes,
+                command box lines, config saves and backup actions are recorded
+                in <code>Saves/Crucible/panel-audit.jsonl</code>; the newest rows
+                are shown here.
+            </p>
+
+            <div id="panelEntries" class="journal-entries">
+                <p class="journal-empty">Loading panel actions...</p>
             </div>
         </section>
 
@@ -432,6 +458,102 @@ Manual Modification
                     status.textContent = more
                         ? "Latest " + MAX_ENTRIES + " changes"
                         : list.length + " change(s)";
+                })
+                .catch(function () {
+                    refresh.disabled = false;
+                    status.textContent = "The shard did not answer.";
+                });
+        }
+
+        refresh.addEventListener("click", load);
+        load();
+
+    })();
+
+</script>
+
+<script>
+
+    (function () {
+
+        const entries = document.getElementById("panelEntries");
+        const status = document.getElementById("panelStatus");
+        const refresh = document.getElementById("panelRefresh");
+        const MAX_ENTRIES = 15;
+
+        if (!entries || !status || !refresh) {
+            return;
+        }
+
+        function esc(value) {
+            return String(value === undefined || value === null ? "" : value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function render(list, more) {
+            if (!list.length) {
+                entries.innerHTML =
+                    '<p class="journal-empty">No panel actions recorded yet.</p>';
+                return;
+            }
+
+            entries.innerHTML = list.map(function (entry) {
+                const summary = entry.summary
+                    ? '<div class="journal-detail">' + esc(entry.summary) + '</div>'
+                    : "";
+
+                return '<article class="journal-entry">' +
+                    '<div class="journal-when">' + esc(entry.at) + '</div>' +
+                    '<div class="journal-what">' +
+                        '<strong>' + esc(entry.outcome || "-") + '</strong> ' +
+                        '<span class="journal-kind">' + esc(entry.method) + '</span> ' +
+                        '<span class="journal-id">' + esc(entry.path) + '</span>' +
+                        '<div class="journal-actor">by ' +
+                            esc(entry.actor || "unknown") +
+                            ' from ' + esc(entry.from || "-") + '</div>' +
+                    '</div>' +
+                    summary +
+                    '</article>';
+            }).join("") + (more
+                ? '<p class="journal-more">Showing the ' + MAX_ENTRIES +
+                  ' most recent actions. Older rows are in panel-audit.jsonl ' +
+                  'and its rotated copy.</p>'
+                : "");
+        }
+
+        function load() {
+            status.textContent = "Loading...";
+            refresh.disabled = true;
+
+            fetch("/api/journal/panel?count=" + (MAX_ENTRIES + 1), {
+                cache: "no-store",
+                credentials: "same-origin"
+            })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { status: response.status, data: data };
+                    });
+                })
+                .then(function (result) {
+                    refresh.disabled = false;
+
+                    if (!result.data || !result.data.ok) {
+                        status.textContent =
+                            (result.data && result.data.error) ||
+                            "Could not read the panel audit.";
+                        return;
+                    }
+
+                    const list = result.data.entries || [];
+                    const more = list.length > MAX_ENTRIES;
+
+                    render(list.slice(0, MAX_ENTRIES), more);
+                    status.textContent = more
+                        ? "Latest " + MAX_ENTRIES + " actions"
+                        : list.length + " action(s)";
                 })
                 .catch(function () {
                     refresh.disabled = false;

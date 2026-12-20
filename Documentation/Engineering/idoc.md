@@ -24,7 +24,7 @@ becomes private and loses its friends, co-owners and access list.
 | `Scripts/Multis/Houses/Idoc/IdocSettings.cs` | reads the keys; `ShouldDelete(Item)`; `NextTicketPrice` |
 | `Scripts/Multis/Houses/Idoc/IdocCollapse.cs` | packs the plot, removes the listed items, places barrels and fence, starts the raffle |
 | `Scripts/Multis/Houses/Idoc/IdocBarrel.cs` | `IdocBarrel` (loot barrel, `IDamageableItem`), `IdocFenceBarrel`, the shared hit rule `IdocBarrelRules` and the effect forwarders `IdocBarrelEffect` |
-| `Scripts/Multis/Houses/Idoc/IdocHold.cs` | the overflow crate, its 30-second retry and the login delivery |
+| `Scripts/Multis/Houses/Idoc/IdocHold.cs` | the overflow crate, its 30-second retry, the login delivery and the `[IdocHolds` GM command |
 | `Scripts/Multis/Houses/Idoc/IdocPlotLedger.cs` | the ledger item, ticket sales, the draw, the claim, the one-minute clock |
 | `Scripts/Multis/Houses/Idoc/IdocPlotLock.cs` | `IdocPlotLock`, the invisible claim item that holds the plot for the winner after the ledger deletes itself |
 | `Scripts/Multis/Houses/Idoc/IdocPlotRegion.cs` | `IdocPlotRegion`, which blocks the plot or names the account that may place |
@@ -105,8 +105,9 @@ item goes to one taker chosen by a damage-weighted roll, and each taker's share
 follows the backpack, bank, hold order. A damager short of that share is left
 out. The barrel also keeps the last attacker (`m_LastAttacker`), because the
 last hit breaks it from the `BarrelHits` setter, where no attacker argument
-exists: without it, a barrel whose damage table was lost with a restart dropped
-its whole load on the ground. Only a GM who sets `BarrelHits` to 0 by hand, with
+exists. The damage table is saved too (`IdocBarrel` serialization version 1),
+so a restart between hits keeps the shares instead of dropping the load on the
+ground. Only a GM who sets `BarrelHits` to 0 by hand, with
 nobody having hit the barrel, leaves the items on the ground. The barrels cannot be opened: `OnDoubleClick` attacks the barrel
 when the player is in war mode. `CheckHit` refuses a weapon, and refuses an
 attacker whose backpack cannot take 50 items and 100 stones. The damage is the
@@ -193,6 +194,16 @@ deletes the crate when it is empty. `PlayerMobile.OnLogin` calls
 `IdocHold.Deliver(this)`, so a character who logs off with items still held
 finds them in the backpack or the bank box at the next login when they fit by
 then.
+
+When a crate's character is gone, `Flush` stops asking for the owner and the
+crate stays on `Map.Internal` with its items. `IdocHold.Initialize` registers
+`[IdocHolds` at `AccessLevel.GameMaster`: with no argument it lists the orphan
+crates sorted by serial (`#N`, serial, former owner serial, item count); with
+`<number> <character>` it resolves an online `PlayerMobile` by name and gives
+that crate's items through `Give` (backpack, then bank box) and `Hold` (a new
+crate for the character) and deletes the old crate when it is empty. The
+command uses the same list numbering as the printout, so it is stable only
+while no other crate appears or disappears between the two commands.
 
 ## Forcing a collapse for a test
 
@@ -428,7 +439,8 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   box and end - and deletes itself, so the ticket entries, prices and window
   state do not outlive the raffle. A static timer with a region was rejected:
   it lives in memory only, and a restart inside the claim days would open the
-  plot.
+  plot. The later cooldown window follows the same rule: `IdocPlotCooldown` is
+  an item on `Map.Internal`.
 - **Keep the ItemDamaging path.** `IdocBarrel` implements `IDamageableItem`
   instead of a context-menu "Break" button, so the fight is the real one: war
   mode, unarmed, the client's own target cursor, and the standard hit handling
@@ -732,6 +744,15 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   The shard sends the numbers; it does not check that the client has them. The
   read of `Cliloc.enu` above fixed the block: the messages use 1165xxx, and the
   1155xxx numbers that were here before belong to unrelated custom strings.
+- **Saved state changes, 2026-12-19 (not yet built or tested).** `IdocBarrel`
+  now writes serialization version 1 with `m_LastAttacker` and the mobile/damage
+  pairs; older version 0 barrels load with an empty damage table as before.
+  `IdocPlotCooldown` (`IdocPlotCooldown.cs`) replaces the in-memory timer that
+  `IdocPlotRegion.Cooldown` used. Not yet seen on a running shard.
+- **Open orphan crates, 2026-12-19 (not yet built or tested):** `[IdocHolds`
+  lists crates whose character is gone and gives one crate's items to a living
+  character. The command was added without a build or run; its list numbering
+  and handover are unverified.
 - **Not seen: a client with those clilocs.** No client was run against this
   build, so the strings below were not read on screen.
 
@@ -765,8 +786,9 @@ The map a buyer receives is named `Map to House - <x>, <y>`, which is the
   `m_DeleteAt`.
 - The fence does not keep players off the plot at the moment of the collapse;
   the barrels appear under them, and the region blocks placement, not movement.
-- A crate whose character was deleted keeps its items on `Map.Internal`. Only a
-  GM can find them.
+- A crate whose character was deleted keeps its items on `Map.Internal`;
+  `[IdocHolds` lists it and gives its items to a named character. Without that
+  command the crate is still only reachable by a GM.
 - `Break` on a loot barrel runs with the hit, so a full backpack and a full bank
   box leave the items in the crate until the 30-second check or the next login.
 - The `Total` and `Balance after` rows show the price of one ticket until the
@@ -774,19 +796,29 @@ The map a buyer receives is named `Map to House - <x>, <y>`, which is the
   The confirmation window quotes the price of the whole purchase.
 - `Total Participants` shows the real count of entries. The wiki picture shows
   `???` in that row, which may be a hidden value on live or a redaction.
-- The cooldown region after `Release` lives in memory only: the ledger is
-  deleted, so a restart inside `NoEntryHours` opens the plot early. The raffle,
-  winner and claim regions are rebuilt from the ledger or the `IdocPlotLock` on
-  load, so a restart in the claim days is safe.
-- The damage table of a loot barrel is not saved. A restart between hits loses
-  the shares, and the next attacker takes the whole barrel.
+- The cooldown after `Release` or after a claim window ends is carried by
+  `IdocPlotCooldown`, an invisible item on `Map.Internal`: it rebuilds the plot
+  region on load and deletes itself when `Until` passes, so a restart inside
+  `NoEntryHours` keeps the plot closed for the time that is left. The raffle,
+  winner and claim regions are still rebuilt from the ledger or the
+  `IdocPlotLock` on load.
+- `IdocBarrel` serialization version 1 saves the last attacker and the damage
+  shares, so a barrel hit before a restart still splits its contents by the
+  damage each player did.
 - The plot region and the plot map still use the box around the house, so an
   irregular plot blocks placement in the notch the fence leaves outside. Only
   the fence and the floor tiles follow the house shape.
-- Next step: the fence, the three loot steps and the raffle run are watched;
-  the claim lock is built but not seen. Claim a plot and check that the ledger
-  leaves the world, that another account still cannot place, and that the claim
-  message shows the time left. Also watch one barrel broken by two attackers, so
-  the damage-weighted split is seen. Then restart the shard inside the fence
-  hour with the fence still standing, and check that the barrels go at the
-  original hour and not at a fresh one.
+- Next step: the fence, the three loot steps, the raffle run and the claim
+  ran (see Verification). Still unrecorded: that the ledger leaves the world
+  after a claim, that another account is refused placement, that the claim
+  message shows the time left, and that the plot opens after `NoEntryHours`.
+  Also watch one barrel broken by two attackers, so the damage-weighted split
+  is seen. Then restart the shard inside the fence hour with the fence still
+  standing, and check that the barrels go at the original hour and not at a
+  fresh one.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

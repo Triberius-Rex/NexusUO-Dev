@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -43,6 +46,22 @@ namespace Server.Crucible.Frameworks.Prototyping
             new Dictionary<string, Mobile>(StringComparer.OrdinalIgnoreCase);
 
         //
+        // A pending respawn: the definition id and the UTC time its delay
+        // ends. Saved to Saves/Crucible/unique-respawn.json on world save so
+        // a restart during uniqueDelay keeps waiting the remaining time
+        // instead of spawning the replacement at once.
+        //
+        private static readonly Dictionary<string, DateTime> _pending =
+            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        public static string PendingPath =>
+            Path.Combine(
+                Core.BaseDirectory,
+                "Saves",
+                "Crucible",
+                "unique-respawn.json");
+
+        //
         // Configure runs before World.Load, which is where WorldLoad is
         // raised. An Initialize subscription would be made after the
         // load it exists to react to.
@@ -50,29 +69,81 @@ namespace Server.Crucible.Frameworks.Prototyping
         public static void Configure()
         {
             EventSink.WorldLoad += OnWorldLoad;
+            EventSink.WorldSave += OnWorldSave;
             EventSink.MobileDeath += OnMobileDeath;
+            EventSink.MobileDeleted += OnMobileDeleted;
         }
 
-        private static void OnWorldLoad()
+        private static void OnWorldSave(WorldSaveEventArgs e)
         {
-            List<UniqueDefinition> definitions = LoadDefinitions();
-
-            if (definitions.Count == 0)
+            if (!World.LastSaveSucceeded)
             {
                 return;
             }
 
+            WritePending();
+        }
+
+        private static void OnWorldLoad()
+        {
+            _live.Clear();
+            _pending.Clear();
+
+            List<UniqueDefinition> definitions = LoadDefinitions();
+            ReadPending();
+
+            if (definitions.Count == 0)
+            {
+                if (_pending.Count > 0)
+                {
+                    _pending.Clear();
+                    WritePending();
+                }
+
+                return;
+            }
+
             Dictionary<string, Mobile> found = FindExisting(definitions);
+            var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool dirty = false;
 
             foreach (UniqueDefinition definition in definitions)
             {
+                wanted.Add(definition.Id);
+
                 if (found.TryGetValue(definition.Id, out Mobile existing))
                 {
                     _live[definition.Id] = existing;
+
+                    if (_pending.Remove(definition.Id))
+                    {
+                        dirty = true;
+                    }
+
+                    continue;
+                }
+
+                if (_pending.TryGetValue(definition.Id, out DateTime due))
+                {
+                    Schedule(definition.Id, due);
                     continue;
                 }
 
                 Spawn(definition);
+            }
+
+            foreach (string id in new List<string>(_pending.Keys))
+            {
+                if (!wanted.Contains(id))
+                {
+                    _pending.Remove(id);
+                    dirty = true;
+                }
+            }
+
+            if (dirty)
+            {
+                WritePending();
             }
         }
 
@@ -119,9 +190,22 @@ namespace Server.Crucible.Frameworks.Prototyping
                 string id = attachment.DefinitionId;
 
                 if (string.IsNullOrEmpty(id) ||
-                    !wanted.Contains(id) ||
-                    found.ContainsKey(id))
+                    !wanted.Contains(id))
                 {
+                    continue;
+                }
+
+                if (found.TryGetValue(id, out Mobile first))
+                {
+                    if (!ReferenceEquals(first, mobile))
+                    {
+                        Console.WriteLine(
+                            $"[Definition] Unique '{id}': removed duplicate " +
+                            $"instance at {mobile.Location} on {mobile.Map?.Name}.");
+
+                        mobile.Delete();
+                    }
+
                     continue;
                 }
 
@@ -132,6 +216,23 @@ namespace Server.Crucible.Frameworks.Prototyping
         }
 
         private static void OnMobileDeath(Mobile m, Container corpse)
+        {
+            Replace(m);
+        }
+
+        //
+        // Deleting a unique outside a kill (a GM delete, a cleanup tool or a
+        // spawner) also leaves the world without it. A death deletes a
+        // non-player mobile before MobileDeath is raised, so whichever
+        // handler reaches Replace first removes the live entry and the other
+        // one does nothing.
+        //
+        private static void OnMobileDeleted(Mobile m)
+        {
+            Replace(m);
+        }
+
+        private static void Replace(Mobile m)
         {
             if (m == null || _live.Count == 0)
             {
@@ -168,27 +269,223 @@ namespace Server.Crucible.Frameworks.Prototyping
                 return;
             }
 
-            if (definition.DelaySeconds <= 0)
+            int delay = Math.Max(0, definition.DelaySeconds);
+
+            //
+            // A zero delay still waits for the next timer tick. The delete
+            // handler runs inside Mobile.Delete, before a death chain has
+            // finished its own event.
+            //
+            Schedule(dead, DateTime.UtcNow.AddSeconds(delay));
+        }
+
+        private static void Schedule(string id, DateTime dueUtc)
+        {
+            _pending[id] = dueUtc;
+
+            TimeSpan wait = dueUtc - DateTime.UtcNow;
+
+            if (wait < TimeSpan.Zero)
             {
-                Spawn(definition);
+                wait = TimeSpan.Zero;
             }
-            else
-            {
-                Timer.DelayCall(
-                    TimeSpan.FromSeconds(definition.DelaySeconds),
-                    SpawnLater,
-                    dead);
-            }
+
+            Timer.DelayCall(wait, SpawnLater, id);
         }
 
         private static void SpawnLater(string id)
         {
+            _pending.Remove(id);
+
             UniqueDefinition definition = Read(id);
 
             if (definition != null)
             {
                 Spawn(definition);
             }
+        }
+
+        private static void ReadPending()
+        {
+            foreach (KeyValuePair<string, DateTime> pair in LoadPendingFile(PendingPath))
+            {
+                _pending[pair.Key] = pair.Value;
+            }
+        }
+
+        private static void WritePending()
+        {
+            try
+            {
+                SavePendingFile(PendingPath, _pending);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[Definition] could not write unique respawn state: {ex.Message}");
+            }
+        }
+
+        //
+        // The pending table as a small JSON file. A missing or unreadable
+        // file is an empty table: an old world without the file simply
+        // behaves as before and replaces a missing unique at load.
+        //
+        internal static Dictionary<string, DateTime> LoadPendingFile(string path)
+        {
+            var result = new Dictionary<string, DateTime>(
+                StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return result;
+                }
+
+                PendingFile file = JsonSerializer.Deserialize<PendingFile>(
+                    File.ReadAllText(path));
+
+                if (file == null || file.Pending == null)
+                {
+                    return result;
+                }
+
+                foreach (PendingEntry entry in file.Pending)
+                {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.Id))
+                    {
+                        continue;
+                    }
+
+                    if (!DateTime.TryParse(
+                            entry.DueUtc,
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AdjustToUniversal |
+                            DateTimeStyles.AssumeUniversal,
+                            out DateTime due))
+                    {
+                        continue;
+                    }
+
+                    result[entry.Id.Trim()] = due;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    $"[Definition] could not read unique respawn state: {ex.Message}");
+                result.Clear();
+            }
+
+            return result;
+        }
+
+        internal static void SavePendingFile(
+            string path,
+            IDictionary<string, DateTime> pending)
+        {
+            var file = new PendingFile
+            {
+                Version = 1,
+                Pending = new List<PendingEntry>()
+            };
+
+            if (pending != null)
+            {
+                foreach (KeyValuePair<string, DateTime> pair in pending)
+                {
+                    file.Pending.Add(
+                        new PendingEntry
+                        {
+                            Id = pair.Key,
+                            DueUtc = pair.Value.ToUniversalTime().ToString(
+                                "o",
+                                CultureInfo.InvariantCulture)
+                        });
+                }
+            }
+
+            string directory = Path.GetDirectoryName(path);
+
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            string temporary = path + ".tmp";
+
+            File.WriteAllText(
+                temporary,
+                JsonSerializer.Serialize(
+                    file,
+                    new JsonSerializerOptions { WriteIndented = true }));
+
+            File.Move(temporary, path, true);
+        }
+
+        //
+        // True when the definition still opts in to the singleton rule.
+        // Turning the flag off makes every spawn path ordinary again.
+        //
+        public static bool IsUnique(string id)
+        {
+            return Read(id) != null;
+        }
+
+        //
+        // The instance already standing in the world for a unique definition,
+        // or null. The live table is enough after world load, but a hand-made
+        // copy from before this guard existed is found through the world's
+        // mobiles as well, so it still blocks a second manual spawn.
+        //
+        public static bool TryGetExisting(string id, out Mobile existing)
+        {
+            existing = null;
+
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return false;
+            }
+
+            string wanted = id.Trim().ToLowerInvariant();
+
+            if (_live.TryGetValue(wanted, out Mobile live) &&
+                live != null &&
+                !live.Deleted)
+            {
+                existing = live;
+                return true;
+            }
+
+            if (World.Mobiles == null)
+            {
+                return false;
+            }
+
+            foreach (Mobile mobile in World.Mobiles.Values)
+            {
+                if (mobile == null ||
+                    mobile.Deleted ||
+                    !XmlAttach.HasAttachments(mobile))
+                {
+                    continue;
+                }
+
+                if (XmlAttach.FindAttachment(
+                        mobile,
+                        typeof(PrototypeAttachment)) is PrototypeAttachment attachment &&
+                    string.Equals(
+                        attachment.DefinitionId,
+                        wanted,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    existing = mobile;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static List<UniqueDefinition> LoadDefinitions()
@@ -268,7 +565,8 @@ namespace Server.Crucible.Frameworks.Prototyping
                 null,
                 map,
                 location,
-                false);
+                false,
+                true);
 
             if (!result.Ok)
             {
@@ -428,6 +726,20 @@ namespace Server.Crucible.Frameworks.Prototyping
             public string Maps { get; set; }
 
             public int DelaySeconds { get; set; }
+        }
+
+        private sealed class PendingFile
+        {
+            public int Version { get; set; }
+
+            public List<PendingEntry> Pending { get; set; }
+        }
+
+        private sealed class PendingEntry
+        {
+            public string Id { get; set; }
+
+            public string DueUtc { get; set; }
         }
     }
 }

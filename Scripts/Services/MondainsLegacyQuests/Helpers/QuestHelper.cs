@@ -666,6 +666,21 @@ namespace Server.Engines.Quests
             {
                 BaseObjective objective = quest.Objectives[i];
 
+                //
+                // A document obtain counts ordinary backpack items, not only
+                // flagged quest items. When it consumes, take its own items
+                // now; when it does not, leave them alone.
+                //
+                if (objective is Server.Crucible.Frameworks.Quests.ObtainTypeObjective prototypeObtain)
+                {
+                    if (prototypeObtain.Consume)
+                    {
+                        prototypeObtain.ConsumeItems(quest.Owner);
+                    }
+
+                    continue;
+                }
+
                 DeleteItems(quest.Owner, objective.Type(), objective.MaxProgress, true);
                 RemoveStatus(quest.Owner, objective.Type());
             }
@@ -676,6 +691,13 @@ namespace Server.Engines.Quests
             if (quest == null)
                 return false;
 
+            if (!Server.Crucible.Frameworks.Quests.ObtainTypeObjective.CanConsumeAll(
+                    quest,
+                    quest.Owner))
+            {
+                return false;
+            }
+
             bool complete = false;
 
             for (int i = 0; i < quest.Objectives.Count && !complete; i++)
@@ -683,6 +705,11 @@ namespace Server.Engines.Quests
                 if (quest.Objectives[i] is ObtainObjective)
                 {
                     ObtainObjective obtain = (ObtainObjective)quest.Objectives[i];
+
+                    if (obtain is Server.Crucible.Frameworks.Quests.ObtainTypeObjective)
+                    {
+                        continue;
+                    }
 
                     if (CountQuestItems(quest.Owner, obtain.Obtain) >= obtain.MaxProgress)
                     {

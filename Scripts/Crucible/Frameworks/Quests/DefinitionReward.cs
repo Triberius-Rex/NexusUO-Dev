@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 
 using Server.Crucible.Frameworks.Prototyping;
@@ -26,20 +29,30 @@ namespace Server.Crucible.Frameworks.Quests
         public const string KeyPrefix = "definition:";
 
         private readonly string m_DefinitionId;
+        private readonly int m_Hue;
+        private readonly string m_ItemName;
 
         public DefinitionReward(
             string definitionId,
             int amount,
-            object name)
+            object name,
+            int hue = 0,
+            string itemName = "")
             : base(null, Math.Max(1, amount), name)
         {
             m_DefinitionId = (definitionId ?? string.Empty).Trim();
+            m_Hue = hue;
+            m_ItemName = (itemName ?? string.Empty).Trim();
         }
 
         public string DefinitionId
         {
             get { return m_DefinitionId; }
         }
+
+        public int ItemHue => m_Hue;
+
+        public string ItemName => m_ItemName;
 
         //
         // No compiled type backs a definition, so the stock Type check would
@@ -84,6 +97,7 @@ namespace Server.Crucible.Frameworks.Quests
 
             if (entity is Item item)
             {
+                DocumentReward.Decorate(item, m_Hue, m_ItemName);
                 return item;
             }
 

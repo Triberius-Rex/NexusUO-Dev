@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -104,7 +105,38 @@ namespace Server
 		private static readonly Dictionary<string, Entry> _Entries =
 			new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
+		//
+		// Every key any Config.Get call has asked for since this process started.
+		// The audit command compares it with the entries loaded from Config/*.cfg
+		// to find a key with no reader, or with its reader not reached yet.
+		//
+		private static readonly ConcurrentDictionary<string, byte> _ReadKeys =
+			new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+
 		public static IEnumerable<Entry> Entries => _Entries.Values;
+
+		//
+		// Entries that hold a real value (not an @ default) and that no code has
+		// read since start. A lazily initialised system shows here until its
+		// type loads, so the report says so rather than calling the key unused.
+		//
+		public static List<Entry> UnreadEntries()
+		{
+			return UnreadFrom(_Entries.Values, _ReadKeys.Keys);
+		}
+
+		public static List<Entry> UnreadFrom(IEnumerable<Entry> entries, IEnumerable<string> readKeys)
+		{
+			var read = new HashSet<string>(
+				readKeys ?? Enumerable.Empty<string>(),
+				StringComparer.OrdinalIgnoreCase);
+
+			return entries
+				.Where(e => e != null && !e.UseDefault && !read.Contains(e.Scope + "." + e.Key))
+				.OrderBy(e => e.File, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(e => e.FileIndex)
+				.ToList();
+		}
 
 		public static void Load()
 		{
@@ -479,6 +511,11 @@ namespace Server
 			if (!_Initialized)
 			{
 				Load();
+			}
+
+			if (!String.IsNullOrEmpty(key))
+			{
+				_ReadKeys.TryAdd(key, 0);
 			}
 
 

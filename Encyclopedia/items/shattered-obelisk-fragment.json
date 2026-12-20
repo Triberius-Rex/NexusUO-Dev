@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "shattered-obelisk-fragment",
+  "name": "Shattered Obelisk Fragment",
+  "kind": "item",
+  "baseType": "Bone",
+  "overrides": {
+    "Name": "Shattered Obelisk Fragment",
+    "Hue": "1150",
+    "Weight": "1",
+    "Stackable": "true"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

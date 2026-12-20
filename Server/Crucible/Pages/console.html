@@ -218,6 +218,10 @@
             Config
         </a>
 
+        <a href="/accounts">
+            Accounts
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -362,6 +366,7 @@
         let history = [];
         let position = 0;
         let busy = false;
+        let destructive = new Set();
 
         function esc(value) {
             return String(value === undefined || value === null ? "" : value)
@@ -409,19 +414,40 @@
             }
         }
 
+        function keyOf(line) {
+            const text = String(line || "").trim().replace(/^\[/, "").trim();
+            const words = text.split(/\s+/);
+
+            return words.length >= 2
+                ? (words[0] + " " + words[1]).toLowerCase()
+                : "";
+        }
+
         function run(typed) {
             if (busy || !typed) {
+                return;
+            }
+
+            const needsConfirm = destructive.has(keyOf(typed));
+
+            if (needsConfirm && !window.confirm(
+                "This line changes the running shard. Run it?")) {
+                input.value = typed;
                 return;
             }
 
             busy = true;
             status.textContent = "Running...";
 
+            const payload = needsConfirm
+                ? { line: typed, confirm: true }
+                : { line: typed };
+
             fetch("/api/console/run", {
                 method: "POST",
                 credentials: "same-origin",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ line: typed })
+                body: JSON.stringify(payload)
             })
                 .then(function (response) {
                     return response.json();
@@ -478,6 +504,18 @@
                     }
 
                     const commands = data.commands || [];
+
+                    destructive = new Set(
+                        commands
+                            .filter(function (command) {
+                                return command.destructive;
+                            })
+                            .map(function (command) {
+                                return keyOf(command.usage);
+                            })
+                            .filter(function (key) {
+                                return key.length > 0;
+                            }));
 
                     if (!commands.length) {
                         list.innerHTML =

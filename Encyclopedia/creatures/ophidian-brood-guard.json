@@ -1,0 +1,98 @@
+{
+  "id": "ophidian-brood-guard",
+  "name": "Ophidian Brood Guard",
+  "kind": "creature",
+  "baseType": "OphidianWarrior",
+  "overrides": {
+    "Name": "Ophidian Brood Guard",
+    "Title": "Brood of the Ophidian Queen",
+    "Hue": "1266",
+    "Hits": "900",
+    "HitsMaxSeed": "900",
+    "Stam": "200",
+    "StamMaxSeed": "200",
+    "Str": "400",
+    "Dex": "180",
+    "Int": "120",
+    "PhysicalResistanceSeed": "55",
+    "PoisonResistSeed": "85",
+    "EnergyResistSeed": "35",
+    "DamageMin": "18",
+    "DamageMax": "30"
+  },
+  "capabilities": [
+    "PoisonSpit",
+    "ExplosiveGoo",
+    "DoubleStrike",
+    "InfectiousStrike"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Rich",
+        "amount": 1,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 800,
+        "max": 1600
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "ophidian-venom-sac",
+        "chance": 75,
+        "min": 1,
+        "max": 2
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 4
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.statusEffect",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "effect": "poison",
+        "duration": 10,
+        "poison": "deadly",
+        "chance": 30,
+        "cooldown": 20
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    }
+  ]
+}

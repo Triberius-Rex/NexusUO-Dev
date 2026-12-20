@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -33,7 +36,12 @@ namespace NexusUO.Headless.Tools
                     .Select(part => int.Parse(part.Trim()))
                     .ToArray();
 
-                output.WriteLine($"walked {session.Walk(steps)} of {steps.Length} steps to {world.X},{world.Y}");
+                int walked = session.Walk(steps);
+                string stopped = session.LastWalkStoppedStep > 0
+                    ? $" (stopped at step {session.LastWalkStoppedStep}: {session.LastWalkStopReason})"
+                    : "";
+
+                output.WriteLine($"walked {walked} of {steps.Length} steps to {world.X},{world.Y}{stopped}");
             }
 
             if (!string.IsNullOrEmpty(say))

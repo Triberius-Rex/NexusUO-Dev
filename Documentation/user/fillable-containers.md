@@ -77,11 +77,21 @@ Changing `ContentType` empties the container and fills it again at once. In a
 decoration file the same is written as `FillableWoodenChest 0x0E43
 (ContentType=Mage)`.
 
+### Converting the dungeon chests
+
+`[ConvertFillableChests` (Administrator) turns the plain, empty chests, crates
+and barrels that decoration places in dungeons into fillable containers. Each
+one keeps its place and colour and gets a random trade and a loot pack. The
+command leaves alone a chest that a player can pick up, a chest that holds
+something, a chest outside a dungeon, and the bookcases. It prints
+`Converted N dungeon chests to fillable chests, skipped M.`
+
 ## Limits
 
 - Only fillable containers fill. The chests that decoration places in Covetous,
-  Despise, Destard, Hythloth, Shame, Deceit and Wrong are plain chests and stay
-  empty; making them fillable is a change to the decoration data.
+  Despise, Destard, Hythloth, Shame, Deceit and Wrong are plain chests until you
+  run `[ConvertFillableChests`; the decoration files are not changed, so
+  `[Decorate` adds plain chests again.
 - Outside a dungeon, a fillable container still needs a shopkeeper within 60
   tiles or a `ContentType` set by hand.
 - Re-running `[Decorate` over a world that already has these containers adds a

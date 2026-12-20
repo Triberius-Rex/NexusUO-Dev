@@ -186,7 +186,9 @@
         }
 
         .sp-viewport.placing,
-        .sp-viewport.placing.dragging {
+        .sp-viewport.placing.dragging,
+        .sp-viewport.route-mode,
+        .sp-viewport.route-mode.dragging {
             cursor: crosshair;
         }
 
@@ -211,6 +213,15 @@
         .sp-overlay {
             position: absolute;
             inset: 0;
+            pointer-events: none;
+        }
+
+        .sp-route-lines {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
             pointer-events: none;
         }
 
@@ -259,6 +270,68 @@
             background: #ffb199;
             cursor: grabbing;
             box-shadow: 0 0 0 3px rgba(255, 177, 153, .8);
+        }
+
+        .sp-route-pin {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 14px;
+            height: 14px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #14100f;
+            border-radius: 50%;
+            background: var(--route-color, #5ad1ff);
+            color: #14100f;
+            font: 700 9px/1 system-ui, sans-serif;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
+        }
+
+        .sp-route-pin:hover {
+            filter: brightness(1.15);
+        }
+
+        .sp-route-pin.selected,
+        .sp-route-pin.pending {
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, .7);
+        }
+
+        .sp-route-pin.active {
+            box-shadow: 0 0 0 2px #14100f, 0 0 0 4px rgba(255, 255, 255, .75);
+        }
+
+        .sp-route-pin.point-selected {
+            box-shadow: 0 0 0 2px #ffd166, 0 0 0 4px #14100f;
+            transform: translate(-50%, -50%) scale(1.25);
+            z-index: 2;
+        }
+
+        .sp-route-pin.dragging {
+            cursor: grabbing;
+            filter: brightness(1.25);
+        }
+
+        .sp-route-label {
+            font: 700 11px/1 system-ui, sans-serif;
+            paint-order: stroke;
+            stroke: #14100f;
+            stroke-linejoin: round;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .sp-route-panel {
+            display: grid;
+            gap: .6rem;
+            margin-top: .5rem;
+        }
+
+        .sp-route-panel[hidden] {
+            display: none;
         }
 
         .sp-self {
@@ -362,6 +435,10 @@
             background: #ffd166;
         }
 
+        .sp-legend-dot.route {
+            background: #5ad1ff;
+        }
+
         .sp-legend-dot.ring {
             width: 9px;
             height: 9px;
@@ -405,6 +482,26 @@
         .sp-char.online {
             color: #ffd166;
             border-color: rgba(255, 209, 102, .45);
+        }
+
+        .sp-region-list {
+            border-top: 1px solid var(--card-border);
+            max-height: 220px;
+            overflow: auto;
+            padding: .6rem .9rem;
+        }
+
+        .sp-region-list h3 {
+            font-size: .85rem;
+            margin: 0 0 .4rem;
+        }
+
+        .sp-region-row {
+            display: flex;
+            font-size: .8rem;
+            gap: .6rem;
+            justify-content: space-between;
+            padding: .15rem 0;
         }
 
         .sp-hint {
@@ -603,6 +700,10 @@
             Config
         </a>
 
+        <a href="/accounts">
+            Accounts
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -688,6 +789,10 @@
             Add Pin
         </button>
 
+        <button type="button" class="sp-btn sp-btn-secondary" id="routeBtn">
+            Route Pins
+        </button>
+
         <button type="button" class="sp-btn sp-btn-secondary" id="densityBtn">
             Density
         </button>
@@ -727,9 +832,11 @@
 
                 <canvas id="heat" class="sp-heat" hidden></canvas>
                 <canvas id="regions" class="sp-regions" hidden></canvas>
+                <svg id="routeLines" class="sp-route-lines" aria-hidden="true"></svg>
 
                 <div class="sp-overlay" id="rings"></div>
                 <div class="sp-overlay" id="pins"></div>
+                <div class="sp-overlay" id="routePins"></div>
                 <div class="sp-overlay" id="players"></div>
                 <div class="sp-overlay" id="self"></div>
 
@@ -737,6 +844,7 @@
                     <div class="sp-legend-row"><span class="sp-legend-dot node"></span>Spawn node</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot progressive"></span>Progressive node</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot scheduled"></span>Scheduled node</div>
+                    <div class="sp-legend-row"><span class="sp-legend-dot route"></span>Route pin / line</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot ring"></span>Spawn radius</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot self"></span>Your character</div>
                     <div class="sp-legend-row"><span class="sp-legend-dot player"></span>Other players (live)</div>
@@ -745,9 +853,11 @@
             </div>
 
             <div class="sp-hint">
-                <span>Drag to pan, wheel or pinch to zoom, drag a pin to move it, double-click or double-tap a pin to edit</span>
+                <span>Drag to pan, wheel or pinch to zoom, drag a pin to move it, double-click or double-tap a pin to edit; Route Pins drops numbered route pins</span>
                 <span id="cursorCoords"></span>
             </div>
+
+            <div class="sp-region-list" id="regionList" hidden></div>
 
         </section>
 
@@ -757,8 +867,44 @@
                 <h2>No node selected</h2>
                 <p>
                     Double-click a pin on the map to load that spawn node
-                    into the editor.
+                    into the editor. Use Route Pins to author a route, or click
+                    a route pin to select its route.
                 </p>
+            </div>
+
+            <div id="routePanel" class="sp-route-panel" hidden>
+                <h2>Route</h2>
+                <p id="routeHint">
+                    Click the map to add numbered pins. Drag a pin to move it.
+                    Click a pin to select it, then press Delete Pin to remove it.
+                    Double-click an existing route pin to continue that route.
+                </p>
+                <label class="sp-field">
+                    Route ID
+                    <input type="text" id="routeIdInput" maxlength="64"
+                           autocomplete="off" placeholder="route-id" />
+                </label>
+                <div class="sp-id" id="routeMeta"></div>
+                <div class="sp-actions">
+                    <button type="button" class="sp-btn" id="routeNewBtn">
+                        New Route
+                    </button>
+                    <button type="button" class="sp-btn sp-btn-danger" id="routeDeletePinBtn">
+                        Delete Pin
+                    </button>
+                    <button type="button" class="sp-btn" id="routeUndoDeleteBtn"
+                            disabled title="No deleted pin to restore.">
+                        Undo Delete Pin
+                    </button>
+                </div>
+                <div class="sp-actions" style="margin-top:.5rem">
+                    <button type="button" class="sp-btn" id="routeSaveIdBtn">
+                        Save Route
+                    </button>
+                    <button type="button" class="sp-btn sp-btn-danger" id="routeDeleteBtn">
+                        Delete Route
+                    </button>
+                </div>
             </div>
 
             <form id="nodeForm" class="sp-form" hidden>
@@ -803,6 +949,34 @@
                     <label class="sp-field">
                         Home Range
                         <input type="number" id="fHomeRange" min="0" step="1" />
+                    </label>
+
+                    <label class="sp-field"
+                           title="Named route from the route editor on this map. Leave empty for normal wandering or an inline invasion route.">
+                        Route ID
+                        <input type="text" id="fRouteId" list="routeList"
+                               autocomplete="off" placeholder="none" />
+                    </label>
+
+                    <label class="sp-field"
+                           title="Optional event document to start once when a routed force reaches its destination. Leave empty for no arrival hook.">
+                        Arrival Event
+                        <input type="text" id="fArrivalEvent"
+                               autocomplete="off" placeholder="none" />
+                    </label>
+
+                    <label class="sp-field"
+                           title="Optional event document to start once when a routed force abandons a waypoint, makes no route progress, or misses its failure timeout. Leave empty for no failure hook.">
+                        Failure Event
+                        <input type="text" id="fFailureEvent"
+                               autocomplete="off" placeholder="none" />
+                    </label>
+
+                    <label class="sp-field"
+                           title="Seconds without route progress before the failure event starts. 0 uses the default 300 seconds.">
+                        Failure Timeout (sec)
+                        <input type="number" id="fFailureTimeoutSeconds"
+                               min="0" step="1" placeholder="300" />
                     </label>
 
                     <label class="sp-field">
@@ -966,6 +1140,7 @@
 </main>
 
 <datalist id="templateList"></datalist>
+<datalist id="routeList"></datalist>
 
 <script>
 (function () {
@@ -988,13 +1163,21 @@
         heatCache: null,
         character: null,
         players: [],
-        gotoMode: false
+        gotoMode: false,
+        routes: [],
+        routeMode: false,
+        activeRouteId: null,
+        pendingRouteId: null,
+        selectedRouteId: null,
+        selectedPointIndex: null,
+        lastDeletedPin: null
     };
 
     var pinDrag = null;
     var panMoved = false;
     var panMovedTimer = null;
     var lastPinTap = { id: null, time: 0 };
+    var routeQueue = Promise.resolve();
     var mapPointers = new Map();
     var pinch = null;
     var pinchUsed = false;
@@ -1015,6 +1198,23 @@
     var entryRows = document.getElementById("entryRows");
     var templateList = document.getElementById("templateList");
     var addPinBtn = document.getElementById("addPinBtn");
+    var routeBtn = document.getElementById("routeBtn");
+    var routePins = document.getElementById("routePins");
+    var routeLines = document.getElementById("routeLines");
+    var routePanel = document.getElementById("routePanel");
+    var routeHint = document.getElementById("routeHint");
+    var routeIdInput = document.getElementById("routeIdInput");
+    var routeMeta = document.getElementById("routeMeta");
+    var routeNewBtn = document.getElementById("routeNewBtn");
+    var routeDeletePinBtn = document.getElementById("routeDeletePinBtn");
+    var routeUndoDeleteBtn = document.getElementById("routeUndoDeleteBtn");
+    var routeSaveIdBtn = document.getElementById("routeSaveIdBtn");
+    var routeDeleteBtn = document.getElementById("routeDeleteBtn");
+    var fRouteId = document.getElementById("fRouteId");
+    var fArrivalEvent = document.getElementById("fArrivalEvent");
+    var fFailureEvent = document.getElementById("fFailureEvent");
+    var fFailureTimeoutSeconds = document.getElementById("fFailureTimeoutSeconds");
+    var routeList = document.getElementById("routeList");
     var copyBtn = document.getElementById("copyBtn");
     var densityBtn = document.getElementById("densityBtn");
     var filterInput = document.getElementById("filterInput");
@@ -1271,6 +1471,7 @@
     var regionsExportBtn = document.getElementById("regionsExportBtn");
     var regionsCanvas = document.getElementById("regions");
     var regionsContext = regionsCanvas.getContext("2d");
+    var regionList = document.getElementById("regionList");
     var selfLayer = document.getElementById("self");
     var playerLayer = document.getElementById("players");
     var gotoBtn = document.getElementById("gotoBtn");
@@ -1334,6 +1535,7 @@
 
         mapSelect.value = name;
         state.selectedId = null;
+        resetRoutesForMap();
         closeEditor();
 
         setStatus("Loading " + name + "...");
@@ -1346,6 +1548,9 @@
             (state.map.width ? "&w=" + state.map.width : "");
 
         return loadNodes(name)
+            .then(function () {
+                return loadRoutes(name);
+            })
             .then(function () {
                 return loadRegions(name);
             })
@@ -1371,6 +1576,75 @@
 
                 renderPins();
                 applyView();
+            });
+    }
+
+    function loadRoutes(mapName) {
+        return request("/api/spawn/routes?all=1&map=" + encodeURIComponent(mapName))
+            .then(function (data) {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                state.lastDeletedPin = null;
+                state.routes = (data.routes || []).map(function (route) {
+                    return {
+                        id: route.id,
+                        map: route.map,
+                        maps: route.maps || [route.map],
+                        points: (route.points || []).map(function (point) {
+                            return {
+                                x: point.x,
+                                y: point.y,
+                                z: point.z,
+                                map: point.map || route.map
+                            };
+                        }),
+                        rev: 0,
+                        persisted: true
+                    };
+                });
+
+                if (state.selectedRouteId && !routeById(state.selectedRouteId)) {
+                    state.selectedRouteId = null;
+                }
+
+                if (state.selectedPointIndex !== null) {
+                    var selectedRoute = routeById(state.selectedRouteId);
+
+                    if (!selectedRoute ||
+                        state.selectedPointIndex < 0 ||
+                        state.selectedPointIndex >= selectedRoute.points.length) {
+                        state.selectedPointIndex = null;
+                    }
+                }
+
+                if (state.activeRouteId && !routeById(state.activeRouteId)) {
+                    state.activeRouteId = null;
+                }
+
+                if (state.pendingRouteId && !routeById(state.pendingRouteId)) {
+                    state.pendingRouteId = null;
+                }
+
+                if (!state.selectedRouteId) {
+                    routePanel.hidden = true;
+                } else {
+                    routePanel.hidden = false;
+                    nodeForm.hidden = true;
+                    editorEmpty.hidden = true;
+                }
+
+                renderRoutes();
+
+                if (state.selectedRouteId) {
+                    updateRouteMeta();
+                }
+            })
+            .catch(function (error) {
+                state.routes = [];
+                renderRoutes();
+                setStatus("Routes unavailable: " + error.message, true);
             });
     }
 
@@ -1602,6 +1876,699 @@
             marker.style.left = (offsetX + Number(marker.dataset.x) * scale) + "px";
             marker.style.top = (offsetY + Number(marker.dataset.y) * scale) + "px";
         });
+
+        Array.prototype.forEach.call(routePins.children, function (pin) {
+            pin.style.left = (offsetX + Number(pin.dataset.x) * scale) + "px";
+            pin.style.top = (offsetY + Number(pin.dataset.y) * scale) + "px";
+        });
+
+        drawRouteLines();
+    }
+
+    var ROUTE_COLORS = [
+        "#5ad1ff", "#ff8c42", "#b58cff", "#4be3a1",
+        "#ff6b9d", "#ffd166", "#6fb7ff", "#ff9f68"
+    ];
+
+    function routeColor(id) {
+        var hash = 0;
+        var text = String(id || "");
+
+        for (var i = 0; i < text.length; i++) {
+            hash = ((hash * 31) + text.charCodeAt(i)) >>> 0;
+        }
+
+        return ROUTE_COLORS[hash % ROUTE_COLORS.length];
+    }
+
+    function routeById(id) {
+        if (!id) {
+            return null;
+        }
+
+        var key = String(id).toLowerCase();
+
+        for (var i = 0; i < state.routes.length; i++) {
+            if (String(state.routes[i].id).toLowerCase() === key) {
+                return state.routes[i];
+            }
+        }
+
+        return null;
+    }
+
+    function routePointMap(route, point) {
+        return point.map || route.map;
+    }
+
+    function routePointsOnCurrentMap(route) {
+        var current = state.map ? state.map.name : null;
+        var result = [];
+
+        (route.points || []).forEach(function (point, index) {
+            if (current && routePointMap(route, point) === current) {
+                result.push({ point: point, index: index });
+            }
+        });
+
+        return result;
+    }
+
+    function updateRouteList() {
+        routeList.innerHTML = "";
+        var current = state.map ? state.map.name : null;
+
+        state.routes.forEach(function (route) {
+            if (!current || route.map !== current) {
+                return;
+            }
+
+            var option = document.createElement("option");
+            option.value = route.id;
+            option.label = route.points.length + " point(s)";
+            routeList.appendChild(option);
+        });
+    }
+
+    function updateRouteUndo() {
+        routeUndoDeleteBtn.disabled = !state.lastDeletedPin;
+        routeUndoDeleteBtn.title = state.lastDeletedPin
+            ? "Restore pin " + (state.lastDeletedPin.index + 1) +
+                " to route '" + state.lastDeletedPin.routeId + "'."
+            : "No deleted pin to restore.";
+    }
+
+    function updateRouteMeta() {
+        var route = routeById(state.selectedRouteId);
+
+        if (!route) {
+            return;
+        }
+
+        var selectedPin = state.selectedPointIndex !== null &&
+            route.points[state.selectedPointIndex]
+            ? state.selectedPointIndex + 1
+            : 0;
+        var maps = route.maps && route.maps.length
+            ? route.maps.join(", ")
+            : route.map;
+
+        routeMeta.textContent = route.map + " start - " + route.points.length +
+            " point(s) - " + maps +
+            (selectedPin ? " - pin " + selectedPin + " selected" : "");
+
+        if (state.activeRouteId === route.id) {
+            routeHint.textContent =
+                "Click the map to add the next numbered pin on " +
+                (state.map ? state.map.name : "this map") + ". Switch map to add pins " +
+                "on another facet. Drag a pin to move it. Click a pin to select it, " +
+                "then press Delete Pin to remove it. Press New Route to start another route.";
+        } else if (state.pendingRouteId === route.id) {
+            routeHint.textContent =
+                "Route selected. Click Route Pins to continue this route on " +
+                (state.map ? state.map.name : "this map") +
+                ". Click a pin to select it, then press Delete Pin to remove it.";
+        } else {
+            routeHint.textContent =
+                "Drag a pin to move it. Click a pin to select it, then press Delete Pin " +
+                "to remove it. Double-click a pin to continue this route; press New Route " +
+                "to start another route.";
+        }
+    }
+
+    function showRoutePanel(routeId) {
+        var route = routeById(routeId);
+
+        if (!route) {
+            hideRoutePanel();
+            return;
+        }
+
+        state.selectedRouteId = route.id;
+        state.editingId = null;
+        routeIdInput.value = route.id;
+        routePanel.hidden = false;
+        nodeForm.hidden = true;
+        editorEmpty.hidden = true;
+        updateRouteMeta();
+    }
+
+    function hideRoutePanel() {
+        routePanel.hidden = true;
+
+        if (!state.editingId && nodeForm.hidden) {
+            editorEmpty.hidden = false;
+        }
+    }
+
+    function drawRouteLines() {
+        while (routeLines.firstChild) {
+            routeLines.removeChild(routeLines.firstChild);
+        }
+
+        if (!state.map) {
+            return;
+        }
+
+        var width = viewport.clientWidth;
+        var height = viewport.clientHeight;
+
+        routeLines.setAttribute("width", Math.max(1, width));
+        routeLines.setAttribute("height", Math.max(1, height));
+        routeLines.setAttribute("viewBox",
+            "0 0 " + Math.max(1, width) + " " + Math.max(1, height));
+
+        var scale = state.view.scale;
+        var offsetX = state.view.x;
+        var offsetY = state.view.y;
+        var ns = "http://www.w3.org/2000/svg";
+
+        state.routes.forEach(function (route) {
+            var points = route.points || [];
+            var color = routeColor(route.id);
+            var coords = [];
+
+            function flushSegment() {
+                if (coords.length >= 2) {
+                    var polyline = document.createElementNS(ns, "polyline");
+                    polyline.setAttribute("points", coords.join(" "));
+                    polyline.setAttribute("fill", "none");
+                    polyline.setAttribute("stroke", color);
+                    polyline.setAttribute("stroke-width",
+                        route.id === state.activeRouteId ? "3" : "2");
+                    polyline.setAttribute("stroke-linejoin", "round");
+                    polyline.setAttribute("stroke-linecap", "round");
+                    polyline.setAttribute("opacity", "0.9");
+                    routeLines.appendChild(polyline);
+                }
+
+                coords = [];
+            }
+
+            points.forEach(function (point) {
+                if (routePointMap(route, point) !== state.map.name) {
+                    flushSegment();
+                    return;
+                }
+
+                coords.push((offsetX + point.x * scale) + "," +
+                    (offsetY + point.y * scale));
+            });
+
+            flushSegment();
+        });
+
+        state.routes.forEach(function (route) {
+            var visible = routePointsOnCurrentMap(route);
+
+            if (visible.length === 0) {
+                return;
+            }
+
+            var first = visible[0].point;
+            var label = document.createElementNS(ns, "text");
+
+            label.setAttribute("class", "sp-route-label");
+            label.setAttribute("x",
+                (offsetX + first.x * scale + 12).toFixed(1));
+            label.setAttribute("y",
+                (offsetY + first.y * scale - 10).toFixed(1));
+            label.setAttribute("fill", routeColor(route.id));
+            label.setAttribute("stroke-width",
+                route.id === state.selectedRouteId ? "4" : "3");
+            label.textContent = route.id;
+            routeLines.appendChild(label);
+        });
+    }
+
+    function renderRoutes() {
+        routePins.innerHTML = "";
+        updateRouteList();
+        updateRouteUndo();
+
+        if (!state.map) {
+            drawRouteLines();
+            return;
+        }
+
+        state.routes.forEach(function (route) {
+            var color = routeColor(route.id);
+
+            routePointsOnCurrentMap(route).forEach(function (entry) {
+                var point = entry.point;
+                var index = entry.index;
+                var pin = document.createElement("button");
+                pin.type = "button";
+                pin.className = "sp-route-pin" +
+                    (route.id === state.selectedRouteId ? " selected" : "") +
+                    (route.id === state.selectedRouteId &&
+                        index === state.selectedPointIndex ? " point-selected" : "") +
+                    (route.id === state.activeRouteId ? " active" : "") +
+                    (route.id === state.pendingRouteId ? " pending" : "");
+                pin.style.setProperty("--route-color", color);
+                pin.dataset.x = point.x;
+                pin.dataset.y = point.y;
+                pin.textContent = String(index + 1);
+                pin.title = "Route " + route.id + " pin " + (index + 1) +
+                    " on " + routePointMap(route, point) +
+                    " (" + point.x + ", " + point.y + ") - click to select, " +
+                    "drag to move, double-click to continue this route";
+
+                pin.addEventListener("pointerdown", function (event) {
+                    if (event.pointerType === "mouse" && event.button !== 0) {
+                        return;
+                    }
+
+                    event.stopPropagation();
+                    event.preventDefault();
+
+                    pinDrag = {
+                        kind: "route",
+                        key: "route:" + route.id + ":" + index,
+                        routeId: route.id,
+                        route: route,
+                        pointIndex: index,
+                        point: point,
+                        originalX: point.x,
+                        originalY: point.y,
+                        originalZ: point.z,
+                        pin: pin,
+                        ring: null,
+                        pointerId: event.pointerId,
+                        startX: event.clientX,
+                        startY: event.clientY,
+                        x: point.x,
+                        y: point.y,
+                        moved: false
+                    };
+                });
+
+                pin.addEventListener("click", function (event) {
+                    if (event.detail !== 0) {
+                        return;
+                    }
+
+                    event.stopPropagation();
+                    selectRoute(route.id, index);
+                });
+
+                routePins.appendChild(pin);
+            });
+        });
+
+        layoutPins();
+    }
+
+    function selectRoute(routeId, pointIndex) {
+        var route = routeById(routeId);
+
+        if (!route) {
+            return;
+        }
+
+        if (state.routeMode) {
+            state.activeRouteId = route.id;
+            state.pendingRouteId = null;
+        }
+
+        state.selectedPointIndex = pointIndex;
+        showRoutePanel(route.id);
+        renderRoutes();
+        setStatus("Route '" + route.id + "' pin " + (pointIndex + 1) +
+            " selected. Press Delete Pin to remove it.");
+    }
+
+    function resetRoutesForMap() {
+        state.routes = [];
+        state.lastDeletedPin = null;
+        state.selectedPointIndex = null;
+        routeBtn.classList.toggle("active", state.routeMode);
+        viewport.classList.toggle("route-mode", state.routeMode);
+        routePanel.hidden = true;
+        routePins.innerHTML = "";
+        routeLines.innerHTML = "";
+        updateRouteList();
+    }
+
+    function stopRouteMode(clearPending) {
+        var active = state.activeRouteId ? routeById(state.activeRouteId) : null;
+
+        if (active && active.points.length === 0 && !active.persisted) {
+            state.routes = state.routes.filter(function (route) {
+                return route !== active;
+            });
+
+            if (state.selectedRouteId &&
+                state.selectedRouteId.toLowerCase() === active.id.toLowerCase()) {
+                state.selectedRouteId = null;
+                hideRoutePanel();
+            }
+        }
+
+        state.routeMode = false;
+        state.activeRouteId = null;
+        state.selectedPointIndex = null;
+
+        if (clearPending) {
+            state.pendingRouteId = null;
+        }
+
+        routeBtn.classList.remove("active");
+        viewport.classList.remove("route-mode");
+        renderRoutes();
+    }
+
+    function uniqueRouteId() {
+        var base = "route-" + String(state.map ? state.map.name : "map")
+            .toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-";
+        var n = 1;
+
+        while (routeById(base + n)) {
+            n++;
+        }
+
+        return base + n;
+    }
+
+    function startNewRoute() {
+        var route = {
+            id: uniqueRouteId(),
+            map: state.map.name,
+            points: [],
+            rev: 0,
+            persisted: false
+        };
+
+        state.routes.push(route);
+        state.activeRouteId = route.id;
+        state.selectedRouteId = route.id;
+        state.selectedPointIndex = null;
+        showRoutePanel(route.id);
+        renderRoutes();
+        return route;
+    }
+
+    function enterRouteMode() {
+        state.pendingRouteId = null;
+        state.selectedPointIndex = null;
+        state.routeMode = true;
+        state.placing = false;
+        addPinBtn.classList.remove("active");
+        viewport.classList.remove("placing");
+
+        if (state.gotoMode) {
+            state.gotoMode = false;
+            gotoBtn.classList.remove("active");
+            viewport.classList.remove("goto");
+        }
+
+        routeBtn.classList.add("active");
+        viewport.classList.add("route-mode");
+    }
+
+    function beginNewRoute() {
+        stopCopy();
+
+        if (state.routeMode) {
+            stopRouteMode(true);
+        }
+
+        enterRouteMode();
+
+        var route = startNewRoute();
+        setStatus("New route '" + route.id +
+            "'. Click the map to drop pin 1.");
+    }
+
+    function continueRoute(routeId) {
+        var route = routeById(routeId);
+
+        if (!route) {
+            return;
+        }
+
+        state.selectedRouteId = route.id;
+        state.selectedPointIndex = null;
+
+        if (state.routeMode) {
+            state.activeRouteId = route.id;
+            state.pendingRouteId = null;
+            showRoutePanel(route.id);
+            renderRoutes();
+            setStatus("Continuing route '" + route.id + "' at pin " +
+                (route.points.length + 1) + ". Click the map to add the next pin.");
+        } else {
+            state.pendingRouteId = route.id;
+            showRoutePanel(route.id);
+            renderRoutes();
+            setStatus("Route '" + route.id +
+                "' selected. Click Route Pins to continue it.");
+        }
+    }
+
+    function enqueueRouteSave(route, previousId, newId, onSuccess, onError) {
+        var requestId = newId || route.id;
+        var snapshot = {
+            id: requestId,
+            previousId: previousId || "",
+            map: route.map,
+            points: route.points.map(function (point) {
+                return {
+                    x: point.x,
+                    y: point.y,
+                    z: point.z || 0,
+                    map: routePointMap(route, point)
+                };
+            })
+        };
+        var rev = route.rev || 0;
+
+        routeQueue = routeQueue.then(function () {
+            return request("/api/spawn/route", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(snapshot)
+            }).then(function (result) {
+                if (result && result.ok === false) {
+                    throw new Error(result.error || "Route save failed.");
+                }
+
+                route.persisted = true;
+
+                if (newId && newId !== route.id) {
+                    var oldId = route.id;
+                    route.id = result.id || newId;
+
+                    if (state.activeRouteId === oldId) {
+                        state.activeRouteId = route.id;
+                    }
+
+                    if (state.pendingRouteId === oldId) {
+                        state.pendingRouteId = route.id;
+                    }
+
+                    if (state.selectedRouteId === oldId) {
+                        state.selectedRouteId = route.id;
+                    }
+
+                    if (state.lastDeletedPin &&
+                        state.lastDeletedPin.routeId.toLowerCase() === oldId.toLowerCase()) {
+                        state.lastDeletedPin.routeId = route.id;
+                    }
+
+                    state.nodes.forEach(function (node) {
+                        if (node.routeId &&
+                            node.routeId.toLowerCase() === oldId.toLowerCase()) {
+                            node.routeId = route.id;
+                        }
+                    });
+
+                    if (state.editingId &&
+                        fRouteId.value.trim().toLowerCase() === oldId.toLowerCase()) {
+                        fRouteId.value = route.id;
+                    }
+
+                    routeIdInput.value = route.id;
+                }
+
+                if (result && result.points && route.rev === rev) {
+                    route.points = result.points.map(function (point) {
+                        return {
+                            x: point.x,
+                            y: point.y,
+                            z: point.z,
+                            map: point.map || route.map
+                        };
+                    });
+                    route.map = result.map || route.map;
+                    route.maps = route.points.reduce(function (maps, point) {
+                        var name = routePointMap(route, point);
+                        if (maps.indexOf(name) === -1) {
+                            maps.push(name);
+                        }
+                        return maps;
+                    }, [route.map]);
+                }
+
+                renderRoutes();
+
+                if (state.selectedRouteId === route.id) {
+                    updateRouteMeta();
+                }
+
+                if (onSuccess) {
+                    onSuccess(result);
+                }
+            }).catch(function (error) {
+                if (onError) {
+                    onError(error);
+                } else {
+                    setStatus(error.message, true);
+                }
+            });
+        });
+
+        return routeQueue;
+    }
+
+    function enqueueRoutePoint(route, action, index, point, mapName, onSuccess, onError) {
+        var rev = route.rev || 0;
+        var snapshot = {
+            id: route.id,
+            map: mapName || route.map,
+            action: action,
+            index: index,
+            point: point ? {
+                x: point.x,
+                y: point.y,
+                z: point.z || 0,
+                map: point.map || mapName || route.map
+            } : null
+        };
+
+        routeQueue = routeQueue.then(function () {
+            return request("/api/spawn/route/point", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(snapshot)
+            }).then(function (result) {
+                if (result && result.ok === false) {
+                    throw new Error(result.error || "Route point save failed.");
+                }
+
+                route.persisted = true;
+
+                if (result && result.points && route.rev === rev) {
+                    route.points = result.points.map(function (pointValue) {
+                        return {
+                            x: pointValue.x,
+                            y: pointValue.y,
+                            z: pointValue.z,
+                            map: pointValue.map || route.map
+                        };
+                    });
+                    route.map = result.map || route.map;
+                    route.maps = route.points.reduce(function (maps, point) {
+                        var name = routePointMap(route, point);
+                        if (maps.indexOf(name) === -1) {
+                            maps.push(name);
+                        }
+                        return maps;
+                    }, [route.map]);
+                }
+
+                renderRoutes();
+
+                if (state.selectedRouteId === route.id) {
+                    updateRouteMeta();
+                }
+
+                if (onSuccess) {
+                    onSuccess(result);
+                }
+            }).catch(function (error) {
+                if (onError) {
+                    onError(error);
+                } else {
+                    setStatus(error.message, true);
+                }
+            });
+        });
+
+        return routeQueue;
+    }
+
+    function dropRoutePin(x, y) {
+        if (!state.map) {
+            return;
+        }
+
+        var route = routeById(state.activeRouteId);
+
+        if (!route) {
+            route = startNewRoute();
+        }
+
+        var dropMap = state.map.name;
+
+        route.points.push({ x: x, y: y, z: 0, map: dropMap });
+        route.maps = route.maps || [route.map];
+
+        if (route.maps.indexOf(dropMap) === -1) {
+            route.maps.push(dropMap);
+        }
+
+        route.rev = (route.rev || 0) + 1;
+        state.selectedRouteId = route.id;
+        state.selectedPointIndex = null;
+        showRoutePanel(route.id);
+        renderRoutes();
+        setStatus("Route '" + route.id + "': pin " + route.points.length +
+            " at " + x + ", " + y + ".");
+
+        var addedPoint = route.points[route.points.length - 1];
+
+        enqueueRoutePoint(route, "append", route.points.length - 1, addedPoint, dropMap, function (result) {
+            setStatus(result.message || "Route saved.");
+        }, function (error) {
+            setStatus(error.message, true);
+            return loadRoutes(state.map.name);
+        });
+    }
+
+    function removeLocalRoute(id) {
+        var key = String(id || "").toLowerCase();
+
+        if (state.lastDeletedPin &&
+            state.lastDeletedPin.routeId.toLowerCase() === key) {
+            state.lastDeletedPin = null;
+        }
+
+        state.routes = state.routes.filter(function (route) {
+            return route.id.toLowerCase() !== key;
+        });
+
+        if (state.activeRouteId && state.activeRouteId.toLowerCase() === key) {
+            state.activeRouteId = null;
+        }
+
+        if (state.pendingRouteId && state.pendingRouteId.toLowerCase() === key) {
+            state.pendingRouteId = null;
+        }
+
+        if (state.selectedRouteId && state.selectedRouteId.toLowerCase() === key) {
+            state.selectedRouteId = null;
+            state.selectedPointIndex = null;
+        }
+
+        routePanel.hidden = true;
+
+        if (!state.editingId) {
+            nodeForm.hidden = true;
+            editorEmpty.hidden = false;
+        }
+
+        renderRoutes();
     }
 
     function renderPins() {
@@ -1711,6 +2678,13 @@
                 fMaxDelay.value = node.maxDelaySeconds;
                 fProgressive.checked = !!node.progressive;
                 fTotalCap.value = node.totalCap || 0;
+                fRouteId.value = node.routeId || "";
+                fArrivalEvent.value = node.arrivalEvent || "";
+                fFailureEvent.value = node.failureEvent || "";
+                fFailureTimeoutSeconds.value =
+                    node.failureTimeoutSeconds > 0
+                        ? node.failureTimeoutSeconds
+                        : "";
 
                 fScheduled.checked = !!node.scheduled;
                 fScheduleStart.value = toLocalInput(node.scheduleStart);
@@ -1736,9 +2710,13 @@
                 (node.entries || []).forEach(addEntryRow);
 
                 editorEmpty.hidden = true;
+                routePanel.hidden = true;
+                state.selectedRouteId = null;
+                state.selectedPointIndex = null;
                 nodeForm.hidden = false;
 
                 renderPins();
+                renderRoutes();
                 setStatus("Editing " + node.id + ".");
             })
             .catch(function (error) {
@@ -1748,7 +2726,10 @@
 
     function closeEditor() {
         state.editingId = null;
+        state.selectedRouteId = null;
+        state.selectedPointIndex = null;
         nodeForm.hidden = true;
+        routePanel.hidden = true;
         editorEmpty.hidden = false;
 
         stopCopy();
@@ -1886,6 +2867,12 @@
             maxDelaySeconds: Number(fMaxDelay.value) || 0,
             progressive: fProgressive.checked,
             totalCap: Math.max(0, Number(fTotalCap.value) || 0),
+            routeId: fRouteId.value.trim(),
+            arrivalEvent: fArrivalEvent.value.trim(),
+            failureEvent: fFailureEvent.value.trim(),
+            failureTimeoutSeconds: Math.max(
+                0,
+                Number(fFailureTimeoutSeconds.value) || 0),
             scheduled: fScheduled.checked,
             scheduleStart: fScheduled.checked && fScheduleStart.value
                 ? new Date(fScheduleStart.value).toISOString()
@@ -2019,7 +3006,61 @@
             });
     }
 
+    function renderRegionList() {
+        if (!state.showRegions) {
+            regionList.hidden = true;
+            return;
+        }
+
+        regionList.hidden = false;
+        regionList.textContent = "";
+
+        var title = document.createElement("h3");
+        title.textContent = (state.map ? state.map.name : "This map") +
+            " regions (" + (state.regions || []).length + ")";
+        regionList.appendChild(title);
+
+        function addRow(label, value) {
+            var row = document.createElement("div");
+            row.className = "sp-region-row";
+
+            var name = document.createElement("span");
+            name.textContent = label;
+
+            var count = document.createElement("span");
+            count.textContent = value;
+
+            row.appendChild(name);
+            row.appendChild(count);
+            regionList.appendChild(row);
+        }
+
+        if (state.regionError) {
+            addRow("Unavailable", state.regionError);
+            return;
+        }
+
+        var rows = (state.regions || []).slice().sort(function (a, b) {
+            return (b.nodes || 0) - (a.nodes || 0) ||
+                String(a.name).localeCompare(String(b.name));
+        });
+
+        if (!rows.length) {
+            addRow("No region boundaries", "0");
+            return;
+        }
+
+        rows.forEach(function (region) {
+            var nodes = region.nodes || 0;
+            addRow(region.name, nodes + " node" + (nodes === 1 ? "" : "s"));
+        });
+
+        addRow("Outside any region", String(state.regionWilderness || 0));
+    }
+
     function drawRegions() {
+        renderRegionList();
+
         if (!state.showRegions) {
             regionsCanvas.hidden = true;
             return;
@@ -2235,7 +3276,7 @@
     }
 
     viewport.addEventListener("pointerdown", function (event) {
-        if (state.placing) {
+        if (state.placing || state.routeMode) {
             return;
         }
 
@@ -2243,7 +3284,7 @@
             return;
         }
 
-        if (event.target.closest(".sp-pin")) {
+        if (event.target.closest(".sp-pin, .sp-route-pin")) {
             return;
         }
 
@@ -2293,8 +3334,19 @@
 
             pinDrag.pin.style.left = left;
             pinDrag.pin.style.top = top;
-            pinDrag.ring.style.left = left;
-            pinDrag.ring.style.top = top;
+
+            if (pinDrag.ring) {
+                pinDrag.ring.style.left = left;
+                pinDrag.ring.style.top = top;
+            }
+
+            if (pinDrag.kind === "route" &&
+                pinDrag.route &&
+                pinDrag.route.points[pinDrag.pointIndex]) {
+                pinDrag.route.points[pinDrag.pointIndex].x = point.x;
+                pinDrag.route.points[pinDrag.pointIndex].y = point.y;
+                drawRouteLines();
+            }
 
             cursorCoords.textContent = point.x + ", " + point.y;
 
@@ -2381,6 +3433,85 @@
         }
 
         dragged.pin.classList.remove("dragging");
+
+        if (dragged.kind === "route") {
+            var route = dragged.route;
+
+            if (cancelled) {
+                if (route && route.points[dragged.pointIndex]) {
+                    route.points[dragged.pointIndex] = {
+                        x: dragged.originalX,
+                        y: dragged.originalY,
+                        z: dragged.originalZ,
+                        map: dragged.point.map || state.map.name
+                    };
+                }
+
+                renderRoutes();
+                return;
+            }
+
+            if (!route) {
+                return;
+            }
+
+            state.selectedRouteId = route.id;
+
+            if (dragged.moved) {
+                if (state.routeMode) {
+                    state.activeRouteId = route.id;
+                    state.pendingRouteId = null;
+                }
+
+                state.selectedPointIndex = null;
+                route.rev = (route.rev || 0) + 1;
+                renderRoutes();
+
+                if (!state.routeMode) {
+                    showRoutePanel(route.id);
+                } else {
+                    updateRouteMeta();
+                }
+
+                setStatus("Moving pin " + (dragged.pointIndex + 1) +
+                    " of route '" + route.id + "'...");
+
+                enqueueRoutePoint(
+                    route,
+                    "move",
+                    dragged.pointIndex,
+                    route.points[dragged.pointIndex],
+                    route.points[dragged.pointIndex].map || state.map.name,
+                    function (result) {
+                        setStatus(result.message || "Route point moved.");
+                    },
+                    function (error) {
+                        setStatus(error.message, true);
+                        return loadRoutes(state.map.name);
+                    });
+
+                return;
+            }
+
+            var routeNow = Date.now();
+            var routeDoubleTap =
+                lastPinTap.id === dragged.key &&
+                routeNow - lastPinTap.time < 450;
+
+            lastPinTap = {
+                id: dragged.key,
+                time: routeDoubleTap ? 0 : routeNow
+            };
+
+            if (routeDoubleTap) {
+                state.selectedPointIndex = null;
+                continueRoute(route.id);
+                return;
+            }
+
+            selectRoute(route.id, dragged.pointIndex);
+            return;
+        }
 
         if (cancelled) {
             //
@@ -2661,7 +3792,17 @@
             return;
         }
 
-        if (event.target.closest(".sp-pin")) {
+        if (event.target.closest(".sp-pin, .sp-route-pin")) {
+            return;
+        }
+
+        if (state.routeMode) {
+            var routePoint = screenToWorld(event.clientX, event.clientY);
+
+            if (routePoint) {
+                dropRoutePin(routePoint.x, routePoint.y);
+            }
+
             return;
         }
 
@@ -2701,6 +3842,10 @@
     addPinBtn.addEventListener("click", function () {
         stopCopy();
 
+        if (state.routeMode) {
+            stopRouteMode(true);
+        }
+
         state.placing = !state.placing;
 
         addPinBtn.classList.toggle("active", state.placing);
@@ -2734,6 +3879,10 @@
         if (!state.editingId) {
             setStatus("Open a node before you copy it.", true);
             return;
+        }
+
+        if (state.routeMode) {
+            stopRouteMode(true);
         }
 
         state.copySource = state.editingId;
@@ -2953,6 +4102,10 @@
             viewport.classList.remove("placing");
         }
 
+        if (state.gotoMode && state.routeMode) {
+            stopRouteMode(true);
+        }
+
         gotoBtn.classList.toggle("active", state.gotoMode);
         viewport.classList.toggle("goto", state.gotoMode);
 
@@ -2967,10 +4120,216 @@
         selectMap(mapSelect.value);
     });
 
+    routeBtn.addEventListener("click", function () {
+        stopCopy();
+
+        if (state.routeMode) {
+            stopRouteMode(true);
+            setStatus("Route editing off. Press Route Pins or New Route to start another route.");
+            return;
+        }
+
+        var pending = state.pendingRouteId ? routeById(state.pendingRouteId) : null;
+
+        enterRouteMode();
+
+        if (pending) {
+            state.activeRouteId = pending.id;
+            state.selectedRouteId = pending.id;
+            showRoutePanel(pending.id);
+            renderRoutes();
+            setStatus("Continuing route '" + pending.id + "' at pin " +
+                (pending.points.length + 1) +
+                ". Click the map to add the next pin.");
+        } else {
+            var route = startNewRoute();
+            setStatus("New route '" + route.id +
+                "'. Click the map to drop pin 1; double-click an existing route pin to continue that route instead.");
+        }
+    });
+
+    routeNewBtn.addEventListener("click", beginNewRoute);
+
+    routeDeletePinBtn.addEventListener("click", function () {
+        var route = routeById(state.selectedRouteId);
+
+        if (!route) {
+            return;
+        }
+
+        if (state.selectedPointIndex === null ||
+            state.selectedPointIndex < 0 ||
+            state.selectedPointIndex >= route.points.length) {
+            setStatus("Click a route pin to select it first.", true);
+            return;
+        }
+
+        if (route.points.length <= 1) {
+            setStatus("A route needs at least one pin. Delete the route instead.", true);
+            return;
+        }
+
+        var removedIndex = state.selectedPointIndex;
+        var removedPoint = route.points.splice(removedIndex, 1)[0];
+        var removedMap = routePointMap(route, removedPoint);
+        state.lastDeletedPin = {
+            routeId: route.id,
+            index: removedIndex,
+            point: {
+                x: removedPoint.x,
+                y: removedPoint.y,
+                z: removedPoint.z || 0,
+                map: removedMap
+            }
+        };
+        state.selectedPointIndex = null;
+        route.rev = (route.rev || 0) + 1;
+        renderRoutes();
+        updateRouteMeta();
+        setStatus("Removing pin " + (removedIndex + 1) +
+            " from route '" + route.id + "'...");
+
+        enqueueRoutePoint(route, "delete", removedIndex, null, removedMap, function (result) {
+            setStatus((result.message || "Route pin removed.") +
+                " Press Undo Delete Pin to restore it.");
+        }, function (error) {
+            setStatus(error.message, true);
+            return loadRoutes(state.map.name);
+        });
+    });
+
+    routeUndoDeleteBtn.addEventListener("click", function () {
+        var deleted = state.lastDeletedPin;
+
+        if (!deleted) {
+            setStatus("No deleted pin to restore.", true);
+            return;
+        }
+
+        var route = routeById(deleted.routeId);
+
+        if (!route) {
+            state.lastDeletedPin = null;
+            updateRouteUndo();
+            setStatus("The route for the deleted pin no longer exists.", true);
+            return;
+        }
+
+        var index = Math.max(0, Math.min(deleted.index, route.points.length));
+
+        route.points.splice(index, 0, {
+            x: deleted.point.x,
+            y: deleted.point.y,
+            z: deleted.point.z || 0,
+            map: deleted.point.map || route.map
+        });
+        route.rev = (route.rev || 0) + 1;
+        state.lastDeletedPin = null;
+        state.selectedRouteId = route.id;
+        state.selectedPointIndex = index;
+        showRoutePanel(route.id);
+        renderRoutes();
+        setStatus("Restoring pin " + (index + 1) +
+            " of route '" + route.id + "'...");
+
+        enqueueRoutePoint(route, "insert", index, route.points[index], route.points[index].map || route.map, function (result) {
+            setStatus(result.message || "Route pin restored.");
+        }, function (error) {
+            setStatus(error.message, true);
+            return loadRoutes(state.map.name);
+        });
+    });
+
+    routeSaveIdBtn.addEventListener("click", function () {
+        var route = routeById(state.selectedRouteId);
+
+        if (!route) {
+            return;
+        }
+
+        var newId = routeIdInput.value.trim();
+
+        if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(newId)) {
+            setStatus("Route id must be 1 to 64 letters, numbers, dashes or underscores.", true);
+            return;
+        }
+
+        if (newId !== route.id && routeById(newId)) {
+            setStatus("Route id '" + newId + "' already exists.", true);
+            return;
+        }
+
+        var oldId = route.id;
+
+        route.rev = (route.rev || 0) + 1;
+        setStatus("Saving route...");
+        enqueueRouteSave(
+            route,
+            oldId !== newId ? oldId : null,
+            oldId !== newId ? newId : null,
+            function (result) {
+                setStatus(result.message || "Route saved.");
+            },
+            function (error) {
+                setStatus(error.message, true);
+                return loadRoutes(state.map.name);
+            });
+    });
+
+    routeDeleteBtn.addEventListener("click", function () {
+        var route = routeById(state.selectedRouteId);
+
+        if (!route) {
+            return;
+        }
+
+        if (!window.confirm("Delete route '" + route.id + "'?")) {
+            return;
+        }
+
+        var id = route.id;
+        var wasActive = state.activeRouteId &&
+            state.activeRouteId.toLowerCase() === id.toLowerCase();
+
+        if (!route.persisted) {
+            removeLocalRoute(id);
+            if (wasActive && state.routeMode) {
+                stopRouteMode(true);
+            }
+            setStatus("Route '" + id + "' discarded.");
+            return;
+        }
+
+        setStatus("Deleting route...");
+
+        routeQueue = routeQueue.then(function () {
+            return request("/api/spawn/route/delete?id=" + encodeURIComponent(id), {
+                method: "POST"
+            }).then(function (result) {
+                if (result && result.ok === false) {
+                    throw new Error(result.error || "Delete failed.");
+                }
+
+                removeLocalRoute(id);
+
+                if (wasActive && state.routeMode) {
+                    stopRouteMode(true);
+                }
+
+                setStatus(result.message || "Route deleted.");
+            }).catch(function (error) {
+                setStatus(error.message, true);
+                return loadRoutes(state.map.name);
+            });
+        });
+    });
+
     document.getElementById("refreshBtn").addEventListener("click", function () {
         if (state.map) {
             loadMapsSilently().then(function () {
                 return loadNodes(state.map.name);
+            }).then(function () {
+                return loadRoutes(state.map.name);
             });
         }
     });

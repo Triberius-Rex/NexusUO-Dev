@@ -1,0 +1,49 @@
+{
+  "kind": "event",
+  "id": "trinsic-invasion",
+  "name": "Trinsic Invasion",
+  "description": "Minax\u0027s forces assault Trinsic. Defend the city and drive the invaders back.",
+  "complete": "The Trinsic Invasion is over. The city holds.",
+  "durationMinutes": 120,
+  "repeatMinutes": 15,
+  "rewardRepeatLimit": 0,
+  "enabled": true,
+  "objectives": [
+    {
+      "kind": "slay",
+      "definition": "trinsic-invader",
+      "name": "Trinsic Invader",
+      "amount": 100
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "atMinutes": 0,
+      "kind": "announce",
+      "text": "Trinsic is under attack! Minax forces march on the city."
+    },
+    {
+      "id": "s2",
+      "atMinutes": 0,
+      "kind": "spawner",
+      "item": "trinsic-invader",
+      "amount": 15,
+      "where": "1808,2781,Trammel"
+    },
+    {
+      "id": "s3",
+      "atMinutes": 60,
+      "kind": "announce",
+      "text": "The Trinsic Watch holds the gate. Keep fighting!"
+    },
+    {
+      "id": "s4",
+      "atMinutes": 120,
+      "kind": "reward",
+      "item": "trinsic-guards-halberd",
+      "objective": 1,
+      "minProgress": 10
+    }
+  ]
+}

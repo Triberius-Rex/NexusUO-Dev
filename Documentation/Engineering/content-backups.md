@@ -71,7 +71,8 @@ exactly what produces `IOException: Access to the path '...\Saves' is denied`.
 `Saves/Crucible`, `Saves/Events` and `Saves/Wanda` are the exceptions to that
 move. The content audit trail and its version history are written by
 `ContentAudit`, the event state and its held prizes by `EventEngine`,
-`EventCollectionState`, `EventAwards` and `EventRewardHolds`, and the Wanda
+`EventCollectionState`, `EventAwards` and `EventRewardHolds`, the repeat payout
+ledger by `EventRewardPayouts`, and the Wanda
 placement state by `WandaPlacements` - none of them by `World.Save` - so a plain
 move carried them into the backup and left the live tree without them. The
 trail's log restarted after every backup and only reappeared when something
@@ -290,7 +291,17 @@ open, so it is a file read at start:
 The order is the point. `before-restore` is written first, so a restore always
 has an undo, and a request that cannot keep the world does not run at all. A
 failure after `Saves/` was cleared leaves the request in place, because the next
-start is the only place a retry can happen.
+start is the only place a retry can happen. The same applies to a partial copy:
+`ReplaceWorld` returns `false` when `CopyContents` missed a file, and
+`RunPending` returns `false` when the `Encyclopedia/` or `Data/` copy missed a
+file. In both cases the warning says the request is kept for the next start.
+The world in use was already replaced, so the `before-restore` copy is the undo.
+
+`Queue` stores the folder name as typed (a bare `kept-<reason>-<utc>`, or a
+slot name), not the resolved path. The first version stored `Normalize`'s result
+(`Kept/kept-...`), which `RunPending` could not resolve, so a queued kept copy
+was refused at the next start. The automatic slots hid the bug because
+`Automatic/<slot>` is accepted both ways.
 
 The list is ordered by each folder's write time, newest first. The name starts
 with the reason and ends with the stamp, so two reasons do not sort together by
@@ -325,6 +336,14 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
 - **The kept copy is made from the live trees, not from a snapshot.** A person
   keeps what is on disk now, which may be newer than the last automatic save. The
   copy is not atomic with the save; it is a copy of the files as they are.
+- **Store the typed name, not the resolved path.** `RunPending` resolves the
+  stored name again, and `Normalize` accepts only the bare kept folder name or
+  `Automatic/<slot>`. Storing the resolved `Kept/<name>` path made every queued
+  kept-copy restore refuse at the next start.
+- **A partial restore keeps the request.** Returning success after a missed
+  file deleted the only record that the restore was incomplete. Rejected:
+  deleting the request because most files were copied; a partial world is not a
+  restore.
 
 - **Move `Saves/` aside before rotating.** The rotation deletes the oldest
   folder, so rotating first meant a refused move still cost a backup — the
@@ -658,6 +677,50 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   or 2593 and no `NexusUO.exe` in the process list. So the holder is outside
   the shard and outlives its shutdown, and the single success at 16:24 shows
   it comes and goes without the code changing.
+- **2026-12-18, scratch-world restore harness:** a temporary xUnit test ran
+  against a temp base directory, with `Core.BaseDirectory` redirected. Two tests
+  passed. The first queued a kept folder, ran `RunPending()`, and checked that
+  `Saves/`, `Encyclopedia/` and `Data/` held the snapshot's files, the old world
+  was under `Backups/Kept/kept-before-restore-<utc>/`, and the request was gone.
+  It also found that `Queue` stored `Kept/kept-test` instead of the bare name,
+  so kept-folder restores always refused; the stored name was fixed. The second
+  held a source file open and checked that `RunPending()` returned `false` and
+  left the request in place. **Not verified:** the live shard's `[RestoreLater`
+  or HTTP routes; a restore of this shard's real `Saves/`; a content-only copy
+  miss separately; and the directory-handle refusal during a restore copy. The
+  live `[KeepBackup` was seen on 2026-12-19 (next block).
+- **2026-12-19, live `[KeepBackup Testing`:** `Logs/Commands/Saturday, December
+  19, 2026.log` records `Owner ... used command 'KeepBackup Testing'` at 9:00:43
+  PM (21:00:43Z). `Backups/Kept/kept-testing-20261219T210043Z/` exists (75 MB)
+  and holds the live `Saves/` contents (`Accounts`, `Items`, `Mobiles`,
+  `Crucible`, `Events`, `Wanda` and the rest) plus `Encyclopedia/` and `Data/`.
+  `Events/` has `awards.json`, `collections.json`, `reward-holds.json` and
+  `state.json`; `Crucible/` has `content-audit.jsonl`, `history`, `maps`,
+  `panel-audit.jsonl` and `web-sessions.json`. **Not verified:** a queued
+  restore of this folder, `[RestoreLater`, the HTTP routes and a restore of the
+  live `Saves/`.
+- **2026-12-18, `Saves/Events/reward-paid.json` backup check (code read
+  only):** `BackupStore.Keep` calls `CopyContents(Saves, ...)`,
+  `BackupStore.ReplaceWorld` clears `Saves/` and calls `CopyContents(source,
+  Saves)`, and `AutoSave.Backup` holds the whole `Saves/Events` folder from
+  `HeldFolders` and copies the tree back. There is no fixed file list for event
+  files, so the new repeat payout ledger is included in kept copies, automatic
+  snapshots and restores without a code change. **Not run:** a live save or
+  restore with `reward-paid.json` present.
+
+- **2026-12-19, queued restore hardening (NOT YET BUILT OR RUN — the main pass
+  builds and runs tests):** `BackupStore.ReplaceWorld` now copies the snapshot
+  into `Saves-Restore-<utc>` first, swaps that with `Saves/` (rename with six
+  retries, a copy fallback, and a rollback when the copy is incomplete), and
+  keeps the old tree as `Saves-Replaced-<utc>` only until the swap succeeds.
+  `CopyWorldContents` keeps the snapshot's `Encyclopedia/` and `Data/` out of
+  `Saves/`; they are copied to the shard root separately. `CopyFile` retries
+  four times 150 ms apart. New `BackupStoreTests` cover a queued kept restore
+  with undo kept and no stray `Saves/Encyclopedia`, the bare kept name in the
+  request, refusal of an unknown name, and a source with no world folder
+  leaving `Saves/` and the request alone. `BackupApi` writes `PanelAudit` rows
+  for keep and restore, and `ConfigApi` writes them for config save (code read
+  only; no keep/restore/config row was seen live).
 
 ## Known gaps and next step
 
@@ -721,9 +784,12 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   (the copied snapshot), "Third Backup" 22, `Saves` recreated at 17:47:13 with
   20 entries, `Temp/` empty and no `Saves-Pending` left. So the refusal came
   and went inside a single run.
-- **Still not seen: the rollback and a per-child refusal.** A child has not yet
-  refused mid-move, so the rollback that puts moved children back has not been
-  forced, and the per-child copy warning has not printed in a real save.
+- **The per-child rollback and copy refusal now have unit tests (2026-12-19,
+  not yet built or run by the main pass).** The child loop and rollback moved
+  to `SaveTreeMover.MoveChildren` (Scripts/Misc/SaveTreeMover.cs) so a test can
+  force them without starting the save timer. `SaveTreeMoverTests` force a
+  refused child (copied, live copy stays) and an abort (moved children put
+  back). A refusal inside a real save has still not printed the warning.
 - **What is left is not in the process table.** The refusal is a kernel-mode
   reference to the directory object, from software that protects its own
   handles: a scanner's filter driver is the one suspect still standing. User
@@ -764,9 +830,18 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   `[RestoreLater` or `POST /api/backups/restore` and runs at the next start, after
   the world in use is kept as `kept-before-restore-<utc>`. What is still missing
   is a page for it and a browser check.
-- **The kept copies are unverified.** No `[KeepBackup` has run: it needs a client
-  with an Administrator character. One run is the check, and the folder to look
-  for is `Backups/Kept/kept-<reason>-<utc>/`.
-- **A successful restore is unverified.** The refusal path was seen on 2026-12-14
-  (a request naming `Kept/not-a-folder` was ignored and left in place); the copy
-  path has not run on this shard, because it replaces the live world.
+- **The queued restore is still unverified on the live shard.** `[KeepBackup
+  Testing` ran here on 2026-12-19 and made
+  `Backups/Kept/kept-testing-20261219T210043Z/`, but `[RestoreLater`, the HTTP
+  backup routes and a restore of this shard's live `Saves/` are still unrun.
+  A successful restore has run only on a scratch tree: on 2026-12-18 the
+  harness restored a kept folder under a temp base directory and checked the
+  world, content and `before-restore` copy. It has not replaced this shard's
+  live `Saves/`. The refusal path was seen here on 2026-12-14. There is still
+  no restore page and no browser check.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

@@ -53,19 +53,22 @@ is told it was cancelled and it is tried again five minutes later.
 ## Limits worth knowing
 
 - **The new copy needs the same files.** A restart starts the shard again from
-  its folder; it does not rebuild the code. On Windows you can run
-  `[Restart true` to launch the rebuild script first. That script is a Windows
-  `.bat`, so on Linux the rebuild is the publish step and this option does not
-  work - restart after you have published.
+  its folder; it does not rebuild the code unless you ask. `[Restart true`
+  rebuilds first: on Windows it starts the `Compile.WIN` rebuild script, and on
+  Linux it runs `dotnet build NexusUO.sln` in the shard folder and waits for it
+  (up to two minutes). A failed build prints one warning and the restart still
+  runs on the old files.
 - **A failed start leaves the shard down.** The old copy exits whether or not
   the new one started. Read the shard window for
   `WARNING: the restart could not be started` and start the shard yourself.
 - **Nothing restarts the shard if it cannot start at all.** That is the job of
   a supervisor such as a `systemd` service with `Restart=always`.
-- **With `systemd`, let `systemd` do the restart.** If the shard runs under a
-  `systemd` unit, a scheduled restart exits and leaves the new copy to the unit's
-  `Restart` setting instead of starting a second process. On Windows services
-  that detection is not in place yet.
+- **With a supervisor, let the supervisor do the restart.** If the shard runs
+  under a `systemd` unit, a scheduled restart exits and leaves the new copy to
+  the unit's `Restart` setting instead of starting a second process. On Windows,
+  a shard started with `-service` does the same and exits for the Service
+  Control Manager. Set the service recovery action to restart the service;
+  without it the shard stays down after the restart.
 
 Need the internals? `../Engineering/auto-restart.md` covers how the process
 starts itself again, why that used to fail on Linux, and the verification.

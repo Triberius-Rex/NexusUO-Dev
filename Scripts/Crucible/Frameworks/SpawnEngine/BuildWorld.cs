@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Diagnostics;
 using Server;
@@ -22,17 +25,6 @@ namespace Server.Engines.JsonSpawner
 
             if (admin == null)
             {
-                return;
-            }
-
-            if (JsonSpawnerAdmin.HasLiveRouteNodes(out var liveRoutes))
-            {
-                string warning = JsonSpawnerAdmin.LiveRouteWarning(
-                    liveRoutes,
-                    "BuildWorld");
-
-                admin.SendMessage(33, warning);
-                Console.WriteLine("[BuildWorld] " + warning);
                 return;
             }
 

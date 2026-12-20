@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,11 +51,11 @@ namespace Server.Crucible.Frameworks.Events
         // Called when a run ends, never when one is replaced: an operator
         // restarting a run has not finished it, so nothing is paid.
         //
-        public static void PayOut(EventDefinition definition, DateTime occurrence)
+        public static bool PayOut(EventDefinition definition, DateTime occurrence)
         {
             if (definition == null || definition.Collection == null)
             {
-                return;
+                return true;
             }
 
             EventCollection collection = definition.Collection;
@@ -71,10 +74,21 @@ namespace Server.Crucible.Frameworks.Events
 
             if (prizes.Count == 0)
             {
-                return;
+                return true;
             }
 
-            if (!_records.TryGetValue(definition.Id, out AwardRecord record))
+            //
+            // State stores the occurrence start to whole seconds, so the
+            // duplicate check and the stored run use the same precision. A
+            // manual start has fractional seconds; comparing them directly
+            // would pay the same run again after a restart.
+            //
+            DateTime normalized = NormalizeOccurrence(occurrence);
+
+            bool createdRecord =
+                !_records.TryGetValue(definition.Id, out AwardRecord record);
+
+            if (createdRecord)
             {
                 record = new AwardRecord { Id = definition.Id };
                 _records[definition.Id] = record;
@@ -87,20 +101,25 @@ namespace Server.Crucible.Frameworks.Events
             //
             foreach (AwardRun paidRun in record.Runs)
             {
-                if (paidRun.OccurrenceStartUtc == occurrence)
+                if (NormalizeOccurrence(paidRun.OccurrenceStartUtc) == normalized)
                 {
-                    return;
+                    return true;
                 }
             }
 
             var run = new AwardRun
             {
-                OccurrenceStartUtc = occurrence,
+                OccurrenceStartUtc = normalized,
                 PaidUtc = DateTime.UtcNow
             };
 
+            //
             // The run joins the record before it is filled, so the file keeps
-            // it even if no donor is left to pay.
+            // it even if no donor is left to pay. If the first write fails the
+            // record is restored to what is on disk and the caller retries the
+            // payout from the state file's pending flag.
+            //
+            List<AwardRun> before = new List<AwardRun>(record.Runs);
             record.Runs.Add(run);
             Prune(record);
 
@@ -109,14 +128,18 @@ namespace Server.Crucible.Frameworks.Events
 
             if (ranking.Count == 0)
             {
+                if (!Save())
+                {
+                    Restore(record, before, createdRecord, definition.Id);
+                    return false;
+                }
+
                 EventEngine.LogNote(
                     definition.Id,
                     "run ended with no donations, so no top prize was paid",
                     true);
 
-                Save();
-
-                return;
+                return true;
             }
 
             var pending = new List<PendingAward>();
@@ -169,7 +192,8 @@ namespace Server.Crucible.Frameworks.Events
                     entry.Item.Delete();
                 }
 
-                return;
+                Restore(record, before, createdRecord, definition.Id);
+                return false;
             }
 
             var placedPrizes = new List<Item>();
@@ -182,27 +206,32 @@ namespace Server.Crucible.Frameworks.Events
                 Award award = entry.Award;
                 Item prize = entry.Item;
                 string rankLabel = Ordinal(award.Rank);
-                Mobile online = World.FindMobile(award.Serial);
+                Mobile mobile = World.FindMobile(award.Serial);
+                bool online =
+                    mobile != null &&
+                    !mobile.Deleted &&
+                    mobile.NetState != null;
                 DropResult where = DropResult.Held;
 
-                if (online != null)
+                if (online)
                 {
-                    where = Place(online, prize);
+                    where = Place(mobile, prize);
                 }
                 else
                 {
                     prize.Delete();
                 }
 
-                if (online != null && where != DropResult.Held)
+                if (online && where != DropResult.Held)
                 {
                     award.PlacedSerial = prize.Serial.Value;
                     award.PlacedUtc = DateTime.UtcNow;
                     placedPrizes.Add(prize);
+                    RewardHoldLock.Lock(prize);
                     changed = true;
 
                     messages.Add(
-                        (online,
+                        (mobile,
                          0x35,
                          $"You gave the most to '{definition.Name}'. " +
                          $"As {rankLabel} donor ({award.Points} points) you " +
@@ -220,10 +249,10 @@ namespace Server.Crucible.Frameworks.Events
                     award.HeldUtc = DateTime.UtcNow;
                     changed = true;
 
-                    if (online != null)
+                    if (online)
                     {
                         messages.Add(
-                            (online,
+                            (mobile,
                              0x22,
                              $"Your {rankLabel}-place prize for " +
                              $"'{definition.Name}' is held until you make " +
@@ -244,6 +273,11 @@ namespace Server.Crucible.Frameworks.Events
             {
                 foreach (Item prize in placedPrizes)
                 {
+                    if (prize != null)
+                    {
+                        RewardHoldLock.Unlock(prize);
+                    }
+
                     if (prize != null && !prize.Deleted)
                     {
                         prize.Delete();
@@ -261,7 +295,7 @@ namespace Server.Crucible.Frameworks.Events
                     "[Events] could not write prize placement; the placed item(s) " +
                     "were removed and the awards stay pending.");
 
-                return;
+                return true;
             }
 
             foreach (var message in messages)
@@ -273,6 +307,35 @@ namespace Server.Crucible.Frameworks.Events
             {
                 EventEngine.LogNote(log.EventId, log.Text, log.Success);
             }
+
+            return true;
+        }
+
+        private static void Restore(
+            AwardRecord record,
+            List<AwardRun> runs,
+            bool createdRecord,
+            string id)
+        {
+            record.Runs.Clear();
+            record.Runs.AddRange(runs);
+
+            if (createdRecord && record.Runs.Count == 0)
+            {
+                _records.Remove(id);
+            }
+        }
+
+        //
+        // State stores the occurrence start to whole seconds, so compare and
+        // store the same precision the hold ledger uses.
+        //
+        private static DateTime NormalizeOccurrence(DateTime value)
+        {
+            long ticks = value.Ticks -
+                         (value.Ticks % TimeSpan.TicksPerSecond);
+
+            return new DateTime(ticks, value.Kind);
         }
 
         //
@@ -355,6 +418,7 @@ namespace Server.Crucible.Frameworks.Events
                         award.PlacedSerial = prize.Serial.Value;
                         award.PlacedUtc = DateTime.UtcNow;
                         placedItems.Add(prize);
+                        RewardHoldLock.Lock(prize);
                         changed = true;
 
                         messages.Add(
@@ -381,6 +445,11 @@ namespace Server.Crucible.Frameworks.Events
                 {
                     foreach (Item item in placedItems)
                     {
+                        if (item != null)
+                        {
+                            RewardHoldLock.Unlock(item);
+                        }
+
                         if (item != null && !item.Deleted)
                         {
                             item.Delete();
@@ -449,6 +518,7 @@ namespace Server.Crucible.Frameworks.Events
 
             foreach (var mark in marked)
             {
+                RewardHoldLock.Unlock(mark.PlacedSerial);
                 mark.Award.GivenUtc = mark.PlacedUtc ?? DateTime.UtcNow;
                 mark.Award.PlacedSerial = 0;
                 mark.Award.PlacedUtc = null;
@@ -683,6 +753,7 @@ namespace Server.Crucible.Frameworks.Events
                                 rolledBack++;
                             }
 
+                            RewardHoldLock.Unlock(award.PlacedSerial);
                             award.PlacedSerial = 0;
                             award.PlacedUtc = null;
                             changed = true;

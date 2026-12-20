@@ -54,12 +54,12 @@ in one creates an override, clearing it returns to inherit.
 | `name` | Display label. See the name rule below - it is not automatically the creature's name |
 | `kind` | `creature` or `item` |
 | `baseType` | The compiled class, e.g. `Orc`, `Dragon`, `PrototypeVendor`, `RingmailChest` |
-| `overrides` | Property values applied on top of the class, as strings |
+| `overrides` | Property values applied on top of the class, as strings; only properties on the safe override list are accepted |
 | `capabilities` | Stock ability ids granted to the instance, e.g. `DragonBreath`, `DoubleStrike` |
 | `suppress` | Ability ids the base class grants that you want removed |
 | `unique` | Creatures only: keep exactly one of these alive in the world |
 | `uniqueMaps` | Facets for the unique copy, comma separated; empty means all six standard facets |
-| `uniqueDelay` | Seconds between a unique's death and its replacement; `0` means immediately |
+| `uniqueDelay` | Seconds between a unique's death or deletion and its replacement; `0` means on the next timer tick |
 | `nodes` / `connections` | Optional behaviour graph |
 
 **Load inherited fields** fills the panel with what the base type currently carries, so you
@@ -71,7 +71,7 @@ compiled class; changing it here does not touch the class.
 Property values are written as text and parsed into the property's own type:
 
 - `"Hits": "580"`, `"Hue": "1160"` - numbers and hues
-- `"Tamable": "false"`, `"Blessed": "true"` - booleans
+- `"Female": "true"`, `"QuestItem": "true"` - booleans
 - `"Name": "Bloodfang Chieftain"` - strings
 - `"Delay": "00:03:00"` - time spans as `hh:mm:ss`
 - Enum properties take the enum member name
@@ -88,6 +88,17 @@ Item attribute sets have no flat property, so they are addressed by a dotted pat
 
 The Lab lists these leaves under their dotted names, so you normally click rather than type
 them.
+
+Only property names on the shard's safe override list can be saved. The list covers
+identity and display fields (`Name`, `Title`, `CorpseNameOverride`, `BodyValue`, `Female`,
+`Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`, `HitsMaxSeed`, `StamMaxSeed`,
+`ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`, `Fame`, `VirtualArmor`), damage and resists
+(`DamageMin`, `DamageMax`, `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
+`PoisonResistSeed`, `EnergyResistSeed`, `ChaosDamage`, `PoisonDamage`), `QuestIds`, basic
+item fields (`Amount`, `Weight`, `LootType`, `ItemID`, `Stackable`, `QuestItem`) and the
+attribute groups `Attributes`, `WeaponAttributes`, `ArmorAttributes`, `SkillBonuses`
+and `AosElementDamages`. A property outside the list is refused when you save, with an
+error that names it.
 
 ### The name rule
 
@@ -136,7 +147,7 @@ the instance as it is created. Dropping them in is the whole step.
 
 ## The behaviour graph
 
-The palette holds 49 entries in eleven families (one of them, Summon Undead, is an old name
+The palette holds 50 entries in eleven families (one of them, Summon Undead, is an old name
 for Summon Adds). It is read from the shard when the page opens, so it always lists the nodes
 that shard can actually run. There are two ways a node can run, and the difference is the
 whole authoring model.
@@ -158,17 +169,22 @@ pin, or it never runs.
 | Creatures | `creature.identity`, `creature.taming`, `creature.tribe` | Same setters, on a wired target |
 | Items | `item.create`, `item.resource`, `item.container`, `item.fill`, `item.give`, `item.equip`, `item.artifact` | Create, fill, hand over, equip or set artifact rarity |
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Stats again, plus AI, fight mode and perception range |
-| Equipment | `weapon.config`, `armor.config` | Damage, skill, slayer; armour rating and durability |
+| Equipment | `weapon.config`, `armor.config` | Weapon damage, skill and slayer; armour rating and durability |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | A loot pack, one named item, or coins on the creature |
 | Abilities | `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Cast one named spell; radius kill with FX; summon a pool of adds; a line of fire; a meteor shower; a petrifying look; paralyze, freeze or poison |
 | World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | Locked door with a key, a trap, a sign, a line of burning tiles, a move to a fixed point, a rectangle that damages what stands in it |
 | Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/false pins, delayed continuation, percent gate, loop |
-| Values | `value.random`, `value.constant` | Pure inputs read when something is wired to them |
+| Values | `value.random`, `value.constant`, `value.list` | Pure inputs read when something is wired to them; `value.list` turns lines of text into a list |
 | Vendors | `vendor.catalogue` | The stock and buy tables of a `PrototypeVendor` |
 
 Pins are typed: a corpse pin will not accept a creature. Data inputs are pull-based, so a
 wired input reads its source and an unwired one falls back to the node's own field, the
 entity just created, then the event subject.
+
+Nodes do not cover each other. A new node from the palette goes to a free slot beside
+the existing nodes. Dragging a node stops before it overlaps another node. When an older
+definition loads with missing or shared positions, the Lab spreads the nodes out; save
+the definition to keep that layout.
 
 Graphs are capped at 512 steps per chain and six levels of definition-spawning-definition,
 so a cycle fails with a message instead of hanging the shard.
@@ -176,13 +192,13 @@ so a cycle fails with a message instead of hanging the shard.
 Cautions that catch people:
 
 - A build-pass node placed *inside* an event chain runs **again**. `onDeath -> loot.pack`
-  adds a second pack after the corpse was already made. Saving such a definition shows a
-  warning naming each build-pass node reachable from an event; the save still goes through.
+  adds a second pack after the corpse was already made. Saving such a definition is
+  refused with an error naming each build-pass node reachable from an event. Remove the
+  extra connection, or use a node that is not build-pass inside the chain, before you save.
 - `ability.*` nodes only run from an event chain; on their own they do nothing.
-- An item definition never runs a death or double-click event: both are observed on
-  creatures, so an `event.onDeath` or `event.onDoubleClick` placed on an item stays
-  silent.
-- `flow.foreach` needs a list, and only `creature.group` produces one.
+- An item definition runs `event.onDoubleClick` when a player double-clicks the item, and `event.onThink` on its timer. It never runs `event.onDeath`: an `event.onDeath` placed on an item stays silent.
+- `flow.foreach` needs a list. `creature.group`, `world.fireField`, `ability.fireColumn`
+  and `ability.summonAdds` produce lists, and `value.list` makes one from lines of text.
 - A definition whose base class already does something on think (`LordSoth`, for one) plus
   the same ability as a graph node runs it **twice**.
 
@@ -318,14 +334,17 @@ Tick **Unique** on a creature to keep exactly one instance alive:
 ```
 
 At world load one is spawned at a random valid land point on one of the listed facets; an
-instance already in the world is adopted instead, so a hand-placed copy counts. When it
-dies another appears after `uniqueDelay` seconds, re-reading the definition.
+instance already in the world is adopted instead, so a hand-placed copy counts. If the
+save holds extra copies of the same unique, they are removed and one stays. When it dies
+or is deleted another appears after `uniqueDelay` seconds, re-reading the definition.
 
-- Only death triggers a replacement. Deleting a unique, or losing one to a crash before a
-  save, leaves the world without it until the next restart, and a restart during the delay
-  spawns the replacement immediately.
-- The **Spawn in world** button and `[PrototypeSpawn` ignore the flag, so you can still
-  make a second copy by hand - and the next world load will adopt only one of them.
+- A pending `uniqueDelay` timer is saved on each successful world save, so a restart
+  during the delay waits the remaining time. A unique lost before a save has no saved
+  timer and is replaced as soon as the world loads.
+- A spawn while a copy is already in the world is refused, and the error names the
+  existing serial. **Spawn in world**, `[PrototypeSpawn`, quest ambush spawns and JSON
+  spawn nodes all go through the same check. Only the unique respawner places the next
+  copy after a death or deletion.
 
 ## Merchants
 
@@ -393,9 +412,14 @@ character in first, or the button refuses and says so.
 ## Checking your work
 
 Save validates the document and refuses with a red toast naming the problem: unknown base
-type or a base type of the wrong kind, unknown or read-only property, a value
-that will not parse, an unknown capability or suppressed id, an unknown node type,
-malformed connections, or a definition with neither a base type nor nodes.
+  type or a base type of the wrong kind, unknown or read-only property, a value
+  that will not parse, an unknown capability or suppressed id, an unknown node type,
+  malformed connections, or a definition with neither a base type nor nodes. It also
+  rejects an unknown property on any node, a choice or table value outside its list
+  (for example a skill name), and an item or creature type name that matches neither a
+  compiled class nor a definition. At run time, a node that sets a property its target
+  type does not have (for example a trap whose class exposes no writable damage field)
+  prints a warning instead of failing silently.
 
 After the shape checks, references are resolved across both authoring paths - a definition
 id and a compiled class are equally valid as a base type or spawn template - and unresolved

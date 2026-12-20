@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -288,7 +291,8 @@ namespace Server.Crucible.Frameworks.Prototyping
         public static bool TryCreateDefinitionEntity(
             string templateName,
             out object entity,
-            out string error)
+            out string error,
+            bool allowUnique = false)
         {
             entity = null;
             error = null;
@@ -314,6 +318,13 @@ namespace Server.Crucible.Frameworks.Prototyping
             {
                 JsonElement root = document.RootElement;
                 var result = new SpawnResult();
+
+                if (!allowUnique &&
+                    UniqueGuard(root, result))
+                {
+                    error = result.Error;
+                    return true;
+                }
 
                 entity = Same(String(root, "kind"), "item")
                     ? BuildItem(root, result)
@@ -343,7 +354,8 @@ namespace Server.Crucible.Frameworks.Prototyping
             Mobile near,
             Map map,
             Point3D? requested,
-            bool aggro)
+            bool aggro,
+            bool allowUnique = false)
         {
             var result = new SpawnResult();
 
@@ -364,6 +376,12 @@ namespace Server.Crucible.Frameworks.Prototyping
                 JsonElement root = document.RootElement;
 
                 LogDefinition(definitionPath, root);
+
+                if (!allowUnique &&
+                    UniqueGuard(root, result))
+                {
+                    return result;
+                }
 
                 if (Same(String(root, "kind"), "item"))
                 {
@@ -693,6 +711,13 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             foreach (KeyValuePair<string, string> pair in Overrides(root))
             {
+                if (!PrototypeApi.IsSafeOverride(pair.Key))
+                {
+                    result.Warnings.Add(
+                        $"Property '{pair.Key}' is not in the safe override list.");
+                    continue;
+                }
+
                 //
                 // A dotted key reaches into an attribute set the base type
                 // owns ("Attributes.SpellChanneling"), which is the only
@@ -1080,6 +1105,30 @@ namespace Server.Crucible.Frameworks.Prototyping
         // Public because a quest ambush places creatures at a document
         // location and must use the same tile check the spawner does.
         //
+        //
+        // A unique definition allows one live instance. The unique spawner
+        // itself passes allowUnique when it is the one placing the next copy;
+        // every hand, command and spawn-node path stops here instead of
+        // creating a duplicate that the next world load would leave behind.
+        //
+        private static bool UniqueGuard(JsonElement root, SpawnResult result)
+        {
+            string id = String(root, "id").Trim().ToLowerInvariant();
+
+            if (id.Length == 0 ||
+                !UniqueSpawns.IsUnique(id) ||
+                !UniqueSpawns.TryGetExisting(id, out Mobile existing))
+            {
+                return false;
+            }
+
+            result.Error =
+                $"Definition '{id}' is unique and already exists in the " +
+                $"world (serial 0x{existing.Serial.Value:X}).";
+
+            return true;
+        }
+
         public static Point3D FindLocation(Point3D center, Map map)
         {
             for (int attempt = 0; attempt < 24; attempt++)

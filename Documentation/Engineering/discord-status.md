@@ -15,8 +15,9 @@ someone types a command.
 
 | Path | Role |
 | --- | --- |
-| `Server/Crucible/Frameworks/Discord/DiscordStatus.cs` | The switch reads, the token comparison, and `Build`, which shapes the body |
-| `Server/Crucible/Frameworks/Discord/DiscordApi.cs` | `IKestrelApi` for `/api/discord/*`, the route, the console line |
+| `Server/Crucible/Frameworks/Discord/DiscordStatus.cs` | The switch reads, the token read and comparison, and `Build`, which shapes the body |
+| `Server/Crucible/Frameworks/Discord/DiscordApi.cs` | `IKestrelApi` for `/api/discord/*`, the route, the console line, the `version` field |
+| `Server/Crucible/Frameworks/Discord/DiscordThrottle.cs` | `IsBlocked`, `RecordFailure`, `Reset`: ten wrong tokens per address per minute |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `IsPublic` lets `/api/discord/` past the session check |
 | `Config/Discord.cfg` | `Discord.Enabled`, and the comment that says where the token lives |
 | `Config/Discord.token` | The token itself, one line, never committed (`Config/Discord.token` in `.gitignore`) |
@@ -36,20 +37,34 @@ decided by `DiscordApi`, not by the host.
    with `#`, trimmed.
 
 The file wins nothing over the variable: if both are set, the variable is used.
-The value is held in a `Lazy<string>`, so it is read once per process, like every
-setting in `Config`, and a new token needs a restart. A missing file is not an
-error: the token is empty, and an empty token keeps the endpoint closed.
+The file is cached with its last write time and re-read when that changes, so a
+rotated token takes effect on the next request without a restart. The
+environment variable is read on every call; on Windows a changed variable still
+needs a restart of the process. A missing file is not an error: the token is
+empty, and an empty token keeps the endpoint closed.
 
 `DiscordApi.HandleAsync` does these checks in order:
 
-1. `GET` only. Anything else is `405` with a JSON body.
+1. The caller's address is checked against `DiscordThrottle`. After ten wrong
+   tokens in one minute the address gets `429 Too many wrong tokens. Try again
+   later.` until the minute passes, before the token is even compared. Another
+   address is not affected, and a good token calls `Reset` and clears the count.
 2. `DiscordStatus.Allows(DiscordStatus.Enabled, DiscordStatus.Token, supplied)`,
    where the supplied token comes from `?token=` or the `X-Discord-Token`
-   header. Anything but a match is `401`.
-3. The route must be `status`; another `/api/discord/...` path is `404`.
-4. The body is built inside `GameThread.Run`, because `NetState.Instances` and
-   `Core.StartTime` are world state.
-5. `WriteJson` sets `application/json` and `Cache-Control: no-store`.
+   header. Anything but a match is `401` and records one failure against the
+   address. The token check runs before the method check, like the agent
+   bridge, so a stranger does not learn from a `405` that the route exists.
+3. `GET` only. Anything else with a good token is `405` with a JSON body.
+4. The route must be `status`; another `/api/discord/...` path is `404`.
+5. The body is built inside `GameThread.Run`, because `NetState.Instances` and
+   `Core.StartTime` are world state. `VersionText` adds the assembly's
+   `major.minor.build.revision` as `version`, so a bot can name the build it is
+   talking to.
+6. `WriteJson` sets `application/json` and `Cache-Control: no-store`.
+
+The plain HTTP port does not redirect these token endpoints. A `308` redirect
+drops `X-Discord-Token`, so `KestrelHost` answers `426` with a JSON error that
+names HTTPS, and no token crosses plain HTTP.
 
 `Allows` fails closed on every input that is not a real secret: the feature is
 off, the configured token is empty, the configured token is only whitespace, the
@@ -74,7 +89,8 @@ The body:
   "playersOnline": 7,
   "uptime": "01.02:03:04",
   "started": "2026-12-09T05:00:00Z",
-  "checked": "2026-12-10T07:03:04Z"
+  "checked": "2026-12-10T07:03:04Z",
+  "version": "0.5.0.0"
 }
 ```
 
@@ -124,6 +140,14 @@ Discord: status endpoint at /api/discord/status.
 - **`Enabled` defaults to `False`; this install sets `True`.** A new install
   does not publish an endpoint by accident. The operator sets two lines when they
   want it.
+- **The token check precedes the method check, and wrong tokens are counted.**
+  A stranger gets the same `401` for any method, and ten failures in a minute
+  from one address get `429` until the window passes. The rejected alternative
+  was an unbounded byte compare per guess with no counter.
+- **The token file is re-read when its timestamp changes.** A rotation no longer
+  needs a shard restart; the file check is one `GetLastWriteTimeUtc` per request.
+  The rejected alternative was keeping the `Lazy<string>` cache and requiring a
+  restart for every rotation.
 
 ## Verification
 
@@ -160,26 +184,39 @@ Discord: status endpoint at /api/discord/status.
 ## Gaps
 
 - Nothing announces a stop or a start in Discord. A channel that should say "the
-  shard is up" needs an outbound webhook, which is a second, write-only path.
-- A wrong token is not counted or delayed. The check is a byte compare, so this
-  costs almost nothing, but a weak token could still be guessed at whatever rate
-  the caller likes.
+  shard is up" needs an outbound webhook, which is a second, write-only path and
+  a webhook URL from the operator; it is not built.
+- ~~**The method check runs before the token check.**~~ **Closed 2026-12-19:** the
+  throttle and token check now run before the method check. Not yet built or run.
+- ~~**A wrong token is not counted or delayed.**~~ **Closed 2026-12-19:**
+  `DiscordThrottle` counts failures per address and answers `429` after ten in a
+  minute (`DiscordThrottleTests`). Not yet built or run.
+- ~~**The body has no version or build identifier.**~~ **Closed 2026-12-19:** the
+  body carries `version` from the assembly version (`BodyReportsTheBuildVersionWhenGiven`).
+- ~~**The token is cached for the life of the process.**~~ **Closed for the file
+  path 2026-12-19:** the file is re-read when its timestamp changes; the
+  environment variable still needs a restart.
 - A token in the query string appears in a reverse proxy's access log. The
   `X-Discord-Token` header avoids that; both are accepted.
-- The body has no version or build identifier, so a bot cannot tell which shard
-  build it is talking to.
-- The token is cached for the life of the process, so changing the file or the
-  environment variable needs a restart, like every other setting.
 - The environment variable path was not run; only the file was.
 - The bot is not in this tree. `Documentation/user/discord-status.md` carries a
   Node.js sample that reads the JSON by field name, so a change to the body means a
   change to that page as well. Nothing checks the sample against the endpoint: it
   was syntax-checked, not run against Discord.
+- **2026-12-19 changes are not yet built or run.** The reordered check, throttle,
+  version field, token refresh and `426` answer were written with tests; no build
+  or test run followed yet, and no live request was made.
 
 ## Next step
 
-Enable `Config/Discord.cfg` on a scratch install, restart, and call the address
-with no token, a wrong token and the right one. Confirm the three console lines
-by flipping the two keys. After that, decide whether the start and stop
-announcement is wanted; if it is, it is a small outbound post at `Initialize` and
-at `shutdown`, and it needs a webhook URL in the same config file.
+Build and run `DiscordStatusTests` and `DiscordThrottleTests` with the shard
+stopped; then enable `Config/Discord.cfg` on a scratch install and call the
+address with no token, a wrong token (eleven times to see `429`) and the right
+one. Confirm the three console lines by flipping the two keys. A start and stop
+announcement needs an operator-supplied webhook URL and is left open.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

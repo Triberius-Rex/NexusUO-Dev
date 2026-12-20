@@ -6,15 +6,16 @@ page on the web panel takes that file, keeps a checked copy on the shard, and
 places that copy in the world or takes it out again.
 
 A shard may give `Wanda.zip` to its players as a utility for testing home
-designs and decorations. The plugin is safe to hand out: staged items stay on
-the player's own screen and never reach the shard. The Wanda page on the web
-panel is for **Seer** and above only, so a player cannot upload, place, remove
-or delete a scene, and cannot change shard content.
+designs and decorations. `Wanda.zip` holds `Wanda.dll`, which the net472
+ClassicUO launcher/bootstrap loads. The plugin is safe to hand out: staged
+items stay on the player's own screen and never reach the shard. The Wanda page on the web panel
+is for **Seer** and above only, so a player cannot upload, place, remove or
+delete a scene, and cannot change shard content.
 
 ## Who can use it
 
-The **Wanda.dll** plugin needs no account rank. Anyone who has it can stage items
-on their own screen, so a shard can distribute it to players as a home design
+The Wanda plugin (`Wanda.dll`) needs no account rank. Anyone who has it can stage items on their own screen, so a shard can
+distribute it to players as a home design
 test tool. The **Wanda** page in the web panel, and with it uploading, placing
 and removing, needs a **Seer** account. Below that rank the sidebar does not show
 the entry, and a typed address sends you to the home page. The page and its
@@ -23,18 +24,17 @@ content.
 
 ## Install the plugin
 
-Wanda has two parts: the `Wanda.dll` plugin for the ClassicUO client, and the
-Wanda page on the web panel.
+Wanda has two parts: the plugin for the ClassicUO client, and the Wanda page on
+the web panel.
 
 1. In the ClassicUO launcher, choose **Import Plugin** and pick `Wanda.zip` from
    the NexusUO root folder. The launcher installs it into the shard profile you
-   have selected.
+   have selected. The ClassicUO launcher and bootstrap run on .NET Framework
+   4.7.2 and load `Wanda.dll`.
 2. If the launcher cannot import the zip, install it by hand: copy `Wanda.dll`
-   from the zip into `Documents\ClassicUO\Data\Plugins\Wanda\`, then add the
-   full path to the `plugins` list in
-   `Documents\ClassicUO\settings_<profile>.json`, or use **Add Plugin** in the
-   launcher. Put nothing else in that folder; ClassicUO tries every DLL there
-   as a plugin.
+   from `Wanda.zip` into `Documents\ClassicUO\Data\Plugins\Wanda\`, then add
+   the full path to the `plugins` list in
+   `Documents\ClassicUO\settings_<profile>.json`:
 
    ```json
    "plugins": [
@@ -42,6 +42,9 @@ Wanda page on the web panel.
    ]
    ```
 
+   Do not add other DLLs to that folder; ClassicUO tries every DLL there as a
+   plugin. The zip also holds `LICENSE` and `THIRD-PARTY-NOTICES.txt`: Wanda is
+   licensed under GPL-3.0-or-later and includes third-party notices.
 3. Start ClassicUO and log in. A panel opens near the top right of the game
    window. Press **F10** to hide it, and **F10** again to show it.
 4. If the panel does not open, look at the end of `%TEMP%\wanda.log`.
@@ -125,6 +128,12 @@ JSON file the shard keeps, exactly as it is stored, with the scene name, id,
 item count and facets above it. Press **Close** to hide it. This is the shard's
 copy, not the file you uploaded.
 
+**History** lists the kept versions of the chosen scene with the time each was
+kept, its revision and its size. Press **Restore** on a version to put it back
+after a confirmation. The version in use is kept in the history first, as with
+any other save. A scene that is placed in the world must be removed before a
+version is restored.
+
 **Delete** removes a scene after a confirmation. If the scene changed since the
 list was loaded, the delete is refused and the list reloads. A scene that is
 placed in the world cannot be deleted or replaced: remove it first. After a
@@ -180,16 +189,20 @@ A placement is refused, and nothing is put in the world, when:
 - a scheduled placement has no start or no end, ends before it starts, or its
   end has already passed,
 - an item's facet has no map on this shard,
-- an item's x or y is outside its map.
+- an item's x or y is outside its map,
+- an item's height is more than 20 tiles below the ground, or more than 60 tiles
+  above the highest surface at that tile.
 
 ## Limits
 
 Placed items are ordinary items in the world and behave like the art they use.
 They cannot be picked up, and they are removed only by **Remove**, by a
 scheduled window ending, or by deleting them in game. An item whose art blocks
-movement blocks it; a walkable item stays walkable. The shard does not check
-the tile or height under an item, so a scene can place something where it does
-not fit.
+movement blocks it; a walkable item stays walkable. The shard checks the facet,
+the map bounds and a height band for every item: it may be at most 20 tiles
+below the ground and 60 tiles above the highest surface at that tile. The band
+leaves room for house floors, so it does not promise that an item's art fits
+where it lands.
 A placed scene saves with the world, and its placement state is kept in
 `Saves/Wanda/placements.json`. The automatic save keeps this file, so the scene
 stays listed as placed after a restart. If the file is lost while the scene's

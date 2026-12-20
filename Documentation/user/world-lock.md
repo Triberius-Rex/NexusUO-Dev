@@ -49,7 +49,11 @@ start refuses anyway:
 - It stops two shards in **one folder**. Two shards in two different folders, with
   two different `Saves/`, are allowed.
 - It does not protect a `Saves/` folder shared over a network between two
-  machines: each machine reads its own process list.
+  machines: each machine reads its own process list. A lock on a network drive
+  prints a warning at start.
+- A process id that the system later gives to another program does not lock you
+  out: the lock also records when its writer started, so a different process
+  with the same id is treated as gone and the lock is taken over.
 
 Need the internals? See
 [../Engineering/world-lock.md](../Engineering/world-lock.md).

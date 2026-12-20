@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.IO;
 using System.Collections;
@@ -19,64 +22,6 @@ namespace Server.Engines.JsonSpawner
             TargetCommands.Register(new MigrateSpawnsCommand());
         }
 
-        //
-        // Migration rebuilds all_spawns.json from the XML exports, which drops
-        // route and invasion data that exists only in the JSON database.
-        // Refuse a live write while any such node is loaded; a scratch
-        // destination still runs because it does not touch the live file.
-        //
-        public static bool HasLiveRouteNodes(out List<string> ids)
-        {
-            ids = new List<string>();
-
-            foreach (KeyValuePair<string, SpawnDefinition> pair in JsonSpawnerEngine.Definitions)
-            {
-                SpawnDefinition definition = pair.Value;
-
-                if (definition == null)
-                {
-                    continue;
-                }
-
-                bool hasRoute =
-                    definition.Route != null && definition.Route.Count > 0;
-                bool invasion = string.Equals(
-                    definition.Kind,
-                    InvasionRoute.InvasionKind,
-                    StringComparison.OrdinalIgnoreCase);
-
-                if (hasRoute || invasion)
-                {
-                    ids.Add(pair.Key);
-                }
-            }
-
-            ids.Sort(StringComparer.OrdinalIgnoreCase);
-            return ids.Count > 0;
-        }
-
-        public static string LiveRouteWarning(List<string> ids, string operation)
-        {
-            string listed;
-
-            if (ids.Count <= 8)
-            {
-                listed = string.Join(", ", ids);
-            }
-            else
-            {
-                listed = string.Join(", ", ids.GetRange(0, 8)) +
-                         $", +{ids.Count - 8} more";
-            }
-
-            return operation +
-                   $" refused: {ids.Count} live route/invasion spawn node(s) " +
-                   "would be lost, because this regenerates " +
-                   "Spawns/all_spawns.json from XML. Nodes: " + listed +
-                   ". Use [JsonReload and [JsonSave for normal edits, or back " +
-                   "up and remove the routed nodes before running this command.";
-        }
-
         public static bool ExecuteMigrationSequence(Mobile admin)
         {
             return ExecuteMigrationSequence(admin, null, null);
@@ -95,16 +40,7 @@ namespace Server.Engines.JsonSpawner
             string sourceFolder,
             string destinationFile)
         {
-            if (String.IsNullOrWhiteSpace(destinationFile) &&
-                HasLiveRouteNodes(out List<string> liveRoutes))
-            {
-                string warning =
-                    LiveRouteWarning(liveRoutes, "XML to JSON migration");
-
-                admin?.SendMessage(33, warning);
-                Console.WriteLine("[JsonSpawner] " + warning);
-                return false;
-            }
+            bool liveDestination = String.IsNullOrWhiteSpace(destinationFile);
 
             string stockFolder =
                 ResolvePath(sourceFolder, "Spawns");
@@ -130,7 +66,10 @@ namespace Server.Engines.JsonSpawner
                     XmlToNativeJsonConverter
                         .RunPrioritizedLayeredMigration(
                             stockFolder,
-                            destinationJson);
+                            destinationJson,
+                            liveDestination
+                                ? JsonSpawnerEngine.Definitions.Values
+                                : null);
 
                 if (success)
                 {

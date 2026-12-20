@@ -152,6 +152,16 @@
             font-size: .85rem;
         }
 
+        .wanda-history-row {
+            align-items: center;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: .6rem;
+            padding: .5rem .7rem;
+        }
+
         .wanda-picker {
             display: block;
             margin-bottom: .8rem;
@@ -269,6 +279,10 @@
 
         <a href="/config">
             Config
+        </a>
+
+        <a href="/accounts">
+            Accounts
         </a>
 
     </div>
@@ -463,6 +477,20 @@
 
     </section>
 
+    <section class="section" id="historySection" hidden>
+
+        <h2>Scene History</h2>
+
+        <p class="wanda-status" id="historyMeta"></p>
+
+        <div class="wanda-list" id="historyOut"></div>
+
+        <button type="button" class="wanda-button" id="historyClose">
+            Close
+        </button>
+
+    </section>
+
     <section class="section" id="viewerSection" hidden>
 
         <h2>Scene Viewer</h2>
@@ -507,6 +535,11 @@
         const viewerMeta = document.getElementById("viewerMeta");
         const viewerText = document.getElementById("viewerText");
         const viewerClose = document.getElementById("viewerClose");
+        const historySection = document.getElementById("historySection");
+        const historyMeta = document.getElementById("historyMeta");
+        const historyOut = document.getElementById("historyOut");
+        const historyClose = document.getElementById("historyClose");
+        let historyId = "";
 
         let scenes = [];
         let selectedId = "";
@@ -638,6 +671,10 @@
                 '<button type="button" class="wanda-button wanda-view" ' +
                 'data-id="' + esc(scene.id) + '">' +
                 'View</button>' +
+                '<button type="button" class="wanda-button wanda-history" ' +
+                'data-id="' + esc(scene.id) + '" ' +
+                'data-name="' + esc(scene.name) + '">' +
+                'History</button>' +
                 (placed
                     ? '<button type="button" class="wanda-button wanda-remove" ' +
                       'data-id="' + esc(scene.id) + '" ' +
@@ -919,7 +956,177 @@
             viewerMeta.textContent = "";
         });
 
+        historyClose.addEventListener("click", function () {
+            historySection.hidden = true;
+            historyId = "";
+        });
+
+        function versionTimes(version) {
+            const times = version.times && version.times.length
+                ? version.times
+                : [version.at || "undated"];
+
+            return times.join(", ");
+        }
+
+        //
+        // A restore reads the kept version through the history route and
+        // posts it back to the scene save route, with the revision the list
+        // holds. The save is audited and a stale tab is refused normally.
+        //
+        function restoreVersion(id, name, revision, currentRevision) {
+            if (!window.confirm(
+                    "Restore " + revision.slice(0, 8) + " over '" + id +
+                    "'? The scene in use now is kept in the history.")) {
+                return;
+            }
+
+            busy = true;
+
+            fetch("/api/history/version?kind=decoration&id=" +
+                encodeURIComponent(id) +
+                "&revision=" + encodeURIComponent(revision),
+                { cache: "no-store", credentials: "same-origin" })
+                .then(function (response) {
+                    return response.text();
+                })
+                .then(function (text) {
+                    return fetch("/api/wanda/save", {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-Content-Revision": currentRevision
+                        },
+                        body: JSON.stringify({ id: id, name: name, document: text })
+                    });
+                })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    busy = false;
+
+                    if (!data || !data.ok) {
+                        setStatus(
+                            (data && data.error) || "The restore was refused.",
+                            true);
+                        loadList();
+                        return;
+                    }
+
+                    setStatus("Restored " + data.id + ": " + data.items +
+                        " item" + (data.items === 1 ? "" : "s") +
+                        " on facet " + data.facets + ".");
+                    historySection.hidden = true;
+                    loadList();
+                })
+                .catch(function () {
+                    busy = false;
+                    setStatus("The shard did not answer.", true);
+                });
+        }
+
+        function renderHistory(scene, versions) {
+            historyOut.innerHTML = "";
+
+            if (!versions.length) {
+                historyOut.innerHTML =
+                    '<p class="wanda-empty">No kept version yet. The version ' +
+                    'in use now is kept when this scene is saved again.</p>';
+                return;
+            }
+
+            versions.forEach(function (version) {
+                const row = document.createElement("div");
+                row.className = "wanda-history-row";
+
+                const time = document.createElement("span");
+                time.textContent = versionTimes(version);
+
+                const revision = document.createElement("code");
+                revision.textContent = version.revision.slice(0, 8);
+
+                const size = document.createElement("span");
+                size.textContent =
+                    Math.round(version.bytes / 102.4) / 10 + " kB";
+
+                const restore = document.createElement("button");
+                restore.type = "button";
+                restore.className = "wanda-button";
+                restore.textContent = "Restore";
+                restore.addEventListener("click", function () {
+                    if (!busy) {
+                        restoreVersion(
+                            scene.id, scene.name, version.revision,
+                            scene.revision || "");
+                    }
+                });
+
+                row.appendChild(time);
+                row.appendChild(revision);
+                row.appendChild(size);
+                row.appendChild(restore);
+                historyOut.appendChild(row);
+            });
+        }
+
+        function loadHistory(scene) {
+            historyId = scene.id;
+            historyMeta.textContent = "Loading the history of " + scene.id + "...";
+            historyOut.innerHTML = "";
+            historySection.hidden = false;
+            historySection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+            fetch("/api/history/versions?kind=decoration&id=" +
+                encodeURIComponent(scene.id),
+                { cache: "no-store", credentials: "same-origin" })
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (historyId !== scene.id) {
+                        return;
+                    }
+
+                    if (!data || !data.ok) {
+                        historyMeta.textContent =
+                            (data && data.error) || "Could not read the history.";
+                        return;
+                    }
+
+                    const versions = data.versions || [];
+
+                    if (scene.placement) {
+                        historyMeta.textContent = versions.length +
+                            " kept version(s) of " + scene.id +
+                            ". Remove the scene before restoring a version.";
+                    }
+                    else {
+                        historyMeta.textContent = versions.length +
+                            " kept version(s) of " + scene.id + ".";
+                    }
+
+                    renderHistory(scene, versions);
+                })
+                .catch(function () {
+                    historyMeta.textContent = "The shard did not answer.";
+                });
+        }
+
         sceneCard.addEventListener("click", function (event) {
+            const historyTarget = event.target.closest(".wanda-history");
+
+            if (historyTarget && !busy) {
+                const historyScene = findScene(historyTarget.dataset.id);
+
+                if (historyScene) {
+                    loadHistory(historyScene);
+                }
+
+                return;
+            }
+
             const viewTarget = event.target.closest(".wanda-view");
 
             if (viewTarget && !busy) {

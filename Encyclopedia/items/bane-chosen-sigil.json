@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "id": "bane-chosen-sigil",
+  "name": "Bane Chosen Sigil",
+  "kind": "item",
+  "baseType": "GoldRing",
+  "overrides": {
+    "Name": "Bane Chosen Sigil",
+    "Hue": "1157",
+    "Weight": "1"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

@@ -75,7 +75,7 @@ that no code reads; the last column names the ones that do nothing.
 | `Discord.cfg` | Discord status address | 1 | — |
 | `Agent.cfg` | agent bridge | 1 | — |
 | `MyRunUO.cfg` | character profiles on the web panel | 1 | — |
-| `Accounts.cfg` | accounts and sign-in | 8 | `RestrictDeletion` (inert, `@`) |
+| `Accounts.cfg` | accounts and sign-in | 10 | `RestrictDeletion` (inert, `@`) |
 | `Staff.cfg` | `[GMbody` and level hues | 11 | — |
 | `PlayerCaps.cfg` | stat and skill caps | 11 | — |
 | `TestCenter.cfg` | test-centre mode | 1 | — |
@@ -268,6 +268,10 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
   entries). `Kestrel.WebAccountCreation` is the addition since 2026-12-13; `Config/Idoc.cfg` and
   the backup-retention keys in `Config/AutoSave.cfg` were the additions at the 2026-12-13 pass.
   All are listed in `Documentation/user/config.md`.
+- **Recounted, 2026-12-18:** 34 `.cfg` files and 192 live keys.
+  `Config/Accounts.cfg` gained `Accounts.RegistrationLimit` and
+  `Accounts.RegistrationCooldown` (10 keys in that file); both are listed in
+  `Documentation/user/config.md`.
 - **Cleanup, 2026-12-09:** the five `Archives*` keys, `PlayerCaps.StatCap` and
   `VetRewards.AgeCheckOnUse` are deleted from their files, and `SocketOptions.Port` is
   back to a `2593` fallback. The three files now hold 3, 11 and 5 keys; the tree is 160
@@ -281,23 +285,37 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
   **Not run**: no shard was restarted with it, so the `2593` fallback was not seen at
   start up. The three removed keys were read by nothing, so their absence cannot change
   behaviour.
+- **Rechecked, 2026-12-19:** `Scripts/Misc/SocketOptions.cs` has
+  `Config.Get("Server.Port", 2593)`, and the root `Scripts.dll` and `NexusUO.exe`
+  were rebuilt on 2026-12-19 15:31 and the shard started on them at 15:31:50, so
+  the running binary carries the `2593` fallback. A missing-key start-up test was
+  still not run.
 
 ## Gaps
 
-- There is no diagnostic for "key present in the file but not applied". The only
-  signal is the startup warning, which `@` suppresses.
-- Nothing validates that a `.cfg` key has a reader. A typo in a key name is
-  indistinguishable from an unused option; the inventory above is the only list.
-- `@RestrictDeletion=True` in `Config/Accounts.cfg` remains unresolved.
-- `Email.Configure()` has no caller, so crash and page mail never send.
-- The cleanup is source only until the shard is stopped and rebuilt into the repository
-  root; the running binary still has the `2595` fallback.
+- **Closed in code 2026-12-19 (not yet built or run):** `[ConfigAudit`
+  (Administrator, `ConfigAuditCommands` + `ConfigAudit`) lists every `@` key the
+  shard ignores and every active key no `Config.Get` call has read since start.
+  `Config.InternalGet` records each key it asks for, and `Config.UnreadFrom` is
+  the testable filter (`ConfigAuditTests`). The report is a runtime check: a
+  lazily loaded system shows as "not read yet" until its type loads, so it says
+  that rather than "unused". A static map of readers would be needed to catch a
+  typo before start.
+- **`@RestrictDeletion=True` is resolved, no change needed.** The `@` makes
+  `Config.Get("Accounts.RestrictDeletion", ...)` fall back to its built-in
+  default, `!TestCenter.Enabled`, which is `true` on a normal shard, so the value
+  shown and the value in force match. Remove `@` to take the file value instead.
+- **`Email.Configure()` now has a caller.** `CrashGuard.Initialize` calls it at
+  start, so crash reports can send when `Email.EmailServer` and the addresses
+  are set. `Email.Send` returns `false` with one warning when no server is
+  configured instead of throwing inside `lock (_Client)`. Not observed: a real
+  crash mail. Page-help mail has no sender in the tree yet.
 
 ## The config page in the web panel, built 2026-12-14
 
 A page at `/config`, for an Owner account only, that edits the settings in
 `Config/**/*.cfg` in the browser, so an operator starts a shard, sets its options
-there and restarts. Thirty-four files and 190 live keys are the scope; eighteen of
+there and restarts. Thirty-four files and 192 live keys are the scope; eighteen of
 those keys stay file-only.
 
 | Path | What lives there |
@@ -344,7 +362,7 @@ lock the owner out of both. Everything else stays editable.
 | `Client.AllowRegular`, `AllowUOTD`, `AllowGod`, `AllowEC` | client join check | All four at false refuse every game client while the shard and the panel keep running. `KickDelay` in the same file stays editable; it only delays a refused boot |
 | `Kestrel.TrustForwardedProto` | `Server/Crucible/Frameworks/Kestrel/WebSession.cs`, `static readonly bool TrustForwardedProto` | Marks the session cookie Secure from a header any client can send, so a plain HTTP client can claim an encrypted link. With the other five `Kestrel` keys, all six are out and the file is set by hand |
 
-Eighteen of the 190 live keys are excluded and the other 172 stay editable. Three
+Eighteen of the 192 live keys are excluded and the other 174 stay editable. Three
 files are excluded whole (`DataPath.cfg`, `AutoRestart.cfg`, `Kestrel.cfg`), one is
 seven keys across four files. The whole-file omission of `Kestrel.cfg` includes
 `Kestrel.WebAccountCreation`, added 2026-12-17. Each omission is deliberate: the page will not offer a
@@ -395,6 +413,10 @@ Hard parts, in order:
   message.
 - **Run:** the shard was restarted on that build. Signed out, `/config` answers `302` to
   `/login?next=%2Fconfig`, and `/api/config/files` answers `401` with `Not signed in.`.
+- **Test correction, 2026-12-18:** `ConfigEditorTests.ReadListsEditableAndLockedKeys`
+  expected 5 keys in `Config/Kestrel.cfg`; the file has 6 keys, including
+  `WebAccountCreation`. The assertion now expects 6. That test passes alone, and
+  the full `Server.Tests` suite then passed: 143 of 143.
 - **Not verified:** the page in a browser as an Owner account. No Owner sign-in was made for this
   pass, so the rendered list, the Save button and the tick were not seen, and the JSON round trip
   from the page to `ConfigApi` was not exercised.
@@ -417,3 +439,9 @@ Sign in as an Owner and walk the page once: change one value, check the line and
 `@RestrictDeletion=True` in `Config/Accounts.cfg` and whether to call `Email.Configure()` at
 start up. The second needs a decision on what a failed send should log: one line per
 send, or one line at start up and silence after it.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

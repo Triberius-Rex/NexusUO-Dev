@@ -14,7 +14,7 @@ the shard has loaded.
 
 The bridge is the read-only half of what a remote admin client such as
 `Luke-Tomasello/UOAdmin` offers, without the game protocol: no character logs
-in, no packets, no password cache, and seven read routes. It reads, and one allowlisted route, `run`,
+in, no packets, no password cache, and eight read routes. It reads, and one allowlisted route, `run`,
 acts on an event or a quest through the same table the command box uses; see
 `command-box.md`.
 
@@ -22,11 +22,12 @@ acts on an event or a quest through the same table the command box uses; see
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Crucible/Frameworks/Agent/AgentApi.cs` | `IKestrelApi` for `/api/agent/*`: the seven read routes and `run`, their JSON shapes, the game-thread crossing |
+| `Scripts/Crucible/Frameworks/Agent/AgentApi.cs` | `IKestrelApi` for `/api/agent/*`: the eight read routes and `run`, their JSON shapes, the game-thread crossing |
 | `Scripts/Crucible/Frameworks/Agent/AgentCommands.cs` | The allowlist `run` executes, shared with the command box (`command-box.md`) |
 | `Scripts/Crucible/Frameworks/Agent/AgentHttp.cs` | The method test, the bounded body read and the JSON reply both doors use |
 | `Scripts/Crucible/Frameworks/Agent/CommandBoxApi.cs` | `/api/console/*`, the session door onto the same allowlist |
 | `Scripts/Crucible/Frameworks/Agent/AgentAccess.cs` | `Enabled`, the token read, the loopback check, the constant-time compare, the startup console line |
+| `Scripts/Crucible/Frameworks/Agent/AgentRateLimit.cs` | Per-address limits: 120 read calls and 20 run calls per ten seconds |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `IsPublic` lets `/api/agent/` past the session check; the path is handled by `AgentAccess` instead |
 | `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | `Snapshot` and `AwardSnapshot`, the read-only view of the award file |
 | `Server/Crucible/Core/ContentAudit.cs` | `History`, `ReadVersion` and `IsKind`, the kept content versions `history` serves |
@@ -51,11 +52,16 @@ nothing about the route from a `405`.
    A missing token, a wrong token and a disabled bridge all answer
    `401 {"ok":false,"error":"This shard does not answer that token."}`, so a
    caller learns nothing from the difference.
-3. The method, per route: the seven read routes take `GET`, `run` takes `POST`. A
+3. The method, per route: the eight read routes take `GET`, `run` takes `POST`. A
    `GET` on `run` answers `405 Use POST to run a command. The other routes are
    GET.`; a `POST` on a read route answers `405 That route is read only. Use run
    to act, with POST.`
-4. The route. An unknown one gets `404` with the list of routes.
+4. The rate limit. Read calls share 120 per ten seconds per caller address and
+   `run` allows 20 per ten seconds; past either the answer is `429 Too many
+   requests. Wait a few seconds and try again.` The key is the socket address,
+   after the loopback and token checks, so a refused caller never consumes
+   another caller's budget.
+5. The route. An unknown one gets `404` with the list of routes.
 
 The token travels in the `X-Agent-Token` header and nowhere else. A token in a
 query string lands in shell history, in a proxy log and in any redirect that
@@ -66,7 +72,7 @@ claim to be local.
 
 ### The routes
 
-The seven read routes are reads; `POST /api/agent/run` acts through the
+The eight read routes are reads; `POST /api/agent/run` acts through the
 allowlist in `command-box.md`. The world work runs inside `GameThread.Run`, one
 crossing per request, because `NetState`, a backpack and the award file all
 belong to the game thread.
@@ -79,14 +85,18 @@ belong to the game thread.
 | `/api/agent/awards` | `EventAwards.Snapshot()`: `eventId`, `occurrenceStartUtc`, `rank`, `name`, `serial`, `points`, `item`, `givenUtc`, `heldUtc`. A null `givenUtc` is a prize still waiting |
 | `/api/agent/players` | `NetState.Instances`: `name`, `serial`, `account`, `map`, `x`, `y`, `alive`, `packItems`, `packMax`, `bankItems`, `bankMax` |
 | `/api/agent/journal?count=N` | `ContentAudit.Recent(N)`, the same trail the Journal page reads, `N` clamped to 1..500, default 100: `at`, `kind`, `id`, `action`, `actor`, `oldRevision`, `newRevision`, `summary`, plus `auditFile`, `auditDirectory`, `historyDirectory` |
+| `/api/agent/feed?count=N` | The console feed ring (`ShardFeed.Snapshot(0, N)`): `capacity`, `oldest`, `newest` and the newest `lines` (`id`, `at`, `kind`, `text`), `N` clamped to 1..500, default 100 |
 | `/api/agent/history?kind=event&id=<id>` |   `ContentAudit.History`: one row per kept revision of an event, quest, definition or tribe file, newest first, as `at`, `revision`, `bytes` and `times` (every time that revision was kept). With `&revision=` it serves that version's bytes instead - see `content-audit.md` |
-| `POST /api/agent/run` | One allowlisted line, answered with `ok`, `usage`, `line`, `lines`, `error`. The table is `command-box.md` |
+| `POST /api/agent/run` | One allowlisted line, answered with `ok`, `usage`, `line`, `lines`, `error`. The table is `command-box.md`; `Events start`/`stop` need `"confirm": true` beside `line` or the answer is `428` |
 
 `packItems`/`bankItems` are `Container.TotalItems` against
-`Container.MaxItems`. The weight is not reported, so the counts say whether the
-item limit is reached, not whether a heavy item would also be refused. The bank
-is read with `FindBankNoCreate`, because a read must not create a container, so
-`bankItems` and `bankMax` are both `0` until that character's bank box exists.
+`Container.MaxItems`, and `packWeight`/`packMaxWeight` and `bankWeight`/
+`bankMaxWeight` are `TotalWeight` against `MaxWeight`, so a caller can see both
+limits. The bank is read with `FindBankNoCreate`, because a read must not create
+a container, so the bank fields are `0` until that character's bank box exists.
+
+A successful `run` also prints `Command: agent ran <line>` to the console, so
+it appears in `/api/agent/feed` and `/feed` beside the game commands.
 The payout path uses `player.BankBox`, which creates it, so a real fallback is
 unaffected; the bridge simply cannot see a box that has never been opened.
 
@@ -241,18 +251,29 @@ is enabled with no token, or
 
 ## Gaps and next step
 
-- The `players` answer does not carry weight or free kilograms, so it cannot say
-  "this character will refuse a plate chest". Adding `packWeight`/`packMaxWeight`
-  would close that.
+- ~~**The `players` answer does not carry weight.**~~ **Closed 2026-12-19:**
+  `packWeight`/`packMaxWeight` and `bankWeight`/`bankMaxWeight` were added. Not
+  yet built or run.
 - `run` covers events and quests. Spawn commands are still client-only, and a
   held prize still cannot be handed over without the game client or a staff
   page.
-- The console feed (`shard-feed.md`) holds the console lines for a person, and
-  this bridge has no route onto that ring; a tool reads `Logs/Exceptions` or
-  nothing.
-- No rate limit: a loop on the same machine can call `players` as fast as it
-  likes. Each call crosses to the game thread once, so the cost is bounded by the
-  crossing, not by a counter.
-- Call it over HTTPS. The plain HTTP port answers `308` and a redirect drops the
-  `X-Agent-Token` header, so a tool that starts on `http://127.0.0.1:5000` never
-  reaches the bridge.
+- ~~**No route onto the console feed ring.**~~ **Closed 2026-12-19:**
+  `GET /api/agent/feed?count=N` serves `ShardFeed.Snapshot`, and each bridge
+  `run` prints `Command: agent ran <line>` into the ring. Not yet built or run.
+- ~~**No rate limit.**~~ **Closed 2026-12-19:** 120 reads and 20 runs per ten
+  seconds per caller address (`AgentRateLimit`, `CommandBoxTests`). Not yet
+  built or run.
+- ~~**The plain HTTP redirect drops the token header.**~~ **Closed 2026-12-19:**
+  `/api/agent/` and `/api/discord/` now answer `426` with a JSON error naming
+  HTTPS instead of redirecting. Not yet built or run.
+- `Events start` and `Events stop` now need `"confirm": true` in the JSON body
+  on `/api/agent/run` too; a plain-text body only reads and runs safe rows.
+- **2026-12-19 changes are not yet built or run.** The weight fields, feed route,
+  rate limits, confirmation rule and `426` answer were written with tests; no
+  build or test run followed and no live call was made.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

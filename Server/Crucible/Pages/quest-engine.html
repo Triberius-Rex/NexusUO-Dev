@@ -288,6 +288,10 @@
             padding-top: 1.15rem;
         }
 
+        .q-inline[hidden] {
+            display: none;
+        }
+
         .q-row {
             border: 1px solid var(--card-border);
             border-radius: 8px;
@@ -538,6 +542,10 @@
 
         <a href="/config">
             Config
+        </a>
+
+        <a href="/accounts">
+            Accounts
         </a>
 
     </div>
@@ -1010,13 +1018,25 @@
             destinationDefinition: "",
             destinationName: "",
             message: "",
+            consume: false,
+            onFoot: false,
+            night: false,
+            spawnAtPlayer: false,
+            alone: false,
             seconds: 0,
             label: 0
         };
     }
 
     function blankReward() {
-        return { kind: "gold", type: "", amount: 100, name: "" };
+        return {
+            kind: "gold",
+            type: "",
+            amount: 100,
+            name: "",
+            hue: 0,
+            itemName: ""
+        };
     }
 
     function normalize(document) {
@@ -1068,6 +1088,11 @@
             destinationDefinition: source.destinationDefinition || "",
             destinationName: source.destinationName || "",
             message: source.message || "",
+            consume: !!source.consume,
+            onFoot: !!source.onFoot,
+            night: !!source.night,
+            spawnAtPlayer: !!source.spawnAtPlayer,
+            alone: !!source.alone,
             seconds: numOr(source.seconds, 0),
             label: numOr(source.label, 0)
         };
@@ -1080,7 +1105,9 @@
             kind: (source.kind || "item").toLowerCase(),
             type: source.type || "",
             amount: numOr(source.amount, 1),
-            name: source.name || ""
+            name: source.name || "",
+            hue: numOr(source.hue, 0),
+            itemName: source.itemName || ""
         };
     }
 
@@ -1371,6 +1398,10 @@
                 }
             } else if (kind === "obtain" || kind === "deliver") {
                 copy.type = objective.type || "";
+
+                if (kind === "obtain" && objective.consume) {
+                    copy.consume = true;
+                }
             }
 
             if (kind === "deliver") {
@@ -1401,6 +1432,26 @@
 
             if (kind === "ambush" && objective.message) {
                 copy.message = objective.message;
+            }
+
+            if (kind === "visit") {
+                if (objective.onFoot) {
+                    copy.onFoot = true;
+                }
+
+                if (objective.night) {
+                    copy.night = true;
+                }
+            }
+
+            if (kind === "ambush") {
+                if (objective.spawnAtPlayer) {
+                    copy.spawnAtPlayer = true;
+                }
+
+                if (objective.alone) {
+                    copy.alone = true;
+                }
             }
 
             if (objective.name) {
@@ -1434,6 +1485,14 @@
 
             if (reward.name) {
                 copy.name = reward.name;
+            }
+
+            if (toInt(reward.hue, 0) > 0) {
+                copy.hue = Math.max(0, Math.min(65535, toInt(reward.hue, 0)));
+            }
+
+            if (copy.kind === "item" && reward.itemName) {
+                copy.itemName = reward.itemName;
             }
 
             return copy;
@@ -1551,6 +1610,10 @@
                 '<label class="q-field" data-show="slay ambush obtain deliver">Amount' +
                 '<input type="number" data-field="amount" min="1" step="1" value="' +
                 esc(objective.amount) + '" /></label>' +
+                '<label class="q-inline" data-show="obtain">' +
+                '<input type="checkbox" data-field="consume"' +
+                (objective.consume ? " checked" : "") +
+                ' /> Take items on completion</label>' +
                 '<label class="q-field">Name' +
                 '<input type="text" data-field="name" maxlength="120" ' +
                 'placeholder="Shown in the quest log" value="' +
@@ -1566,6 +1629,25 @@
                 '<label class="q-field" data-show="visit ambush">Radius' +
                 '<input type="number" data-field="radius" min="1" max="64" ' +
                 'step="1" value="' + esc(objective.radius) + '" /></label>' +
+                '<label class="q-inline" data-show="visit">' +
+                '<input type="checkbox" data-field="onFoot"' +
+                (objective.onFoot ? " checked" : "") +
+                ' /> Must be on foot</label>' +
+                '<label class="q-inline" data-show="visit">' +
+                '<input type="checkbox" data-field="night"' +
+                (objective.night ? " checked" : "") +
+                ' /> Must be at night</label>' +
+                '<label class="q-inline" data-show="ambush">' +
+                '<input type="checkbox" data-field="spawnAtPlayer"' +
+                (objective.spawnAtPlayer ? " checked" : "") +
+                ' /> Spawn at the player</label>' +
+                '<label class="q-inline" data-show="ambush">' +
+                '<input type="checkbox" data-field="alone"' +
+                (objective.alone ? " checked" : "") +
+                ' /> Only when no other player is there</label>' +
+                '<label class="q-field" data-show="slay">Quest log label (cliloc)' +
+                '<input type="number" data-field="label" min="0" step="1" ' +
+                'value="' + esc(objective.label) + '" /></label>' +
                 '<label class="q-field" data-show="ambush">Trigger message' +
                 '<input type="text" data-field="message" maxlength="4000" ' +
                 'placeholder="Said when the ambush springs" value="' +
@@ -1662,6 +1744,13 @@
                 '<input type="text" data-field="name" maxlength="120" ' +
                 'placeholder="Shown in the reward gump" value="' +
                 esc(reward.name) + '" /></label>' +
+                '<label class="q-field">Hue (0 = unchanged)' +
+                '<input type="number" data-field="hue" min="0" max="65535" ' +
+                'step="1" value="' + esc(reward.hue) + '" /></label>' +
+                '<label class="q-field">Item name (optional rename)' +
+                '<input type="text" data-field="itemName" maxlength="120" ' +
+                'placeholder="Name of the item given" value="' +
+                esc(reward.itemName || "") + '" /></label>' +
                 "</div></div>"
             );
         }
@@ -1740,6 +1829,8 @@
                     value = Math.max(0, toInt(value, 0));
                 } else if (field === "radius") {
                     value = Math.max(1, Math.min(64, toInt(value, 4)));
+                } else if (field === "hue") {
+                    value = Math.max(0, Math.min(65535, toInt(value, 0)));
                 }
 
                 record[field] = value;

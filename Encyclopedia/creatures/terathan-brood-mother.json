@@ -1,0 +1,105 @@
+{
+  "id": "terathan-brood-mother",
+  "name": "Terathan Brood Mother",
+  "kind": "creature",
+  "baseType": "TerathanMatriarch",
+  "overrides": {
+    "Name": "Terathan Brood Mother",
+    "Title": "Mother of the Deep Nest",
+    "Hue": "1268",
+    "Hits": "1800",
+    "HitsMaxSeed": "1800",
+    "Stam": "220",
+    "StamMaxSeed": "220",
+    "Mana": "800",
+    "ManaMaxSeed": "800",
+    "Str": "450",
+    "Dex": "200",
+    "Int": "250",
+    "PhysicalResistanceSeed": "60",
+    "FireResistSeed": "30",
+    "ColdResistSeed": "45",
+    "PoisonResistSeed": "90",
+    "EnergyResistSeed": "40",
+    "DamageMin": "20",
+    "DamageMax": "34"
+  },
+  "capabilities": [
+    "PoisonSpit",
+    "ExplosiveGoo",
+    "AuraOfNausea",
+    "InfectiousStrike"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "FilthyRich",
+        "amount": 2,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 2500,
+        "max": 5000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "terathan-silk-bandage",
+        "chance": 100,
+        "min": 3,
+        "max": 6
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 5
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.summonAdds",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "types": "TerathanDrone,TerathanWarrior,TerathanAvenger",
+        "min": 2,
+        "max": 4,
+        "radius": 5,
+        "cap": 3,
+        "cooldown": 35,
+        "hitsPercent": 60,
+        "sound": "0x567"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    }
+  ]
+}

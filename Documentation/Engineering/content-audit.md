@@ -112,6 +112,19 @@ The four editors implement the client half:
 Every editor shows the server's conflict message and does not retry with the
 new token; the author has to reload, which is the point.
 
+## CSRF token
+
+The revision token guards a stale tab. The CSRF token guards a forged request,
+which is the other half of the same save route. Since 2026-12-18 every save and
+delete from the four editors is a `POST` and must also carry `X-CSRF-Token`.
+`KestrelHost.AuthorizeAsync` checks it before the API runs: a signed-in request
+with a missing or wrong token answers `403` with
+`{"ok":false,"error":"The CSRF token is missing or stale. Reload the page and try again."}`
+and writes nothing, so there is no snapshot, no new file and no content-audit
+line. The token is derived from the session hash and injected into every
+signed-in page with a fetch wrapper; see
+[web-security.md](web-security.md) for the token and the wrapper.
+
 ## Journal page
 
 The Journal page shows **the four most recent changes only** — time, action,
@@ -415,6 +428,18 @@ is open, because the history folder is keyed by the id already on disk.
   this shard has one. The copies the checks above left were removed afterwards,
   so `history/event/top-prize-test` holds one real version of that event
   (`...-c54e403044469a41.json`, 972 bytes) and no test text.
+- **CSRF on the save routes, 2026-12-18.** Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> **0 warnings, 0 errors**;
+  `dotnet test Server.Tests/Server.Tests.csproj --filter "WebSessionCookieTests" -v q`
+  -> **3 passed, 0 failed**, including the new CSRF token test. On the restarted
+  live shard a signed-out `POST /api/config/save` still answered `401`.
+  On a copy world with a disposable Owner account `CsrfTester`, the signed-in
+  check was seen through `/api/config/save`: no header -> `403` and a `refused`
+  panel-audit row with `Missing or invalid CSRF token.`; the page's meta token in
+  `X-CSRF-Token` -> `200 ok` and the copy's `Config/Server.cfg` changed; a wrong
+  token -> `403` and another `refused` row. The four content save and delete
+  routes use the same host check, but they were not called signed-in on the
+  copy; see [web-security.md](web-security.md) for the full run.
 
 ## Known gaps and next step
 
@@ -478,8 +503,11 @@ is open, because the history folder is keyed by the id already on disk.
 - **The Journal does not show deletes distinctly enough for recovery.** The
   row says `delete` and the revision column ends in `new`; a filtered view and
   a link to the history copy belong with the restore endpoint.
-- **No CSRF token on the save routes.** The guard prevents silent overwrite,
-  not a forged request; `SameSite=Lax` is the only current protection.
+- ~~**No CSRF token on the save routes.**~~ **Closed 2026-12-18:** every save
+  and delete needs `X-CSRF-Token` beside the revision token; the host refuses a
+  signed-in request without it with `403`. `SameSite=Lax` is no longer the only
+  protection. The token covers all four editors through the shared page
+  wrapper, and the check is in [web-security.md](web-security.md).
 - **Rotation added 2026-12-10; unit tested, not seen at runtime.** The rotation
   and the read are split out as `internal` helpers (`RotateIfNeeded`,
   `ReadNewest`) so they can be driven against a temporary folder;

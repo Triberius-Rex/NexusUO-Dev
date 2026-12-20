@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,6 +33,17 @@ namespace Server.Engines.JsonSpawner
             string stockFolder,
             string destinationJson)
         {
+            return RunPrioritizedLayeredMigration(
+                stockFolder,
+                destinationJson,
+                null);
+        }
+
+        public static bool RunPrioritizedLayeredMigration(
+            string stockFolder,
+            string destinationJson,
+            IEnumerable<SpawnDefinition> preservedRoutes)
+        {
             try
             {
                 if (!Directory.Exists(stockFolder))
@@ -55,6 +69,26 @@ namespace Server.Engines.JsonSpawner
                     ProcessXmlFile(
                         file,
                         definitions);
+                }
+
+                if (preservedRoutes != null)
+                {
+                    PreserveRouteData(
+                        definitions,
+                        preservedRoutes,
+                        out int copied,
+                        out int added,
+                        out int skippedMapChange);
+
+                    if (copied > 0 || added > 0 || skippedMapChange > 0)
+                    {
+                        Console.WriteLine(
+                            $"[JsonSpawner] Preserved route data on {copied} node(s) " +
+                            $"and kept {added} route node(s) not in XML" +
+                            (skippedMapChange > 0
+                                ? $"; skipped {skippedMapChange} node(s) because the node map changed."
+                                : "."));
+                    }
                 }
 
                 JsonSerializerOptions options =
@@ -84,6 +118,153 @@ namespace Server.Engines.JsonSpawner
 
                 return false;
             }
+        }
+
+        //
+        // XML has no route, invasion or arrival fields. Copy those fields from
+        // the loaded node with the same id, and keep a route node that XML does
+        // not name at all. A map change skips the old route because its points
+        // belong to the old map.
+        //
+        public static void PreserveRouteData(
+            List<SpawnDefinition> migrated,
+            IEnumerable<SpawnDefinition> existing,
+            out int copied,
+            out int added,
+            out int skippedMapChange)
+        {
+            copied = 0;
+            added = 0;
+            skippedMapChange = 0;
+
+            if (migrated == null || existing == null)
+            {
+                return;
+            }
+
+            var existingById =
+                new Dictionary<string, SpawnDefinition>(
+                    StringComparer.OrdinalIgnoreCase);
+
+            foreach (SpawnDefinition definition in existing)
+            {
+                if (definition == null ||
+                    String.IsNullOrWhiteSpace(definition.Id) ||
+                    !HasPreservedRouteData(definition))
+                {
+                    continue;
+                }
+
+                existingById[definition.Id.Trim()] = definition;
+            }
+
+            if (existingById.Count == 0)
+            {
+                return;
+            }
+
+            var migratedIds =
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (SpawnDefinition target in migrated)
+            {
+                if (target == null || String.IsNullOrWhiteSpace(target.Id))
+                {
+                    continue;
+                }
+
+                string id = target.Id.Trim();
+
+                migratedIds.Add(id);
+
+                if (!existingById.TryGetValue(id, out SpawnDefinition source))
+                {
+                    continue;
+                }
+
+                if (!SameMigrationMap(target.MapName, source.MapName))
+                {
+                    skippedMapChange++;
+                    continue;
+                }
+
+                CopyRouteData(source, target);
+                copied++;
+            }
+
+            foreach (KeyValuePair<string, SpawnDefinition> pair in existingById)
+            {
+                if (migratedIds.Contains(pair.Key))
+                {
+                    continue;
+                }
+
+                migrated.Add(CloneDefinition(pair.Value));
+                added++;
+            }
+        }
+
+        private static bool SameMigrationMap(string first, string second)
+        {
+            string firstMap = SpawnRouteStore.NormalizeMapName(first);
+            string secondMap = SpawnRouteStore.NormalizeMapName(second);
+
+            if (firstMap != null || secondMap != null)
+            {
+                return String.Equals(firstMap, secondMap, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return String.Equals(
+                (first ?? String.Empty).Trim(),
+                (second ?? String.Empty).Trim(),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool HasPreservedRouteData(SpawnDefinition definition)
+        {
+            if (definition == null)
+            {
+                return false;
+            }
+
+            bool hasInlineRoute =
+                definition.Route != null && definition.Route.Count > 0;
+            bool invasion = string.Equals(
+                definition.Kind,
+                InvasionRoute.InvasionKind,
+                StringComparison.OrdinalIgnoreCase);
+            bool namedRoute = !String.IsNullOrWhiteSpace(definition.RouteId);
+            bool arrival = !String.IsNullOrWhiteSpace(definition.ArrivalEvent);
+            bool failure = !String.IsNullOrWhiteSpace(definition.FailureEvent);
+
+            return hasInlineRoute ||
+                   invasion ||
+                   namedRoute ||
+                   arrival ||
+                   failure ||
+                   definition.RoutePatrol;
+        }
+
+        private static void CopyRouteData(
+            SpawnDefinition source,
+            SpawnDefinition target)
+        {
+            target.Kind = source.Kind;
+            target.Route = source.Route == null
+                ? new List<Point3D>()
+                : new List<Point3D>(source.Route);
+            target.RoutePatrol = source.RoutePatrol;
+            target.RouteId = source.RouteId;
+            target.ArrivalEvent = source.ArrivalEvent;
+            target.FailureEvent = source.FailureEvent;
+            target.FailureTimeout = source.FailureTimeout;
+        }
+
+        private static SpawnDefinition CloneDefinition(SpawnDefinition source)
+        {
+            string json = JsonSerializer.Serialize(source);
+
+            return JsonSerializer.Deserialize<SpawnDefinition>(json);
         }
 
         private static void ProcessXmlFile(

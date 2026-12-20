@@ -27,7 +27,9 @@ double-click the proxy to open the control matrix. Below GameMaster you get
 An invasion node with at least one waypoint is the exception: double-clicking it
 opens the invasion panel instead of the matrix. A node whose route is still empty
 opens the ordinary matrix, because there is nothing to march yet. See
-`invasion-spawners.md`.
+`invasion-spawners.md`. A node using a named route from the map editor opens the
+ordinary matrix, which has the **Route ID** field. Its optional arrival event is
+set in the web node editor's **Arrival Event** box.
 
 ## The control matrix
 
@@ -39,6 +41,7 @@ The matrix opens on the node and shows the node's own settings at the top.
 | Progressive Mode | Turns the node into a tiered node. See "Progressive nodes" below. |
 | Spawn Radius | How many tiles around the node point the node may place creatures and items. |
 | Home Range | How far a creature may wander from the tile it spawned on. |
+| Route ID | Optional named route from the Route Pins editor on this map. Leave it empty to remove the route. See `invasion-spawners.md`. |
 | Node Total | The most the node holds at once. 0 keeps one per entry, which is the old behaviour. A number turns the node into a pool: that many alive, chosen from the entries by their Weight. |
 | Relative | Tick it to add Spawn Radius on top of Home Range, so the creature roams the spawn circle plus the range instead of the range alone. |
 | Scheduled Spawn | Tick it to make the node fill only between a start and an end. Pressing the box opens the window editor. See "Scheduled nodes" below. |
@@ -273,8 +276,8 @@ commands.
 | `[SpawnAudit [nodeId]` | Administrator | Read-only audit. Per node: authored ceiling (the node total when one is set), counted population, alive. With a node id it prints that node entry by entry. Reports land in `Logs/SpawnAudit/`. |
 | `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands, resetting tier progress. Dry run unless you add `confirm`. |
 | `[SpawnPurge [confirm]` | Administrator | Lists, then with `confirm` deletes, the stray probe creatures left at internal map `0,0,0`. Dry run by default. |
-| `[MigrateSpawns [<folder> <file>]` | Administrator | **Destructive** with no arguments: rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`, undoing hand edits. It refuses when any live node has a route or invasion kind, naming the nodes. With a folder and a file it writes to that file instead, so you can read the result before touching the live database. |
-| `[BuildWorld` | Administrator | **Destructive.** Migration, then reload, then `[CreateWorld`. It refuses to start while any live node has a route or invasion kind, naming the nodes. |
+| `[MigrateSpawns [<folder> <file>]` | Administrator | **Destructive** with no arguments: rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`, undoing hand edits. A live run keeps route, patrol, named route and arrival fields on matching nodes on the same map, and keeps route nodes that XML does not name. With a folder and a file it writes XML-only output to that file instead, so you can read the result before touching the live database. |
+| `[BuildWorld` | Administrator | **Destructive.** Migration, then reload, then `[CreateWorld`; its live migration keeps route data the same way as `[MigrateSpawns`. |
 
 Two commands answer questions about a single node without changing anything:
 
@@ -294,6 +297,12 @@ The page is `/spawn-manager` on the shard's web UI, next to `/commands` and
   to that point.
 - **Add Pin** turns on placing mode. One click places one node (radius 10) and ends
   the mode; press the button again before clicking to cancel.
+- **Route Pins** turns on route editing. Click the map to drop numbered pins on
+  a route; drag a pin to move it; click a pin and press **Delete Pin** to remove
+  it; press **New Route** to start another route. Double-click a route pin and
+  toggle Route Pins on to continue that route instead of starting a new one.
+  Clicking a route pin while the toggle is off opens the Route panel to rename
+  or delete it. See `invasion-spawners.md`.
 - **Copy Node**, in the editor under the entry table, copies the node you have open.
   After you press it, each click on the map makes one new node with the same entries,
   radius, delays, kind and schedule window. Each copy has its own id, keeps its own creatures and
@@ -309,10 +318,14 @@ The page is `/spawn-manager` on the shard's web UI, next to `/commands` and
 
 Map gestures work with mouse, touch and pen: drag to pan, wheel or pinch to zoom,
 drag a pin to move the node. A pan or pinch never places a node by accident.
+Route pins use the same gestures. Routes draw as numbered pins joined by a
+coloured line, so you can see which pins belong to the same route.
 
 The editor sets the node's radius, node total, delays in seconds, the progressive
-flag and the schedule window, and edits the entry table with Template, Min, Max,
-Weight, Tier, Stack and Kills columns.
+flag, the optional Route ID, the optional Arrival Event and the schedule window,
+and edits the entry table with
+
+Template, Min, Max, Weight, Tier, Stack and Kills columns.
 Kills is the same number as the Advance column in the gump. **Save** writes the
 node and rebuilds it, so its tier progress starts again; **Delete** removes the
 node and everything it spawned, after a confirmation. Saves are queued and land a second or so later, so
@@ -324,9 +337,12 @@ pressing Save twice in a hurry is harmless.
   file's version; Save takes the shard's version. Pick deliberately.
 - `[MigrateSpawns` and `[BuildWorld` replace the database with the XML migration's
   output. Everything hand-authored since the last migration - entry counts,
-  added nodes, tuned delays - is lost. Both now refuse a live write when any node
-  has a route or invasion kind (the XML does not carry those fields), and the
-  refusal names the nodes. A scratch `[MigrateSpawns <folder> <file>` still works.
+  added nodes, tuned delays - is lost. Route, patrol, named route and arrival
+  fields are kept on matching nodes on the same map, and route nodes that XML does
+  not name are kept; if the XML moves a route node to another map, the old route
+  is skipped with a console notice. Map name spellings such as `Tokuno Islands`
+  and `Tokuno` count as the same map. A scratch `[MigrateSpawns <folder> <file>`
+  still writes XML-only output.
 - To see a migration without that risk, add two paths:
   `[MigrateSpawns Spawns scratch/migrated.json` writes the result to the second
   path and leaves `Spawns/all_spawns.json` alone. A relative path starts at the

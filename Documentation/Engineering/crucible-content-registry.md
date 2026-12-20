@@ -213,12 +213,12 @@ Sources extract only references they can defend:
   `item.create`, `item.resource`, `item.container`, `item.fill`, `loot.item`,
   `ability.summonAdds`/`ability.summonUndead`, plus `vendor.catalogue` rows;
 - a spawn node: every `SpawnEntries[].TemplateName`;
-- an event document: a `spawn`/`clear` step's node as `spawn:<id>`, a `reward`
-  step's item as an item, a `gate` step's definition as `Type` (it may be a
-  creature or an item), a `slay` objective's creature, a `visit` objective's
-  region as `region:<name>`, and a collection's `items[i]` and `rewards[i]` as
-  items - but only when the name is a definition; a compiled class name is not
-  a content reference;
+- an event document: a `spawn`/`clear` step's node as `spawn:<id>`, a `run`
+  step's event as `event:<id>`, a `reward` step's item as an item, a `gate`
+  step's definition as `Type` (it may be a creature or an item), a `slay`
+  objective's creature, a `visit` objective's region as `region:<name>`, and a
+  collection's `items[i]` and `rewards[i]` as items - but only when the name is
+  a definition; a compiled class name is not a content reference;
 - a quest document: objective and destination definitions as creatures, reward
   types as items, `requires`/`next` as `quest:<id>` (so a chain loop becomes a
   graph cycle), and objective regions as `region:<name>`.
@@ -410,19 +410,24 @@ that an event slays or places, or that a quest targets, for the same reason.
 
 ## Known gaps
 
-- Node property schemas exist only for `creature.spawn`, `flow.branch`,
-  `flow.chance`, `flow.delay`, `value.random` and `value.constant`. Other nodes
-  declare no properties, so a property typo there is not reported
-  (`ValidateNode` only checks declared lists).
+- **Node property schemas are closed (2026-12-19).** All 50 node ids have
+  descriptors. Seven nodes take no properties by design (`event.onDeath`,
+  `event.onDoubleClick`, `event.onDamaged`, `event.onSpellDamaged`,
+  `event.onGaveMelee`, `item.equip`, `flow.foreach`) and still reject any prop.
+  `ability.summonUndead` declares the `ability.summonAdds` fields, the six
+  shared vocabularies are filled into the descriptors by
+  `NodeContentSource.FillVocabulary` (so choice values and table cells are
+  checked), `PrototypeApi.ValidateNodeProperties` also resolves item and
+  creature type names, and `NodeRegistry.ValidateNode` reports an undeclared
+  property as an `Error` instead of a warning. The page's `NODE_VOCAB` copy
+  must stay in step with the server lists. Not yet built or tested when this
+  entry was written.
 - `Spawns/all_spawns.json` (11.1 MB, 6,540 nodes) is parsed at initialization.
   Startup cost was not measured. There is no file watcher: hand edits need
   `[JsonReload` (or `[ContentRegistry reload`); in-game and web edits refresh the
   index themselves.
 - The capability view keys on `GetType().Name`, matching the existing capability
   API. Display names and descriptions still live in `PrototypeApi`.
-- Events do not reference events yet: there is no `run` step, so a season
-  container contributes no edges and cannot be protected from a sub-event
-  deletion.
 - Regions contribute one descriptor each (hundreds of stock regions), so the
   descriptor count is dominated by them. That is the price of telling a typo
   apart from a region name.
@@ -448,3 +453,9 @@ that an event slays or places, or that a quest targets, for the same reason.
   not the world.
 - `IKestrelRegistry` was deleted on 2026-12-09: it never had an implementer, and
   nothing read it. Node pages are still a hardcoded switch in `KestrelHost`.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

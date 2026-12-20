@@ -79,7 +79,9 @@ curl -sk -H "X-Discord-Token: YOUR-TOKEN" https://localhost:5001/api/discord/sta
 | Answer | Meaning |
 | --- | --- |
 | `200` with a JSON body | The token works. Copy the same line into the bot |
-| `401` with "This shard does not answer that token." | The file is missing, holds a different line, or the shard was not restarted after the file was made |
+| `401` with "This shard does not answer that token." | The file is missing or holds a different line. Changing the token file takes effect on the next request |
+| `429` with "Too many wrong tokens. Try again later." | Ten wrong tokens in one minute from that address. Wait a minute and try again |
+| `426` with "Use HTTPS on port ..." | You called the plain HTTP port with a token. Use the HTTPS port |
 
 Use the address and port your panel answers on: `https://localhost:5001` on a
 local install, or your proxy name for a proxied one.
@@ -106,12 +108,15 @@ machine, which is why the file is the default here.
 
 ### Change, rotate or remove the token
 
-- **Change it:** write the new line, restart the shard, update the bot's `.env`,
-  restart the bot. The old token stops working at the shard restart.
-- **Remove it:** delete `Config/Discord.token` and restart. The address closes and
-  the console says no token was found.
-- **Suspect a leak:** make a new line, restart the shard, then restart the bot. The
-  old token is dead as soon as the shard restarts.
+- **Change it:** write the new line, then update the bot's `.env` and restart
+  the bot. The shard reads the file again when its timestamp changes, so a shard
+  restart is not needed for the file. A change to `NEXUSUO_DISCORD_TOKEN` still
+  needs a shard restart.
+- **Remove it:** delete `Config/Discord.token`. The next request reads the
+  missing file and the address closes. The console line about the token is read
+  only at start up.
+- **Suspect a leak:** make a new line in the file, then restart the bot. The old
+  token stops working on the next shard request.
 
 ## The address
 
@@ -140,7 +145,8 @@ X-Discord-Token: YOUR-TOKEN
   "playersOnline": 7,
   "uptime": "01.02:03:04",
   "started": "2026-12-09T05:00:00Z",
-  "checked": "2026-12-10T07:03:04Z"
+  "checked": "2026-12-10T07:03:04Z",
+  "version": "0.5.0.0"
 }
 ```
 
@@ -153,6 +159,7 @@ X-Discord-Token: YOUR-TOKEN
 | `uptime` | Days, hours, minutes and seconds since the shard started |
 | `started` | Start time in UTC |
 | `checked` | Time of this answer in UTC |
+| `version` | The shard build, for example `0.5.0.0` |
 
 **Up and down.** The shard can only reply while it runs, so a reply means up. A
 bot reads down from no reply: a refused connection, a timeout, or a proxy error.
@@ -335,6 +342,8 @@ restart, and nothing about the shard needs a bot restart.
 | `401` with "This shard does not answer that token." | `Enabled=True`, `Config/Discord.token` exists and holds one line, the token in the request matches, and the shard was restarted after the change |
 | `404` | The path is not `/api/discord/status` |
 | `405` | The bot used a method other than `GET` |
+| `429` | Ten wrong tokens in one minute from that address. Wait a minute |
+| `426` | The bot used the plain HTTP port with a token. Use the HTTPS port |
 | Timeout, but the panel opens in a browser | The bot machine cannot reach that address, or a proxy blocks it |
 | The bot starts, but `/status` does not appear | Run `deploy-commands.js` again, check `CLIENT_ID`, and check that the bot was invited with `applications.commands` |
 | The bot says the shard is down, but the panel opens | `SHARD_STATUS_URL` points at the wrong port or host name, or the shard token does not match |
@@ -347,7 +356,11 @@ Discord channel during setup; it names the cause.
 
 - The endpoint reports only the shard total. There is no per-faction, per-tag or
   per-player list, and no player names.
-- The token is read once, at start up. After changing the file or the environment variable, restart the shard.
+- The token file is read again when its timestamp changes. The environment
+  variable is still read once at start up, so a change there needs a shard
+  restart.
+- A wrong token is counted per address: ten wrong tokens in one minute answer
+  `429` for the rest of that minute. A good token clears the count.
 - Nothing is posted to Discord by the shard. If you want a "shard is up" message
   in a channel, the bot sends it when its own poll succeeds.
 

@@ -21,7 +21,13 @@ namespace Server.Misc
         public static int Minutes = Config.Get("AutoRestart.Minute", 0);
         public static int Frequency = Config.Get("AutoRestart.Frequency", 24);
 
-        public static readonly string RecompilePath = Path.Combine(Core.BaseDirectory, Core.Debug ? "Compile.WIN - Debug.bat" : "Compile.WIN - Release.bat");
+        public static readonly bool IsWindowsHost = OperatingSystem.IsWindows();
+
+        public static readonly string RecompilePath = Path.Combine(
+            Core.BaseDirectory,
+            IsWindowsHost
+                ? (Core.Debug ? "Compile.WIN - Debug.bat" : "Compile.WIN - Release.bat")
+                : "dotnet");
 
         public AutoRestart()
             : base(TimeSpan.FromSeconds(1.0), TimeSpan.FromSeconds(1.0))
@@ -70,7 +76,7 @@ namespace Server.Misc
 
                 if (recompile)
                 {
-                    if (!File.Exists(RecompilePath))
+                    if (IsWindowsHost && !File.Exists(RecompilePath))
                     {
                         e.Mobile.SendMessage("Unable to Re-Compile due to missing file: {0}", RecompilePath);
                         recompile = false;
@@ -213,6 +219,67 @@ namespace Server.Misc
             TimedShutdown(restart, false);
         }
 
+        //
+        // Linux and macOS have no Compile.WIN bat. Run the same solution build
+        // in place and wait for it: the shard is already counting down the
+        // ten-second warning, so the operator sees the build result before
+        // Core.Kill restarts the process. A failed build still restarts on the
+        // old binaries and prints one warning, the same as the Windows path.
+        //
+        private static void RecompileOnUnix()
+        {
+            Console.WriteLine("Recompiling before restart: dotnet build NexusUO.sln ...");
+            Console.Out.Flush();
+
+            try
+            {
+                var info = new ProcessStartInfo
+                {
+                    FileName = "dotnet",
+                    WorkingDirectory = Core.BaseDirectory,
+                    UseShellExecute = false
+                };
+
+                info.ArgumentList.Add("build");
+                info.ArgumentList.Add("NexusUO.sln");
+                info.ArgumentList.Add("-c");
+                info.ArgumentList.Add(Core.Debug ? "Debug" : "Release");
+
+                using (Process build = Process.Start(info))
+                {
+                    if (build == null)
+                    {
+                        Console.WriteLine("WARNING: the recompile could not be started; the restart continues on the old binaries.");
+                        return;
+                    }
+
+                    if (!build.WaitForExit(120000))
+                    {
+                        Console.WriteLine("WARNING: the recompile did not finish in 120 seconds; the restart continues on the old binaries.");
+
+                        try
+                        {
+                            build.Kill();
+                        }
+                        catch (Exception)
+                        {
+                        }
+
+                        return;
+                    }
+
+                    if (build.ExitCode != 0)
+                    {
+                        Console.WriteLine("WARNING: the recompile failed with exit code " + build.ExitCode + "; the restart continues on the old binaries.");
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("WARNING: the recompile could not be started: " + e.Message);
+            }
+        }
+
         private static void TimedShutdown(bool restart, bool recompile)
         {
             World.Broadcast(0x22, true, $"The server will be going down in about {RestartDelay.TotalSeconds} seconds!");
@@ -220,8 +287,16 @@ namespace Server.Misc
                 {
                     if (recomp)
                     {
-                        Process.Start(RecompilePath);
-                        Core.Kill();
+                        if (IsWindowsHost)
+                        {
+                            Process.Start(RecompilePath);
+                            Core.Kill();
+                        }
+                        else
+                        {
+                            RecompileOnUnix();
+                            Core.Kill(rest);
+                        }
                     }
                     else
                     {

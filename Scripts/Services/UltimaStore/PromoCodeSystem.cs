@@ -25,6 +25,12 @@ namespace Server.Engines.UOStore
 
         private static readonly string FilePath = Path.Combine(Core.BaseDirectory, "Data/PromoCodes.json");
 
+        //
+        // Failed-attempt records live under Saves/Crucible, which the world
+        // backup keeps across the rotation. A restart no longer clears a block.
+        //
+        private static readonly string AttemptsPath = Path.Combine(Core.BaseDirectory, "Saves", "Crucible", "promo-attempts.json");
+
         private static readonly Dictionary<string, AttemptRecord> Attempts =
             new Dictionary<string, AttemptRecord>(StringComparer.OrdinalIgnoreCase);
 
@@ -32,11 +38,12 @@ namespace Server.Engines.UOStore
         public static Dictionary<string, List<TimedPromoData>> TimedCodes = new Dictionary<string, List<TimedPromoData>>();
         public static HashSet<string> MilestoneCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        private sealed class AttemptRecord
+        public sealed class AttemptRecord
         {
-            public int Failures;
-            public DateTime WindowStartUtc;
-            public DateTime BlockedUntilUtc;
+            public string Account { get; set; }
+            public int Failures { get; set; }
+            public DateTime WindowStartUtc { get; set; }
+            public DateTime BlockedUntilUtc { get; set; }
         }
 
         // =========================================================================
@@ -46,6 +53,7 @@ namespace Server.Engines.UOStore
         public static void Configure()
         {
             Load();
+            LoadAttempts();
             
             CommandSystem.Register("PromoReload", AccessLevel.Administrator, e => 
             { 
@@ -154,6 +162,61 @@ namespace Server.Engines.UOStore
             catch (Exception ex) 
             { 
                 Utility.WriteConsoleColor(ConsoleColor.Red, "[Promo Save Fault]: " + ex.Message); 
+            }
+        }
+
+        private static void LoadAttempts()
+        {
+            try
+            {
+                Attempts.Clear();
+
+                if (!File.Exists(AttemptsPath))
+                    return;
+
+                List<AttemptRecord> rows = JsonSerializer.Deserialize<List<AttemptRecord>>(
+                    File.ReadAllText(AttemptsPath),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                if (rows == null)
+                    return;
+
+                DateTime now = DateTime.UtcNow;
+
+                foreach (AttemptRecord row in rows)
+                {
+                    if (row == null || string.IsNullOrWhiteSpace(row.Account))
+                        continue;
+
+                    if (row.BlockedUntilUtc <= now && now - row.WindowStartUtc >= AttemptWindow)
+                        continue;
+
+                    row.Account = row.Account.Trim();
+                    Attempts[row.Account] = row;
+                }
+            }
+            catch (Exception ex)
+            {
+                Utility.WriteConsoleColor(ConsoleColor.Red, "[Promo Attempts Load Fault]: " + ex.Message);
+            }
+        }
+
+        private static void SaveAttempts()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(AttemptsPath);
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                string temporary = AttemptsPath + ".tmp";
+
+                File.WriteAllText(temporary, JsonSerializer.Serialize(new List<AttemptRecord>(Attempts.Values), options));
+                File.Move(temporary, AttemptsPath, true);
+            }
+            catch (Exception ex)
+            {
+                Utility.WriteConsoleColor(ConsoleColor.Red, "[Promo Attempts Save Fault]: " + ex.Message);
             }
         }
 
@@ -316,6 +379,7 @@ namespace Server.Engines.UOStore
             if (now - record.WindowStartUtc >= AttemptWindow)
             {
                 Attempts.Remove(accountKey);
+                SaveAttempts();
             }
 
             return false;
@@ -328,17 +392,23 @@ namespace Server.Engines.UOStore
             if (!Attempts.TryGetValue(accountKey, out AttemptRecord record) ||
                 DateTime.UtcNow - record.WindowStartUtc >= AttemptWindow)
             {
-                record = new AttemptRecord { WindowStartUtc = DateTime.UtcNow };
+                record = new AttemptRecord { Account = accountKey, WindowStartUtc = DateTime.UtcNow };
                 Attempts[accountKey] = record;
             }
 
+            record.Account = accountKey;
             record.Failures++;
 
-            if (record.Failures < MaxFailedAttempts) return false;
+            if (record.Failures < MaxFailedAttempts)
+            {
+                SaveAttempts();
+                return false;
+            }
 
             record.BlockedUntilUtc = DateTime.UtcNow + AttemptCooldown;
             record.Failures = 0;
             record.WindowStartUtc = DateTime.UtcNow;
+            SaveAttempts();
 
             pm.SendMessage(0x22, $"Too many invalid promotional codes. Redemption locked for {AttemptCooldown.TotalMinutes:0} minutes.");
             pm.PlaySound(0x5C);
@@ -350,9 +420,9 @@ namespace Server.Engines.UOStore
 
         private static void ResetAttempts(string accountKey)
         {
-            if (!string.IsNullOrEmpty(accountKey))
+            if (!string.IsNullOrEmpty(accountKey) && Attempts.Remove(accountKey))
             {
-                Attempts.Remove(accountKey);
+                SaveAttempts();
             }
         }
 

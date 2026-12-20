@@ -19,14 +19,18 @@ instead of one hash.
 | --- | --- |
 | `Scripts/Accounting/Account.cs` | `PlainPassword`, `_MD5Password`, `_SHA1Password`, `_SHA512Password`, `_Pbkdf2Password`; `SetPassword`; `CheckPassword`; `HashMD5`, `HashSHA1`, `HashSHA512`, `HashPbkdf2`, `CheckPbkdf2`; the `password` / `cryptPassword` / `newCryptPassword` / `newSecureCryptPassword` / `pbkdf2Password` XML elements in the load switch and in `Save` |
 | `Scripts/Accounting/AccountHandler.cs` | `enum PasswordProtection` and `ProtectPasswords`, read once at start up from `Accounts.ProtectPasswords`; `MinimumPasswordLength` (8) and `IsPasswordLongEnough`, used by account creation and password-change entry points; `WebAccountCreationEnabled`, `AutoAccountCreation` and `RegisterAccount` for WebUX account creation |
-| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | Web sign in, sign out, account registration at `/api/auth/register` and the signed-in password change route `/api/auth/password`; checks the current password on the game thread, calls `Account.SetPassword`, removes all web sessions and kicks game connections |
+| `Scripts/Crucible/Frameworks/Kestrel/WebAuthApi.cs` | Web sign in, sign out, account registration at `/api/auth/register` and the signed-in password change route `/api/auth/password`; `IsAcceptableNewPassword` (length, printable, not the account name); checks the current password on the game thread, calls `Account.SetPassword`, removes all web sessions and kicks game connections; the Owner-only `GET /api/auth/accounts` list and `POST /api/auth/signout-all` |
 | `Server/Crucible/Pages/account.html` | The Account page form: current password, new password, confirmation |
+| `Server/Crucible/Pages/accounts.html` | The Owner's Accounts page: names, ranks, in-game flag and a Sign out everywhere button per account |
+| `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Serves `/accounts` and gates it, with `/api/auth/accounts`, at `WebSessions.OwnerMinimumAccess` |
 | `Server/Crucible/Pages/register.html` | The public Create Account form: account name, password, confirmation |
 | `Server/Crucible/Pages/login.html` | The sign-in card, with the `Create an account` link the host removes when registration is off |
 | `Server/Crucible/Frameworks/Kestrel/WebSession.cs` | `WebSessions.RemoveAllForUser`, which removes every session for one account |
 | `Config/Kestrel.cfg` | `Kestrel.WebAccountCreation`: `True` uses the WebUX form, `False` uses old game-login creation |
-| `Config/Accounts.cfg` | the `ProtectPasswords` setting and its comment, and `AutoCreateAccounts` for the old method |
-| `Server.Tests/*.cs` | the tests that pin this behaviour: `AccountPasswordTests`, `LoginThrottleTests`, `WebSessionCookieTests` |
+| `Config/Accounts.cfg` | `ProtectPasswords`, `AutoCreateAccounts`, and the login and registration limits with their comments |
+| `Server/LoginThrottle.cs` | Per-address failed sign-in count shared by the game and web sign-in paths |
+| `Server/RegistrationThrottle.cs` | Per-address web registration attempt limit; `IsLocked` and `RecordAttempt` |
+| `Server.Tests/*.cs` | the tests that pin this behaviour: `AccountPasswordTests`, `LoginThrottleTests`, `RegistrationThrottleTests`, `WebSessionCookieTests` |
 
 Callers of `SetPassword` and `CheckPassword`:
 
@@ -77,6 +81,10 @@ returns the message used by every interactive entry point:
 - the WebUX Create Account page through `POST /api/auth/register`,
 - the WebUX Account page through `POST /api/auth/password`.
 
+Both web forms use `WebAuthApi.IsAcceptableNewPassword`: at least 8 characters,
+printable ASCII only, and not the account name itself. The name rule is the same
+`AccountHandler.IsPasswordDifferentFromName` the game entry points use.
+
 `Account.SetPassword` itself is not gated: the loader's `"empty"` placeholder,
 legacy accounts and test fixtures use shorter values, and sign-in must keep
 working for accounts created before the rule. A short password is refused on
@@ -109,6 +117,15 @@ The register page is public without a session. `/login`, `/signin`,
 `/favicon.ico`, `/css/*` and `/api/auth/*` were already public;
 `/api/auth/register` checks the switch itself because the whole `/api/auth/`
 prefix bypasses `AuthorizeAsync`.
+
+`POST /api/auth/register` also checks `RegistrationThrottle` after the firewall
+check and before `GameThread.Run`. Three attempts from one address are allowed
+in one hour (`Accounts.RegistrationLimit`, `Accounts.RegistrationCooldown` in
+`Config/Accounts.cfg`); a fourth answers `429` with `Too many account
+registrations from this address. Try again in N minute(s).` and writes a
+`refused` panel-audit line. Every request that passes the local name and
+password checks counts, whether it succeeds or is refused; a try while locked
+does not extend the lock.
 
 `POST /api/auth/password` checks the address with the shared `LoginThrottle`
 before crossing to the game thread and records a wrong current password as a
@@ -170,6 +187,13 @@ and game sessions kicked.
   game-login creation again. Rejected alternative: changing
   `Accounts.AutoCreateAccounts` alone, which gives no way to disable the public
   form and leaves two settings that can contradict each other.
+- **A registration rate limit, not an email check or captcha.** An email check
+  needs an email address and delivery on the account, which the account store
+  has never had; a captcha needs a third-party service or a challenge page and
+  a new form field. A per-address attempt limit stops scripted account creation
+  now without either. `Accounts.AccountsPerIp` remains a total cap and its
+  shipped value stays 999, so the rate limit is what stops a script; a tighter
+  total cap would block households behind one address.
 - **A password change signs out everywhere.** Removing every web session for the
   account and kicking its game connections means an old cookie or a running
   client cannot keep access after the password changes. Rejected alternative:
@@ -311,6 +335,38 @@ a note (nothing changes for a shard owner who never reads the note).
   `WebAccessRulesTests`, `WebSessionCookieTests`) -> 77 passed, 0 failed. **Not
   verified live:** the throttle and printable responses and the registration
   space rejection were not exercised against a running shard.
+- **Registration rate limit, 2026-12-18.** Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; full `Server.Tests`
+  run -> 154 passed, 0 failed, 0 skipped, including `RegistrationThrottleTests`
+  (three attempts lock the address, another address is unaffected, empty
+  address is ignored). On a temporary world copy at
+  `%LOCALAPPDATA%\Temp\nexusuo-p1-7-check` (ports 2594/5000, HTTPS off, agent
+  and auto-save off, `Saves` copied without `Accounts`, disposable Owner
+  `TempOwner`), a registration post with a 5-character password answered 400
+  `Password must be at least 8 characters.` and did not count. Three valid
+  registrations (`regseven1` to `regseven3`) each answered 200 with
+  `"ok":true`; the fourth (`regseven4`) answered 429
+  `Too many account registrations from this address. Try again in 60 minute(s).`
+  and `Saves/Crucible/panel-audit.jsonl` recorded `refused` with
+  `registration throttled: the address is cooling down`. The copy was stopped
+  with `shutdown.request` and deleted, and the live shard was restarted on the
+  workspace world. **Not verified live:** the lock expiring after an hour and
+  the browser form showing the 429 message; the page shows `data.error` for any
+  failed response, the same path the 400 messages use.
+
+### Accounts page
+
+`/accounts` is served only to an Owner, belongs to the Operations group in the
+sidebar, and sits beside `/config` in `KestrelHost.RequiredAccess`. The page
+calls `GET /api/auth/accounts`, which returns each account's name, rank and an
+`inGame` flag (true while a `NetState` for that account has a character in the
+world) and never returns a password field, an address or a character list.
+Each row has a **Sign out everywhere** button that posts the name to
+`POST /api/auth/signout-all`; the answer is the number of web sessions ended.
+A game client stays connected. The route checks the Owner rank itself because
+the whole `/api/auth/` prefix is public in `KestrelHost.IsPublic`; the CSRF
+header is still required for the signed-in POST because that check runs before
+`IsPublic`.
 
 ## Gaps and next step
 
@@ -333,12 +389,36 @@ a note (nothing changes for a shard owner who never reads the note).
 - The limit is per address, so a school, a cafe or a household behind one NAT
   can lock its neighbours out for the cooldown. Counting per account instead
   would let one script rotate names and never trip the limit.
-- New passwords need at least eight characters, but existing shorter passwords
-  keep working and are not forced to change; there is no complexity, breached
-  password or reuse check. `Account.SetPassword` and direct account-file edits
-  bypass the check by design.
-- Web registration has no email check, captcha or per-address throttle beyond
-  `Accounts.AccountsPerIp`; the shipped value is 999.
+- New passwords need at least eight characters and, since 2026-12-19, must
+  not be the account name itself (`AccountHandler.IsPasswordDifferentFromName`,
+  called from registration, automatic account creation, `[password`, and the web
+  routes through `WebAuthApi.IsAcceptableNewPassword`). Existing shorter
+  passwords keep working and are not forced to change; there is still no
+  complexity, breached-password or reuse check. Complexity classes were rejected
+  for the reason in Decisions: a long passphrase is the better rule, and the
+  name check adds a small local safeguard without breaking an operator's test
+  passwords. A breach check needs an external service or list and is an operator
+  decision; `Account.SetPassword` and direct account-file edits bypass the check
+  by design. Tests for the name rule are in `AccountPasswordTests` and
+  `WebAccessRulesTests` (not yet built or run).
+- Web registration has no email check or captcha; both need an operator choice
+  (mail provider or captcha service) and are not built. A per-address rate limit
+  stops scripts: `RegistrationThrottle` allows three attempts per hour
+  (`Accounts.RegistrationLimit`, `Accounts.RegistrationCooldown`) and the route
+  answers `429` after that. `Accounts.AccountsPerIp` is still a total cap, not a
+  rate, and the shipped file sets it to 999; lower it if the shard needs a hard
+  per-address account ceiling.
+- The signed-in account list and the Sign out everywhere button are built
+  (`/accounts`, Owner only, see Accounts page above). There is still no
+  read-only staff rank. Adding one is not a small change: `AccessLevel` is an
+  ordered enum and the game compares `>=` it in command properties and staff
+  checks, so a new rank between Player and GameMaster would change what every
+  existing staff rank may do. The WebUX also has no separate read/write rank
+  for its GET and POST routes. That needs an operator decision on the rank's
+  place in the order and its staff commands; it is left open.
+- The self-signed certificate, port 5000 accepting plain requests, and the
+  shared-address lockout tradeoff above need an operator decision (a trusted
+  certificate or firewall rule; keeping the per-address limit).
 - The tests do not cover the game-thread hand-off: its timeout is a fixed 30
   seconds, so a test of it would have to wait that long or the shipping code
   would need an injectable clock.
@@ -351,3 +431,9 @@ a note (nothing changes for a shard owner who never reads the note).
   there.
 - Next step: replace the certificate with one from a real certificate authority
   if the panel is reachable from outside the local network.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

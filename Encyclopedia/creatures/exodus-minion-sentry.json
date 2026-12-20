@@ -1,0 +1,68 @@
+{
+  "id": "exodus-minion-sentry",
+  "name": "Exodus Minion Sentry",
+  "kind": "creature",
+  "baseType": "ExodusMinion",
+  "overrides": {
+    "Name": "Exodus Minion Sentry",
+    "Title": "Sentry of the Exodus Machine",
+    "Hue": "1152",
+    "Hits": "700",
+    "HitsMaxSeed": "700",
+    "Stam": "180",
+    "StamMaxSeed": "180",
+    "Mana": "300",
+    "ManaMaxSeed": "300",
+    "Str": "300",
+    "Dex": "160",
+    "Int": "150",
+    "PhysicalResistanceSeed": "55",
+    "FireResistSeed": "45",
+    "ColdResistSeed": "45",
+    "PoisonResistSeed": "70",
+    "EnergyResistSeed": "65",
+    "DamageMin": "15",
+    "DamageMax": "25"
+  },
+  "capabilities": [
+    "ExplosiveGoo",
+    "DoubleStrike",
+    "LightningForce"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Average",
+        "amount": 1,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 400,
+        "max": 900
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "exodus-power-core",
+        "chance": 20,
+        "min": 1,
+        "max": 1
+      }
+    }
+  ],
+  "connections": []
+}

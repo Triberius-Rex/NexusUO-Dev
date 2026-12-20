@@ -740,6 +740,10 @@
             Config
         </a>
 
+        <a href="/accounts">
+            Accounts
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -839,7 +843,7 @@
             <svg id="protoEdges"></svg>
             <div class="proto-world" id="protoWorld"></div>
             <div class="proto-hint">
-                drag background to pan · wheel to zoom · drag a pin to wire
+                drag background to pan · wheel to zoom · drag a pin to wire · nodes stay apart
             </div>
         </section>
 
@@ -1218,6 +1222,139 @@
         return props;
     }
 
+    //
+    // Nodes are laid out on a loose grid. Width matches .proto-node
+    // (14.5rem at the default 16px root). Height is estimated from the
+    // pin rows so placement and dragging can keep nodes from overlapping.
+    //
+    var NODE_WIDTH = 232;
+    var NODE_HEAD_HEIGHT = 28;
+    var NODE_ROW_HEIGHT = 23;
+    var NODE_PAD_HEIGHT = 12;
+    var NODE_GAP_X = 36;
+    var NODE_GAP_Y = 28;
+    var NODE_ROW_STEP = 160;
+    var LAYOUT_X = 60;
+    var LAYOUT_Y = 50;
+    var LAYOUT_COLUMNS = 2;
+    var DRAG_GAP = 8;
+
+    function nodeHeight(node) {
+        return NODE_HEAD_HEIGHT +
+            Math.max(1, nodeRowCount(node)) * NODE_ROW_HEIGHT +
+            NODE_PAD_HEIGHT;
+    }
+
+    function nodeBox(node, x, y) {
+        return {
+            x: x === undefined ? node.x : x,
+            y: y === undefined ? node.y : y,
+            w: NODE_WIDTH,
+            h: nodeHeight(node)
+        };
+    }
+
+    function boxesOverlap(a, b, gapX, gapY) {
+        gapX = gapX || 0;
+        gapY = gapY || 0;
+
+        return a.x < b.x + b.w + gapX &&
+            a.x + a.w + gapX > b.x &&
+            a.y < b.y + b.h + gapY &&
+            a.y + a.h + gapY > b.y;
+    }
+
+    function overlapsNodes(node, x, y, nodes, gapX, gapY) {
+        var box = nodeBox(node, x, y);
+
+        for (var i = 0; i < nodes.length; i++) {
+            var other = nodes[i];
+
+            if (!other || other.id === node.id) {
+                continue;
+            }
+
+            if (other.x === null || other.x === undefined ||
+                other.y === null || other.y === undefined) {
+                continue;
+            }
+
+            if (boxesOverlap(box, nodeBox(other), gapX, gapY)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    function findFreePosition(originX, originY, node, gapX, gapY) {
+        gapX = gapX === undefined ? NODE_GAP_X : gapX;
+        gapY = gapY === undefined ? NODE_GAP_Y : gapY;
+
+        var stepX = NODE_WIDTH + gapX + 20;
+        var baseX = Math.max(0, Math.round(originX));
+        var baseY = Math.max(0, Math.round(originY));
+
+        for (var row = 0; row < 64; row++) {
+            for (var col = 0; col < LAYOUT_COLUMNS; col++) {
+                var x = baseX + col * stepX;
+                var y = baseY + row * NODE_ROW_STEP;
+
+                if (!overlapsNodes(node, x, y, state.nodes, gapX, gapY)) {
+                    return { x: x, y: y };
+                }
+            }
+        }
+
+        return {
+            x: baseX,
+            y: baseY + state.nodes.length * NODE_ROW_STEP
+        };
+    }
+
+    function normalizeNodePositions() {
+        //
+        // Older definitions can have no x/y, or every node on 0,0.
+        // Keep positions that are already clear and give the rest a free slot.
+        //
+        state.nodes.forEach(function (node) {
+            var hasPosition =
+                typeof node.x === "number" && isFinite(node.x) &&
+                typeof node.y === "number" && isFinite(node.y);
+
+            if (hasPosition) {
+                var x = Math.round(node.x);
+                var y = Math.round(node.y);
+
+                if (!overlapsNodes(node, x, y, state.nodes, 0, 0)) {
+                    node.x = x;
+                    node.y = y;
+                    return;
+                }
+            }
+
+            node.x = null;
+            node.y = null;
+        });
+
+        state.nodes.forEach(function (node) {
+            if (node.x !== null) {
+                return;
+            }
+
+            var pos = findFreePosition(LAYOUT_X, LAYOUT_Y, node);
+            node.x = pos.x;
+            node.y = pos.y;
+        });
+    }
+
+    function visibleLayoutOrigin() {
+        return {
+            x: Math.max(24, Math.round((24 - view.tx) / view.s)),
+            y: Math.max(24, Math.round((24 - view.ty) / view.s))
+        };
+    }
+
     function addNode(type, x, y) {
         var spec = specOf(type);
         if (!spec) {
@@ -1227,11 +1364,17 @@
         var node = {
             id: "n" + (++nodeSeq),
             type: type,
-            x: x,
-            y: y,
+            x: 0,
+            y: 0,
             props: defaultsFor(spec.fields)
         };
 
+        var preferredX = x === undefined ? LAYOUT_X : x;
+        var preferredY = y === undefined ? LAYOUT_Y : y;
+        var pos = findFreePosition(preferredX, preferredY, node);
+
+        node.x = pos.x;
+        node.y = pos.y;
         state.nodes.push(node);
         state.selected = node.id;
         render();
@@ -2302,8 +2445,13 @@
             }
 
             var point = toGraph(event);
-            node.x = Math.round(point.x - drag.offsetX);
-            node.y = Math.round(point.y - drag.offsetY);
+            var nextX = Math.round(point.x - drag.offsetX);
+            var nextY = Math.round(point.y - drag.offsetY);
+
+            if (!overlapsNodes(node, nextX, nextY, state.nodes, DRAG_GAP, DRAG_GAP)) {
+                node.x = nextX;
+                node.y = nextY;
+            }
 
             var element = dom.world.querySelector(
                 '.proto-node[data-id="' + node.id + '"]'
@@ -2442,16 +2590,12 @@
             return;
         }
 
-        var rect = dom.canvas.getBoundingClientRect();
-        var center = {
-            x: (rect.width / 2 - view.tx) / view.s - 116,
-            y: (rect.height / 2 - view.ty) / view.s - 40
-        };
+        var origin = visibleLayoutOrigin();
 
         addNode(
             button.getAttribute("data-type"),
-            Math.round(center.x),
-            Math.round(center.y)
+            origin.x,
+            origin.y
         );
     });
 
@@ -3009,16 +3153,21 @@
             state.fieldsType = "";
             state.inheritedAbilities = [];
             state.nodes = (data.nodes || []).map(function (node) {
+                var hasPosition =
+                    typeof node.x === "number" && isFinite(node.x) &&
+                    typeof node.y === "number" && isFinite(node.y);
+
                 return {
                     id: node.id,
                     type: node.type,
-                    x: node.x || 0,
-                    y: node.y || 0,
+                    x: hasPosition ? Math.round(node.x) : null,
+                    y: hasPosition ? Math.round(node.y) : null,
                     props: node.props || defaultsFor(
                         specOf(node.type) ? specOf(node.type).fields : []
                     )
                 };
             });
+            normalizeNodePositions();
             state.connections = data.connections || [];
             state.selected = null;
 

@@ -1581,6 +1581,7 @@ namespace Server.Mobiles
             if (m is PlayerMobile pm)
             {
                 pm.m_SessionStart = DateTime.UtcNow;
+                pm.m_PlayTimeMark = pm.m_SessionStart;
 
                 pm.m_Quest?.StartTimer();
                 QuestHelper.StartTimer(pm);
@@ -1645,8 +1646,8 @@ namespace Server.Mobiles
             {
                 DateTime sessionEnd = DateTime.UtcNow;
 
-                pm.m_GameTime += sessionEnd - pm.m_SessionStart;
-                pm.RecordDailyPlayTime(pm.m_SessionStart, sessionEnd);
+                pm.FlushPlayTime(sessionEnd);
+                pm.m_PlayTimeMark = DateTime.MinValue;
 
                 pm.m_Quest?.StopTimer();
 
@@ -3200,6 +3201,16 @@ namespace Server.Mobiles
         public override bool CheckTrade(
             Mobile to, Item item, SecureTradeContainer cont, bool message, bool checkItems, int plusItems, int plusWeight)
         {
+            if (RewardHoldLock.IsLocked(item))
+            {
+                if (message)
+                {
+                    SendMessage(0x22, "Your event reward is not confirmed yet. Wait for the next world save.");
+                }
+
+                return false;
+            }
+
             int msgNum = 0;
 
             if (_BlessedItem != null && _BlessedItem == item)
@@ -3338,6 +3349,8 @@ namespace Server.Mobiles
 
         protected override void OnLocationChange(Point3D oldLocation)
         {
+            Server.Crucible.Frameworks.Quests.PrototypeQuest.OnPlayerMoved(this);
+
             CheckLightLevels(false);
 
             DesignContext context = m_DesignContext;
@@ -3398,6 +3411,8 @@ namespace Server.Mobiles
 
         protected override void OnMapChange(Map oldMap)
         {
+            Server.Crucible.Frameworks.Quests.PrototypeQuest.OnPlayerMoved(this);
+
             ViceVsVirtueSystem.OnMapChange(this);
 
             if (NetState != null && NetState.IsEnhancedClient)
@@ -3917,6 +3932,7 @@ namespace Server.Mobiles
         private TimeSpan m_ShortTermElapse;
         private TimeSpan m_LongTermElapse;
         private DateTime m_SessionStart;
+        private DateTime m_PlayTimeMark;
         private DateTime m_SavagePaintExpiration;
         private SkillName m_Learning = (SkillName)(-1);
 
@@ -4632,6 +4648,12 @@ namespace Server.Mobiles
             CheckKillDecay();
             CheckAtrophies(this);
 
+            //
+            // Fold the play time since the last save into the buckets, so the
+            // current session is in dailyPlayTime before a logout or a crash.
+            //
+            FlushPlayTime(DateTime.UtcNow);
+
             base.Serialize(writer);
             writer.Write(43); // version
 
@@ -4859,13 +4881,52 @@ namespace Server.Mobiles
         {
             get
             {
-                if (NetState != null)
+                if (NetState != null && m_PlayTimeMark != DateTime.MinValue)
                 {
-                    return m_GameTime + (DateTime.UtcNow - m_SessionStart);
+                    return m_GameTime + (DateTime.UtcNow - m_PlayTimeMark);
                 }
 
                 return m_GameTime;
             }
+        }
+
+        //
+        // Adds the time between two marks to game time and the daily buckets.
+        // A MinValue mark means the character is not in a timed session.
+        //
+        public static void FoldPlayTime(
+            ref TimeSpan gameTime,
+            ref DateTime markUtc,
+            Dictionary<int, TimeSpan> buckets,
+            DateTime nowUtc)
+        {
+            if (markUtc == DateTime.MinValue || nowUtc <= markUtc)
+                return;
+
+            gameTime += nowUtc - markUtc;
+            AccumulateDailyPlayTime(buckets, markUtc, nowUtc, DailyPlayTimeDays);
+            markUtc = nowUtc;
+        }
+
+        //
+        // Adds the time since the last mark to m_GameTime and the daily
+        // buckets. Called at each world save while the character is online,
+        // and at logout, which then clears the mark.
+        //
+        public void FlushPlayTime(DateTime nowUtc)
+        {
+            if (m_DailyPlayTime == null)
+            {
+                m_DailyPlayTime = new Dictionary<int, TimeSpan>();
+            }
+
+            TimeSpan gameTime = m_GameTime;
+            DateTime mark = m_PlayTimeMark;
+
+            FoldPlayTime(ref gameTime, ref mark, m_DailyPlayTime, nowUtc);
+
+            m_GameTime = gameTime;
+            m_PlayTimeMark = mark;
         }
 
         public void RecordDailyPlayTime(DateTime startUtc, DateTime endUtc)

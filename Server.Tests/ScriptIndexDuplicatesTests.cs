@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System.Collections.Generic;
 
 using Server.Crucible.Frameworks.ScriptIndex;

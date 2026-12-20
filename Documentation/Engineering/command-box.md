@@ -21,8 +21,9 @@ signed-in staff member run exactly the same lines.
 
 | File | Owns |
 | --- | --- |
-| `Scripts/Crucible/Frameworks/Agent/AgentCommands.cs` | The allowlist, line parsing, the access check, the ten handlers, the reply shape (`AgentCommandRun`, `AgentCommandRow`) |
+| `Scripts/Crucible/Frameworks/Agent/AgentCommands.cs` | The allowlist, line parsing, the access check, the ten handlers, the reply shape (`AgentCommandRun`, `AgentCommandRow`), `Destructive`, `RequiresConfirmation`, `ReadConfirm` |
 | `Scripts/Crucible/Frameworks/Agent/AgentHttp.cs` | The method test, the bounded body read and the JSON reply, shared by both doors |
+| `Scripts/Crucible/Frameworks/Agent/AgentRateLimit.cs` | `TryAcquire`: twenty runs per account per ten seconds on the box |
 | `Scripts/Crucible/Frameworks/Agent/CommandBoxApi.cs` | `IKestrelApi` for `/api/console/commands` and `/api/console/run` |
 | `Scripts/Crucible/Frameworks/Agent/AgentApi.cs` | `POST /api/agent/run`, the token door onto the same table |
 | `Server/Crucible/Pages/console.html` | The page: input, output, the list of usages, line history |
@@ -74,6 +75,20 @@ Limits: 200 characters per line, 200 reply lines (then `[more lines cut]`), and 
 64-character id passed to a definition loader. A longer id is treated as empty,
 which makes the handler answer with its usage line.
 
+`Events start` and `Events stop` carry `Destructive = true`. Both doors check
+`RequiresConfirmation(line)` and refuse that row with `428` and a JSON error
+unless the body is JSON with `"confirm": true` beside the line; the page asks
+`window.confirm` first and sends the flag. The refused call writes a panel audit
+row and runs nothing. `ReadConfirm` accepts only a JSON boolean `true`.
+
+`CommandBoxApi` holds one `AgentRateLimit`: twenty `/api/console/run` calls per
+signed-in account per ten seconds. Past that the answer is `429 Too many
+commands. Wait a few seconds and try again.` and one `refused` audit row.
+
+Each run also prints `Command: <account> ran <line>` to the console, so it
+lands in the `/feed` ring beside the game commands; the panel audit keeps the
+durable record.
+
 ### Two doors, one table
 
 - `/api/console/run` and `/api/console/commands` take a staff session.
@@ -121,11 +136,18 @@ follow, and `error` prints in red.
   print through a character or the console, the rest take a target, and
   `[SpawnRespawnAll`/`[SpawnPurge` reset or delete world entities behind a
   `confirm` word. A box that can do those needs a prompt the page does not have.
-- **No confirmation step.** The box runs what is typed. `Events start` and
-  `Events stop` are the only world-changing rows and both are idempotent enough
-  to survive a repeat: a start on a finished run starts it again, a stop on an
-  idle run refuses. `[SpawnPurge confirm` is the shape a destructive row would
-  need, and no such row is in the table.
+- **A confirmation flag, not a second request.** `Events start` and
+  `Events stop` need `confirm: true` in the JSON body; the page asks first. The
+  rejected alternative was a two-step prompt with server-side state, which the
+  page's stateless design cannot hold and a script would find harder than one
+  extra field.
+- **A small rate limit per account.** Twenty runs per ten seconds stops a
+  script loop without getting in a person's way. The rejected alternative was a
+  delay per run, which slows every normal use to guard against a case the count
+  already covers.
+- **A console line per run for the feed.** `Console.WriteLine` with the
+  `Command:` prefix reaches the shard feed ring with no second logger; the panel
+  audit remains the file that outlives the process.
 - **Its own page, not a box on `/feed`.** The feed's promise is that the page
   cannot write to the shard. A write reach beside a read-only log is the wrong
   pairing; `/console` also keeps the staff gate and the layout separate.
@@ -195,13 +217,26 @@ follow, and `error` prints in red.
 
 ## Gaps and next step
 
-- Spawn commands are not in the table. `[SpawnAudit` would fit if the spawn
-  engine grew a method that returns its lines instead of printing them.
-- A box run is recorded in `PanelAudit` (who, address, outcome and line), but it
-  is not written to the content audit and does not reach the console feed, so it
-  is not visible in the Journal or `/feed`. Adding one `Console.WriteLine` per
-  run would put it in `/feed`.
-- No confirmation prompt for a world-changing row, and no rate limit. Both are
-  cheap to add when a destructive row joins the table.
+- Spawn commands are not in the table. `[SpawnAudit` reads the spawn engine but
+  prints through `CommandEventArgs` and writes a report file, so it needs a
+  method that returns its lines first.
+- A box run is recorded in `PanelAudit` and now reaches `/feed` with one
+  `Command: <account> ran <line>` console line. It is still not written to the
+  content audit, so it does not appear in the Journal's content changes (the
+  Journal's **Panel actions** section shows the panel audit rows; see
+  `panel-audit.md`).
+- ~~**No confirmation prompt for a world-changing row, and no rate limit.**~~
+  **Closed 2026-12-19:** `confirm: true` is required for `Events start`/`stop`
+  and the box allows twenty runs per account per ten seconds. Not yet built or
+  run.
 - The reply is text only: colours and message numbers are dropped, so a warning
   from a handler reads like any other line.
+- **2026-12-19 changes are not yet built or run.** The confirmation rule, rate
+  limit, feed line and page prompt were added with `CommandBoxTests`; no build
+  or test run followed yet and the page was not opened in a browser.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

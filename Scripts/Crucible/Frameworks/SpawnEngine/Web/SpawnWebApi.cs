@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,6 +14,7 @@ using Microsoft.AspNetCore.Http;
 
 using Server.Accounting;
 using Server.Crucible.Content;
+using Server.Crucible.Frameworks.Events;
 using Server.Crucible.Frameworks.Prototyping;
 using Server.Crucible.Kestrel;
 using Server.Engines.JsonSpawner;
@@ -87,6 +91,22 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
                 case "node/copy":
                     await CopyNodeAsync(context);
+                    return;
+
+                case "routes":
+                    await WriteJson(context, await GetRoutesAsync(context));
+                    return;
+
+                case "route":
+                    await HandleRouteAsync(context);
+                    return;
+
+                case "route/point":
+                    await HandleRoutePointAsync(context);
+                    return;
+
+                case "route/delete":
+                    await HandleRouteDeleteAsync(context);
                     return;
 
                 case "map.png":
@@ -302,6 +322,7 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                     nodes.Add(new NodeSummary
                     {
                         Id = definition.Id,
+                        RouteId = definition.RouteId,
                         X = definition.Location.X,
                         Y = definition.Location.Y,
                         Z = definition.Location.Z,
@@ -396,6 +417,12 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             var detail = new NodeDetail
             {
                 Id = definition.Id,
+                RouteId = definition.RouteId,
+                ArrivalEvent = definition.ArrivalEvent,
+                FailureEvent = definition.FailureEvent,
+                FailureTimeoutSeconds = definition.FailureTimeout > TimeSpan.Zero
+                    ? definition.FailureTimeout.TotalSeconds
+                    : 0,
                 Map = definition.MapName,
                 X = definition.Location.X,
                 Y = definition.Location.Y,
@@ -493,6 +520,79 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 Math.Max(0, Math.Min(map.Height - 1, detail.Y)),
                 detail.Z);
 
+            string routeIdText = (detail.RouteId ?? String.Empty).Trim();
+            string routeId = null;
+
+            if (routeIdText.Length > 0)
+            {
+                if (!SpawnRouteStore.TryGet(routeIdText, out SpawnRoute route) ||
+                    route.Points == null ||
+                    route.Points.Count == 0)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Route '{routeIdText}' does not exist or has no points."
+                    };
+                }
+
+                if (!String.Equals(
+                        route.MapName,
+                        mapName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Route '{route.Id}' is on {route.MapName}, not {mapName}."
+                    };
+                }
+
+                routeId = route.Id;
+            }
+
+            string arrivalEventText = (detail.ArrivalEvent ?? String.Empty).Trim();
+            string arrivalEvent = null;
+
+            if (arrivalEventText.Length > 0)
+            {
+                EventDefinition arrivalDefinition = EventDefinitions.IsValidId(arrivalEventText)
+                    ? EventDefinitions.Load(arrivalEventText)
+                    : null;
+
+                if (arrivalDefinition == null)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Arrival event '{arrivalEventText}' is not in Encyclopedia/events/."
+                    };
+                }
+
+                arrivalEvent = arrivalDefinition.Id;
+            }
+
+            string failureEventText = (detail.FailureEvent ?? String.Empty).Trim();
+            string failureEvent = null;
+
+            if (failureEventText.Length > 0)
+            {
+                EventDefinition failureDefinition = EventDefinitions.IsValidId(failureEventText)
+                    ? EventDefinitions.Load(failureEventText)
+                    : null;
+
+                if (failureDefinition == null)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Failure event '{failureEventText}' is not in Encyclopedia/events/."
+                    };
+                }
+
+                failureEvent = failureDefinition.Id;
+            }
+
             //
             // Respawn delays are authored in seconds: a kill-to-respawn
             // cycle is measured against a one second queue tick.
@@ -505,6 +605,12 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             // pointing at the same definition object.
             //
             definition.MapName = mapName;
+            definition.RouteId = routeId;
+            definition.ArrivalEvent = arrivalEvent;
+            definition.FailureEvent = failureEvent;
+            definition.FailureTimeout = detail.FailureTimeoutSeconds > 0
+                ? TimeSpan.FromSeconds(detail.FailureTimeoutSeconds)
+                : TimeSpan.Zero;
             definition.Location = location;
             definition.Radius = Math.Max(0, detail.Radius);
             definition.HomeRange = Math.Max(0, detail.HomeRange);
@@ -898,6 +1004,21 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 };
             }
 
+            if (!String.IsNullOrWhiteSpace(definition.RouteId) &&
+                SpawnRouteStore.TryGet(definition.RouteId, out SpawnRoute moveRoute) &&
+                moveRoute != null &&
+                !String.Equals(
+                    moveRoute.MapName,
+                    mapName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Route '{moveRoute.Id}' is on {moveRoute.MapName}, not {mapName}. Clear or change the node's Route ID first."
+                };
+            }
+
             int x = Math.Max(0, Math.Min(map.Width - 1, request.X));
             int y = Math.Max(0, Math.Min(map.Height - 1, request.Y));
             int preferredZ = request.Z ?? definition.Location.Z;
@@ -1138,6 +1259,666 @@ namespace Server.Crucible.Frameworks.Spawn.Web
                 queued = !JsonSpawnerEngine.DatabaseWriteBlocked,
                 message = $"Copied '{request.Id}' to {location} on {mapName} " +
                           $"as a new node with {copy.SpawnEntries.Count} entries."
+            };
+        }
+
+        // ============================================================
+        //  ROUTES
+        // ============================================================
+
+        private static Task<object> GetRoutesAsync(HttpContext context)
+        {
+            string mapName = CanonicalMap(context.Request.Query["map"]);
+
+            return GameThread.Run<object>(() =>
+            {
+                Map map = ResolveMap(mapName);
+
+                if (map == null)
+                {
+                    return new
+                    {
+                        error = $"Unknown map '{mapName}'."
+                    };
+                }
+
+                bool includeAll =
+                    String.Equals(context.Request.Query["all"], "1", StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(context.Request.Query["all"], "true", StringComparison.OrdinalIgnoreCase);
+                IEnumerable<SpawnRoute> source = includeAll
+                    ? SpawnRouteStore.All()
+                    : SpawnRouteStore.ForMap(mapName);
+                var routes = source
+                    .Select(route => new
+                    {
+                        id = route.Id,
+                        map = route.MapName,
+                        maps = route.MapNames(),
+                        points = (route.Points ?? new List<SpawnRoutePoint>())
+                            .Select((point, index) => new RoutePoint
+                            {
+                                X = point.X,
+                                Y = point.Y,
+                                Z = point.Z,
+                                Map = route.PointMapAt(index)
+                            })
+                            .ToList()
+                    })
+                    .ToList();
+
+                return new
+                {
+                    map = new
+                    {
+                        name = mapName,
+                        width = map.Width,
+                        height = map.Height
+                    },
+                    routes
+                };
+            });
+        }
+
+        private static async Task HandleRouteAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "Use POST to save a route." },
+                    405);
+
+                return;
+            }
+
+            RoutePayload request = await ReadJsonAsync<RoutePayload>(context);
+
+            if (request == null)
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Malformed route payload." },
+                    400);
+
+                return;
+            }
+
+            object result = await GameThread.Run(() => SaveRoute(request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object SaveRoute(RoutePayload request)
+        {
+            if (request == null || !SpawnRouteStore.IsValidId(request.Id))
+            {
+                return new
+                {
+                    ok = false,
+                    error = "Route id must be 1 to 64 letters, numbers, dashes or underscores."
+                };
+            }
+
+            string id = request.Id.Trim();
+            string mapName = CanonicalMap(request.Map);
+            Map map = ResolveMap(mapName);
+
+            if (map == null || map == Map.Internal)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            List<RoutePoint> requestPoints =
+                request.Points ?? new List<RoutePoint>();
+
+            if (requestPoints.Count > SpawnRouteStore.MaxPoints)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"A route can hold at most {SpawnRouteStore.MaxPoints} points."
+                };
+            }
+
+            var points = new List<SpawnRoutePoint>(requestPoints.Count);
+
+            foreach (RoutePoint point in requestPoints)
+            {
+                if (point == null)
+                {
+                    continue;
+                }
+
+                string pointMapName = String.IsNullOrWhiteSpace(point.Map)
+                    ? mapName
+                    : SpawnRouteStore.NormalizeMapName(point.Map);
+                Map pointMap = ResolveMap(pointMapName);
+
+                if (pointMap == null || pointMap == Map.Internal)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Unknown map '{point.Map}' at pin {points.Count + 1}."
+                    };
+                }
+
+                int x = Math.Max(0, Math.Min(pointMap.Width - 1, point.X));
+                int y = Math.Max(0, Math.Min(pointMap.Height - 1, point.Y));
+                int z = TileValidator.ResolveSurfaceHeight(
+                    pointMap,
+                    x,
+                    y,
+                    point.Z);
+
+                points.Add(
+                    new SpawnRoutePoint(
+                        new Point3D(x, y, z),
+                        SpawnRouteStore.StoredMapName(mapName, pointMapName)));
+            }
+
+            if (points.Count > 0 &&
+                !String.Equals(
+                    SpawnRouteStore.NormalizeMapName(points[0].MapName) ?? mapName,
+                    mapName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Pin 1 must be on start map {mapName}."
+                };
+            }
+
+            string previousId = (request.PreviousId ?? String.Empty).Trim();
+            bool renaming = previousId.Length > 0 &&
+                !String.Equals(previousId, id, StringComparison.OrdinalIgnoreCase);
+            SpawnRoute existing = null;
+
+            if (renaming)
+            {
+                if (!SpawnRouteStore.TryGet(previousId, out existing) ||
+                    existing == null)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Route '{previousId}' no longer exists."
+                    };
+                }
+
+                if (SpawnRouteStore.TryGet(id, out _))
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = $"Route id '{id}' already exists."
+                    };
+                }
+            }
+            else
+            {
+                SpawnRouteStore.TryGet(id, out existing);
+            }
+
+            if (existing != null &&
+                !String.Equals(
+                    existing.MapName,
+                    mapName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (SpawnDefinition definition in JsonSpawnerEngine.Definitions.Values)
+                {
+                    if (definition != null &&
+                        String.Equals(
+                            definition.RouteId,
+                            existing.Id,
+                            StringComparison.OrdinalIgnoreCase) &&
+                        !String.Equals(
+                            definition.MapName,
+                            mapName,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new
+                        {
+                            ok = false,
+                            error = $"Route '{existing.Id}' is used by node '{definition.Id}' on {definition.MapName}. Clear its Route ID before changing the route map."
+                        };
+                    }
+                }
+            }
+
+            string previousMap = existing == null ? mapName : existing.MapName;
+            bool geometryChanged = existing == null ||
+                !SameRoutePoints(
+                    existing.Points,
+                    previousMap,
+                    points,
+                    mapName);
+
+            if (renaming)
+            {
+                SpawnRouteStore.Remove(existing.Id);
+                existing.Id = id;
+            }
+            else if (existing == null)
+            {
+                existing = new SpawnRoute
+                {
+                    Id = id
+                };
+            }
+
+            existing.MapName = mapName;
+            existing.Points = points;
+            SpawnRouteStore.Put(existing);
+
+            bool saved = SpawnRouteStore.Save();
+            bool databaseDirty = false;
+            int redirected = 0;
+
+            foreach (SpawnDefinition definition in JsonSpawnerEngine.Definitions.Values.ToList())
+            {
+                if (definition == null)
+                {
+                    continue;
+                }
+
+                if (renaming &&
+                    String.Equals(
+                        definition.RouteId,
+                        previousId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    definition.RouteId = existing.Id;
+                    databaseDirty = true;
+                    SpawnContentSource.Refresh(definition);
+                    InvasionRoute.SetRouteIdForNode(definition.Id, existing.Id);
+                }
+
+                if (geometryChanged &&
+                    String.Equals(
+                        definition.RouteId,
+                        existing.Id,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    redirected += InvasionRoute.ApplyNode(definition.Id);
+                }
+            }
+
+            if (databaseDirty)
+            {
+                JsonSpawnerEngine.ForceSaveDatabase();
+            }
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Saved route '{existing.Id}' on {mapName} " +
+                $"({points.Count} point(s), redirected={redirected})");
+
+            string message = renaming
+                ? $"Route '{previousId}' renamed to '{existing.Id}'."
+                : $"Route '{existing.Id}' saved with {points.Count} point(s).";
+
+            return new
+            {
+                ok = true,
+                id = existing.Id,
+                map = existing.MapName,
+                points = existing.Points
+                    .Select((point, index) => new RoutePoint
+                    {
+                        X = point.X,
+                        Y = point.Y,
+                        Z = point.Z,
+                        Map = existing.PointMapAt(index)
+                    })
+                    .ToList(),
+                redirected,
+                saved,
+                message = saved
+                    ? message
+                    : message + " The route file could not be written; it is only in memory."
+            };
+        }
+
+        private static async Task HandleRoutePointAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "Use POST to edit a route point." },
+                    405);
+
+                return;
+            }
+
+            RoutePointPayload request = await ReadJsonAsync<RoutePointPayload>(context);
+
+            if (request == null)
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Malformed route point payload." },
+                    400);
+
+                return;
+            }
+
+            object result = await GameThread.Run(() => SaveRoutePoint(request));
+
+            await WriteJson(context, result);
+        }
+
+        private static object SaveRoutePoint(RoutePointPayload request)
+        {
+            if (request == null || !SpawnRouteStore.IsValidId(request.Id))
+            {
+                return new
+                {
+                    ok = false,
+                    error = "Route id must be 1 to 64 letters, numbers, dashes or underscores."
+                };
+            }
+
+            string id = request.Id.Trim();
+            string action = (request.Action ?? String.Empty).Trim().ToLowerInvariant();
+
+            if (action != "append" &&
+                action != "move" &&
+                action != "insert" &&
+                action != "delete")
+            {
+                return new
+                {
+                    ok = false,
+                    error = "Unknown route point action."
+                };
+            }
+
+            string mapName = SpawnRouteStore.NormalizeMapName(request.Map);
+
+            if (mapName == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            Map map = ResolveMap(mapName);
+
+            if (map == null || map == Map.Internal)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Unknown map '{request.Map}'."
+                };
+            }
+
+            SpawnRoute existing = null;
+            SpawnRouteStore.TryGet(id, out existing);
+
+            if (existing == null && action != "append")
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Route '{id}' no longer exists."
+                };
+            }
+
+            Point3D point = default;
+
+            if (action != "delete")
+            {
+                if (request.Point == null)
+                {
+                    return new
+                    {
+                        ok = false,
+                        error = "Missing route point."
+                    };
+                }
+
+                int x = Math.Max(0, Math.Min(map.Width - 1, request.Point.X));
+                int y = Math.Max(0, Math.Min(map.Height - 1, request.Point.Y));
+                int z = TileValidator.ResolveSurfaceHeight(
+                    map,
+                    x,
+                    y,
+                    request.Point.Z);
+
+                point = new Point3D(x, y, z);
+            }
+
+            bool created = existing == null;
+            List<SpawnRoutePoint> original = existing == null || existing.Points == null
+                ? new List<SpawnRoutePoint>()
+                : existing.Points
+                    .Select(value => new SpawnRoutePoint(
+                        new Point3D(value.X, value.Y, value.Z),
+                        value.MapName))
+                    .ToList();
+
+            if (created)
+            {
+                existing = new SpawnRoute
+                {
+                    Id = id,
+                    MapName = mapName
+                };
+            }
+
+            if (!SpawnRouteStore.TryEditRoutePoint(
+                    existing,
+                    action,
+                    request.Index,
+                    point,
+                    mapName,
+                    out string error))
+            {
+                return new
+                {
+                    ok = false,
+                    error
+                };
+            }
+
+            List<SpawnRoutePoint> points = existing.Points;
+            bool geometryChanged = created ||
+                !SameRoutePoints(original, existing.MapName, points, existing.MapName);
+
+            SpawnRouteStore.Put(existing);
+
+            bool saved = SpawnRouteStore.Save();
+            int redirected = 0;
+
+            if (geometryChanged)
+            {
+                foreach (SpawnDefinition definition in JsonSpawnerEngine.Definitions.Values.ToList())
+                {
+                    if (definition != null &&
+                        String.Equals(
+                            definition.RouteId,
+                            existing.Id,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        redirected += InvasionRoute.ApplyNode(definition.Id);
+                    }
+                }
+            }
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Edited route '{existing.Id}' on {mapName} " +
+                $"({action}, {points.Count} point(s), redirected={redirected})");
+
+            string message;
+
+            switch (action)
+            {
+                case "append":
+                    message = $"Route '{existing.Id}' pin {points.Count} added.";
+                    break;
+
+                case "move":
+                    message = $"Route '{existing.Id}' pin {request.Index + 1} moved.";
+                    break;
+
+                case "insert":
+                    message = $"Route '{existing.Id}' pin {request.Index + 1} restored.";
+                    break;
+
+                default:
+                    message = $"Route '{existing.Id}' pin removed ({points.Count} left).";
+                    break;
+            }
+
+            return new
+            {
+                ok = true,
+                id = existing.Id,
+                map = existing.MapName,
+                points = existing.Points
+                    .Select((pointValue, index) => new RoutePoint
+                    {
+                        X = pointValue.X,
+                        Y = pointValue.Y,
+                        Z = pointValue.Z,
+                        Map = existing.PointMapAt(index)
+                    })
+                    .ToList(),
+                redirected,
+                saved,
+                message = saved
+                    ? message
+                    : message + " The route file could not be written; it is only in memory."
+            };
+        }
+
+        private static bool SameRoutePoints(
+            List<SpawnRoutePoint> first,
+            string firstMap,
+            List<SpawnRoutePoint> second,
+            string secondMap)
+        {
+            int firstCount = first == null ? 0 : first.Count;
+            int secondCount = second == null ? 0 : second.Count;
+
+            if (firstCount != secondCount)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < firstCount; i++)
+            {
+                string firstPointMap =
+                    SpawnRouteStore.NormalizeMapName(first[i].MapName) ?? firstMap;
+                string secondPointMap =
+                    SpawnRouteStore.NormalizeMapName(second[i].MapName) ?? secondMap;
+
+                if (first[i].X != second[i].X ||
+                    first[i].Y != second[i].Y ||
+                    first[i].Z != second[i].Z ||
+                    !String.Equals(
+                        firstPointMap,
+                        secondPointMap,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static async Task HandleRouteDeleteAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJson(
+                    context,
+                    new { ok = false, error = "Use POST to delete a route." },
+                    405);
+
+                return;
+            }
+
+            string id = context.Request.Query["id"];
+
+            if (String.IsNullOrWhiteSpace(id))
+            {
+                await WriteJson(
+                    context,
+                    new { error = "Missing route id." },
+                    400);
+
+                return;
+            }
+
+            object result = await GameThread.Run(() => DeleteRoute(id));
+
+            await WriteJson(context, result);
+        }
+
+        private static object DeleteRoute(string id)
+        {
+            if (!SpawnRouteStore.TryGet(id, out SpawnRoute route) || route == null)
+            {
+                return new
+                {
+                    ok = false,
+                    error = $"Route '{id}' no longer exists."
+                };
+            }
+
+            List<string> usedBy = JsonSpawnerEngine.Definitions.Values
+                .Where(definition => definition != null &&
+                                     String.Equals(
+                                         definition.RouteId,
+                                         route.Id,
+                                         StringComparison.OrdinalIgnoreCase))
+                .Select(definition => definition.Id)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (usedBy.Count > 0)
+            {
+                string listed = String.Join(", ", usedBy.Take(8));
+
+                if (usedBy.Count > 8)
+                {
+                    listed += $" and {usedBy.Count - 8} more";
+                }
+
+                return new
+                {
+                    ok = false,
+                    error = $"Route '{route.Id}' is used by spawn node(s): {listed}. Clear their Route ID first."
+                };
+            }
+
+            SpawnRouteStore.Remove(route.Id);
+
+            bool saved = SpawnRouteStore.Save();
+
+            Console.WriteLine(
+                $"[SpawnWebApi] Deleted route '{route.Id}'");
+
+            return new
+            {
+                ok = true,
+                id = route.Id,
+                saved,
+                message = saved
+                    ? $"Route '{route.Id}' deleted."
+                    : $"Route '{route.Id}' removed in memory, but Spawns/routes.json could not be written."
             };
         }
 
@@ -1618,6 +2399,8 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             public string Id { get; set; }
 
+            public string RouteId { get; set; }
+
             public int X { get; set; }
 
             public int Y { get; set; }
@@ -1689,6 +2472,14 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         {
             public string Id { get; set; }
 
+            public string RouteId { get; set; }
+
+            public string ArrivalEvent { get; set; }
+
+            public string FailureEvent { get; set; }
+
+            public double FailureTimeoutSeconds { get; set; }
+
             public string Map { get; set; }
 
             public int X { get; set; }
@@ -1736,6 +2527,42 @@ namespace Server.Crucible.Frameworks.Spawn.Web
 
             public List<EntryDetail> Entries { get; set; }
                 = new List<EntryDetail>();
+        }
+
+        private sealed class RoutePayload
+        {
+            public string Id { get; set; }
+
+            public string PreviousId { get; set; }
+
+            public string Map { get; set; }
+
+            public List<RoutePoint> Points { get; set; }
+                = new List<RoutePoint>();
+        }
+
+        private sealed class RoutePointPayload
+        {
+            public string Id { get; set; }
+
+            public string Map { get; set; }
+
+            public string Action { get; set; }
+
+            public int Index { get; set; }
+
+            public RoutePoint Point { get; set; }
+        }
+
+        private sealed class RoutePoint
+        {
+            public int X { get; set; }
+
+            public int Y { get; set; }
+
+            public int Z { get; set; }
+
+            public string Map { get; set; }
         }
 
         private sealed class EntryDetail

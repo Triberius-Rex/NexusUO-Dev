@@ -1,0 +1,42 @@
+{
+  "id": "magincia-ruin-shard-quest",
+  "name": "The Magincia Ruin Shard",
+  "kind": "quest",
+  "title": "The Magincia Ruin Shard",
+  "description": "The Meer Peacekeeper wants proof that Magincia\u0027s ruins are quiet. Gather ruin shards and deliver one to the Meer.",
+  "offer": "Bring five ruin shards and deliver one to the Meer Peacekeeper.",
+  "refuse": "The ruins will wait.",
+  "inProgress": "Five Magincia Ruin Shards, then deliver one to the Meer Peacekeeper.",
+  "complete": "The Meer accept your proof. Take these shards for your trouble.",
+  "restartDelaySeconds": 7200,
+  "doneOnce": false,
+  "chain": "magincia-recovery",
+  "objectives": [
+    {
+      "kind": "obtain",
+      "amount": 5,
+      "type": "WhitePearl",
+      "name": "Magincia Ruin Shard"
+    },
+    {
+      "kind": "deliver",
+      "amount": 1,
+      "type": "WhitePearl",
+      "name": "Magincia Ruin Shard",
+      "destinationDefinition": "meer-peacekeeper",
+      "destinationName": "the Meer Peacekeeper"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 3000
+    },
+    {
+      "kind": "item",
+      "amount": 2,
+      "type": "magincia-ruin-shard",
+      "name": "Magincia Ruin Shard"
+    }
+  ]
+}

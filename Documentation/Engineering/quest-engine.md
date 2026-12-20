@@ -38,9 +38,11 @@ engine.
 | `Scripts/Crucible/Frameworks/Quests/QuestDefinition.cs` | Document model, the `Encyclopedia/quests/` loader (`DefinitionSpawner.FindFile`), validation |
 | `Scripts/Crucible/Frameworks/Quests/PrototypeQuest.cs` | `BaseQuest` subclass that builds objectives/rewards from a document and saves itself |
 | `Scripts/Crucible/Frameworks/Quests/SlayDefinitionObjective.cs` | `SlayObjective` that matches a definition id, not a CLR type |
-| `Scripts/Crucible/Frameworks/Quests/ObtainTypeObjective.cs` | `ObtainObjective` that counts carried items on the quest slice |
+| `Scripts/Crucible/Frameworks/Quests/ObtainTypeObjective.cs` | `ObtainObjective` that counts carried items on the quest slice and optionally takes them on completion |
 | `Scripts/Crucible/Frameworks/Quests/DeliverDefinitionObjective.cs` | `DeliverObjective` that accepts any mobile, by class or definition |
-| `Scripts/Crucible/Frameworks/Quests/VisitObjective.cs` | Location objective: a region, or a point within a radius |
+| `Scripts/Crucible/Frameworks/Quests/DefinitionReward.cs` | `BaseReward` subclass for an item definition reward, with optional hue and item name |
+| `Scripts/Crucible/Frameworks/Quests/DocumentReward.cs` | `BaseReward` subclass for a class reward, applying the document's optional hue and item name in `CreateItem` |
+| `Scripts/Crucible/Frameworks/Quests/VisitObjective.cs` | Location objective: a region, or a point within a radius, with optional on-foot and night conditions |
 | `Scripts/Crucible/Frameworks/Quests/AmbushObjective.cs` | Proximity trigger: arrival spawns the guardians, their deaths complete the step |
 | `Scripts/Crucible/Frameworks/Quests/PrototypeQuester.cs` | `BaseQuester` that offers documents listed in `QuestIds` |
 | `Scripts/Crucible/Frameworks/Quests/PrototypeQuestState.cs` | Side-state file for restart and done-once history |
@@ -112,7 +114,10 @@ from the file name, as it does for creatures.
 - `doneOnce` records completion permanently, independently of the delay.
 - Rewards are `BaseReward` instances: `gold` is `typeof(Gold)` with the amount,
   `item` is the named type. `name` is the display line in the reward gump, not
-  a rename of the produced item.
+  a rename of the produced item; `itemName` (item rewards only) renames the
+  produced item, and `hue` (0-65535, 0 = unchanged) tints it. Both are applied
+  in `CreateItem` by `DocumentReward` or `DefinitionReward` before the stock
+  reward path places the item.
 - An `item` reward may also name an encyclopedia **item definition**
   (`{ "kind": "item", "type": "circle-blade" }`). It becomes a
   `DefinitionReward`, which builds the item through `DefinitionSpawner`, so the
@@ -156,9 +161,10 @@ kind (an `obtain`/`deliver` type must be an `Item`, a delivery needs a
 recipient, a visit needs a region or a location, an ambush needs one of those
 plus a `definition` or `type` it can spawn as a `BaseCreature`, a radius is
 1-64, and a named region must be loaded), and walks `requires`/`next` for id
-shape, self-reference and existence. It is a report (`[PrototypeQuest validate`), not a save-time
-rejection, because a document may legitimately be authored before the class it
-names exists.
+shape, self-reference and existence. `[PrototypeQuest validate` prints it as a
+report. Web saves run the same checks through `QuestApi.ValidateDocument` and
+refuse non-warning errors; warning lines, such as `restartDelaySeconds: -1`,
+still save.
 
 `restartDelaySeconds: -1` is valid but `Validate` adds a non-blocking
 `warning: ...` line. `QuestApi.ValidateDocument` skips `warning:` entries when
@@ -174,10 +180,10 @@ so every document written before the others existed still parses.
 | Kind | Fields | Matches |
 | --- | --- | --- |
 | `slay` | `definition` or `type`, `amount`, `region`, `seconds`, `label` | a kill reported through `QuestHelper.OnKilledBy` |
-| `obtain` | `type` (an `Item`), `amount`, `seconds` | what is in the backpack, recounted once a second |
+| `obtain` | `type` (an `Item`), `amount`, `consume`, `seconds` | what is in the backpack, recounted once a second |
 | `deliver` | `type` (an `Item`), `amount`, `destination` or `destinationDefinition`, `destinationName`, `seconds` | talking to the recipient |
-| `visit` | `region`, or `location` + `radius`, `seconds` | standing in the region, or within `radius` of the point |
-| `ambush` | `definition` or `type`, `region` or `location` + `radius`, `amount`, `message`, `seconds` | the death of a creature the step spawned itself |
+| `visit` | `region`, or `location` + `radius`, `onFoot`, `night`, `seconds` | standing in the region, or within `radius` of the point, while every condition holds |
+| `ambush` | `definition` or `type`, `region` or `location` + `radius`, `amount`, `message`, `spawnAtPlayer`, `alone`, `seconds` | the death of a creature the step spawned itself |
 
 - `obtain` uses `ObtainTypeObjective`, which overrides `UpdateTime` to count
   `Backpack.FindItemsByType` instead of waiting for the quest-item toggle.
@@ -185,6 +191,20 @@ so every document written before the others existed still parses.
   called by the "toggle quest item" context menu and by crafting, so a data
   objective built on it would sit at zero during normal play. Progress is
   recomputed rather than accumulated, so dropping items takes it back off.
+  `consume` (default `false`) makes the objective take up to `amount` matching
+  ordinary items from the backpack when the quest is turned in. `QuestHelper`
+  skips the stock quest-item count for this objective: a non-consuming obtain
+  never blocks completion, and a consuming one checks the ordinary backpack
+  count and deletes through `ObtainTypeObjective.ConsumeItems`. Two consuming
+  objectives can name the same item, so `ObtainTypeObjective.CanConsumeAll`
+  sums the required amount per item type across every unconsumed consuming
+  objective before anything is deleted. `PrototypeQuest.ConsumeObtainItems`
+  and `QuestHelper.TryDeleteItems` both refuse to take items unless the
+  backpack holds that total, and `ConsumeItems` returns `false` without
+  deleting when the count is below `MaxProgress`. The flag is opt-in so
+  existing documents such as `circle-of-rot-1-bones` keep their current
+  behaviour. Rejected alternative: always consuming would silently change
+  every existing obtain quest and break the "show me what you carry" use.
 - `deliver` uses `DeliverDefinitionObjective`, which accepts any `Mobile`
   rather than only a `BaseVendor`, and compares a `destinationDefinition`
   against the `PrototypeAttachment` the spawner stamps. `PrototypeQuester.OnTalk`
@@ -192,14 +212,26 @@ so every document written before the others existed still parses.
   handed back to the same NPC that gave it; a vendor delivery still runs
   through stock `QuestHelper.DeliveryArrived` because the subclass is still a
   `DeliverObjective`.
-- `visit` uses `VisitObjective`. There is no movement event in the engine that
-  a document objective can hook, so it is polled by `BaseQuest`'s one-second
-  slice; the class sets `Timed` so `HasTimer()` is true and the slice starts,
-  and owns its own countdown because `BaseObjective.UpdateTime` treats `Timed`
-  with `Seconds` 0 as an instant failure. `location` is `"x,y"` or `"x,y,map"`
-  and defaults to Felucca.
-- `ambush` uses `AmbushObjective`, a `SlayObjective` that is polled like a
-  visit. Entering the region, or coming within `radius` of the point, builds
+- `visit` uses `VisitObjective`. `PlayerMobile.OnLocationChange` and
+  `OnMapChange` call `PrototypeQuest.OnPlayerMoved`, which completes a visit
+  on the crossing itself, so a player who steps in and out inside one second
+  is still counted. Two optional conditions are checked inside `IsThere`:
+  `onFoot` refuses while `owner.Mount != null`, and `night` refuses unless the
+  game hour at the player's position is 22:00 to 03:59
+  (`VisitObjective.IsNightHours`). `OnPlayerMoved` returns early while
+  `MondainQuestData.QuestData` is null, which covers early startup and test
+  construction before the quest store exists. The one-second `BaseQuest`
+  slice remains as the fallback
+  for a player already inside the area when the quest starts and for the
+  countdown; the class sets `Timed` so `HasTimer()` is true and the slice
+  starts, and owns its own countdown because `BaseObjective.UpdateTime` treats
+  `Timed` with `Seconds` 0 as an instant failure. `location` is `"x,y"` or
+  `"x,y,map"` and defaults to Felucca. Rejected alternative: hooking every
+  mobile's movement would add a callback to every creature step for a check
+  only player quests need.
+- `ambush` uses `AmbushObjective`, a `SlayObjective` that springs on the same
+  movement hook (`TrySpring`) and is still polled once a second as a fallback.
+  Entering the region, or coming within `radius` of the point, builds
   the named `definition` through `DefinitionSpawner` (or constructs `type`)
   at the site, records the serials it spawned, and says `message` to the
   owner. The step completes only when `amount` of those serials die: a copy
@@ -209,9 +241,18 @@ so every document written before the others existed still parses.
   without dying the step re-arms, and a resigned quest deletes them rather
   than leaving them standing.
 
+  Two optional fields tune the encounter. `spawnAtPlayer` places the guardians
+  at the owner's tile on the owner's map instead of the document point.
+  `alone` holds the ambush shut while another living player stands at the site
+  (inside the region, or within the radius - at least 8 tiles - of the point).
+  The step still counts only the serials it spawned; `type` guardians carry no
+  `PrototypeAttachment`, which does not matter because the serial match is the
+  check.
+
   ```json
   { "kind": "ambush", "definition": "circle-keeper", "amount": 1,
     "location": "600,880,Felucca", "radius": 5,
+    "spawnAtPlayer": true, "alone": true,
     "message": "The circle closes. Something wearing its bones stands up." }
   ```
 
@@ -257,9 +298,11 @@ definition-backed creature and compare `DefinitionId`, with the same
 Kill notification is already wired: `BaseCreature` calls
 `QuestHelper.OnKilledBy`, which walks `player.Quests` and calls
 `SlayObjective.Update` on each `SlayObjective`, including this subclass.
-The other kinds do not need new hooks. `ObtainTypeObjective`,
-`VisitObjective` and `AmbushObjective` override `UpdateTime`, which
-`BaseQuest.Slice` already calls once a second for every objective;
+The other kinds use the slice plus the player movement hook.
+`ObtainTypeObjective`, `VisitObjective` and `AmbushObjective` override
+`UpdateTime`, which `BaseQuest.Slice` already calls once a second for every
+objective; `PrototypeQuest.OnPlayerMoved` also completes a visit and springs
+an ambush from `PlayerMobile.OnLocationChange` and `OnMapChange`.
 `DeliverDefinitionObjective` is called from `PrototypeQuester.OnTalk` and from
 stock `QuestHelper.DeliveryArrived`. An ambush reuses the slay hook: its
 `IsObjective` matches only the serials the step spawned, which is why the
@@ -308,18 +351,20 @@ requires both.
 - owner, quester type and quester reference;
 - each objective's own kind byte and fields: `slay` (`definition`/type, name,
   max, progress, seconds, region, label), `obtain` (item type, name, max,
-  progress, seconds), `deliver` (item type, delivery name, max, progress,
+  progress, seconds, consume, consumed), `deliver` (item type, delivery name, max, progress,
   seconds, destination type, destination definition, recipient name), `visit`
   (name, region, point, map, radius, progress, seconds) and `ambush` (name,
   site region, point, map, radius, spawn definition and type, message, trigger
   flag, max, progress, seconds, spawned serials);
-- each reward's type, amount and display name.
+- each reward's type, amount, display name, hue and item name.
 
-The stream version is now 1. A version 0 record - a quest saved before chains
-and the new kinds existed - still loads: the chain block and any objective
-kind above 2 are simply absent from it. A loaded quest with a polling
-objective restarts its slice in `Deserialize`, because `BaseQuest` only starts
-the timer in `OnAccept`.
+The stream version is now 3. Version 2 records load with `onFoot`/`night` and
+`spawnAtPlayer`/`alone` false and reward hue 0 / empty item name; version 1
+records load with `consume` and `consumed` false on obtain objectives; a version 0 record - a quest saved
+before chains and the new kinds existed - still loads: the chain block and any
+objective kind above 2 are simply absent from it. A loaded quest with a
+polling objective restarts its slice in `Deserialize`, because `BaseQuest` only
+starts the timer in `OnAccept`.
 
 `BaseQuest.Serialize` is not called, and `BaseObjective.Serialize` is not used,
 because both assume a compiled constructor rebuilt the same list in the same
@@ -420,8 +465,12 @@ An objective row starts with a kind and shows only the fields that kind uses: a
 a `deliver` row adds a recipient class or definition, a `visit` row takes a
 region or a location with a radius, and an `ambush` row takes the same place
 fields plus the definition or class to spawn and the line spoken when it
-springs. The Chain section writes `chain`, `next`
-and the comma-separated `requires` list as those document fields.
+springs. A `visit` row has **Must be on foot** and **Must be at night**
+checkboxes; an `ambush` row has **Spawn at the player** and **Only when no
+other player is there**; a `slay` row has a **Quest log label (cliloc)**
+number. A reward row has **Hue** and **Item name**. The Chain section writes
+`chain`, `next` and the comma-separated `requires` list as those document
+fields.
 
 ## Decisions and rejected alternatives
 
@@ -577,6 +626,48 @@ and the comma-separated `requires` list as those document fields.
   `QuestApi.ValidateDocument` filters warning lines out of its blocking error
   list; no live quest save was made after the change.
 
+- **Obtain consumption and movement hook, 2026-12-18.** Built with the shard
+  stopped through `shutdown.request`: `dotnet build NexusUO.sln -v q` -> 0
+  warnings, 0 errors. A temporary xUnit file ran 3 focused tests, all passed,
+  then was deleted: `consume: true` parses on an obtain objective and validates
+  cleanly; `consume: true` on a slay objective is rejected with `consume only
+  applies to an obtain objective.`; and a `PrototypeQuest` with a consuming
+  obtain objective survives a version 2 serialize/deserialize round trip with
+  `Consume` true. The builder page's inline script passed a syntax-only `bun
+  build`. The shard was restarted on the new build afterwards.
+- **Under-consume fix and live checks, 2026-12-18.** `ObtainTypeObjective.CanConsumeAll`
+  now sums the required amount per item type across all unconsumed consuming
+  objectives before any deletion; `ConsumeItems` returns `false` and deletes
+  nothing when the backpack holds fewer than `MaxProgress`. The new permanent
+  test `Server.Tests/QuestConsumeTests.cs` passed. `TwoConsumingObtainsOfSameItemRequireTheTotal`
+  checks the combined total with fake counts. `TurnInWithShortTotalDeletesNothing`
+  runs `QuestHelper.TryDeleteItems` with a real player, backpack and 4 bones and
+  checks that nothing is deleted. `TurnInWithFullTotalRemovesAllBones` does the
+  same with 5 bones and checks that both objectives are marked consumed and all
+  5 bones are removed.   The full `Server.Tests` suite ran with 142 of 143
+  passing. The one failure, `ConfigEditorTests.ReadListsEditableAndLockedKeys`,
+  expected 5 keys in `Config/Kestrel.cfg` but the file has 6; the assertion was
+  corrected to 6, and the full suite rerun passed 143 of 143. Built with the shard
+  stopped through `shutdown.request`:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors, and the shard was
+  restarted. Live checks on the running shard used temporary quest and creature
+  documents, a temporary `PrototypeQuester`, and Buffy Staff:
+  - A consuming obtain quest for 2 Bones was accepted, turned in, and rewarded.
+    The pack held 2 Bones before the turn-in and none after; the 1 gp reward
+    appeared.
+  - A visit quest at `5450,1105,Trammel` was accepted, then Buffy Staff walked
+    onto the tile. Talking to the quester showed the complete gump with
+    `You reached the tile.`
+  - An ambush quest at `5450,1106,Trammel` was accepted, then Buffy Staff walked
+    into the site. The scenario printed `PASS qa-ambush-walk in 0.5 s` and the
+    journal held `The test guardian rises.`; the guardian spawned and was
+    removed when the quest was completed.
+  All temporary quest and creature files were deleted, the temporary questers,
+  guardian, and reward gold were removed, the QA quest history was cleared, and
+  Buffy Staff was moved back to `5283,1186`. **Not verified live:** two consuming
+  objectives of the same item in one running quest (covered by the real turn-in
+  tests), and the new checkbox was not opened in a browser.
+
 ## Known gaps
 
 - `restartDelaySeconds: -1` is a permanent lock: the step can be completed once
@@ -589,29 +680,27 @@ and the comma-separated `requires` list as those document fields.
 - `escort` and `apprentice` objectives have no document form. `EscortObjective`
   needs a `BaseEscort` to lead and is not a property of a document; apprentice
   objectives are tied to a `MondainQuester`'s teaching.
-- `obtain` counts items but does not take them. A "bring me ten bones" quest
-  leaves the ten bones with the player on completion, because `BaseQuest` has no
-  consumption step and deleting items inside `OnCompleted` would re-enter
-  `QuestHelper.CheckItem`. A `deliver` objective does take its item, through the
-  stock delivery path.
-- `visit` is polled once a second rather than driven by movement, so a player
-  who enters and leaves within the same second is not seen. The radius is capped
-  at 64 and there is no per-objective "must be on foot" or "must be night"
-  condition.
-- `ambush` shares that poll, so it springs on the next slice rather than on the
-  step that crosses the radius. All `amount` guardians spawn together at the
-  document's location rather than the player's, there is no cooldown, de-spawn
-  timer or "alone" condition, and a `type` guardian is a plain creature with no
-  `PrototypeAttachment`. Kill credit follows the stock `SlayObjective` rule, so
-  a pet's kill does not count and a guardian killed by someone else only
-  re-arms the step.
+- `visit` is checked on movement and still polled once a second as a fallback.
+  **Closed 2026-12-19:** optional `onFoot` and `night` conditions are checked
+  in `IsThere`, exposed in the builder, validated (`onFoot`/`night` only on
+  `visit`) and saved. The radius is still capped at 64; raising the cap is the
+  remaining part.
+- `ambush` springs on movement and still shares the one-second poll. **Closed
+  2026-12-19:** `spawnAtPlayer` places guardians at the player's tile, and
+  `alone` refuses to spring while another living player is at the site; both
+  are validated, saved and in the builder. Still open: no cooldown and no
+  de-spawn timer, and all `amount` guardians spawn together. Kill credit
+  follows the stock `SlayObjective` rule, so a pet's kill does not count and a
+  guardian killed by someone else only re-arms the step.
 - A chain has no shared state beyond the label: there is no chain-level reward,
   no branch on failure, and `requires` only understands "completed". A chain
   cannot require that a step be *in progress*, or that a character has not done
   something.
-- Rewards are type + amount + display name. A per-reward hue, item name or
-  property set is not supported because `BaseQuest.GiveRewards` constructs the
-  item itself.
+- Rewards support type, amount, display name, hue (0-65535) and item name
+  (`itemName`, item rewards only). **Closed 2026-12-19** through
+  `DocumentReward.CreateItem`/`DefinitionReward.CreateItem`; the stream is
+  version 3. A reward property set (arbitrary item properties) is still not
+  supported.
 - `PrototypeQuest` still reports `ChainID = QuestChain.None` and
   `NextQuest = null`, so `BaseChain.Chains` and `PlayerMobile.Chains` are not
   used by documents at all. Chains are document links (`requires`/`next`), which
@@ -619,9 +708,12 @@ and the comma-separated `requires` list as those document fields.
   apply to them.
 - The builder edits the document format only. It cannot spawn a quester,
   offer a quest, or watch progress; `[PrototypeQuest give` remains the runtime
-  test path. There is no raw-JSON editing mode (the preview is read-only), no
-  objective `label` field for localised text. Chain links are plain id inputs
-  rather than pickers, and the page does not draw a chain as a sequence.
+  test path. There is no raw-JSON editing mode (the preview is read-only). The
+  JSON accepts a numeric cliloc `label` on an objective and slay passes it to
+  `SlayDefinitionObjective`; **closed 2026-12-19** - the builder now has a
+  **Quest log label (cliloc)** input on `slay` rows. It is still not a
+  free-text description. Chain links are plain id inputs rather than pickers,
+  and the page does not draw a chain as a sequence.
   `PrototypeApi.Kinds` still does not accept
   `"quest"`, so the Lab's save path cannot write one.
 - `PrototypeQuester` offers the first offerable document in `QuestIds`; there is
@@ -634,7 +726,8 @@ and the comma-separated `requires` list as those document fields.
   documents apart.
 - `QuestContentSource` contributes quest documents as `quest:<id>` descriptors, so
   `[ContentRegistry dependants` can answer "which quest targets this creature".
-  Chain links still resolve with a plain `File.Exists`.
+  Chain links resolve through `DefinitionSpawner.FindFile`, and the source
+  reports `next` and `requires` as quest references.
 - A `PrototypeQuester` spawned by a definition gets its name and body from the
   normal spawner path, but the stock vendor body/outfit may not be what the
   author expects; there is no quester-specific appearance handling.
@@ -644,11 +737,24 @@ and the comma-separated `requires` list as those document fields.
 - The legacy `QuestSystem` (one `PlayerMobile.Quest`, 0.5 s `TimerRegistry`) is
   not involved and is not planned to be.
 
+## Verification (2026-12-19, quest-gap pass)
+
+- Not yet built or tested when this block was written: the main agent builds
+  with the shard stopped and runs `Server.Tests` afterwards. Changes: visit
+  `onFoot`/`night`, ambush `spawnAtPlayer`/`alone`, reward `hue`/`itemName`,
+  quest stream version 3, builder inputs for those fields and the slay cliloc
+  label, new test file `Server.Tests/QuestGapTests.cs`.
+
 ## Next steps
 
-1. Give `obtain` a consumption step (a `consume` flag) and `visit` a movement
-   hook, so "bring me ten bones" means handing them over and a visit cannot be
-   missed between ticks.
-2. Extend the builder with the first runtime slice: a "spawn a quester here"
+1. Extend the builder with the first runtime slice: a "spawn a quester here"
    and "offer this quest to me" action, so authoring and testing stop needing
    two windows.
+2. Add ambush tuning still open (cooldown, de-spawn timer), a document form for
+   `escort`/`apprentice`, and chain shared state if authors need them.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

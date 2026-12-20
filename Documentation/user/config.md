@@ -50,7 +50,8 @@ The line is read and thrown away, and unlike a missing key it does **not** print
 warning. A dead setting looks healthy.
 
 To make a value live, remove the `@`. To park a value you want to remember without
-applying it, add one.
+applying it, add one. In game, the `[ConfigAudit` command (Administrator) lists the
+keys ignored by `@` and the keys no code has read since the shard started.
 
 **Every setting is read once, near start up.** Editing any file under a running shard
 changes nothing. Stop the shard, edit, start it again.
@@ -111,7 +112,7 @@ Edit those in the file, as described above.
 | `Discord.cfg` | The status address a Discord bot polls | 1 |
 | `Agent.cfg` | The local tool bridge (live state and allowlisted event/quest commands) | 1 |
 | `MyRunUO.cfg` | Character profiles on the web panel | 1 |
-| `Accounts.cfg` | Account creation, character deletion, password storage, sign-in limit | 8 |
+| `Accounts.cfg` | Account creation, character deletion, password storage, sign-in and registration limits | 10 |
 | `Staff.cfg` | What `[GMbody` does to a staff character, and each level's hue | 11 |
 | `PlayerCaps.cfg` | Stat and skill caps for players and pets | 11 |
 | `TestCenter.cfg` | Test-centre mode for a development shard | 1 |
@@ -389,8 +390,8 @@ other players see unless its owner types `[PrivateChar`. See
 
 #### `Accounts.cfg`
 
-Account creation, character deletion, password storage and the sign-in limit that the
-game client and the web panel share.
+Account creation, character deletion, password storage, the sign-in limit that the
+game client and the web panel share, and the web registration limit.
 
 | Key | Default | What it does | Notes |
 | --- | --- | --- | --- |
@@ -402,6 +403,8 @@ game client and the web panel share.
 | `Accounts.ProtectPasswords` | `NewSecureCrypt` | Password storage: `None`, `Crypt`, `NewCrypt`, `NewSecureCrypt`, `Pbkdf2` | live; the file sets `Pbkdf2`; an existing account is rewritten in the new mode at its next good sign in |
 | `Accounts.LoginFailureLimit` | `5` | Failed sign-ins from one address before it is refused | live; `0` turns the limit off |
 | `Accounts.LoginFailureCooldown` | `10 minutes` | How long a refused address waits | live; format `dd:hh:mm:ss`, `0` turns the limit off |
+| `Accounts.RegistrationLimit` | `3` | Account creation attempts from one address in the web panel per cooldown window; a successful creation also counts | live; `0` turns the limit off |
+| `Accounts.RegistrationCooldown` | `1 hour` | How long a locked address waits before it may create an account again | live; format `dd:hh:mm:ss`, `0` turns the limit off |
 
 `Accounts.RestrictDeletion` is the one deliberate dead setting in the tree. Its built-in
 default is right for both a normal shard and a test-centre shard, so nothing breaks
@@ -757,9 +760,9 @@ The SMTP settings for crash reports and page-help mail.
 | `Email.EmailUsername` | empty | SMTP user name | live; empty means no sign in |
 | `Email.EmailPassword` | empty | SMTP password for that user | live |
 
-**This does not send mail today.** The keys are read, but the step that builds the mail
-connection never runs. Every send fails and writes an exception to the log. Treat crash
-mail and page mail as unavailable until that is fixed.
+The shard builds the mail connection at start. With `Email.EmailServer` and a sender
+set, a crash report can send; with no server set, a send prints one warning and does
+nothing. Page-help mail has no sender in the shard yet.
 
 ## Traps worth knowing
 
@@ -767,7 +770,7 @@ mail and page mail as unavailable until that is fixed.
 | --- | --- |
 | A value that looks configured and does nothing | It carries `@`, or it sits outside the file's scope. Both failures are silent apart from the missing-key warning. |
 | Adding a key the shard never asks for | Nothing at all. A typo in a key name is indistinguishable from an unused option. |
-| `@RestrictDeletion=True` in `Config/Accounts.cfg` | Inert today. Character deletion runs on the built-in default rather than this line; removing the `@` is an owner decision, not an oversight to fix casually. |
+| `@RestrictDeletion=True` in `Config/Accounts.cfg` | The `@` makes the shard use its built-in default (`True` on a normal shard, so the shown value matches). Remove `@` only to take the file value instead. |
 | Removing `@` from `@Address=` in `Config/Server.cfg` | An empty address with `AutoDetect=True` is the normal setup. Set a real address only if automatic detection cannot find the public IP. |
 | Editing a file while the shard runs | Nothing changes until the next start. Every setting is read once, near start up. |
 

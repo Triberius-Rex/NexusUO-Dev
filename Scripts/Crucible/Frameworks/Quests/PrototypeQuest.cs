@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -147,9 +150,85 @@ namespace Server.Crucible.Frameworks.Quests
         //
         public override void GiveRewards()
         {
+            ConsumeObtainItems();
+
             base.GiveRewards();
 
             OfferNext();
+        }
+
+        //
+        // Called from PlayerMobile.OnLocationChange and OnMapChange. A visit
+        // completes and an ambush springs on the crossing itself; the
+        // one-second slice stays as the fallback for timed objectives and
+        // for a player who is already inside the area when the quest starts.
+        //
+        public static void OnPlayerMoved(PlayerMobile player)
+        {
+            if (player == null || player.Deleted ||
+                MondainQuestData.QuestData == null)
+            {
+                return;
+            }
+
+            List<BaseQuest> quests = player.Quests;
+
+            if (quests == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < quests.Count; i++)
+            {
+                if (quests[i] is PrototypeQuest quest)
+                {
+                    quest.CheckMovement(player);
+                }
+            }
+        }
+
+        private void CheckMovement(PlayerMobile owner)
+        {
+            for (int i = 0; i < Objectives.Count; i++)
+            {
+                BaseObjective objective = Objectives[i];
+
+                if (objective.Completed || objective.Failed)
+                {
+                    continue;
+                }
+
+                if (objective is VisitObjective visit && visit.IsThere(owner))
+                {
+                    visit.Complete();
+                }
+                else if (objective is AmbushObjective ambush)
+                {
+                    ambush.TrySpring(owner);
+                }
+            }
+        }
+
+        private void ConsumeObtainItems()
+        {
+            PlayerMobile owner = Owner;
+
+            if (owner == null ||
+                !ObtainTypeObjective.CanConsumeAll(this, owner))
+            {
+                return;
+            }
+
+            for (int i = 0; i < Objectives.Count; i++)
+            {
+                if (Objectives[i] is ObtainTypeObjective obtain &&
+                    obtain.Consume &&
+                    !obtain.Consumed &&
+                    obtain.Completed)
+                {
+                    obtain.ConsumeItems(owner);
+                }
+            }
         }
 
         //
@@ -213,7 +292,7 @@ namespace Server.Crucible.Frameworks.Quests
 
         public override void Serialize(GenericWriter writer)
         {
-            writer.WriteEncodedInt(1); // version
+            writer.WriteEncodedInt(3); // version
 
             writer.Write(m_DefinitionId ?? string.Empty);
             writer.Write(m_Title ?? string.Empty);
@@ -292,6 +371,17 @@ namespace Server.Crucible.Frameworks.Quests
                     writer.WriteEncodedInt(obtain.MaxProgress);
                     writer.WriteEncodedInt(obtain.CurProgress);
                     writer.WriteEncodedInt(obtain.Seconds);
+
+                    if (obtain is ObtainTypeObjective prototypeObtain)
+                    {
+                        writer.Write(prototypeObtain.Consume);
+                        writer.Write(prototypeObtain.Consumed);
+                    }
+                    else
+                    {
+                        writer.Write(false);
+                        writer.Write(false);
+                    }
                 }
                 else if (Objectives[i] is DeliverObjective deliver)
                 {
@@ -320,6 +410,8 @@ namespace Server.Crucible.Frameworks.Quests
                     writer.WriteEncodedInt(visit.Radius);
                     writer.WriteEncodedInt(visit.CurProgress);
                     writer.WriteEncodedInt(visit.Seconds);
+                    writer.Write(visit.OnFoot);
+                    writer.Write(visit.Night);
                 }
                 else if (Objectives[i] is AmbushObjective ambush)
                 {
@@ -336,6 +428,8 @@ namespace Server.Crucible.Frameworks.Quests
                     writer.WriteEncodedInt(ambush.MaxProgress);
                     writer.WriteEncodedInt(ambush.CurProgress);
                     writer.WriteEncodedInt(ambush.Seconds);
+                    writer.Write(ambush.SpawnAtPlayer);
+                    writer.Write(ambush.Alone);
                     writer.WriteEncodedInt(ambush.Spawned.Count);
 
                     for (int s = 0; s < ambush.Spawned.Count; s++)
@@ -367,6 +461,13 @@ namespace Server.Crucible.Frameworks.Quests
                             : reward.Type.FullName);
                 writer.WriteEncodedInt(Math.Max(1, reward.Amount));
                 writer.Write(reward.Name as string ?? string.Empty);
+                writer.WriteEncodedInt(Math.Max(0, reward.Hue));
+                writer.Write(
+                    reward is DocumentReward decorated
+                        ? decorated.ItemName
+                        : reward is DefinitionReward definitionDecorated
+                            ? definitionDecorated.ItemName
+                            : string.Empty);
             }
         }
 
@@ -498,6 +599,8 @@ namespace Server.Crucible.Frameworks.Quests
                     int max = reader.ReadEncodedInt();
                     int progress = reader.ReadEncodedInt();
                     int seconds = reader.ReadEncodedInt();
+                    bool consume = version >= 2 && reader.ReadBool();
+                    bool consumed = version >= 2 && reader.ReadBool();
 
                     Type type = Resolve(typeName);
 
@@ -514,8 +617,10 @@ namespace Server.Crucible.Frameworks.Quests
                         type,
                         name,
                         max,
-                        seconds);
+                        seconds,
+                        consume);
 
+                    objective.Consumed = consumed;
                     AddObjective(objective);
                     objective.CurProgress = progress;
                 }
@@ -563,6 +668,8 @@ namespace Server.Crucible.Frameworks.Quests
                     int radius = reader.ReadEncodedInt();
                     int progress = reader.ReadEncodedInt();
                     int seconds = reader.ReadEncodedInt();
+                    bool onFoot = version >= 3 && reader.ReadBool();
+                    bool night = version >= 3 && reader.ReadBool();
 
                     var objective = new VisitObjective(
                         name,
@@ -570,7 +677,9 @@ namespace Server.Crucible.Frameworks.Quests
                         target,
                         map,
                         radius,
-                        seconds);
+                        seconds,
+                        onFoot,
+                        night);
 
                     AddObjective(objective);
                     objective.CurProgress = progress;
@@ -589,6 +698,8 @@ namespace Server.Crucible.Frameworks.Quests
                     int amount = reader.ReadEncodedInt();
                     int progress = reader.ReadEncodedInt();
                     int seconds = reader.ReadEncodedInt();
+                    bool spawnAtPlayer = version >= 3 && reader.ReadBool();
+                    bool alone = version >= 3 && reader.ReadBool();
                     int spawnedCount = reader.ReadEncodedInt();
 
                     var spawned = new List<int>(spawnedCount);
@@ -608,7 +719,9 @@ namespace Server.Crucible.Frameworks.Quests
                         typeName,
                         Math.Max(1, amount),
                         message,
-                        seconds);
+                        seconds,
+                        spawnAtPlayer,
+                        alone);
 
                     AddObjective(objective);
                     objective.CurProgress = progress;
@@ -623,6 +736,10 @@ namespace Server.Crucible.Frameworks.Quests
                 string typeName = reader.ReadString() ?? string.Empty;
                 int amount = reader.ReadEncodedInt();
                 string name = reader.ReadString();
+                int hue = version >= 3 ? reader.ReadEncodedInt() : 0;
+                string itemName = version >= 3
+                    ? reader.ReadString() ?? string.Empty
+                    : string.Empty;
 
                 //
                 // A definition reward is stored as "definition:<id>", so a
@@ -640,7 +757,9 @@ namespace Server.Crucible.Frameworks.Quests
                             string.IsNullOrWhiteSpace(name)
                                 ? DefinitionSpawner.DefinitionName(
                                     rewardDefinition)
-                                : name));
+                                : name,
+                            hue,
+                            itemName));
 
                     continue;
                 }
@@ -657,10 +776,12 @@ namespace Server.Crucible.Frameworks.Quests
                 }
 
                 AddReward(
-                    new BaseReward(
+                    new DocumentReward(
                         type,
                         Math.Max(1, amount),
-                        string.IsNullOrWhiteSpace(name) ? type.Name : name));
+                        string.IsNullOrWhiteSpace(name) ? type.Name : name,
+                        hue,
+                        itemName));
             }
 
             // A document objective that polls (visit, obtain) needs the
@@ -774,7 +895,8 @@ namespace Server.Crucible.Frameworks.Quests
                     itemType,
                     definition.Name,
                     Math.Max(1, definition.Amount),
-                    definition.Seconds);
+                    definition.Seconds,
+                    definition.Consume);
             }
 
             if (string.Equals(
@@ -845,7 +967,9 @@ namespace Server.Crucible.Frameworks.Quests
                 target,
                 map,
                 definition.Radius,
-                definition.Seconds);
+                definition.Seconds,
+                definition.OnFoot,
+                definition.Night);
         }
 
         //
@@ -893,7 +1017,9 @@ namespace Server.Crucible.Frameworks.Quests
                 definition.TypeName,
                 Math.Max(1, definition.Amount),
                 definition.Message,
-                definition.Seconds);
+                definition.Seconds,
+                definition.SpawnAtPlayer,
+                definition.Alone);
         }
 
         private static BaseObjective BuildDeliver(
@@ -959,12 +1085,14 @@ namespace Server.Crucible.Frameworks.Quests
             {
                 int amount = Math.Max(1, definition.Amount);
 
-                return new BaseReward(
+                return new DocumentReward(
                     typeof(Gold),
                     amount,
                     string.IsNullOrWhiteSpace(definition.Name)
                         ? $"{amount} gold coins"
-                        : definition.Name);
+                        : definition.Name,
+                    definition.Hue,
+                    string.Empty);
             }
 
             //
@@ -988,7 +1116,9 @@ namespace Server.Crucible.Frameworks.Quests
                     Math.Max(1, definition.Amount),
                     string.IsNullOrWhiteSpace(definition.Name)
                         ? DefinitionSpawner.DefinitionName(definition.TypeName)
-                        : definition.Name);
+                        : definition.Name,
+                    definition.Hue,
+                    definition.ItemName);
             }
 
             Type type = ScriptCompiler.FindTypeByName(definition.TypeName);
@@ -1002,12 +1132,14 @@ namespace Server.Crucible.Frameworks.Quests
                 return null;
             }
 
-            return new BaseReward(
+            return new DocumentReward(
                 type,
                 Math.Max(1, definition.Amount),
                 string.IsNullOrWhiteSpace(definition.Name)
                     ? type.Name
-                    : definition.Name);
+                    : definition.Name,
+                definition.Hue,
+                definition.ItemName);
         }
 
         //

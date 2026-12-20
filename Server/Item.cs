@@ -1573,6 +1573,16 @@ namespace Server
 				return false;
 			}
 
+			if (RewardHoldLock.IsLocked(this))
+			{
+				if (message)
+				{
+					m.SendMessage(0x22, "Your event reward is not confirmed yet. Wait for the next world save.");
+				}
+
+				return false;
+			}
+
 			if (this == m.Mount || this == m.Backpack || this == m.FindBankNoCreate())
 			{
 				return true;
@@ -1938,6 +1948,11 @@ namespace Server
 
 		public virtual bool StackWith(Mobile from, Item dropped, bool playSound)
 		{
+			if (RewardHoldLock.IsLocked(this) || RewardHoldLock.IsLocked(dropped))
+			{
+				return false;
+			}
+
 			if (WillStack(from, dropped))
 			{
 				if (m_LootType != dropped.m_LootType)
@@ -4406,6 +4421,11 @@ namespace Server
 
 		public virtual bool OnDroppedToMobile(Mobile from, Mobile target)
 		{
+			if (RewardHoldLock.IsLocked(this))
+			{
+				return false;
+			}
+
 			if (Nontransferable && from.Player && !from.IsStaff())
 			{
 				HandleInvalidTransfer(from);
@@ -4452,6 +4472,11 @@ namespace Server
 
 		public virtual bool OnDroppedInto(Mobile from, Container target, Point3D p)
 		{
+			if (RewardHoldLock.IsLocked(this))
+			{
+				return false;
+			}
+
 			if (!from.OnDroppedItemInto(this, target, p))
 			{
 				return false;
@@ -4468,6 +4493,11 @@ namespace Server
 
 		public virtual bool OnDroppedOnto(Mobile from, Item target)
         {
+            if (RewardHoldLock.IsLocked(this))
+            {
+                return false;
+            }
+
             if (Deleted || from.Deleted || target.Deleted || from.Map != target.Map || from.Map == null || target.Map == null)
 			{
 				return false;
@@ -4509,6 +4539,11 @@ namespace Server
 				return false;
 			}
 
+			if (RewardHoldLock.IsLocked(this) || RewardHoldLock.IsLocked(target))
+			{
+				return false;
+			}
+
 			object root = target.RootParent;
 
 			if (from.AccessLevel < AccessLevel.GameMaster && !from.InRange(target.GetWorldLocation(), 2))
@@ -4546,6 +4581,11 @@ namespace Server
 
 		public virtual bool OnDroppedToWorld(Mobile from, Point3D p)
 		{
+			if (RewardHoldLock.IsLocked(this))
+			{
+				return false;
+			}
+
 			if (Nontransferable && from.Player && !from.IsStaff())
 			{
 				HandleInvalidTransfer(from);
@@ -4617,6 +4657,11 @@ namespace Server
 
 		public bool DropToWorld(Point3D p, Map map)
 		{
+			if (RewardHoldLock.IsLocked(this))
+			{
+				return false;
+			}
+
 			Point3D dest = FindDropPoint(p, map, int.MaxValue);
 			if (dest == Point3D.Zero)
 				return false;
@@ -5215,6 +5260,12 @@ namespace Server
 
 		public virtual bool CheckLift(Mobile from, Item item, ref LRReason reject)
         {
+            if (RewardHoldLock.IsLocked(item))
+            {
+                reject = LRReason.CannotLift;
+                return false;
+            }
+
             if (m_Parent is Item iParent)
 			{
 				return iParent.CheckLift(from, item, ref reject);

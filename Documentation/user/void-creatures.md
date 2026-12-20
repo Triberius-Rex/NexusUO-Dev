@@ -16,8 +16,9 @@ age. Each line has three stages:
 
 A creature checks for a change every 30 to 120 seconds while it is awake. A
 group of compatible creatures can change together. A final-form creature no
-longer changes. Any change has a small chance to leave an `Ortanord` beside the
-new creature.
+longer changes. Any change has a small chance to add an `Ortanord` beside the
+new creature. The `Ortanord` belongs to the same spawn node as the creature
+that changed and uses one of that node's slots.
 
 ## When they wake up
 
@@ -33,7 +34,9 @@ When a creature changes form, the spawn node that made it still counts the new
 creature. Killing it frees the same slot and the node brings a replacement back
 on its normal delay. A node no longer adds a new creature beside an evolved one,
 so the void population stays at the size its spawn nodes set instead of growing
-without limit.
+without limit. A live check on 2026-12-18 changed an `Anlorlem` into an
+`Anlorvaglem` at a TerMur spawn node. The new creature stayed on the node, and
+the node's count did not change.
 
 ## The cleanup on 2026-12-17
 
@@ -61,14 +64,23 @@ the marker and a world without the leak.
 
 ## Limits
 
-- The `Ortanord` left by a change still has no spawn node. It sleeps like the
-  rest, but it is not counted against the node or removed by the cleanup.
+- A single change adds at most one `Ortanord`. The `Ortanord` left by a change
+  uses a slot on the same spawn node as the creature that changed. The node counts it and keeps counting it after a
+  restart. The node adds no new creatures while the bonus puts it over its
+  limit. Killing the `Ortanord` removes the bonus slot; if the node is under
+  its limit, its queue then brings back a normal creature of that node on its
+  normal delay. If the node is already at its limit (every void spawn node on
+  TerMur on 2026-12-18), the count simply drops back to the limit and no new
+  creature is added. That kill can count toward a progressive node's next
+  tier, the same as any creature on that node. A void creature with no spawn
+  node, such as a released pet, leaves no `Ortanord`.
 - The cleanup is one-time. There is no command to run it again. Deleting
   `Saves/Misc/void-leak-cleanup.txt` makes the next restart sweep again, and that
   also removes any void creature with no spawn node and no tamer record, and any
-  bonus `Ortanord`, in the world at that moment. A pet you release keeps its
-  record of previous owners, so the sweep spares it. A restart that is stopped
-  before its first successful save also sweeps again on the next start.
+  old bonus `Ortanord` with no spawn node, in the world at that moment. A pet you
+  release keeps its record of previous owners, so the sweep spares it. A restart
+  that is stopped before its first successful save also sweeps again on the next
+  start.
 - Killing a creature on a node still queues its replacement on the node's
   normal delay. The cleanup does not change that delay.
 

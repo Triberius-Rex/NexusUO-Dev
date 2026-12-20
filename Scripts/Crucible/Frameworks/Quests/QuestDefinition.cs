@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -51,6 +54,16 @@ namespace Server.Crucible.Frameworks.Quests
         public int Amount = 1;
         public int Label;
         public int Seconds;
+        public bool Consume;
+
+        // Visit conditions. The step only completes while both apply.
+        public bool OnFoot;
+        public bool Night;
+
+        // Ambush tuning: spawn at the player instead of the document
+        // point, and spring only when no other player is at the site.
+        public bool SpawnAtPlayer;
+        public bool Alone;
     }
 
     //
@@ -66,6 +79,10 @@ namespace Server.Crucible.Frameworks.Quests
         public string TypeName = string.Empty;
         public string Name = string.Empty;
         public int Amount = 1;
+
+        // Optional item decoration applied when the reward item is created.
+        public int Hue;
+        public string ItemName = string.Empty;
     }
 
     //
@@ -296,7 +313,7 @@ namespace Server.Crucible.Frameworks.Quests
                 {
                     issues.Add(
                         $"{label}: kind '{kind}' is not supported " +
-                        "(slay, obtain, deliver, visit).");
+                        "(slay, obtain, deliver, visit, ambush).");
 
                     continue;
                 }
@@ -304,6 +321,28 @@ namespace Server.Crucible.Frameworks.Quests
                 if (objective.Seconds < 0)
                 {
                     issues.Add($"{label}: seconds cannot be negative.");
+                }
+
+                if (objective.Consume && !Same(kind, "obtain"))
+                {
+                    issues.Add(
+                        $"{label}: consume only applies to an obtain objective.");
+                }
+
+                if ((objective.OnFoot || objective.Night) &&
+                    !Same(kind, "visit"))
+                {
+                    issues.Add(
+                        $"{label}: onFoot and night only apply to a visit " +
+                        "objective.");
+                }
+
+                if ((objective.SpawnAtPlayer || objective.Alone) &&
+                    !Same(kind, "ambush"))
+                {
+                    issues.Add(
+                        $"{label}: spawnAtPlayer and alone only apply to an " +
+                        "ambush objective.");
                 }
 
                 if (Same(kind, "ambush"))
@@ -545,8 +584,26 @@ namespace Server.Crucible.Frameworks.Quests
                     issues.Add($"{label}: amount must be positive.");
                 }
 
+                if (reward.Hue < 0 || reward.Hue > 0xFFFF)
+                {
+                    issues.Add($"{label}: hue must be 0-65535.");
+                }
+
+                if (reward.ItemName.Length > 120)
+                {
+                    issues.Add(
+                        $"{label}: itemName must be 120 characters or " +
+                        "fewer.");
+                }
+
                 if (Same(reward.Kind, "gold"))
                 {
+                    if (reward.ItemName.Length > 0)
+                    {
+                        issues.Add(
+                            $"{label}: itemName only applies to an item reward.");
+                    }
+
                     continue;
                 }
 
@@ -1017,7 +1074,12 @@ namespace Server.Crucible.Frameworks.Quests
                         Amount = IntOf(entry, "amount", 1),
                         Label = IntOf(entry, "label", 0),
                         Seconds = IntOf(entry, "seconds", 0),
-                        Radius = IntOf(entry, "radius", 4)
+                        Radius = IntOf(entry, "radius", 4),
+                        Consume = BoolOf(entry, "consume", false),
+                        OnFoot = BoolOf(entry, "onFoot", false),
+                        Night = BoolOf(entry, "night", false),
+                        SpawnAtPlayer = BoolOf(entry, "spawnAtPlayer", false),
+                        Alone = BoolOf(entry, "alone", false)
                     };
 
                     if (objective.DefinitionId.Length == 0 &&
@@ -1055,7 +1117,9 @@ namespace Server.Crucible.Frameworks.Quests
                             Kind = Lower(StringOf(entry, "kind"), "item"),
                             TypeName = StringOf(entry, "type"),
                             Name = StringOf(entry, "name"),
-                            Amount = IntOf(entry, "amount", 1)
+                            Amount = IntOf(entry, "amount", 1),
+                            Hue = IntOf(entry, "hue", 0),
+                            ItemName = StringOf(entry, "itemName")
                         });
                 }
             }

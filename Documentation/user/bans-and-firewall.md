@@ -85,9 +85,10 @@ prints something different, and one prints nothing at all.
 | Client waits, then gets nothing, console stays quiet | repeated bad passwords from your address | wait; the wait is seconds at first, then minutes |
 | Client says the name or password is wrong after a few tries, console says `Too many failed sign-ins; refused for N more minutes` | five failed passwords from your address | wait for the count, or restart the shard |
 | Web panel says `This address is blocked.` | a firewall entry | remove it, as above |
+| Web Create Account page says `Too many account registrations from this address.` | three account creation attempts from your address in one hour | wait for the minutes shown, or restart the shard |
 | Client shows a message that the account is blocked or banned, console says `Banned account '<name>'` | account ban | unban the account |
 
-The three temporary refusals are held in memory. A restart clears them.
+The temporary refusals are held in memory. A restart clears them.
 
 ## Limits to know
 

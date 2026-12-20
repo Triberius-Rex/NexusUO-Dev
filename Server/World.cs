@@ -886,7 +886,15 @@ namespace Server
         {
             if (Saving)
             {
-                return true;
+                //
+                // A save is already running, so this call did not write the
+                // state. Returning true here let a stop path think its own
+                // save reached the disk. Report that this save was skipped.
+                //
+                Console.WriteLine(
+                    "WARNING: a world save is already running; this save was not started.");
+
+                return false;
             }
 
             NetState.FlushAll();

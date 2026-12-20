@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -89,6 +92,31 @@ namespace Server.Crucible.Content
                         ContentKind.Spawn,
                         field + ".node",
                         true);
+                }
+
+                if (kind.NeedsEvent)
+                {
+                    Add(
+                        descriptor,
+                        Prefix + Trim(step.Event),
+                        ContentKind.Event,
+                        field + ".event",
+                        true);
+                }
+
+                if (kind.NeedsEvents)
+                {
+                    List<string> targets = EventActionKinds.SequenceTargets(step);
+
+                    for (int t = 0; t < targets.Count; t++)
+                    {
+                        Add(
+                            descriptor,
+                            Prefix + targets[t],
+                            ContentKind.Event,
+                            field + ".events[" + (t + 1) + "]",
+                            true);
+                    }
                 }
 
                 if (kind.NeedsItem)

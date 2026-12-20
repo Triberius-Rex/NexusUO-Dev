@@ -46,7 +46,8 @@ Close the detail card with its **×** button, by clicking outside it, or with
 Escape. A character with no skill at 0.1 or higher shows no skill table. Last-online
 times use your browser's local time. While the character is in the world, the
 detail card says **Online now** instead of a past time. Daily play time is added
-when the character logs out and uses UTC dates. The paper doll is built from
+at each shard save while the character is online and when the character logs
+out, and uses UTC dates. The paper doll is built from
 the same game art the client uses; if that art is unavailable, the detail card
 says **Paper doll unavailable**.
 

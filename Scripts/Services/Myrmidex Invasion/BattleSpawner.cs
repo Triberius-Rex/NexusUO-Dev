@@ -796,7 +796,14 @@ namespace Server.Engines.MyrmidexInvasion
                     }
                 }
 
-                bc.NavPoints[Map.TerMur] = points;
+                List<Point3D> navPoints = new List<Point3D>(points.Count);
+
+                for (var i = 0; i < points.Count; i++)
+                {
+                    navPoints.Add(new Point3D(points[i].X, points[i].Y, 0));
+                }
+
+                bc.NavPoints[Map.TerMur] = navPoints;
                 bc.AIObject.Activate();
 
                 bc.PassiveSpeed = .2;

@@ -115,6 +115,10 @@ This system adds a second, local way to ask for the same thing: a file.
   thrown-save branches. Those need a save that fails on a running shard, which
   was not forced: making `Saves/` unwritable on this machine would risk the
   world it exists to protect.
+- 2026-12-18: `World.Save` now returns `false` and prints a warning when a save
+  is already running, instead of claiming success. Built only: no overlapping
+  save was forced on the live shard, so the warning and the cancelled stop are
+  read from the code.
 
 ## Known gaps and next step
 
@@ -126,11 +130,12 @@ This system adds a second, local way to ask for the same thing: a file.
 - **The file is read five seconds late at worst.** A build script that writes
   the request and then waits for the process must poll for the exit, not sleep
   a fixed time.
-- **`World.Save` returns `true` when a save is already running** (`if (Saving)`
-  near the top of the method), so `AutoSave.Save()` can report success without
-  this call's state having been written. The request inherits that: it stops on
-  the answer it is given, and the previous save is still on disk, so the loss is
-  bounded by one autosave interval rather than by a failed write.
+- **A save already running cancels the stop.** `World.Save` used to return
+  `true` when `Saving` was set, so `AutoSave.Save()` could report success
+  without this call's state being written. Since 2026-12-18 it prints
+  `WARNING: a world save is already running; this save was not started.` and
+  returns `false`; `TrySave()` then warns and the shard stays up. Ask again
+  after the save ends.
 - **`AutoRestart` now follows the rule.** Its scheduled restart and its
   `[Shutdown`/`[Restart` paths call `AutoSave.TrySave()` through
   `SaveBeforeStop`; a failed save leaves the shard up and the schedule retries

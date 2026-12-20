@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -26,6 +29,13 @@ namespace Server.Crucible.Frameworks.Agent
     public sealed class CommandBoxApi : IKestrelApi
     {
         private const string Prefix = "/api/console/";
+
+        //
+        // Twenty runs per account per ten seconds. A person typing into the box
+        // never reaches it; a script posting in a loop does.
+        //
+        private static readonly AgentRateLimit RunLimit =
+            new AgentRateLimit(20, TimeSpan.FromSeconds(10));
 
         public string Name => "Command box";
 
@@ -77,7 +87,8 @@ namespace Server.Crucible.Frameworks.Agent
                         {
                             usage = row.Usage,
                             access = row.Access.ToString(),
-                            summary = row.Summary
+                            summary = row.Summary,
+                            destructive = row.Destructive
                         });
                 }
 
@@ -117,22 +128,77 @@ namespace Server.Crucible.Frameworks.Agent
                     return;
                 }
 
+                string line = AgentCommands.ReadLine(body);
+                string address =
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+                if (!RunLimit.TryAcquire(session.Username, DateTime.UtcNow))
+                {
+                    PanelAudit.Record(
+                        session.Username,
+                        address,
+                        "POST",
+                        "/api/console/run",
+                        "refused",
+                        "Rate limit reached.");
+
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = false,
+                            error = "Too many commands. Wait a few seconds and try again."
+                        },
+                        429);
+
+                    return;
+                }
+
+                //
+                // A row that changes the running world needs confirm: true in
+                // the JSON body, so a single key press or a pasted line does
+                // not start or stop an event by accident.
+                //
+                if (AgentCommands.RequiresConfirmation(line) &&
+                    !AgentCommands.ReadConfirm(body))
+                {
+                    PanelAudit.Record(
+                        session.Username,
+                        address,
+                        "POST",
+                        "/api/console/run",
+                        "refused",
+                        line);
+
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = false,
+                            error = "This line changes the running shard and needs confirmation. Send confirm: true with the line."
+                        },
+                        428);
+
+                    return;
+                }
+
                 //
                 // The table reads the event engine and the definition caches,
                 // which belong to the game thread.
                 //
                 AgentCommandRun result = await GameThread.Run(
-                    () => AgentCommands.Run(
-                        AgentCommands.ReadLine(body),
-                        session.AccessLevel));
+                    () => AgentCommands.Run(line, session.AccessLevel));
 
                 //
-                // The line typed into the box is the one panel action that left
-                // no trace anywhere that outlives the process.
+                // The console line goes into the shard feed ring; the panel audit
+                // keeps the durable record.
                 //
+                Console.WriteLine(
+                    "Command: " + session.Username + " ran " + result.Line);
+
                 PanelAudit.Record(
                     session.Username,
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    address,
                     "POST",
                     "/api/console/run",
                     result.Ok ? "ok" : "refused",

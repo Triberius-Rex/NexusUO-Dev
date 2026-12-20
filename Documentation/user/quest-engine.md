@@ -42,7 +42,9 @@ edit, or press **New quest**.
 6. **Objectives** - press **Add objective** per step. Choose a Kind and the row shows only that
    kind's fields.
 7. **Rewards** - press **Add reward**. Gold, or an item by class name or encyclopedia item
-   definition. Display name is the line in the reward gump, not a rename of the item.
+   definition. Display name is the line in the reward gump, not a rename of the item. **Hue**
+   (0-65535, 0 leaves the item as it is) tints the item, and **Item name** gives the item itself a
+   name; **Item name** applies to item rewards only.
 8. **Save**. The document is validated first; anything wrong is listed under the editor. A save also
    reloads the store, so the next offer a giver makes already has your change.
 
@@ -79,11 +81,11 @@ is a time limit: when it runs out the quest fails. Leave it at 0 for no timer.
 
 | Kind | Use it for | Fields it uses |
 | --- | --- | --- |
-| `Slay` | Kill N of a creature. | Mode (Definition or Class), Amount, optional Region |
-| `Obtain` | "Bring me N of these": counts what the player is carrying. | Class (an item), Amount |
+| `Slay` | Kill N of a creature. | Mode (Definition or Class), Amount, optional Region, optional Quest log label (cliloc) |
+| `Obtain` | "Bring me N of these": counts what the player is carrying. | Class (an item), Amount, Take items on completion |
 | `Deliver` | Carry an item to an NPC and hand it over. | Class (an item), Amount, Deliver to (class or definition), Recipient name |
-| `Visit` | Stand in a place. | Region, **or** Location plus Radius (1-64) |
-| `Ambush` | Arriving raises guardians; killing them finishes the step. | Definition or Class to spawn, Region or Location plus Radius, Amount, Trigger message |
+| `Visit` | Stand in a place. | Region, **or** Location plus Radius (1-64); optional Must be on foot and Must be at night |
+| `Ambush` | Arriving raises guardians; killing them finishes the step. | Definition or Class to spawn, Region or Location plus Radius, Amount, Trigger message; optional Spawn at the player and Only when no other player is there |
 
 Notes that save time:
 
@@ -92,15 +94,25 @@ Notes that save time:
   count as the one you named. Class mode counts every creature of that class.
 - **Location** is `x,y` or `x,y,map` and defaults to Felucca. **Region** must be a region the shard
   has loaded; check the spelling against `Data/Regions.xml`.
-- **Obtain counts, it does not consume.** A "bring me ten bones" quest leaves the ten bones with the
-  player. A `Deliver` objective does take its item, because it goes through the stock delivery path.
+- **Obtain counts what the player carries.** Tick **Take items on completion** to remove that many
+  items from the backpack when the quest is turned in. Unticked (the default) leaves them with the
+  player. Existing documents stay unticked until you change them. If two consuming objectives need
+  the same item, the shard checks the total before it takes anything, so the first step cannot use
+  items the second step also needs. A `Deliver` objective always takes its item, because it goes
+  through the stock delivery path.
 - **Deliver** accepts any mobile, so a writ can be handed back to the same NPC that gave it. Fill in
   either Deliver to (class) or Deliver to (definition), plus a Recipient name for the log.
-- **Visit** and **Ambush** are checked once a second, not on movement, so a player who steps in and
-  out inside the same second is not counted. An ambush springs on the next check.
-- **Ambush** spawns its guardians at the document's location, not at the player, and counts only the
-  ones it spawned. A guardian killed by another player re-arms the step instead of completing it, and
-  a pet's kill does not count.
+- **Visit** and **Ambush** are checked when the player moves and once a second as a fallback, so a
+  player who steps in and out quickly is still counted. An ambush springs as soon as the player
+  crosses into the area.
+- **Visit** can require **Must be on foot** (the player must not be mounted) and **Must be at
+  night** (game time 22:00 to 03:59). Both must hold for the visit to count; leave them unticked
+  for no condition.
+- **Ambush** spawns its guardians at the document's location by default. Tick **Spawn at the
+  player** to place them on the player's tile instead. Tick **Only when no other player is
+  there** to keep the ambush shut while another living player stands at the site. It counts only
+  the ones it spawned. A guardian killed by another player re-arms the step instead of completing
+  it, and a pet's kill does not count.
 
 ## Chains
 
@@ -157,7 +169,8 @@ when the only obstacle is an unfinished `Requires` step, and otherwise says "I'm
 2. Title "Firewood for the Widow", Description "Winter is coming. Bring the widow ten logs." Offer
    "Chop me ten logs and I will pay." Complete "That will keep the fire in. Here."
 3. Rules: restart delay `0`, One-time quest unticked.
-4. Add objective: Kind `Obtain`, Class `Log`, Amount `10`, Name "Logs".
+4. Add objective: Kind `Obtain`, Class `Log`, Amount `10`, Name "Logs". Tick **Take items on
+   completion** if the widow should take the logs.
 5. Add reward: Gold, `500`.
 6. **Save**, then `[PrototypeQuest give gather-firewood` to test it on yourself. Walk through the
    offer, collect ten logs, watch the log tick, and take the reward. The logs stay in your pack.

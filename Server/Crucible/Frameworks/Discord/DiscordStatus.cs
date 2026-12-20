@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.IO;
 using System.Text;
@@ -21,8 +24,12 @@ namespace Server.Crucible.Frameworks.Discord
 
         public static bool Enabled => Config.Get("Discord.Enabled", false);
 
-        private static readonly Lazy<string> CachedToken =
-            new Lazy<string>(ReadToken);
+        private static readonly object TokenSync = new object();
+
+        private static string _cachedToken = string.Empty;
+        private static string _cachedPath;
+        private static DateTime _cachedWriteUtc;
+        private static bool _tokenLoaded;
 
         //
         // The token comes from outside Config/Discord.cfg on purpose. That file
@@ -30,30 +37,67 @@ namespace Server.Crucible.Frameworks.Discord
         // environment variable wins, because a hosted bot sets one; otherwise
         // the text file beside it is read, and that file is in .gitignore.
         //
-        // Read once, like every other setting, so a new token needs a restart.
+        // The file is re-read when its last write time changes, so a rotated
+        // token takes effect without a shard restart. The environment variable
+        // is read on every call; Windows keeps the process copy fixed anyway.
         //
-        public static string Token => CachedToken.Value;
+        public static string Token
+        {
+            get
+            {
+                string fromEnvironment =
+                    Environment.GetEnvironmentVariable(TokenEnvironmentVariable);
+
+                if (!string.IsNullOrWhiteSpace(fromEnvironment))
+                {
+                    return fromEnvironment.Trim();
+                }
+
+                string path = Path.Combine(
+                    Core.BaseDirectory ?? ".",
+                    "Config",
+                    TokenFileName);
+
+                lock (TokenSync)
+                {
+                    DateTime writeUtc = DateTime.MinValue;
+
+                    try
+                    {
+                        if (File.Exists(path))
+                        {
+                            writeUtc = File.GetLastWriteTimeUtc(path);
+                        }
+                    }
+                    catch (IOException)
+                    {
+                        writeUtc = DateTime.MinValue;
+                    }
+
+                    if (_tokenLoaded &&
+                        writeUtc == _cachedWriteUtc &&
+                        string.Equals(path, _cachedPath, StringComparison.Ordinal))
+                    {
+                        return _cachedToken;
+                    }
+
+                    _cachedToken = ReadTokenFile(path);
+                    _cachedWriteUtc = writeUtc;
+                    _cachedPath = path;
+                    _tokenLoaded = true;
+
+                    return _cachedToken;
+                }
+            }
+        }
 
         //
         // The whole switch: a disabled feature, a missing token, a wrong token
         // or no token at all all answer the same way, so a caller learns
         // nothing from the difference.
         //
-        private static string ReadToken()
+        private static string ReadTokenFile(string path)
         {
-            string fromEnvironment =
-                Environment.GetEnvironmentVariable(TokenEnvironmentVariable);
-
-            if (!string.IsNullOrWhiteSpace(fromEnvironment))
-            {
-                return fromEnvironment.Trim();
-            }
-
-            string path = Path.Combine(
-                Core.BaseDirectory,
-                "Config",
-                TokenFileName);
-
             try
             {
                 if (!File.Exists(path))
@@ -136,7 +180,8 @@ namespace Server.Crucible.Frameworks.Discord
             string shardName,
             int playersOnline,
             DateTime startUtc,
-            DateTime nowUtc)
+            DateTime nowUtc,
+            string version = null)
         {
             TimeSpan uptime = nowUtc - startUtc;
 
@@ -153,7 +198,8 @@ namespace Server.Crucible.Frameworks.Discord
                 PlayersOnline = playersOnline < 0 ? 0 : playersOnline,
                 Uptime = uptime.ToString(@"dd\.hh\:mm\:ss"),
                 Started = startUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                Checked = nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")
+                Checked = nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                Version = version ?? string.Empty
             };
         }
     }
@@ -177,5 +223,11 @@ namespace Server.Crucible.Frameworks.Discord
         public string Started { get; set; }
 
         public string Checked { get; set; }
+
+        //
+        // The shard build as "major.minor.build.revision", so a bot can say
+        // which build it is talking to. Empty when the assembly has no version.
+        //
+        public string Version { get; set; }
     }
 }

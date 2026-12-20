@@ -1,0 +1,124 @@
+{
+  "id": "ophidian-high-priest",
+  "name": "Ophidian High Priest",
+  "kind": "creature",
+  "baseType": "OphidianArchmage",
+  "overrides": {
+    "Name": "Ophidian High Priest",
+    "Title": "Speaker for the Serpent",
+    "Hue": "1267",
+    "Hits": "1400",
+    "HitsMaxSeed": "1400",
+    "Mana": "1200",
+    "ManaMaxSeed": "1200",
+    "Int": "450",
+    "Str": "250",
+    "Dex": "140",
+    "PhysicalResistanceSeed": "45",
+    "FireResistSeed": "40",
+    "ColdResistSeed": "50",
+    "PoisonResistSeed": "90",
+    "EnergyResistSeed": "55",
+    "DamageMin": "12",
+    "DamageMax": "22"
+  },
+  "capabilities": [
+    "AuraOfNausea",
+    "EssenceOfDisease",
+    "LifeDrain",
+    "PoisonSpit"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 2,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 3000,
+        "max": 6000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "ophidian-venom-sac",
+        "chance": 100,
+        "min": 2,
+        "max": 4
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 5
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.summonAdds",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "types": "OphidianWarrior,OphidianMage,OphidianKnight",
+        "min": 1,
+        "max": 3,
+        "radius": 5,
+        "cap": 2,
+        "cooldown": 40,
+        "hitsPercent": 50,
+        "sound": "0x567"
+      }
+    },
+    {
+      "id": "n7",
+      "type": "ability.castSpell",
+      "x": 348,
+      "y": 370,
+      "props": {
+        "spell": "Fireball",
+        "cooldown": 10,
+        "hitsPercent": 0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n7",
+        "pin": 0
+      }
+    }
+  ]
+}

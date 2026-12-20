@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -41,6 +44,91 @@ namespace Server.Crucible.Frameworks.Prototyping
 
         private static readonly Regex IdPattern =
             new Regex("^[a-z0-9][a-z0-9_-]{1,63}$", RegexOptions.Compiled);
+
+        //
+        // The curated list of properties a definition's overrides may set.
+        // These are the identity, preview, stat and damage fields authors
+        // actually use, plus the basic item fields and the item attribute
+        // groups. Anything else - Serial, Map, Blessed, AccessLevel,
+        // Location - is refused at validation and skipped at spawn.
+        //
+        private static readonly HashSet<string> SafeOverrides =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Name",
+                "Title",
+                "CorpseNameOverride",
+                "BodyValue",
+                "Female",
+                "Hue",
+                "NameHue",
+                "Hits",
+                "Stam",
+                "Mana",
+                "HitsMaxSeed",
+                "StamMaxSeed",
+                "ManaMaxSeed",
+                "Str",
+                "Dex",
+                "Int",
+                "Karma",
+                "Fame",
+                "VirtualArmor",
+                "DamageMin",
+                "DamageMax",
+                "PhysicalResistanceSeed",
+                "FireResistSeed",
+                "ColdResistSeed",
+                "PoisonResistSeed",
+                "EnergyResistSeed",
+                "ChaosDamage",
+                "PoisonDamage",
+                "QuestIds",
+                "Amount",
+                "Weight",
+                "LootType",
+                "ItemID",
+                "Stackable",
+                "QuestItem"
+            };
+
+        //
+        // Dotted override names are accepted only when the first segment is
+        // one of these item attribute groups; the reflection walk still
+        // checks the leaf on the base type.
+        //
+        private static readonly HashSet<string> SafeOverrideGroups =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Attributes",
+                "WeaponAttributes",
+                "ArmorAttributes",
+                "SkillBonuses",
+                "AosElementDamages"
+            };
+
+        internal static bool IsSafeOverride(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            string[] segments = path.Trim().Split('.');
+
+            if (segments.Length == 1)
+            {
+                return SafeOverrides.Contains(segments[0].Trim());
+            }
+
+            if (segments.Length == 2)
+            {
+                return SafeOverrideGroups.Contains(segments[0].Trim()) &&
+                       segments[1].Trim().Length > 0;
+            }
+
+            return false;
+        }
 
         //
         // What the Lab can build. Encounters and events have their own
@@ -1594,7 +1682,6 @@ namespace Server.Crucible.Frameworks.Prototyping
                         ContentRegistry.Current,
                         NodeRegistry.Current)
                     .Select(issue => issue.Message)
-                    .Concat(PrototypeGraph.DoubleRunWarnings(root))
                     .ToArray();
 
                 CrucibleLog.Detail(
@@ -1643,7 +1730,7 @@ namespace Server.Crucible.Frameworks.Prototyping
             return values;
         }
 
-        private static List<string> Validate(JsonElement root)
+        internal static List<string> Validate(JsonElement root)
         {
             var errors = new List<string>();
 
@@ -1769,6 +1856,13 @@ namespace Server.Crucible.Frameworks.Prototyping
                     {
                         errors.Add(
                             $"Property '{pair.Key}' has an unsupported type.");
+                        continue;
+                    }
+
+                    if (!IsSafeOverride(pair.Key))
+                    {
+                        errors.Add(
+                            $"Property '{pair.Key}' is not in the safe override list.");
                         continue;
                     }
 
@@ -1904,14 +1998,17 @@ namespace Server.Crucible.Frameworks.Prototyping
                     "A definition needs a base type or at least one node.");
             }
 
+            errors.AddRange(PrototypeGraph.DoubleRunErrors(root));
+
             return errors;
         }
 
         //
         // Checks one node's props against its descriptor: an unknown name,
-        // a missing required value and a value of the wrong shape. Only a
-        // node whose descriptor declares properties is checked, so a node
-        // the ledger has not described yet is not silently rejected.
+        // a missing required value and a value of the wrong shape. Every
+        // descriptor is a closed schema now, including the event nodes
+        // that take no properties at all: a prop there is an error, not
+        // something to pass through unchecked.
         //
         private static void ValidateNodeProperties(
             string nodeId,
@@ -1919,11 +2016,6 @@ namespace Server.Crucible.Frameworks.Prototyping
             NodeDescriptor descriptor,
             List<string> errors)
         {
-            if (descriptor.Properties.Count == 0)
-            {
-                return;
-            }
-
             bool hasProps = node.TryGetProperty(
                                 "props",
                                 out JsonElement props) &&
@@ -2033,10 +2125,11 @@ namespace Server.Crucible.Frameworks.Prototyping
 
                     string choice = value.GetString() ?? string.Empty;
 
-                    // A vocabulary the page owns has no list here.
                     if (property.Options.Count == 0)
                     {
-                        return null;
+                        return !string.IsNullOrEmpty(property.Source)
+                            ? $"uses unknown vocabulary '{property.Source}'."
+                            : "has no listed values.";
                     }
 
                     foreach (string option in property.Options)
@@ -2055,9 +2148,40 @@ namespace Server.Crucible.Frameworks.Prototyping
 
                 case NodePropertyType.Table:
 
-                    return value.ValueKind == JsonValueKind.Array
-                        ? null
-                        : "must be a list of rows.";
+                    if (value.ValueKind != JsonValueKind.Array)
+                    {
+                        return "must be a list of rows.";
+                    }
+
+                    int rowIndex = 0;
+
+                    foreach (JsonElement row in value.EnumerateArray())
+                    {
+                        if (row.ValueKind != JsonValueKind.Object)
+                        {
+                            return $"row {rowIndex} must be an object.";
+                        }
+
+                        foreach (NodePropertyDescriptor column in property.Columns)
+                        {
+                            if (!TryCell(row, column.Name, out JsonElement cell))
+                            {
+                                continue;
+                            }
+
+                            string columnProblem = PropertyProblem(column, cell);
+
+                            if (columnProblem != null)
+                            {
+                                return $"row {rowIndex} column " +
+                                       $"'{column.Name}' {columnProblem}";
+                            }
+                        }
+
+                        rowIndex++;
+                    }
+
+                    return null;
 
                 case NodePropertyType.TextList:
 
@@ -2066,9 +2190,100 @@ namespace Server.Crucible.Frameworks.Prototyping
                         ? null
                         : "must be text or a list of lines.";
 
+                case NodePropertyType.Item:
+                case NodePropertyType.Creature:
+
+                    if (value.ValueKind != JsonValueKind.String)
+                    {
+                        return "must be a type name.";
+                    }
+
+                    return TypeReferenceProblem(
+                        property.Type,
+                        (value.GetString() ?? string.Empty).Trim(),
+                        property.Required);
+
                 default:
                     return null;
             }
+        }
+
+        private static bool TryCell(
+            JsonElement row,
+            string name,
+            out JsonElement value)
+        {
+            foreach (JsonProperty property in row.EnumerateObject())
+            {
+                if (string.Equals(
+                        property.Name,
+                        name,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        //
+        // A type property names a compiled class or a definition id.
+        // Checking it at save turns a typo into a save error instead of a
+        // missing object discovered at spawn time. Vendor catalogue rows
+        // accept "*" on the sell side, which is a wildcard for its own
+        // validation and is skipped here.
+        //
+        private static string TypeReferenceProblem(
+            NodePropertyType type,
+            string name,
+            bool required)
+        {
+            if (name.Length == 0)
+            {
+                return required ? "must not be empty." : null;
+            }
+
+            if (name == "*")
+            {
+                return null;
+            }
+
+            Type compiled = ScriptCompiler.FindTypeByName(name);
+
+            if (compiled != null)
+            {
+                if (type == NodePropertyType.Item &&
+                    !typeof(Item).IsAssignableFrom(compiled))
+                {
+                    return $"names '{name}', which is not an item type.";
+                }
+
+                if (type == NodePropertyType.Creature &&
+                    !typeof(Mobile).IsAssignableFrom(compiled))
+                {
+                    return $"names '{name}', which is not a creature type.";
+                }
+
+                return null;
+            }
+
+            string wanted = type == NodePropertyType.Item ? "item" : "creature";
+            string kind = DefinitionSpawner.DefinitionKind(name);
+
+            if (string.Equals(kind, wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (kind.Length > 0)
+            {
+                return $"names '{name}', which is a {kind} definition, not a {wanted}.";
+            }
+
+            return $"names unknown {wanted} type or definition '{name}'.";
         }
 
         private static string CapabilityIdOf(JsonElement capability)

@@ -18,6 +18,14 @@ namespace Server.Misc
         {
             if (Enabled) // If enabled, register our crash event handler
                 EventSink.Crashed += CrashGuard_OnCrash;
+
+            //
+            // The mail client used to stay null because nothing called this.
+            // Configuring it once at start makes a crash report able to send
+            // when Email.EmailServer and the addresses are filled in; without
+            // them Email.Send says so once and returns false.
+            //
+            Email.Configure();
         }
 
         public static void CrashGuard_OnCrash(CrashedEventArgs e)

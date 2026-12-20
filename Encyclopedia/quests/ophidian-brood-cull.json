@@ -1,0 +1,40 @@
+{
+  "id": "ophidian-brood-cull",
+  "name": "Ophidian Brood Cull",
+  "kind": "quest",
+  "title": "Ophidian Brood Cull",
+  "description": "Ophidian Brood Guards are spreading from the swamp. Thin the brood and bring back their venom sacs.",
+  "offer": "Six Brood Guards and three venom sacs. The swamp will be safer.",
+  "refuse": "The brood will only grow.",
+  "inProgress": "Six Brood Guards and three venom sacs.",
+  "complete": "The brood is checked. Take these sacs for the alchemists.",
+  "restartDelaySeconds": 3600,
+  "doneOnce": false,
+  "chain": "ophidian-war",
+  "objectives": [
+    {
+      "kind": "slay",
+      "amount": 6,
+      "definition": "ophidian-brood-guard",
+      "name": "Ophidian Brood Guard"
+    },
+    {
+      "kind": "obtain",
+      "amount": 3,
+      "type": "NoxCrystal",
+      "name": "Ophidian Venom Sac"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 2000
+    },
+    {
+      "kind": "item",
+      "amount": 3,
+      "type": "ophidian-venom-sac",
+      "name": "Ophidian Venom Sac"
+    }
+  ]
+}

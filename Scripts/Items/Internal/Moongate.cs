@@ -1,5 +1,6 @@
 #region References
 using Server.Engines.CityLoyalty;
+using Server.Engines.JsonSpawner;
 using Server.Gumps;
 using Server.Misc;
 using Server.Mobiles;
@@ -70,7 +71,7 @@ namespace Server.Items
 
         public override bool OnMoveOver(Mobile m)
         {
-            if (m.Player)
+            if (m.Player || InvasionRoute.IsRoutedCreature(m as BaseCreature))
                 CheckGate(m, 0);
 
             return true;
@@ -115,9 +116,9 @@ namespace Server.Items
                 mobile.SendLocalizedMessage(1049543); // You decide against traveling to Felucca while you are still young.
             }
             else if (SpellHelper.RestrictRedTravel && m.Murderer && TargetMap != Map.Felucca && !Siege.SiegeShard ||
-                     TargetMap == Map.Tokuno && (flags & ClientFlags.Tokuno) == 0 ||
-                     TargetMap == Map.Malas && (flags & ClientFlags.Malas) == 0 ||
-                     TargetMap == Map.Ilshenar && (flags & ClientFlags.Ilshenar) == 0)
+                     TargetMap == Map.Tokuno && m.Player && (flags & ClientFlags.Tokuno) == 0 ||
+                     TargetMap == Map.Malas && m.Player && (flags & ClientFlags.Malas) == 0 ||
+                     TargetMap == Map.Ilshenar && m.Player && (flags & ClientFlags.Ilshenar) == 0)
             {
                 m.SendLocalizedMessage(1019004); // You are not allowed to travel there.
             }
@@ -205,10 +206,12 @@ namespace Server.Items
             if (!ValidateUse(from, false) || !from.InRange(this, range))
                 return;
 
-            if (TargetMap != null)
-                BeginConfirmation(from);
-            else
+            if (TargetMap == null)
                 from.SendMessage("This moongate does not seem to go anywhere.");
+            else if (InvasionRoute.IsRoutedCreature(from as BaseCreature))
+                EndConfirmation(from);
+            else
+                BeginConfirmation(from);
         }
 
         public static bool IsInTown(Point3D p, Map map)

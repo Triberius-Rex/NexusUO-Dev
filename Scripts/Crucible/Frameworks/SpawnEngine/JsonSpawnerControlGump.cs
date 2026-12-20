@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,6 +44,17 @@ namespace Server.Engines.JsonSpawner
 
             AddLabel(20, 20, 1152, "Json Spawner Control Matrix");
             AddLabel(20, 40, 1152, $"Spawner Id: {_id}");
+
+            AddLabel(450, 40, 1152, "Route ID:");
+            AddImageTiled(520, 40, 200, 20, 0x24B2);
+            AddTextEntry(
+                522,
+                42,
+                196,
+                16,
+                0,
+                8,
+                _def.RouteId ?? String.Empty);
 
             //
             // Delay fields
@@ -774,6 +788,33 @@ namespace Server.Engines.JsonSpawner
                 bool homeRangeRelative =
                     info.IsSwitched(6);
 
+                string routeId = _def.RouteId;
+                string routeIdText =
+                    info.GetTextEntry(8)?.Text?.Trim();
+
+                if (String.IsNullOrWhiteSpace(routeIdText))
+                {
+                    routeId = null;
+                }
+                else if (SpawnRouteStore.TryGet(
+                             routeIdText,
+                             out var route) &&
+                         route.Points != null &&
+                         route.Points.Count > 0 &&
+                         String.Equals(
+                             route.MapName,
+                             _def.MapName,
+                             StringComparison.OrdinalIgnoreCase))
+                {
+                    routeId = route.Id;
+                }
+                else
+                {
+                    _from.SendMessage(
+                        $"Route ID '{routeIdText}' is missing, empty, or on another map. Keeping '{_def.RouteId ?? "none"}'.");
+                    routeId = _def.RouteId;
+                }
+
                 //
                 // A blank or unreadable total keeps what the node already
                 // has instead of silently uncapping it.
@@ -909,6 +950,9 @@ namespace Server.Engines.JsonSpawner
                         Kind =
                             _def.Kind,
 
+                        RouteId =
+                            routeId,
+
                         //
                         // TriggerRange and SchemaVersion are carried for
                         // the same reason as Kind: the editor does not
@@ -964,6 +1008,15 @@ namespace Server.Engines.JsonSpawner
 
                         RoutePatrol =
                             _def.RoutePatrol,
+
+                        ArrivalEvent =
+                            _def.ArrivalEvent,
+
+                        FailureEvent =
+                            _def.FailureEvent,
+
+                        FailureTimeout =
+                            _def.FailureTimeout,
 
                         SpawnEntries =
                             updatedEntries,

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -84,22 +87,40 @@ namespace NexusUO.Headless.Protocol
         ///     0xF8, 106 bytes. Defaults: human male, city index 0, profession 0,
         ///     stats 30/30/30, Swords 50 and Tactics 50, hue 0, no hair, shirt
         ///     and pants hue 0. Offsets follow PlayerPackets.CreateCharacter.
+        ///     Pass <paramref name="options"/> for gender, race, city, profession,
+        ///     stats, skills or appearance.
         /// </summary>
-        public static byte[] CreateCharacter(string name)
+        public static byte[] CreateCharacter(string name, CreateCharacterOptions options = null)
         {
+            options ??= new CreateCharacterOptions();
+
             var b = new byte[106];
             b[0] = 0xF8;
             WriteAsciiFixed(b, 10, name, 30);
-            b[54] = 0; // profession
-            b[70] = 0; // human male
-            b[71] = 30; // strength
-            b[72] = 30; // dexterity
-            b[73] = 30; // intelligence
-            b[74] = 40; // Swords
-            b[75] = 50;
-            b[76] = 27; // Tactics
-            b[77] = 50;
-            b[93] = 0; // city index
+            b[54] = (byte)options.Profession;
+            b[70] = (byte)options.GenderRace;
+            b[71] = (byte)options.Strength;
+            b[72] = (byte)options.Dexterity;
+            b[73] = (byte)options.Intelligence;
+
+            List<SkillChoice> skills = options.Skills ?? new List<SkillChoice>();
+
+            for (int i = 0; i < 4; ++i)
+            {
+                SkillChoice skill = i < skills.Count ? skills[i] : null;
+
+                b[74 + (i * 2)] = (byte)(skill?.Id ?? 0);
+                b[75 + (i * 2)] = (byte)(skill?.Value ?? 0);
+            }
+
+            WriteInt16(b, 82, options.SkinHue);
+            WriteInt16(b, 84, options.HairStyle);
+            WriteInt16(b, 86, options.HairHue);
+            WriteInt16(b, 88, options.BeardStyle);
+            WriteInt16(b, 90, options.BeardHue);
+            b[93] = (byte)options.CityIndex;
+            WriteInt16(b, 102, options.ShirtHue);
+            WriteInt16(b, 104, options.PantsHue);
 
             return b;
         }

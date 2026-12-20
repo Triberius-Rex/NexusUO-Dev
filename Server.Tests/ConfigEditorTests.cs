@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -70,7 +73,7 @@ namespace Server.Tests
             ConfigDocument kestrel = documents.Single(d => d.Path == "Kestrel.cfg");
 
             Assert.False(kestrel.Editable);
-            Assert.Equal(5, kestrel.Count);
+            Assert.Equal(6, kestrel.Count);
             Assert.Empty(kestrel.Values);
             Assert.False(String.IsNullOrEmpty(kestrel.Reason));
         }

@@ -421,67 +421,41 @@ namespace Server.Misc
                     // that refuses as well is copied on its own, and the live
                     // copy of it stays where it is.
                     //
-                    List<string> movedChildren = new List<string>();
-
                     try
                     {
                         Directory.CreateDirectory(pending);
 
-                        foreach (string child in Directory.GetFileSystemEntries(saves))
-                        {
-                            string name = Path.GetFileName(child);
-                            string target = Path.Combine(pending, name);
-
-                            try
+                        //
+                        // The child loop and its rollback live in
+                        // SaveTreeMover so a test can force a refusal and an
+                        // abort without starting this class's save timer.
+                        //
+                        SaveTreeMover.MoveChildren(
+                            saves,
+                            pending,
+                            Directory.GetFileSystemEntries,
+                            Directory.Exists,
+                            (from, to) => MoveWithRetry(from, to, 6),
+                            (from, to) => MoveFileWithRetry(from, to, 6),
+                            CopyTree,
+                            (from, to) => CopyFile(from, to),
+                            (name, error) => Console.WriteLine(
+                                $"WARNING: {name} could not be moved aside ({error.Message}); copying it instead."),
+                            Diagnostics.ExceptionLogging.LogException,
+                            name =>
                             {
-                                if (Directory.Exists(child))
-                                    MoveWithRetry(child, target, 6);
-                                else
-                                    MoveFileWithRetry(child, target, 6);
-
-                                movedChildren.Add(name);
-
                                 if (IsHeldFolder(name))
                                     movedFolders.Add(name);
-                            }
-                            catch (Exception childError) when (
-                                childError is IOException || childError is UnauthorizedAccessException)
-                            {
-                                Console.WriteLine(
-                                    $"WARNING: {name} could not be moved aside ({childError.Message}); copying it instead.");
-
-                                if (Directory.Exists(child))
-                                    CopyTree(child, target);
-                                else
-                                    CopyFile(child, target);
-                            }
-                        }
+                            });
                     }
                     catch
                     {
                         //
-                        // Put back what already moved, so Saves/ is whole again,
-                        // and drop the partial snapshot: a folder holding some
-                        // of the save would be promoted as though it were all of
-                        // it. Nothing is deleted that Saves/ does not have.
+                        // SaveTreeMover already put back what it moved. Drop
+                        // the partial snapshot here: a folder holding some of
+                        // the save must not be promoted as though it were all
+                        // of it. Nothing is deleted that Saves/ does not have.
                         //
-                        for (int i = 0; i < movedChildren.Count; ++i)
-                        {
-                            string name = movedChildren[i];
-
-                            try
-                            {
-                                MoveWithRetry(
-                                    Path.Combine(pending, name),
-                                    Path.Combine(saves, name),
-                                    6);
-                            }
-                            catch (Exception restore)
-                            {
-                                Diagnostics.ExceptionLogging.LogException(restore);
-                            }
-                        }
-
                         try
                         {
                             if (Directory.Exists(pending))

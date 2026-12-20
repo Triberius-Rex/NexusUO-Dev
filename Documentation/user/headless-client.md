@@ -29,6 +29,7 @@ Connection options (every command accepts them):
 | `--version` | client version to claim, default `7.0.90.4` |
 | `--character` | character name to play, or the name to create, default the first slot |
 | `--slot` | character slot to play |
+| `--trade-spacing-ms` | wait between trades of the same kind in milliseconds, default `150` (0 to 5000) |
 
 `matrix` also takes `--player-account` (Player account name), `--player-password`
 (Player account password), `--player-character` (character on the Player
@@ -39,10 +40,10 @@ per version, default 22).
 
 | Command | What it does |
 | --- | --- |
-| `create-character --character name --confirm` | Makes one character on the account and enters the world with it. Without `--confirm`, or with a name the shard will not accept, it sends nothing and exits 1. |
+| `create-character --character name [options] --confirm` | Makes one character on the account and enters the world with it. Without `--confirm`, or with a name or option the shard will not accept, it sends nothing and exits 1. Options choose race, gender, city, profession, stats, skills and looks; see below. |
 | `stand [--seconds N]` | Logs in and stays in the world doing nothing, so you can act on the character from your own client. It sends only a ping every 20 seconds, which is what keeps the shard from closing an idle connection. Prints each journal line, effect and window as it arrives, and says why the connection ended. Default one hour, or `Ctrl+C`. |
 | `list` | Lists the built-in checks with a sentence each. |
-| `run [name or file.json]` | Runs one or more checks. With no name it runs `login`. `--repeat N` runs each N times. |
+| `run [name or file.json]` | Runs one or more checks. With no name it runs `login`. `--repeat N` runs each N times. `--item selector` changes the item the built-in `vendor` check trades (name, graphic or `*`; default `0xF6B`). |
 | `probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--menu serial [--sell]] [--tooltip serial] [--war] [--pack] [--all]` | Logs in, reads for a few seconds, and prints what the stream says: your name, serial, map, position, facing, hits, mana, stamina, the item worn on each body layer, the mobiles and items in range, the items inside open containers, the journal, any open window with its buttons and strings, a vendor window with its prices, and a count of every packet id. `--use` uses one serial first, `--say` speaks a line first, `--walk` walks a comma-separated list of directions first, `--menu` opens a context menu (`--sell` presses its Sell line), `--tooltip` asks for a serial's tooltip, `--war` toggles war mode, `--pack` opens your own backpack first, and `--all` lists every item in range with its tile instead of the nearest twelve. Use it to check a client-visible fact against what the server believes. |
 | `census --seconds N` | Logs in and prints every packet the shard sent, with a count and its size. The first thing to run on a new build. |
 | `sniff --seconds N` | Sends the account login and prints whatever comes back, expecting nothing. For when a login fails. |
@@ -63,12 +64,35 @@ dotnet Headless/bin/Debug/NexusUO.Headless.dll create-character --character "New
 ```
 
 Without `--confirm`, the command sends nothing. It prints the account, the shard,
-the name and the defaults, and exits with code 1. With `--confirm`, it makes the
-character and enters the world with it. The account may have no characters yet.
+the name and the chosen settings, and exits with code 1. With `--confirm`, it
+makes the character and enters the world with it. The account may have no
+characters yet.
 
-The character is a human male in the first city, with 30/30/30 stats, Swords 50,
-and Tactics 50. These values are fixed in this version; there are no options for
-gender, race, city, looks, stats or skills.
+The defaults are a human male in the first city (New Haven), profession 0, with
+30/30/30 stats, Swords 50, and Tactics 50, with no hair and plain shirt and
+pants colors. These options change them:
+
+| Option | Meaning |
+| --- | --- |
+| `--race human\|elf\|gargoyle` | race, default `human` |
+| `--gender male\|female` or `--female` | gender, default male |
+| `--profession 0..7` | 0 uses your stats and skills; 1 to 7 make the shard use a preset |
+| `--stats S,D,I` | strength, dexterity and intelligence, each 10 to 60, adding up to 90 |
+| `--skills Name:Value,...` | up to four skills, each value 0 to 50, adding up to 100 or 120 |
+| `--city N\|name` | city index or name from New Haven, Yew, Minoc, Britain, Moonglow, Trinsic, Jhelom, Skara Brae, Vesper, Royal City |
+| `--skin-hue N` | skin hue, 0 to 65535 |
+| `--hair N` | hair style item id, 0 for none |
+| `--hair-hue N` | hair hue, 0 to 65535 |
+| `--beard N` | beard style item id, 0 for none |
+| `--beard-hue N` | beard hue, 0 to 65535 |
+| `--shirt-hue N` | shirt hue, 0 to 16383 |
+| `--pants-hue N` | pants hue, 0 to 16383 |
+
+The command checks these values against the shard's own limits before it
+connects, and refuses bad values with a message and exit code 1. A Siege shard
+offers only two cities, so a city index above 1 there fails at creation. Hair,
+beard and skin values the race does not allow are ignored or adjusted by the
+shard.
 
 Only `create-character` can make a character. Checks and scenario files never
 make one.
@@ -141,7 +165,9 @@ dotnet Headless/bin/Debug/NexusUO.Headless.dll run vendor --account MyGM --passw
 It opens the buy window and buys one Torch, then opens the sell window from the
 vendor's context menu and sells one Torch back. The nearest vendor must sell a
 Torch, and your character needs at least 8 gold in the pack or bank to pay for
-it; a staff account of GameMaster rank or higher buys without paying.
+it; a staff account of GameMaster rank or higher buys without paying. Add
+`--item` to trade another item instead, for example
+`run vendor --item 0x0E76` or `run vendor --item *`.
 
 To see the sell window, use the vendor's context menu and press `Sell`:
 
@@ -234,7 +260,7 @@ Run `template MyCheck --out my-check.json`, then edit the file. A step does what
 }
 ```
 
-Fields you can use in a step: `Say`, `Command`, `Walk`, `Use`, `Attack`, `Cast`, `GumpButton`, `GumpSwitches`, `Prompt`, `OpenVendor`, `VendorRange`, `SellWindow`, `Buy`, `BuyAmount`, `Sell`, `SellAmount`, `UseHouseSign`, `HouseRange`, `WaitMs`, `WaitJournal`, `WaitEffect`, `WaitForGumpMs`, `ExpectJournal`, `ExpectMissingJournal`, `ExpectEffect`, `ExpectEffectNearRange`, `ExpectGumpText`, `ExpectGumpButton`, `ExpectMobile`, `ExpectMobileRange`, `ExpectMobileCount`, `ExpectMobileCountRange`, `ExpectVendorStock`, `ExpectVendorWanted`, and `Note`.
+Fields you can use in a step: `Say`, `Command`, `Walk`, `Use`, `Attack`, `Cast`, `GumpButton`, `GumpSwitches`, `Prompt`, `OpenVendor`, `VendorRange`, `SellWindow`, `Buy`, `BuyAmount`, `Sell`, `SellAmount`, `SellItems`, `UseHouseSign`, `HouseRange`, `WaitMs`, `WaitJournal`, `WaitEffect`, `WaitForGumpMs`, `ExpectJournal`, `ExpectMissingJournal`, `ExpectEffect`, `ExpectEffectNearRange`, `ExpectGumpText`, `ExpectGumpButton`, `ExpectMobile`, `ExpectMobileRange`, `ExpectMobileCount`, `ExpectMobileCountRange`, `ExpectVendorStock`, `ExpectVendorWanted`, and `Note`.
 
 `OpenVendor` opens a vendor near you: give a name fragment, or `*` for the
 nearest vendor within `VendorRange` (default 8). `SellWindow` clicks Sell on the
@@ -249,7 +275,9 @@ more than one unit (default 1). On a stack, the shard takes up to the number of
 units in the stack. Items that do not stack each have their own line in the sell
 window; with a name or graphic, `SellAmount` sells up to that many matching
 items, one at a time, and sells fewer if you hold fewer. `*` still takes only
-the first wanted line, so it sells one item that does not stack. The shard
+the first wanted line, so it sells one item that does not stack. `SellItems`
+takes a list of selectors and sells each one in turn in the same step, with
+`SellAmount` applied to each entry. `Buy` still names one item. The shard
 trades only what it has in stock or what you hold. If you ask to buy more than
 the stock, you get the rest and pay for that amount. The shard drops a Buy or
 Sell sent less than 0.1 s after the previous one of the same kind, with no
@@ -270,7 +298,9 @@ Run it with `run my-check.json`.
 A `Walk` step is a list of directions: `0` north, `1` north-east, `2` east, `3`
 south-east, `4` south, `5` south-west, `6` west, `7` north-west. The first refused
 step stops the list, and if the first step itself is refused, the check fails:
-that is a wall or a missing acknowledgement, not a move.
+that is a wall or a missing acknowledgement, not a move. `probe` and a check's
+passed-step list print the step number and the reason where a walk stopped
+(`rejected` or `no ack`).
 
 ## Reading the result
 
@@ -285,14 +315,15 @@ Exit codes: `0` ok, `1` error, `2` the shard sent a packet the client does not k
 - **"create-character will not use the name ..."** - the name breaks the shard's name rules. The command sent nothing and made no character. Change the name and run it again.
 - **A timeout while waiting for the character list** - the password, the account name or the login throttle. Try `sniff` to see what the shard answers.
 - **A check that passes alone and fails in a crowd** - the shard is busy; give the check its own window `--wait` or run it on a quieter copy.
-- **A Buy or Sell step timed out and the shard said nothing** - the shard drops a trade sent too soon after the last trade of the same kind. The client waits about 0.15 s between them, which covers the default delay and a raised delay up to 0.15 s. If an operator raised the shard's trade delay above 0.15 s, add a `WaitMs` step of at least that delay between trades. For example, a 0.3 s delay needs a `WaitMs` step of 300 or more.
+- **A Buy or Sell step timed out and the shard said nothing** - the shard drops a trade sent too soon after the last trade of the same kind. The client waits about 0.15 s between them, which covers the default delay and a raised delay up to 0.15 s. If an operator raised the shard's trade delay above 0.15 s, run with `--trade-spacing-ms` above that delay, or add a `WaitMs` step of at least that delay between trades. For example, a 0.3 s delay needs `--trade-spacing-ms 300` or a `WaitMs` step of 300 or more.
 
 ## Limits
 
 - It never renders: a check says an effect was sent, not that it looks right. Looking still needs a real client.
 - It logs in as a normal connection, so the shard's logs, feed and journal show it. Say so in the feed, or use a private port.
-- It creates characters only with `create-character --confirm`, with fixed defaults (human male, first city, 30/30/30 stats, Swords 50 and Tactics 50). It checks the name before it connects. It cannot delete characters, move items it does not own, or answer a window it never received.
-- A scripted buy or sell step names one item type only; it cannot trade different items in one step. For an item that does not stack, a sell step with `SellAmount` sends one item at a time, about 0.15 s apart; `*` sells one item.
+- It creates characters only with `create-character --confirm`; you can choose race, gender, city, profession, stats, skills and looks, and the defaults are human male, first city, 30/30/30 stats, Swords 50 and Tactics 50. It checks the name and options before it connects. It cannot delete characters, move items it does not own, or answer a window it never received.
+- A walk is a list of directions; the client has no map data and does no pathfinding. It stops at the first refused step or missing acknowledgement and prints where it stopped and why.
+- A scripted `Buy` step names one item type. `Sell` names one and `SellItems` takes a list, so one sell step can name several item types. For an item that does not stack, a sell step with `SellAmount` sends one item at a time, spaced by the trade spacing; `*` sells one item.
 - A staff account is exempt from the shard's client version check; use `--player-account` to test it. A young Player below the required version gets the out-of-date warning gump and stays connected; only a character older than 10 days with more than 25 hours of play time gets the two chat lines and the kick.
 - The client reads the shard's healthbar status packets `0x16` and `0x17`. A staff access change, such as using the Staff Orb, no longer stops a check. Other unknown packets still stop it.
 - The test accounts on this machine are `nobody-here` (unused) and `HeadlessPlayer` (character `Headless Player`, used by the matrix; password in `.env.player`). Delete them with the admin gump when you are done.

@@ -40,8 +40,8 @@ The spawn database is `Spawns/all_spawns.json`, holding every spawn node. See
 | `[SpawnRespawnAll [confirm]` | Administrator | Rebuilds every node where it stands: despawns what it owns, resets tier progression and refills. Dry run unless you add `confirm`. The work is spread over timer pulses, so the shard keeps running. |
 | `[SpawnPurge [confirm]` | Administrator | Finds the stray probe creatures left at internal map `0,0,0` by the old tile validator, lists them and writes the list to `Logs/SpawnAudit/`. Dry run unless you add `confirm`, which deletes them. |
 | `[AddJsonSpawn` / `[AddJSpawn` | Administrator | Target a location to create an empty spawn node there. It gets an id like `manual_spawn_1a2b3c4d`; configure it by double-clicking the invisible proxy or from the spawn manager page. |
-| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`. It undoes hand edits, including per-entry counts and added nodes. It refuses a live run when any node has a route or invasion kind, naming the nodes; with a folder and a file it still writes a scratch copy. |
-| `[BuildWorld` | Administrator | The full setup pipeline: XML migration, JSON reload, then `[CreateWorld`. Destructive for the same reason as `[MigrateSpawns`, and it also refuses to start while any live node has a route or invasion kind. |
+| `[MigrateSpawns` | Administrator | **Destructive.** Rebuilds `Spawns/all_spawns.json` from the XML files in `Spawns/`. It undoes hand edits, including per-entry counts and added nodes. A live run keeps route, patrol, named route and arrival fields on matching nodes on the same map, and keeps route nodes that XML does not name; with a folder and a file it writes XML-only output to that scratch copy. |
+| `[BuildWorld` | Administrator | The full setup pipeline: XML migration, JSON reload, then `[CreateWorld`. Destructive for the same reason as `[MigrateSpawns`; its live migration keeps route data the same way. |
 
 ## Spawn node tools
 
@@ -258,8 +258,8 @@ See [content-backups.md](content-backups.md).
 | `[save` | Administrator | Saves the world. |
 | `[SetSaves <true\|false>` | Administrator | Turns automatic saving on or off for the running shard. It does not save; use `[save` for that. |
 | `[shutdown [nosave]` | Administrator | Stops the shard. If the save fails, the shard stays up and prints a warning; `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
-| `[Shutdown` | Administrator | Announces, saves, then stops the shard about ten seconds later. It stops even if the save fails. |
-| `[Restart [true]` | Administrator | Announces, saves, then restarts the shard about ten seconds later; `true` runs the Windows rebuild script first. It restarts even if the save fails. |
+| `[Shutdown` | Administrator | Announces, saves,   then stops the shard about ten seconds later. If the save fails, the shard stays up and prints a warning. |
+| `[Restart [true]` | Administrator | Announces, saves,   then restarts the shard about ten seconds later; `true` runs the Windows rebuild script first. If the save fails, the shard stays up and prints a warning. |
 | `[createworld [nogump]` | Administrator | Generates the standard world content. `nogump` skips the confirmation gump, which is how `[BuildWorld` calls it. |
 | `[decorate` | Administrator | Applies the decoration data. |
 | `[xmlload <file>` | Administrator | Loads an XmlSpawner file, for example `[XmlLoad Spawns/Destard.xml`. The command's own name is `XmlLoad`; the file path is the argument. |
@@ -291,8 +291,9 @@ See [content-backups.md](content-backups.md).
 - `[MigrateSpawns`, `[BuildWorld` and `[JsonSave` all overwrite
   `Spawns/all_spawns.json`. The first two replace it with the XML migration's
   output; the third replaces it with what the shard holds in memory. The first
-  two now refuse a live write while any node has a route or invasion kind (the
-  XML does not carry those fields), naming the nodes in the refusal.
+  two keep route, patrol, named route and arrival fields on matching nodes on the
+  same map, and keep route nodes that XML does not name; other hand edits are
+  lost. A map change skips the old route and prints a console notice.
 - `[JsonReload` is the only command that picks up a hand-edited database without
   overwriting a file that changed on disk.
 - `[SpawnRespawnAll confirm` resets tier progression on every node, so a

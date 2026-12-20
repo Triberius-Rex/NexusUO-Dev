@@ -283,6 +283,12 @@ picker asks per facet, because a region belongs to exactly one map. See
   `SpawnWebApi.cs`; the duplicates were removed and the build above is what
   proves the files are now single-copy and consistent.
 
+- **Region list panel, 2026-12-19 (not yet built or tested).** Turning
+  **Regions** on now shows a panel under the map that lists every region on the
+  current facet with its node count, highest first, plus the count outside any
+  region. It reads the same `/api/spawn/regions` answer as the overlay. Not
+  seen in a browser.
+
 ## Known gaps
 
 - **The mirror is read-only.** There is no per-region edit or save path: nodes are
@@ -302,9 +308,6 @@ picker asks per facet, because a region belongs to exactly one map. See
 - **A region with no name attribute is skipped too.** It has geometry, but there is
   no label to put on it and no file name to give it; its nodes are counted as
   wilderness. Showing it would mean inventing a name from the type and area index.
-- **No region list.** The node counts exist in the API but the page has no panel
-  listing regions by name and count, which is the natural place for filtering the
-  pins by region next.
 - **Region names are not unique across facets.** `Moongates` exists on more than
   one facet and the API answers per map, so a season that names a region without
   a `map` matches every facet with that name. `Documentation/Engineering/event-engine.md`
@@ -312,3 +315,9 @@ picker asks per facet, because a region belongs to exactly one map. See
 - **The event editor's facet list is fixed** to the six playable facets in
   `event-engine.html`. A new map means editing that list as well as this system's
   `MapNames`, and the picker would otherwise offer a facet with no regions.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

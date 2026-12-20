@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -10,12 +13,13 @@ using Server.Mobiles;
 namespace Server.Crucible.Frameworks.Prototyping
 {
     //
-    // Binds a definition's graph events to a live creature.
+    // Binds a definition's graph events to a live creature or item.
     //
-    // The creature itself stays a compiled type, so the events it can
-    // raise have to be observed from outside. Death and double-click
+    // The creature or item itself stays a compiled type, so the events it
+    // can raise have to be observed from outside. Death and double-click
     // arrive through EventSink; think is this attachment's own timer,
-    // started only when the definition has an event.onThink node.
+    // started only when the definition has an event.onThink node. An item
+    // definition binds event.onDoubleClick through NotifyItemDoubleClick.
     //
     // The definition id is all that is serialised: the graph is read
     // from the encyclopedia, so editing a definition changes what
@@ -32,13 +36,20 @@ namespace Server.Crucible.Frameworks.Prototyping
         //
         private Mobile _subject;
 
+        //
+        // An item definition's attachment has no mobile subject; the item
+        // is kept instead and travels as the graph's Current target.
+        //
+        private Item _item;
+
         private readonly Dictionary<Mobile, DateTime> _proximity =
             new Dictionary<Mobile, DateTime>();
 
         //
-        // Ability cooldowns, keyed by node id. Runtime only, like the
-        // proximity table: a restart makes an ability ready again rather
-        // than costing a deserialise version for a timer.
+        // Ability cooldowns, keyed by node id. Saved with the attachment
+        // (serialisation version 1) as absolute UTC deadlines. Expired
+        // entries are skipped on save and dropped on load. The proximity
+        // table stays runtime only.
         //
         private readonly Dictionary<string, DateTime> _cooldowns =
             new Dictionary<string, DateTime>(StringComparer.Ordinal);
@@ -101,8 +112,17 @@ namespace Server.Crucible.Frameworks.Prototyping
             base.OnAttach();
 
             _subject = AttachedTo as Mobile;
+            _item = AttachedTo as Item;
 
-            PrototypeGraphEvents.Register(_subject, this);
+            if (_subject != null)
+            {
+                PrototypeGraphEvents.Register(_subject, this);
+            }
+            else if (_item != null)
+            {
+                PrototypeGraphEvents.Register(_item, this);
+            }
+
             PrototypeGraphEvents.EnsureHooked();
             StartThinking();
         }
@@ -113,7 +133,14 @@ namespace Server.Crucible.Frameworks.Prototyping
                 $"[Graph] {DefinitionId}: attachment deleted at " +
                 $"{DateTime.UtcNow:HH:mm:ss}.");
 
-            PrototypeGraphEvents.Unregister(_subject, this);
+            if (_subject != null)
+            {
+                PrototypeGraphEvents.Unregister(_subject, this);
+            }
+            else if (_item != null)
+            {
+                PrototypeGraphEvents.Unregister(_item, this);
+            }
 
             StopThinking();
             _proximity.Clear();
@@ -341,6 +368,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 $"[Graph] {DefinitionId}: running {eventType}.");
 
             Mobile subject = _subject ?? AttachedTo as Mobile;
+            Item item = _item ?? AttachedTo as Item;
 
             //
             // Death reaches us after the creature is deleted, and the
@@ -348,7 +376,9 @@ namespace Server.Crucible.Frameworks.Prototyping
             // that drops loot must still run. Any other event for a
             // deleted creature has nothing to act on.
             //
-            if (subject == null || (subject.Deleted && corpse == null))
+            if ((subject == null && item == null) ||
+                (subject != null && subject.Deleted && corpse == null) ||
+                (subject == null && item != null && item.Deleted))
             {
                 StopThinking();
                 return;
@@ -358,6 +388,7 @@ namespace Server.Crucible.Frameworks.Prototyping
             {
                 Subject = subject,
                 Creature = subject as BaseCreature,
+                Current = subject == null ? (object)item : null,
                 Corpse = corpse,
                 Killer = killer,
                 User = user,
@@ -430,9 +461,31 @@ namespace Server.Crucible.Frameworks.Prototyping
         {
             base.Serialize(writer);
 
-            writer.Write(0); // version
+            writer.Write(1); // version
 
             writer.Write(DefinitionId ?? string.Empty);
+
+            DateTime now = DateTime.UtcNow;
+            int count = 0;
+
+            foreach (DateTime until in _cooldowns.Values)
+            {
+                if (until > now)
+                {
+                    count++;
+                }
+            }
+
+            writer.Write(count);
+
+            foreach (KeyValuePair<string, DateTime> pair in _cooldowns)
+            {
+                if (pair.Value > now)
+                {
+                    writer.Write(pair.Key);
+                    writer.Write(pair.Value);
+                }
+            }
         }
 
         public override void Deserialize(GenericReader reader)
@@ -443,6 +496,35 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             switch (version)
             {
+                case 1:
+                    {
+                        DefinitionId = reader.ReadString();
+
+                        int count = reader.ReadInt();
+
+                        if (count < 0)
+                        {
+                            count = 0;
+                        }
+
+                        DateTime now = DateTime.UtcNow;
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            string key = reader.ReadString();
+                            DateTime until = reader.ReadDateTime();
+
+                            if (!string.IsNullOrEmpty(key) &&
+                                until > now &&
+                                _cooldowns.Count < 64)
+                            {
+                                _cooldowns[key] =
+                                    DateTime.SpecifyKind(until, DateTimeKind.Utc);
+                            }
+                        }
+
+                        break;
+                    }
                 case 0:
                     {
                         DefinitionId = reader.ReadString();
@@ -465,10 +547,25 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             protected override void OnTick()
             {
-                if (_owner == null ||
-                    _owner.Deleted ||
-                    !(_owner.AttachedTo is Mobile mobile) ||
-                    mobile.Deleted)
+                if (_owner == null || _owner.Deleted)
+                {
+                    Stop();
+                    return;
+                }
+
+                if (_owner.AttachedTo is Item item)
+                {
+                    if (item.Deleted)
+                    {
+                        Stop();
+                        return;
+                    }
+
+                    _owner.Think();
+                    return;
+                }
+
+                if (!(_owner.AttachedTo is Mobile mobile) || mobile.Deleted)
                 {
                     Stop();
                     return;
@@ -510,6 +607,14 @@ namespace Server.Crucible.Frameworks.Prototyping
         private static readonly Dictionary<Mobile, PrototypeGraphAttachment> _graphs =
             new Dictionary<Mobile, PrototypeGraphAttachment>();
 
+        //
+        // Item definitions get their own table: the mobile table is keyed
+        // by Mobile and item graphs are few, so mixing the two types would
+        // only add casts to every mobile lookup.
+        //
+        private static readonly Dictionary<Item, PrototypeGraphAttachment> _itemGraphs =
+            new Dictionary<Item, PrototypeGraphAttachment>();
+
         public static void Register(
             Mobile mobile,
             PrototypeGraphAttachment attachment)
@@ -543,6 +648,98 @@ namespace Server.Crucible.Frameworks.Prototyping
             }
         }
 
+        public static void Register(
+            Item item,
+            PrototypeGraphAttachment attachment)
+        {
+            if (item == null || attachment == null)
+            {
+                return;
+            }
+
+            if (_itemGraphs.Count > 256)
+            {
+                PruneItems();
+            }
+
+            _itemGraphs[item] = attachment;
+        }
+
+        public static void Unregister(
+            Item item,
+            PrototypeGraphAttachment attachment)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            if (_itemGraphs.TryGetValue(item, out PrototypeGraphAttachment current) &&
+                current == attachment)
+            {
+                _itemGraphs.Remove(item);
+            }
+        }
+
+        private static void PruneItems()
+        {
+            foreach (KeyValuePair<Item, PrototypeGraphAttachment> pair in
+                     new List<KeyValuePair<Item, PrototypeGraphAttachment>>(_itemGraphs))
+            {
+                if (pair.Key == null ||
+                    pair.Key.Deleted ||
+                    pair.Value == null ||
+                    pair.Value.Deleted)
+                {
+                    _itemGraphs.Remove(pair.Key);
+                }
+            }
+        }
+
+        //
+        // A double-click on an item carrying a definition's graph runs
+        // event.onDoubleClick on that item. The item is the graph's Current
+        // target, so item.give and item.equip in the chain act on it. The
+        // shard raises this through an item double-click hook; an item
+        // without an attachment costs one dictionary lookup.
+        //
+        public static void NotifyItemDoubleClick(Item item, Mobile from)
+        {
+            if (item == null || item.Deleted)
+            {
+                return;
+            }
+
+            var found = new List<PrototypeGraphAttachment>();
+
+            if (_itemGraphs.TryGetValue(item, out PrototypeGraphAttachment ours) &&
+                ours != null &&
+                !ours.Deleted)
+            {
+                found.Add(ours);
+            }
+
+            List<XmlAttachment> attached = XmlAttach.FindAttachments(item);
+
+            if (attached != null)
+            {
+                foreach (XmlAttachment attachment in attached)
+                {
+                    if (attachment is PrototypeGraphAttachment graph &&
+                        !graph.Deleted &&
+                        !found.Contains(graph))
+                    {
+                        found.Add(graph);
+                    }
+                }
+            }
+
+            foreach (PrototypeGraphAttachment attachment in found)
+            {
+                attachment.RunDoubleClick(from);
+            }
+        }
+
         private static void Prune()
         {
             foreach (KeyValuePair<Mobile, PrototypeGraphAttachment> pair in
@@ -569,6 +766,7 @@ namespace Server.Crucible.Frameworks.Prototyping
 
             EventSink.MobileDeath += OnMobileDeath;
             EventSink.MobileDoubleClick += OnMobileDoubleClick;
+            EventSink.ItemDoubleClick += OnItemDoubleClick;
             EventSink.MobileMovement += OnMobileMovement;
             EventSink.MobileDamaged += OnMobileDamaged;
             EventSink.MobileSpellDamaged += OnMobileSpellDamaged;
@@ -657,6 +855,11 @@ namespace Server.Crucible.Frameworks.Prototyping
             {
                 attachment.RunDoubleClick(from);
             }
+        }
+
+        private static void OnItemDoubleClick(Item item, Mobile from)
+        {
+            NotifyItemDoubleClick(item, from);
         }
 
         private static void OnMobileMovement(

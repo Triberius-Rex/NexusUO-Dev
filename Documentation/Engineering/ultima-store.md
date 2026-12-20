@@ -197,8 +197,10 @@ codes are never removed. `Save()` writes the current `StandardCodes`,
 Unknown codes are counted per account:
 
 - 5 failed attempts inside a 10-minute window block redemption for 10 minutes.
-- The block is in memory only (`Dictionary<string, AttemptRecord>`); restarting
-  the shard clears it, and it is not written to `Data/PromoCodes.json`.
+- The records are saved to `Saves/Crucible/promo-attempts.json` (`LoadAttempts`
+  / `SaveAttempts`), which the backup rotation keeps, so a restart no longer
+  clears a block. Entries past both their window and their block are dropped at
+  load.
 - A blocked player gets the remaining minutes in a message and the gump does not
   add its generic "not recognized" message because `RedeemCode` returns `true`
   for a throttled attempt.
@@ -219,6 +221,10 @@ security guard, not a campaign setting.
 - The regenerated catalog was checked programmatically: 239 entries, 152 unique
   types, all six categories, zero empty `NameNumbers`, 94 entries with named
   constructors and zero unknown constructor names.
+- **Attempt records, 2026-12-19 (not yet built or tested).** `AttemptRecord`
+  is now serializable and `PromoCodeSystem.Configure` calls `LoadAttempts`;
+  every change to the dictionary calls `SaveAttempts`. Not yet seen on a
+  running shard.
 - **Not runtime-verified.** The shard was not restarted, no store purchase was
   made, and no promo code was redeemed. The cooldown, account tags, milestone
   marking and each constructor's in-game result still need a live check.
@@ -228,9 +234,9 @@ security guard, not a campaign setting.
 
 ## Known gaps / next step
 
-- The catalog JSON is git-ignored content data; a fresh checkout needs its own
-  copy. The default seed in `UltimaStore.cs` only writes one Soulstone entry.
-- The cooldown is per process, not persisted across restarts.
+- `Data/UltimaStore.json` is tracked in Git, so a fresh checkout has the
+  catalog. The default seed in `UltimaStore.cs` (`GenerateDefaultJsonTemplate`)
+  writes one Soulstone entry if the file is removed.
 - Milestones are marked by exact code string in `MilestoneCodes`; there is no
   admin command or per-code flag in the standard/timed arrays. A typo in the
   list silently leaves the code ordinary.
@@ -240,3 +246,9 @@ security guard, not a campaign setting.
   translated or replaced with strings, the name-driven constructors
   (`HairDye`, `HaochisPigment`, `Pigments`, `MiniHouseDeed`, `ForgedMetal`) will
   return `null` and the entry will fail to purchase.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

@@ -464,13 +464,20 @@ markup is shown as text.
   verified live:** concurrent paper-doll and spawn-map requests on a running
   shard.
 
+- **Daily play time at save, 2026-12-19 (not yet built or tested).** Online
+  players fold the time since the last mark into `m_GameTime` and
+  `dailyPlayTime` in `Serialize` (`FlushPlayTime`), and logout does the same
+  before clearing the mark. `PlayTimeFlushTests` covers the static
+  `FoldPlayTime` rules; no shard save was watched.
+
 ## Gaps
 
 - The history is only totals, daily buckets and the last-online time. There is
   no event log.
-- Daily play time is recorded when the character logs out, so the current
-  session is not in `dailyPlayTime` until then, and a crash loses that session's
-  bucket (the same point where `m_GameTime` updates).
+- Daily play time is folded in at each world save while the character is online
+  (`PlayerMobile.FlushPlayTime` / `FoldPlayTime`) and at logout, so the open
+  session is in `dailyPlayTime` before a restart. A crash can lose only the
+  time since the last save.
 - Total skill points do not separate a template from a crafter or a bard with
   many cheap skills. The order is a sort key, not a rating.
 - The search is a substring match over in-memory character and guild names.
@@ -486,3 +493,9 @@ markup is shown as text.
 - The `_guilds_wars` table the old system carried is still not here.
 - The `_status` table the old system wrote for its launcher has no counterpart.
   `/api/discord/status` is the status answer a bot should read.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

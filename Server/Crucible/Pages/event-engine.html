@@ -103,6 +103,10 @@
             Config
         </a>
 
+        <a href="/accounts">
+            Accounts
+        </a>
+
     </div>
 
     <div class="nav-group">
@@ -627,11 +631,31 @@
                         <input type="number" id="evRepeat" min="0" max="10080" step="1" value="0">
                     </label>
 
+                    <label>
+                        Reward repeats
+                        <select id="evRewardRepeatMode">
+                            <option value="once">Once per player</option>
+                            <option value="every">Every repeat (farming allowed)</option>
+                            <option value="cap">Manual cap</option>
+                        </select>
+                    </label>
+
+                    <label id="evRewardRepeatCapLabel">
+                        Max payouts per player per reward step
+                        <input type="number" id="evRewardRepeatCap" min="1" max="10000" step="1" value="1">
+                    </label>
+
                     <label class="ev-check">
                         <input type="checkbox" id="evEnabled" checked>
                         Enabled
                     </label>
                 </div>
+
+                <p class="ev-hint">
+                    For a repeating event, Reward repeats decides whether a reward
+                    step pays each player once, on every repeat (farming allowed),
+                    or up to a manual cap of occurrences per player and step.
+                </p>
 
                 <label class="ev-full">
                     Description
@@ -695,6 +719,25 @@
                             Regions (none selected = the whole facet)
                             <select id="evCollectRegions" multiple size="6"></select>
                         </label>
+
+                        <label>
+                            Drop limits
+                            <select id="evCollectCapMode">
+                                <option value="on">On (default limits)</option>
+                                <option value="off">Off (no limits)</option>
+                                <option value="manual">Manual values</option>
+                            </select>
+                        </label>
+
+                        <label>
+                            Drop cooldown per character (seconds)
+                            <input type="number" id="evCollectCooldown" min="0" max="86400" step="1" value="30">
+                        </label>
+
+                        <label>
+                            Daily drop cap per character (items, 0 = none)
+                            <input type="number" id="evCollectDailyCap" min="0" max="100000" step="1" value="200">
+                        </label>
                     </div>
 
                     <label class="ev-check">
@@ -750,7 +793,10 @@
                     <p class="ev-hint">
                         Optional. A collection turns the run into a treasure hunt
                         for its duration. Every drop rolls on its own for each
-                        kill a player makes of an unowned creature. A drop with
+                        kill a player makes of an unowned creature. Drop limits
+                        sets the per-character kill-drop cooldown and daily cap:
+                        On uses 30 seconds and 200 items, Off removes both, and
+                        Manual values uses the two numbers beside it. A drop with
                         "counts" ticked is currency: the collector placed by a
                         "Place a collector" step takes it and trades the amount for
                         one reward of the player's choice. A kill-drop season has
@@ -787,13 +833,23 @@
 
                     <p class="ev-hint">
                         At is minutes from the start of the run. Announce needs text;
-                        activate and clear need a spawn node id; reward needs an item
-                        definition and an amount, and can name an objective number
-                        and minimum personal progress to pay only its contributors;
-                        gate needs a definition and a location; a collector needs a
-                        location and the collection above. If missed decides what a
-                        step more than five minutes late does: skip it or run it
-                        now. The run removes what it placed when it stops.
+                        activate and clear need a spawn node id; place a spawner
+                        needs a definition, an amount and a location, and the run
+                        removes the spawner when it stops or ends; reward needs an
+                        item definition and an amount, and can name an objective
+                        number and minimum personal progress to pay only its
+                        contributors; gate needs a definition and a location; a
+                        collector needs a location and the collection above; run
+                        needs another event id, and a child event that run
+                        starts stops when this run ends for any reason (stopped,
+                        disabled, restarted, deleted, failed, expired or won);
+                        wait pauses later steps until another event is not
+                        running; stop stops another event now;
+                        fail takes optional text and ends the run at once as
+                        failed. A cycle between event references is refused when
+                        you save. If missed decides what a step more than five
+                        minutes late does: skip it or run it now. The run removes
+                        what it placed when it stops or fails.
                     </p>
                 </div>
 
@@ -802,7 +858,7 @@
                 <div class="ev-actions">
                     <button type="submit" id="evSave" class="ev-btn">Save</button>
                     <button type="button" id="evDelete" class="ev-btn danger">Delete</button>
-                    <button type="button" id="evStart" class="ev-btn secondary">Start now</button>
+                    <button type="button" id="evStartNow" class="ev-btn secondary">Start now</button>
                     <button type="button" id="evStop" class="ev-btn secondary">Stop</button>
                     <button type="button" id="evJson" class="ev-btn secondary">Show JSON</button>
                     <button type="button" id="evHistory" class="ev-btn secondary">History</button>
@@ -833,6 +889,7 @@
     <datalist id="evDefList"></datalist>
     <datalist id="evCreatureList"></datalist>
     <datalist id="evQuestList"></datalist>
+    <datalist id="evEventList"></datalist>
 
     <script>
         (function () {
@@ -870,7 +927,11 @@
                     body: options.body || undefined
                 }).then(function (response) {
                     return response.json().then(function (data) {
-                        return { ok: response.ok, status: response.status, data: data };
+                        return {
+                            ok: response.ok && data.ok !== false,
+                            status: response.status,
+                            data: data
+                        };
                     });
                 });
             }
@@ -929,17 +990,26 @@
             }
 
             function applyKindView(view, kind) {
-                view.text.hidden = !(kind && kind.needsText);
+                view.text.hidden = !(kind && (kind.needsText || kind.optionalText));
                 view.node.hidden = !(kind && kind.needsNode);
+                view.event.hidden = !(kind && kind.needsEvent);
+                view.events.hidden = !(kind && kind.needsEvents);
                 view.item.hidden = !(kind && kind.needsItem);
                 view.amount.hidden = !(kind && kind.needsAmount);
                 view.where.hidden = !(kind && kind.needsWhere);
+                view.radius.hidden = !(kind && kind.id === "spawner");
+                view.minRespawn.hidden = !(kind && kind.id === "spawner");
+                view.maxRespawn.hidden = !(kind && kind.id === "spawner");
                 view.objective.hidden = !(kind && kind.id === "reward");
                 view.minProgress.hidden = !(kind && kind.id === "reward");
 
                 view.item.setAttribute(
                     "list",
                     kind && kind.id === "reward" ? "evItemList" : "evDefList");
+
+                view.amount.title = kind && kind.id === "spawner"
+                    ? "How many creatures the spawner keeps alive"
+                    : "How many each online player receives";
             }
 
             function kindById(id) {
@@ -1013,6 +1083,17 @@
                         option.label = (quest.name || quest.id) +
                             " (" + quest.id + ")";
                         questList.appendChild(option);
+                    });
+
+                    var eventList = el("evEventList");
+                    eventList.innerHTML = "";
+
+                    (result.data.events || []).forEach(function (eventChoice) {
+                        var option = document.createElement("option");
+                        option.value = eventChoice.id;
+                        option.label = (eventChoice.name || eventChoice.id) +
+                            " (" + eventChoice.id + ")";
+                        eventList.appendChild(option);
                     });
                 });
             }
@@ -1113,6 +1194,10 @@
 
                 if (status.outcome) {
                     parts.push("outcome: <strong>" + escapeHtml(status.outcome) + "</strong>");
+                }
+
+                if (status.waitingFor) {
+                    parts.push("waiting for: <strong>" + escapeHtml(status.waitingFor) + "</strong>");
                 }
 
                 parts.push("steps fired: <strong>" + status.stepsFired + "/" +
@@ -1390,6 +1475,28 @@
                     });
                     row.appendChild(node);
 
+                    var event = document.createElement("input");
+                    event.type = "text";
+                    event.setAttribute("list", "evEventList");
+                    event.placeholder = "event id to run, stop or wait for";
+                    event.value = step.event || "";
+                    event.addEventListener("input", function () {
+                        steps[index].event = event.value;
+                    });
+                    row.appendChild(event);
+
+                    var events = document.createElement("input");
+                    events.type = "text";
+                    events.placeholder = "event ids in order (a, b, c)";
+                    events.value = (step.events || []).join(", ");
+                    events.addEventListener("input", function () {
+                        steps[index].events = events.value
+                            .split(",")
+                            .map(function (value) { return value.trim(); })
+                            .filter(function (value) { return value.length > 0; });
+                    });
+                    row.appendChild(events);
+
                     var item = document.createElement("input");
                     item.type = "text";
                     item.placeholder = "definition id";
@@ -1410,6 +1517,46 @@
                         steps[index].amount = parseInt(amount.value, 10) || 1;
                     });
                     row.appendChild(amount);
+
+                    var radius = document.createElement("input");
+                    radius.type = "number";
+                    radius.min = "1";
+                    radius.max = "30";
+                    radius.step = "1";
+                    radius.title = "Spawner only: node radius in tiles (blank keeps 12)";
+                    radius.value = step.radius || "";
+                    radius.addEventListener("input", function () {
+                        steps[index].radius = parseInt(radius.value, 10) || 0;
+                    });
+                    row.appendChild(radius);
+
+                    var minRespawn = document.createElement("input");
+                    minRespawn.type = "number";
+                    minRespawn.min = "5";
+                    minRespawn.max = "3600";
+                    minRespawn.step = "1";
+                    minRespawn.title =
+                        "Spawner only: minimum respawn seconds (blank keeps 30)";
+                    minRespawn.value = step.minRespawnSeconds || "";
+                    minRespawn.addEventListener("input", function () {
+                        steps[index].minRespawnSeconds =
+                            parseInt(minRespawn.value, 10) || 0;
+                    });
+                    row.appendChild(minRespawn);
+
+                    var maxRespawn = document.createElement("input");
+                    maxRespawn.type = "number";
+                    maxRespawn.min = "5";
+                    maxRespawn.max = "3600";
+                    maxRespawn.step = "1";
+                    maxRespawn.title =
+                        "Spawner only: maximum respawn seconds (blank keeps 60)";
+                    maxRespawn.value = step.maxRespawnSeconds || "";
+                    maxRespawn.addEventListener("input", function () {
+                        steps[index].maxRespawnSeconds =
+                            parseInt(maxRespawn.value, 10) || 0;
+                    });
+                    row.appendChild(maxRespawn);
 
                     var where = document.createElement("input");
                     where.type = "text";
@@ -1461,8 +1608,13 @@
                     var view = {
                         text: text,
                         node: node,
+                        event: event,
+                        events: events,
                         item: item,
                         amount: amount,
+                        radius: radius,
+                        minRespawn: minRespawn,
+                        maxRespawn: maxRespawn,
                         where: where,
                         objective: objective,
                         minProgress: minProgress
@@ -1772,12 +1924,59 @@
                 return el("evCollectDonationOnly").checked;
             }
 
+            function applyCollectionCapMode() {
+                var on = el("evCollectOn").checked;
+                var mode = el("evCollectCapMode").value;
+
+                el("evCollectCooldown").disabled = !(on && mode === "manual");
+                el("evCollectDailyCap").disabled = !(on && mode === "manual");
+            }
+
+            function onCollectionCapModeChange() {
+                var mode = el("evCollectCapMode").value;
+
+                if (mode === "on") {
+                    el("evCollectCooldown").value = 30;
+                    el("evCollectDailyCap").value = 200;
+                } else if (mode === "off") {
+                    el("evCollectCooldown").value = 0;
+                    el("evCollectDailyCap").value = 0;
+                } else if (parseInt(el("evCollectCooldown").value, 10) === 0 &&
+                           parseInt(el("evCollectDailyCap").value, 10) === 0) {
+                    el("evCollectCooldown").value = 30;
+                    el("evCollectDailyCap").value = 200;
+                }
+
+                applyCollectionCapMode();
+            }
+
+            function applyRewardRepeatView() {
+                var capped = el("evRewardRepeatMode").value === "cap";
+
+                el("evRewardRepeatCap").disabled = !capped;
+                el("evRewardRepeatCapLabel").style.opacity = capped ? "" : "0.6";
+            }
+
+            function onRewardRepeatModeChange() {
+                var cap = parseInt(el("evRewardRepeatCap").value, 10);
+
+                if (el("evRewardRepeatMode").value === "cap" &&
+                    (isNaN(cap) || cap < 1)) {
+                    el("evRewardRepeatCap").value = 1;
+                }
+
+                applyRewardRepeatView();
+            }
+
             function applyCollectionView() {
                 var on = el("evCollectOn").checked;
                 var fields = [
                     "evCollectMap",
                     "evCollectRegions",
                     "evCollectRequired",
+                    "evCollectCapMode",
+                    "evCollectCooldown",
+                    "evCollectDailyCap",
                     "evCollectRewards",
                     "evCollectTop",
                     "evCollectAllowCrafted",
@@ -1789,6 +1988,8 @@
                 fields.forEach(function (id) {
                     el(id).disabled = !on;
                 });
+
+                applyCollectionCapMode();
 
                 var rows = el("evDrops").querySelectorAll("input, button");
 
@@ -1852,6 +2053,19 @@
                     : 10;
 
                 el("evCollectRequired").value = requiredPoints;
+                var cooldown = on && typeof collection.dropCooldownSeconds === "number"
+                    ? collection.dropCooldownSeconds
+                    : 30;
+                var dailyCap = on && typeof collection.dailyDropCap === "number"
+                    ? collection.dailyDropCap
+                    : 200;
+                var capMode = !on || (cooldown === 30 && dailyCap === 200)
+                    ? "on"
+                    : (cooldown === 0 && dailyCap === 0 ? "off" : "manual");
+
+                el("evCollectCapMode").value = capMode;
+                el("evCollectCooldown").value = cooldown;
+                el("evCollectDailyCap").value = dailyCap;
 
                 var donation = on && collection.donationOnly === true;
 
@@ -1935,6 +2149,19 @@
                 }
 
                 var required = parseInt(el("evCollectRequired").value, 10) || 10;
+                var capMode = el("evCollectCapMode").value;
+                var cooldownInput = parseInt(el("evCollectCooldown").value, 10);
+                var dailyCapInput = parseInt(el("evCollectDailyCap").value, 10);
+                var cooldownValue = capMode === "off"
+                    ? 0
+                    : (capMode === "on"
+                        ? 30
+                        : (isNaN(cooldownInput) || cooldownInput < 0 ? 30 : cooldownInput));
+                var dailyCapValue = capMode === "off"
+                    ? 0
+                    : (capMode === "on"
+                        ? 200
+                        : (isNaN(dailyCapInput) || dailyCapInput < 0 ? 200 : dailyCapInput));
                 var donation = donationMode();
 
                 var items = collectionDrops()
@@ -1965,6 +2192,8 @@
                     map: el("evCollectMap").value || "",
                     regions: selectedCollectionRegions(),
                     required: required,
+                    dropCooldownSeconds: cooldownValue,
+                    dailyDropCap: dailyCapValue,
                     allowCrafted: !!el("evCollectAllowCrafted").checked,
 
                     //
@@ -2064,6 +2293,23 @@
                 el("evStart").value = document.startUtc ? toLocalInput(document.startUtc) : "";
                 el("evDuration").value = document.durationMinutes || 60;
                 el("evRepeat").value = document.repeatMinutes || 0;
+
+                var repeatLimit = typeof document.rewardRepeatLimit === "number"
+                    ? document.rewardRepeatLimit
+                    : 1;
+
+                if (repeatLimit === 0) {
+                    el("evRewardRepeatMode").value = "every";
+                    el("evRewardRepeatCap").value = 1;
+                } else if (repeatLimit === 1) {
+                    el("evRewardRepeatMode").value = "once";
+                    el("evRewardRepeatCap").value = 1;
+                } else {
+                    el("evRewardRepeatMode").value = "cap";
+                    el("evRewardRepeatCap").value = repeatLimit;
+                }
+
+                applyRewardRepeatView();
                 el("evEnabled").checked = document.enabled !== false;
                 el("evComplete").value = document.complete || "";
 
@@ -2092,8 +2338,13 @@
                         missed: step.missed === "run" ? "run" : "skip",
                         text: step.text || "",
                         node: step.node || "",
+                        event: step.event || "",
+                        events: Array.isArray(step.events) ? step.events.slice() : [],
                         item: step.item || "",
                         amount: step.amount || 1,
+                        radius: step.radius || 0,
+                        minRespawnSeconds: step.minRespawnSeconds || 0,
+                        maxRespawnSeconds: step.maxRespawnSeconds || 0,
                         where: step.where || "",
                         objective: step.objective || 0,
                         minProgress: step.minProgress || 1
@@ -2146,6 +2397,26 @@
                 });
             }
 
+            function readRewardRepeatLimit() {
+                var mode = el("evRewardRepeatMode").value;
+
+                if (mode === "every") {
+                    return 0;
+                }
+
+                if (mode === "cap") {
+                    var cap = parseInt(el("evRewardRepeatCap").value, 10);
+
+                    if (isNaN(cap) || cap < 1) {
+                        cap = 2;
+                    }
+
+                    return Math.min(10000, cap);
+                }
+
+                return 1;
+            }
+
             function readForm() {
                 var document = {
                     kind: "event",
@@ -2154,6 +2425,7 @@
                     description: el("evDescription").value.trim(),
                     durationMinutes: parseInt(el("evDuration").value, 10) || 60,
                     repeatMinutes: parseInt(el("evRepeat").value, 10) || 0,
+                    rewardRepeatLimit: readRewardRepeatLimit(),
                     enabled: el("evEnabled").checked,
                     objectives: objectives.map(function (objective) {
                         var entry = { kind: objective.kind };
@@ -2225,6 +2497,26 @@
 
                         if (step.where) {
                             entry.where = step.where;
+                        }
+
+                        if (step.event) {
+                            entry.event = step.event;
+                        }
+
+                        if (step.events && step.events.length) {
+                            entry.events = step.events;
+                        }
+
+                        if (step.radius) {
+                            entry.radius = step.radius;
+                        }
+
+                        if (step.minRespawnSeconds) {
+                            entry.minRespawnSeconds = step.minRespawnSeconds;
+                        }
+
+                        if (step.maxRespawnSeconds) {
+                            entry.maxRespawnSeconds = step.maxRespawnSeconds;
                         }
 
                         if (step.objective) {
@@ -2410,7 +2702,13 @@
                     body: JSON.stringify(document)
                 }).then(function (result) {
                     if (!result.ok) {
-                        renderIssues(result.data.issues || [result.data.error]);
+                        var issues = result.data.issues || [];
+
+                        if (issues.length === 0 && result.data.error) {
+                            issues = [result.data.error];
+                        }
+
+                        renderIssues(issues);
                         note(result.status === 409
                             ? (result.data.error ||
                                 "This event changed since it was loaded. Reload it before saving.")
@@ -2535,6 +2833,9 @@
                 el("evStart").value = "";
                 el("evDuration").value = 60;
                 el("evRepeat").value = 0;
+                el("evRewardRepeatMode").value = "once";
+                el("evRewardRepeatCap").value = 1;
+                applyRewardRepeatView();
                 el("evEnabled").checked = true;
                 el("evComplete").value = "";
                 el("evIssues").innerHTML = "";
@@ -2548,8 +2849,13 @@
                     missed: "skip",
                     text: "",
                     node: "",
+                    event: "",
+                    events: [],
                     item: "",
                     amount: 1,
+                    radius: 0,
+                    minRespawnSeconds: 0,
+                    maxRespawnSeconds: 0,
                     where: "",
                     objective: 0,
                     minProgress: 1
@@ -2596,7 +2902,13 @@
                 note("Refreshed.");
             });
             el("evNew").addEventListener("click", reset);
+            el("evRewardRepeatMode").addEventListener(
+                "change",
+                onRewardRepeatModeChange);
             el("evCollectOn").addEventListener("change", applyCollectionView);
+            el("evCollectCapMode").addEventListener(
+                "change",
+                onCollectionCapModeChange);
 
             //
             // The style tick swaps which fields the panel asks for, so the
@@ -2673,8 +2985,13 @@
                     missed: "skip",
                     text: "",
                     node: "",
+                    event: "",
+                    events: [],
                     item: "",
                     amount: 1,
+                    radius: 0,
+                    minRespawnSeconds: 0,
+                    maxRespawnSeconds: 0,
                     where: "",
                     objective: 0,
                     minProgress: 1
@@ -2692,7 +3009,7 @@
             });
             el("evDelete").addEventListener("click", remove);
             el("evHistory").addEventListener("click", loadHistory);
-            el("evStart").addEventListener("click", startNow);
+            el("evStartNow").addEventListener("click", startNow);
             el("evStop").addEventListener("click", stopNow);
             el("evJson").addEventListener("click", showJson);
             el("evLogRefresh").addEventListener("click", loadLog);

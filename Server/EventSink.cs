@@ -53,7 +53,20 @@ namespace Server
 	//
 	public delegate void MobileDeathEventHandler(Mobile m, Container corpse);
 
+	//
+	// Raised from Mobile.Delete after the mobile is removed from the world.
+	// A death deletes a non-player mobile before MobileDeath, so a system
+	// that replaces a mobile needs both events and must handle them once.
+	//
+	public delegate void MobileDeletedEventHandler(Mobile m);
+
 	public delegate void MobileDoubleClickEventHandler(Mobile m, Mobile from);
+
+	//
+	// Raised from Mobile.Use just before an item's OnDoubleClick runs, so a
+	// system can observe any item a player double-clicks whatever its type.
+	//
+	public delegate void ItemDoubleClickEventHandler(Item item, Mobile from);
 
 	//
 	// Proximity: raised beside Mobile.OnMovement, once for each observer
@@ -453,7 +466,9 @@ namespace Server
 		public static event ItemDeletedEventHandler ItemDeleted;
 		public static event ItemParentChangedEventHandler ItemParentChanged;
 		public static event MobileDeathEventHandler MobileDeath;
+		public static event MobileDeletedEventHandler MobileDeleted;
 		public static event MobileDoubleClickEventHandler MobileDoubleClick;
+		public static event ItemDoubleClickEventHandler ItemDoubleClick;
 		public static event MobileMovementEventHandler MobileMovement;
 		public static event MobileDamagedEventHandler MobileDamaged;
 		public static event MobileSpellDamagedEventHandler MobileSpellDamaged;
@@ -561,9 +576,19 @@ namespace Server
 			MobileDeath?.Invoke(m, corpse);
 		}
 
+		public static void InvokeMobileDeleted(Mobile m)
+		{
+			MobileDeleted?.Invoke(m);
+		}
+
 		public static void InvokeMobileDoubleClick(Mobile m, Mobile from)
 		{
 			MobileDoubleClick?.Invoke(m, from);
+		}
+
+		public static void InvokeItemDoubleClick(Item item, Mobile from)
+		{
+			ItemDoubleClick?.Invoke(item, from);
 		}
 
 		public static void InvokeMobileMovement(

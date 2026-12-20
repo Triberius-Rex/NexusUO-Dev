@@ -1,0 +1,69 @@
+{
+  "id": "juka-warlord",
+  "name": "Juka Warlord",
+  "kind": "creature",
+  "baseType": "JukaLord",
+  "overrides": {
+    "Name": "Juka Warlord",
+    "Title": "Warlord of the Juka",
+    "Hue": "1150",
+    "Hits": "1600",
+    "HitsMaxSeed": "1600",
+    "Stam": "250",
+    "StamMaxSeed": "250",
+    "Mana": "500",
+    "ManaMaxSeed": "500",
+    "Str": "500",
+    "Dex": "220",
+    "Int": "200",
+    "PhysicalResistanceSeed": "65",
+    "FireResistSeed": "45",
+    "ColdResistSeed": "40",
+    "PoisonResistSeed": "50",
+    "EnergyResistSeed": "45",
+    "DamageMin": "24",
+    "DamageMax": "38"
+  },
+  "capabilities": [
+    "DoubleStrike",
+    "CrushingBlow",
+    "WhirlwindAttack",
+    "BleedAttack"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Rich",
+        "amount": 2,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 2000,
+        "max": 4000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "juka-war-bow",
+        "chance": 25,
+        "min": 1,
+        "max": 1
+      }
+    }
+  ],
+  "connections": []
+}

@@ -1,6 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
+using System;
+using System.IO;
 using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+
+using Microsoft.AspNetCore.Http;
 
 using Server.Crucible.Frameworks.Kestrel;
+using Server.Crucible.Frameworks.Kestrel.Auth;
 using Server.Crucible.Kestrel;
 
 using Xunit;
@@ -86,6 +96,189 @@ namespace Server.Tests
         // The filter compares the session level with the required one, so this
         // ordering is the whole rule.
         //
+        private static async Task<DefaultHttpContext> CallSignOutAllAsync(
+            WebSession caller,
+            string username)
+        {
+            var context = new DefaultHttpContext();
+
+            context.Request.Method = "POST";
+            context.Request.Headers["Cookie"] =
+                WebSessions.CookieName + "=" + caller.Token;
+            context.Request.Body = new MemoryStream(
+                Encoding.UTF8.GetBytes("{\"username\":\"" + username + "\"}"));
+            context.Response.Body = new MemoryStream();
+
+            MethodInfo method = typeof(WebAuthApi).GetMethod(
+                "HandleSignOutAllAsync",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(method);
+
+            await (Task)method.Invoke(null, new object[] { context });
+
+            return context;
+        }
+
+        [Fact]
+        public async Task OwnerCanSignOutEveryWebSessionForOneAccount()
+        {
+            string target = "target-" + Guid.NewGuid().ToString("N");
+
+            WebSession owner = WebSessions.Create(
+                "owner-" + Guid.NewGuid().ToString("N"),
+                AccessLevel.Owner);
+            WebSession first = WebSessions.Create(target, AccessLevel.Player);
+            WebSession second = WebSessions.Create(target, AccessLevel.Player);
+
+            try
+            {
+                DefaultHttpContext context = await CallSignOutAllAsync(owner, target);
+
+                Assert.Equal(200, context.Response.StatusCode);
+                Assert.Null(WebSessions.Find(first.Token));
+                Assert.Null(WebSessions.Find(second.Token));
+                Assert.NotNull(WebSessions.Find(owner.Token));
+
+                context.Response.Body.Position = 0;
+
+                string body = new StreamReader(context.Response.Body).ReadToEnd();
+
+                Assert.Contains("\"removed\":2", body);
+            }
+            finally
+            {
+                WebSessions.Remove(owner);
+                WebSessions.RemoveAllForUser(target);
+            }
+        }
+
+        [Fact]
+        public async Task NonOwnerCannotSignOutAnotherAccountsWebSessions()
+        {
+            string target = "target-" + Guid.NewGuid().ToString("N");
+
+            WebSession caller = WebSessions.Create(
+                "staff-" + Guid.NewGuid().ToString("N"),
+                AccessLevel.Seer);
+            WebSession victim = WebSessions.Create(target, AccessLevel.Player);
+
+            try
+            {
+                DefaultHttpContext context = await CallSignOutAllAsync(caller, target);
+
+                Assert.Equal(403, context.Response.StatusCode);
+                Assert.NotNull(WebSessions.Find(victim.Token));
+            }
+            finally
+            {
+                WebSessions.Remove(caller);
+                WebSessions.RemoveAllForUser(target);
+            }
+        }
+
+        [Fact]
+        public async Task CrossSiteSignInIsRefusedBeforeTheBodyIsUsed()
+        {
+            var context = new DefaultHttpContext();
+
+            context.Request.Method = "POST";
+            context.Request.Host = new HostString("shard.example", 5001);
+            context.Request.Headers["Origin"] = "https://evil.example";
+            context.Request.Body = new MemoryStream(
+                Encoding.UTF8.GetBytes("{\"username\":\"x\",\"password\":\"y\"}"));
+            context.Response.Body = new MemoryStream();
+
+            MethodInfo method = typeof(WebAuthApi).GetMethod(
+                "HandleLoginAsync",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(method);
+
+            await (Task)method.Invoke(null, new object[] { context });
+
+            Assert.Equal(403, context.Response.StatusCode);
+
+            context.Response.Body.Position = 0;
+
+            string body = new StreamReader(context.Response.Body).ReadToEnd();
+
+            Assert.Contains("Cross-site", body);
+        }
+
+        [Fact]
+        public void AccountsPageIsOwnerOnly()
+        {
+            Assert.Equal(WebSessions.OwnerMinimumAccess, RequiredFor("/accounts"));
+            Assert.Equal(WebSessions.OwnerMinimumAccess, RequiredFor("/api/auth/accounts"));
+        }
+
+        private static async Task<DefaultHttpContext> CallAccountListAsync(WebSession caller)
+        {
+            var context = new DefaultHttpContext();
+
+            context.Request.Method = "GET";
+            context.Request.Headers["Cookie"] =
+                WebSessions.CookieName + "=" + caller.Token;
+            context.Response.Body = new MemoryStream();
+
+            MethodInfo method = typeof(WebAuthApi).GetMethod(
+                "HandleAccountsAsync",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(method);
+
+            await (Task)method.Invoke(null, new object[] { context });
+
+            return context;
+        }
+
+        [Fact]
+        public async Task AccountListIsForOwnersOnly()
+        {
+            WebSession owner = WebSessions.Create(
+                "owner-" + Guid.NewGuid().ToString("N"),
+                AccessLevel.Owner);
+            WebSession player = WebSessions.Create(
+                "player-" + Guid.NewGuid().ToString("N"),
+                AccessLevel.Player);
+
+            try
+            {
+                DefaultHttpContext ownerContext = await CallAccountListAsync(owner);
+
+                Assert.Equal(200, ownerContext.Response.StatusCode);
+
+                ownerContext.Response.Body.Position = 0;
+
+                string body = new StreamReader(ownerContext.Response.Body).ReadToEnd();
+
+                Assert.Contains("\"accounts\":[", body);
+
+                DefaultHttpContext playerContext = await CallAccountListAsync(player);
+
+                Assert.Equal(403, playerContext.Response.StatusCode);
+            }
+            finally
+            {
+                WebSessions.Remove(owner);
+                WebSessions.Remove(player);
+            }
+        }
+
+        [Fact]
+        public void WebNewPasswordMustDifferFromTheAccountName()
+        {
+            Assert.False(WebAuthApi.IsAcceptableNewPassword("buffyaccount", "buffyaccount", out string message));
+            Assert.Contains("account name", message);
+
+            Assert.False(WebAuthApi.IsAcceptableNewPassword("Buffy", "short", out message));
+            Assert.False(WebAuthApi.IsAcceptableNewPassword("Buffy", "bad\u0001password", out message));
+
+            Assert.True(WebAuthApi.IsAcceptableNewPassword("Buffy", "longenough", out message));
+            Assert.Null(message);
+        }
+
         [Fact]
         public void SeerOutranksPlayer()
         {

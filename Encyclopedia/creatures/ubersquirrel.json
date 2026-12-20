@@ -42,7 +42,7 @@
       "x": 105,
       "y": 145,
       "props": {
-        "type": "AlbinoSquirrel",
+        "type": "ubersquirrel",
         "count": 1,
         "name": "UberSquirrel",
         "hue": 0
@@ -62,7 +62,7 @@
             "max": 120
           },
           {
-            "skill": "Parry",
+            "skill": "Parrying",
             "min": 120,
             "max": 140
           }
@@ -105,62 +105,12 @@
   "connections": [
     {
       "from": {
-        "node": "n5",
-        "pin": 0
-      },
-      "to": {
-        "node": "n3",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
-        "node": "n3",
-        "pin": 0
-      },
-      "to": {
-        "node": "n6",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
-        "node": "n6",
-        "pin": 0
-      },
-      "to": {
-        "node": "n7",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
         "node": "n12",
         "pin": 0
       },
       "to": {
         "node": "n5",
         "pin": 0
-      }
-    },
-    {
-      "from": {
-        "node": "n12",
-        "pin": 0
-      },
-      "to": {
-        "node": "n13",
-        "pin": 0
-      }
-    },
-    {
-      "from": {
-        "node": "n12",
-        "pin": 3
-      },
-      "to": {
-        "node": "n13",
-        "pin": 1
       }
     }
   ],

@@ -126,9 +126,10 @@ any definition can use them.
   `Hits < 500` checks. `0` means "no gate"; Soth's methods keep the literal
   thresholds.
 - Cooldowns live on `PrototypeGraphAttachment` in a `Dictionary<string, DateTime>`
-  keyed by node id, pruned at 64 entries. They are runtime-only: a restart makes
-  an ability ready again, matching how the proximity cooldown table already
-  behaves.
+  keyed by node id, pruned at 64 entries. The attachment saves them as UTC
+  deadlines in serialization version 1, so a restart keeps an ability on
+  cooldown; expired entries are skipped on save and dropped on load. The
+  proximity cooldown table stays runtime-only.
 - Both nodes are **event-pass only** (they are not in `_declarative`), so a
   definition uses them from `event.onThink`, `event.onDeath` or
   `event.onDoubleClick`. The Lab palette lists them as new **Abilities**
@@ -212,6 +213,6 @@ class already acts on think.
   ordinary altars keep the five-type rotation and Soth stays a seasonal
   appearance. Pinning an altar to him is still `Type = HorrorofKrynn` with
   `RandomizeType` off.
-- The two graph nodes are untested in a live shard; their cooldown table is not
-  serialized, and neither node has a "target is a player" refinement beyond
-  `targets`.
+- The two graph nodes are untested in a live shard; neither has a "target is a
+  player" refinement beyond `targets`. Their cooldowns are saved on the
+  attachment in version 1, as recorded above.

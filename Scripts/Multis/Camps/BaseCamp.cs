@@ -33,7 +33,24 @@ namespace Server.Multis
 
         private List<Item> m_Items = new List<Item>();
         private List<Mobile> m_Mobiles = new List<Mobile>();
+        private List<GuardSpawn> m_GuardSpawns = new List<GuardSpawn>();
         private bool m_Built;
+
+        ///
+        /// How long a killed guard stays gone before the camp puts a new one
+        /// in the same spot.
+        ///
+        public const int GuardRespawnSeconds = 60;
+
+        private sealed class GuardSpawn
+        {
+            public Type Type;
+            public int X;
+            public int Y;
+            public int Z;
+            public Mobile Current;
+            public DateTime NextSpawnUtc;
+        }
 
         /// <summary>
         /// The moment the camp removes itself. Empty until both chests are
@@ -190,6 +207,104 @@ namespace Server.Multis
             {
                 bc.Home = spot;
                 bc.RangeHome = 6;
+            }
+
+            if (bc != null && !(m is BaseVendor))
+                RecordGuard(m, xOffset, yOffset, zOffset);
+        }
+
+        private void RecordGuard(Mobile m, int xOffset, int yOffset, int zOffset)
+        {
+            if (m_GuardSpawns == null)
+                m_GuardSpawns = new List<GuardSpawn>();
+
+            GuardSpawn slot = null;
+
+            foreach (GuardSpawn spawn in m_GuardSpawns)
+            {
+                if (spawn.Type != m.GetType() ||
+                    spawn.X != xOffset || spawn.Y != yOffset || spawn.Z != zOffset)
+                    continue;
+
+                if (spawn.Current == null || spawn.Current.Deleted || !spawn.Current.Alive)
+                {
+                    slot = spawn;
+                    break;
+                }
+            }
+
+            if (slot == null)
+            {
+                slot = new GuardSpawn
+                {
+                    Type = m.GetType(),
+                    X = xOffset,
+                    Y = yOffset,
+                    Z = zOffset
+                };
+
+                m_GuardSpawns.Add(slot);
+            }
+
+            slot.Current = m;
+            slot.NextSpawnUtc = DateTime.MinValue;
+        }
+
+        ///
+        /// Puts a new guard in the spot of one that died, after the respawn
+        /// delay. Called by the ten-second camp clock.
+        ///
+        public void CheckGuards()
+        {
+            if (Deleted || Map == null || Map == Map.Internal ||
+                m_GuardSpawns == null || m_GuardSpawns.Count == 0)
+                return;
+
+            DateTime now = DateTime.UtcNow;
+
+            foreach (GuardSpawn spawn in m_GuardSpawns.ToArray())
+            {
+                if (spawn == null || spawn.Type == null)
+                    continue;
+
+                Mobile current = spawn.Current;
+
+                if (current != null && !current.Deleted && current.Alive)
+                {
+                    spawn.NextSpawnUtc = DateTime.MinValue;
+                    continue;
+                }
+
+                if (current != null && current.Deleted && m_Mobiles != null)
+                    m_Mobiles.Remove(current);
+
+                if (spawn.NextSpawnUtc == DateTime.MinValue)
+                {
+                    spawn.NextSpawnUtc = now + TimeSpan.FromSeconds(GuardRespawnSeconds);
+                    continue;
+                }
+
+                if (now < spawn.NextSpawnUtc)
+                    continue;
+
+                Mobile replacement = null;
+
+                try
+                {
+                    replacement = Activator.CreateInstance(spawn.Type) as Mobile;
+                }
+                catch
+                {
+                    replacement = null;
+                }
+
+                if (replacement == null)
+                {
+                    spawn.NextSpawnUtc = now + TimeSpan.FromSeconds(GuardRespawnSeconds);
+                    continue;
+                }
+
+                AddMobile(replacement, spawn.X, spawn.Y, spawn.Z);
             }
         }
 
@@ -391,7 +506,10 @@ namespace Server.Multis
             protected override void OnTick()
             {
                 foreach (BaseCamp camp in All.ToArray())
+                {
+                    camp.CheckGuards();
                     camp.CheckDecay();
+                }
             }
         }
 
@@ -399,7 +517,7 @@ namespace Server.Multis
         {
             base.Serialize(writer);
 
-            writer.Write(0); // version
+            writer.Write(1); // version
 
             writer.Write(EasyChest);
             writer.Write(HardChest);
@@ -407,13 +525,26 @@ namespace Server.Multis
             writer.WriteMobileList(m_Mobiles, true);
             writer.WriteDeltaTime(TimeOfDecay);
             writer.Write(m_Built);
+
+            if (m_GuardSpawns == null)
+                m_GuardSpawns = new List<GuardSpawn>();
+
+            writer.Write(m_GuardSpawns.Count);
+
+            foreach (GuardSpawn spawn in m_GuardSpawns)
+            {
+                writer.Write(spawn.Type == null ? string.Empty : spawn.Type.FullName);
+                writer.Write(spawn.X);
+                writer.Write(spawn.Y);
+                writer.Write(spawn.Z);
+            }
         }
 
         public override void Deserialize(GenericReader reader)
         {
             base.Deserialize(reader);
 
-            reader.ReadInt(); // version
+            int version = reader.ReadInt();
 
             EasyChest = reader.ReadItem() as BaseContainer;
             HardChest = reader.ReadItem() as BaseContainer;
@@ -421,6 +552,89 @@ namespace Server.Multis
             m_Mobiles = reader.ReadStrongMobileList();
             TimeOfDecay = reader.ReadDeltaTime();
             m_Built = reader.ReadBool();
+
+            m_GuardSpawns = new List<GuardSpawn>();
+
+            if (version >= 1)
+            {
+                int guardCount = reader.ReadInt();
+
+                for (int i = 0; i < guardCount; i++)
+                {
+                    string typeName = reader.ReadString();
+                    int gx = reader.ReadInt();
+                    int gy = reader.ReadInt();
+                    int gz = reader.ReadInt();
+
+                    Type type = string.IsNullOrEmpty(typeName)
+                        ? null
+                        : ScriptCompiler.FindTypeByName(typeName, false);
+
+                    if (type == null)
+                        continue;
+
+                    m_GuardSpawns.Add(new GuardSpawn { Type = type, X = gx, Y = gy, Z = gz });
+                }
+
+                // Link the live guards a save carried to their slots, so a
+                // camp saved while its guards stand does not respawn duplicates.
+                if (m_Mobiles != null)
+                {
+                    foreach (Mobile m in m_Mobiles)
+                    {
+                        if (m == null || m.Deleted || !m.Alive ||
+                            !(m is BaseCreature) || m is BaseVendor)
+                            continue;
+
+                        GuardSpawn best = null;
+                        int bestDistance = int.MaxValue;
+
+                        foreach (GuardSpawn spawn in m_GuardSpawns)
+                        {
+                            if (spawn.Type != m.GetType() || spawn.Current != null)
+                                continue;
+
+                            int dx = (X + spawn.X) - m.X;
+                            int dy = (Y + spawn.Y) - m.Y;
+                            int distance = (dx * dx) + (dy * dy);
+
+                            if (distance < bestDistance)
+                            {
+                                bestDistance = distance;
+                                best = spawn;
+                            }
+                        }
+
+                        if (best != null)
+                            best.Current = m;
+                    }
+                }
+            }
+            else if (m_Mobiles != null)
+            {
+                //
+                // A camp saved before guards were recorded rebuilt its slots
+                // from the guards it still has: their home is the spot the
+                // camp put them on.
+                //
+                foreach (Mobile m in m_Mobiles)
+                {
+                    if (m == null || m.Deleted || !(m is BaseCreature bc) || m is BaseVendor)
+                        continue;
+
+                    int gx = bc.Home.X - X;
+                    int gy = bc.Home.Y - Y;
+
+                    m_GuardSpawns.Add(new GuardSpawn
+                    {
+                        Type = m.GetType(),
+                        X = gx,
+                        Y = gy,
+                        Z = 0,
+                        Current = m.Alive ? m : null
+                    });
+                }
+            }
 
             // A camp saved before this change was a multi, so its saved item id is
             // the multi id, and that art is not on this client. The camp goes back

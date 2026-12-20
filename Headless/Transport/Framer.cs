@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -203,26 +206,38 @@ namespace NexusUO.Headless.Transport
 
         /// <summary>
         ///     0xB0: id, serial, gump id, x, y, layout length, layout, line count,
-        ///     then a length and a big-unicode string per line.
+        ///     then a length and a big-unicode string per line. The header is 19
+        ///     bytes; a layout or line that cannot fit in a 0x10000-byte packet is
+        ///     refused instead of waiting for bytes that can never arrive.
         /// </summary>
+        private const int PlainGumpHeaderLength = 19;
+        private const int MaxPacketLength = 0x10000;
+
         private static bool TryGumpDialog(byte[] data, int offset, int count, out int length)
         {
             length = 0;
 
-            if (count < 19)
+            if (count < PlainGumpHeaderLength)
             {
                 return false;
             }
 
-            int layout = Bin.U16(data, offset + 15);
-            int pos = offset + 19 + layout;
+            int layout = Bin.U16(data, offset + 17);
+
+            if (PlainGumpHeaderLength + layout + 2 > MaxPacketLength)
+            {
+                throw new InvalidOperationException(
+                    $"Plain gump 0xB0 declares a {layout}-byte layout, which cannot fit in a UO packet.");
+            }
+
+            int pos = PlainGumpHeaderLength + layout;
 
             if (count < pos + 2)
             {
                 return false;
             }
 
-            int lines = Bin.U16(data, pos);
+            int lines = Bin.U16(data, offset + pos);
             pos += 2;
 
             for (int i = 0; i < lines; ++i)
@@ -232,11 +247,24 @@ namespace NexusUO.Headless.Transport
                     return false;
                 }
 
-                int chars = Bin.U16(data, pos);
-                pos += 2 + (chars * 2);
+                int chars = Bin.U16(data, offset + pos);
+                long lineBytes = 2L + ((long)chars * 2);
+
+                if (pos + lineBytes > MaxPacketLength)
+                {
+                    throw new InvalidOperationException(
+                        $"Plain gump 0xB0 line {i + 1} declares {chars} characters, which cannot fit in a UO packet.");
+                }
+
+                pos += (int)lineBytes;
+
+                if (count < pos)
+                {
+                    return false;
+                }
             }
 
-            length = pos - offset;
+            length = pos;
 
             return count >= length;
         }

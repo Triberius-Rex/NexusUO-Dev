@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -227,17 +230,47 @@ namespace Server.Engines.JsonSpawner
                 $"entries: {definition.SpawnEntries.Count}, live: {live}, " +
                 $"patrol: {(definition.RoutePatrol ? "on" : "off")}");
 
-            List<Point3D> route = definition.Route ?? new List<Point3D>();
+            string arrivalEvent = string.IsNullOrWhiteSpace(definition.ArrivalEvent)
+                ? "none"
+                : definition.ArrivalEvent.Trim();
 
-            if (route.Count == 0)
+            from.SendMessage(0x35, $"arrival event: {arrivalEvent}");
+
+            string failureEvent = string.IsNullOrWhiteSpace(definition.FailureEvent)
+                ? "none"
+                : definition.FailureEvent.Trim();
+            int failureTimeout = (int)InvasionRoute.FailureTimeoutFor(definition).TotalSeconds;
+
+            from.SendMessage(
+                0x35,
+                $"failure event: {failureEvent} (timeout {failureTimeout}s)");
+
+            InvasionRoute.RoutePlan route = InvasionRoute.ResolveRoute(definition);
+
+            if (route == null || route.Points.Count == 0)
             {
                 from.SendMessage(0x35, "route: empty (creatures will wander normally)");
                 return;
             }
 
-            for (int i = 0; i < route.Count; i++)
+            if (!String.IsNullOrWhiteSpace(route.RouteId))
             {
-                from.SendMessage(0x35, $"  {i + 1}: {route[i]}");
+                from.SendMessage(
+                    0x35,
+                    $"route: {route.RouteId} ({route.Points.Count} point(s), " +
+                    $"{route.Legs.Count} leg(s))");
+            }
+
+            for (int i = 0; i < route.Points.Count; i++)
+            {
+                SpawnRoutePoint point = route.Points[i];
+                string mapSuffix = route.IsMultiFacet
+                    ? $" on {point.MapName}"
+                    : String.Empty;
+
+                from.SendMessage(
+                    0x35,
+                    $"  {i + 1}: ({point.X}, {point.Y}, {point.Z}){mapSuffix}");
             }
         }
 
@@ -504,7 +537,7 @@ namespace Server.Engines.JsonSpawner
                 $"'{id}' spawned ({removed} old creature(s) removed, " +
                 $"{definition.SpawnEntries.Count} entry/entries).");
 
-            if (!InvasionRoute.IsInvasion(definition))
+            if (!InvasionRoute.HasRoute(definition))
             {
                 from.SendMessage(
                     0x35,

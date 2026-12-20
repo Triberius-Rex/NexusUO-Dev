@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -99,6 +102,11 @@ namespace Server.Crucible.Frameworks.Events
                     if (!string.IsNullOrEmpty(status.Outcome))
                     {
                         from.SendMessage(0x35, $"outcome: {status.Outcome}");
+                    }
+
+                    if (!string.IsNullOrEmpty(status.WaitingFor))
+                    {
+                        from.SendMessage(0x35, $"waiting for: {status.WaitingFor}");
                     }
 
                     from.SendMessage(

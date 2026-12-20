@@ -121,9 +121,13 @@ recorded separately in `licensing.md`.
 - Creature faction allegiance covers guards and pets only. A plain monster can
   never be faction aligned, so the "silver for vanquishing the vile creature"
   path only fires for faction guards and controlled pets.
-- `Settings.Serialize`/`Settings.Deserialize` and `FactionsDisabledNotice` have
-  no caller in this tree. The notice list stays empty, so the "factions were
-  replaced" gump never shows. Left in place for a future migration; not wired.
+- `Settings.Serialize`/`Settings.Deserialize` have no caller in this tree, and
+  the notice list is not saved on its own. `Settings.AddDisabledNotice` is
+  called from `FactionState.Deserialize` for saved members when Factions is off,
+  and `Settings.OnLogin` is called from `PlayerMobile.OnLogin` and shows
+  `BasicInfoGump(1155489)`. On this shard no saved faction members exist, so the
+  list stays empty and the "factions were replaced" gump does not show. Left in
+  place for a future migration.
 - Switching VvV off leaves VvV silver, silver traders and VvV items in the
   world. Our `ViceVsVirtueSystem` has no `Server.Factions.Generator.RemoveFactions()`
   call, and wiring one in would delete faction objects on a VvV shard.

@@ -1,0 +1,81 @@
+{
+  "id": "trinsic-invader",
+  "name": "Trinsic Invader",
+  "kind": "creature",
+  "baseType": "Brigand",
+  "overrides": {
+    "Name": "Trinsic Invader",
+    "Title": "Minax\u0027s Fist",
+    "Hue": "1157",
+    "Hits": "800",
+    "HitsMaxSeed": "800",
+    "Stam": "200",
+    "StamMaxSeed": "200",
+    "Mana": "200",
+    "ManaMaxSeed": "200",
+    "Str": "350",
+    "Dex": "180",
+    "Int": "120",
+    "PhysicalResistanceSeed": "50",
+    "FireResistSeed": "35",
+    "ColdResistSeed": "35",
+    "PoisonResistSeed": "40",
+    "EnergyResistSeed": "35",
+    "DamageMin": "16",
+    "DamageMax": "28"
+  },
+  "capabilities": [
+    "DoubleStrike",
+    "BleedAttack",
+    "MortalStrike",
+    "ConcussionBlow"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Average",
+        "amount": 1,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 300,
+        "max": 700
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "trinsic-guards-halberd",
+        "chance": 10,
+        "min": 1,
+        "max": 1
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onProximity",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "lines": "Trinsic burns. Minax rises.",
+        "radius": 4,
+        "cooldown": 20,
+        "hue": "0x35"
+      }
+    }
+  ],
+  "connections": []
+}

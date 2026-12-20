@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -9,10 +12,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
+using Server.Crucible.Audit;
 using Server.Crucible.Frameworks.Kestrel.Modules.Status;
 using Server.Crucible.Kestrel;
 
@@ -186,22 +191,27 @@ namespace Server.Crucible.Frameworks.Kestrel
 
         //
         // The panel's own pages carry their script and style in a <style> or
-        // <script> block and load nothing from another host, so the policy can
-        // say 'self' and leave 'unsafe-inline' as the only concession. A host
-        // added to a page later needs its entry here, or the browser refuses it
-        // and the page shows a blank box where the picture was.
+        // <script> block and load nothing from another host. Scripts need the
+        // per-answer nonce that AddScriptNonce puts on every <script> tag, so
+        // an injected script without the nonce does not run; styles keep
+        // 'unsafe-inline' because they carry no script. A host added to a page
+        // later needs its entry here, or the browser refuses it and the page
+        // shows a blank box where the picture was.
         //
-        private const string ContentSecurityPolicy =
-            "default-src 'self'; " +
-            "img-src 'self' data:; " +
-            "style-src 'self' 'unsafe-inline'; " +
-            "script-src 'self' 'unsafe-inline'; " +
-            "connect-src 'self'; " +
-            "font-src 'self'; " +
-            "object-src 'none'; " +
-            "base-uri 'none'; " +
-            "form-action 'self'; " +
-            "frame-ancestors 'none'";
+        private static string ContentSecurityPolicy(string scriptNonce)
+        {
+            return
+                "default-src 'self'; " +
+                "img-src 'self' data:; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "script-src 'self' 'nonce-" + scriptNonce + "'; " +
+                "connect-src 'self'; " +
+                "font-src 'self'; " +
+                "object-src 'none'; " +
+                "base-uri 'none'; " +
+                "form-action 'self'; " +
+                "frame-ancestors 'none'";
+        }
 
         //
         // Framing is refused twice on purpose: X-Frame-Options is what an old
@@ -209,12 +219,12 @@ namespace Server.Crucible.Frameworks.Kestrel
         // reads. nosniff stops a browser from guessing a type and running a
         // text file as a script.
         //
-        private static void ApplySecurityHeaders(HttpContext context)
+        private static void ApplySecurityHeaders(HttpContext context, string scriptNonce)
         {
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-Frame-Options"] = "DENY";
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
-            context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
+            context.Response.Headers["Content-Security-Policy"] = ContentSecurityPolicy(scriptNonce);
         }
 
         //
@@ -250,24 +260,50 @@ namespace Server.Crucible.Frameworks.Kestrel
             // below: the panel cannot be framed by another site, and its pages
             // load only from itself.
             //
-            ApplySecurityHeaders(context);
+            string scriptNonce = CreateScriptNonce();
+
+            ApplySecurityHeaders(context, scriptNonce);
+
+            string requestPath =
+                context.Request.Path.Value?
+                    .ToLowerInvariant() ?? "/";
 
             //
             // A request that arrives over plain HTTP leaves with a redirect
             // before it reaches a page, an API or the sign in form.
             //
+            // The token endpoints are the exception: a redirect drops the
+            // X-Agent-Token / X-Discord-Token header, so the caller would get
+            // an unexplained 401 after following it. They get one JSON answer
+            // naming HTTPS instead, and no token is accepted in clear text.
+            //
             if (_httpsListening && _redirectHttpToHttps && !context.Request.IsHttps)
             {
+                if (requestPath.StartsWith("/api/agent/", StringComparison.OrdinalIgnoreCase) ||
+                    requestPath.StartsWith("/api/discord/", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = 426;
+                    context.Response.ContentType = "application/json";
+                    context.Response.Headers["Cache-Control"] = "no-store";
+
+                    await context.Response.WriteAsync(
+                        "{\"ok\":false,\"error\":\"Use HTTPS on port " +
+                        _httpsPort +
+                        "; the plain HTTP port does not forward the token header.\"}");
+
+                    return;
+                }
+
                 RedirectToHttps(context);
 
                 return;
             }
 
-            string path =
-                context.Request.Path.Value?
-                    .ToLowerInvariant() ?? "/";
+            string path = requestPath;
 
-            if (!await AuthorizeAsync(context, path))
+            WebSession session = WebSessions.FromRequest(context);
+
+            if (!await AuthorizeAsync(context, path, session))
             {
                 return;
             }
@@ -391,6 +427,10 @@ namespace Server.Crucible.Frameworks.Kestrel
                     pageFile = "config.html";
                     break;
 
+                case "/accounts":
+                    pageFile = "accounts.html";
+                    break;
+
                 //
                 // One page file serves every guide: the address picks
                 // the article, so each tool has its own link and the
@@ -475,7 +515,9 @@ namespace Server.Crucible.Frameworks.Kestrel
 
             html = HideInaccessibleLinks(
                 html,
-                WebSessions.FromRequest(context));
+                session);
+
+            html = AddCsrfToken(html, session);
 
             //
             // The sidebar is a drawer on a phone, and a drawer needs a
@@ -495,17 +537,94 @@ namespace Server.Crucible.Frameworks.Kestrel
             //
             context.Response.Headers["Cache-Control"] = "no-store";
 
+            html = AddScriptNonce(html, scriptNonce);
+
             await context.Response.WriteAsync(html);
+        }
+
+        //
+        // One fresh nonce per answer. Every <script> tag the page delivers gets
+        // it, including the block AddCsrfToken injects and the mobile bar, so
+        // the policy can refuse any script that a later injection adds without
+        // it. The pages use no inline event-handler attributes, which a nonce
+        // cannot cover.
+        //
+        private static readonly Regex ScriptTagPattern = new Regex(
+            "<script(?=[\\s>])",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string CreateScriptNonce()
+        {
+            byte[] bytes = new byte[16];
+
+            using (RandomNumberGenerator rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+
+            return Convert.ToBase64String(bytes);
+        }
+
+        internal static string AddScriptNonce(string html, string nonce)
+        {
+            if (String.IsNullOrEmpty(html) || String.IsNullOrEmpty(nonce))
+            {
+                return html;
+            }
+
+            return ScriptTagPattern.Replace(
+                html,
+                match => match.Value + " nonce=\"" + nonce + "\"");
+        }
+
+        private const string CsrfHeaderName = "X-CSRF-Token";
+
+        private static bool IsSafeMethod(string method)
+        {
+            return String.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(method, "OPTIONS", StringComparison.OrdinalIgnoreCase);
         }
 
         //
         // Everything except the sign in page, its assets and the auth
         // endpoints requires a valid game account session.
         //
+        // A signed-in request that changes state must also carry the session's
+        // CSRF token. It runs before IsPublic so the public /api/auth/ routes
+        // are covered when the caller is signed in, such as logout and the
+        // password change. A visitor with no session, such as a sign-in or
+        // registration, has no session token and is left to the route.
+        //
         private static async Task<bool> AuthorizeAsync(
             HttpContext context,
-            string path)
+            string path,
+            WebSession session)
         {
+            if (session != null &&
+                !IsSafeMethod(context.Request.Method) &&
+                !WebSessions.ValidateCsrf(
+                    session,
+                    context.Request.Headers[CsrfHeaderName].ToString()))
+            {
+                PanelAudit.Record(
+                    session.Username,
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    context.Request.Method,
+                    path,
+                    "refused",
+                    "Missing or invalid CSRF token.");
+
+                context.Response.StatusCode = 403;
+                context.Response.ContentType = "application/json";
+                context.Response.Headers["Cache-Control"] = "no-store";
+
+                await context.Response.WriteAsync(
+                    "{\"ok\":false,\"error\":\"The CSRF token is missing or stale. Reload the page and try again.\"}");
+
+                return false;
+            }
+
             if (IsPublic(path))
             {
                 return true;
@@ -513,8 +632,6 @@ namespace Server.Crucible.Frameworks.Kestrel
 
             bool isApi =
                 path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase);
-
-            WebSession session = WebSessions.FromRequest(context);
 
             if (session == null)
             {
@@ -689,6 +806,18 @@ namespace Server.Crucible.Frameworks.Kestrel
             //
             if (path.Equals("/config", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("/api/config/", StringComparison.OrdinalIgnoreCase))
+            {
+                return WebSessions.OwnerMinimumAccess;
+            }
+
+            //
+            // The account list names every account and can sign its web
+            // sessions out, so it sits with the config page at Owner only.
+            // The list route keeps the /api/auth/ prefix and checks the rank
+            // itself, the same way the sign-out-all route does.
+            //
+            if (path.Equals("/accounts", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/auth/accounts", StringComparison.OrdinalIgnoreCase))
             {
                 return WebSessions.OwnerMinimumAccess;
             }
@@ -872,6 +1001,86 @@ namespace Server.Crucible.Frameworks.Kestrel
         //
         private static readonly Regex BodyTagPattern =
             new Regex("<body[^>]*>", RegexOptions.IgnoreCase);
+
+        private static readonly Regex HeadTagPattern =
+            new Regex("<head[^>]*>", RegexOptions.IgnoreCase);
+
+        private static readonly Regex CharsetMetaPattern =
+            new Regex("<meta\\s+charset\\s*=[^>]*>", RegexOptions.IgnoreCase);
+
+        //
+        // Every signed-in page carries its session's CSRF token in a meta tag,
+        // and one small wrapper adds it to every same-origin fetch that is not
+        // a GET, HEAD or OPTIONS. The pages keep their own fetch calls, so a
+        // save route, a restore, a command or a password change cannot be
+        // forged by another site and no page has to repeat the header setup.
+        //
+        // The block goes after the charset meta tag, because a browser reads
+        // the charset only within the first 1024 bytes. It never goes to a
+        // cross-origin URL, which the policy already refuses, so a future
+        // external call cannot leak the token.
+        //
+        private const string CsrfFetchScript =
+            "<script>\r\n" +
+            "(function () {\r\n" +
+            "  var meta = document.querySelector('meta[name=\"csrf-token\"]');\r\n" +
+            "  if (!meta || !window.fetch) { return; }\r\n" +
+            "  var token = meta.getAttribute('content');\r\n" +
+            "  if (!token) { return; }\r\n" +
+            "  var nativeFetch = window.fetch;\r\n" +
+            "  window.fetch = function (input, init) {\r\n" +
+            "    var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();\r\n" +
+            "    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {\r\n" +
+            "      return nativeFetch.call(window, input, init);\r\n" +
+            "    }\r\n" +
+            "    var raw = typeof input === 'string' ? input : (input && (input.url || input.href)) || '';\r\n" +
+            "    var target;\r\n" +
+            "    try { target = new URL(raw, window.location.href); }\r\n" +
+            "    catch (e) { return nativeFetch.call(window, input, init); }\r\n" +
+            "    if (target.origin !== window.location.origin) {\r\n" +
+            "      return nativeFetch.call(window, input, init);\r\n" +
+            "    }\r\n" +
+            "    var options = Object.assign({}, init || {});\r\n" +
+            "    var headers = new Headers(options.headers || (input && input.headers) || undefined);\r\n" +
+            "    if (!headers.has('X-CSRF-Token')) { headers.set('X-CSRF-Token', token); }\r\n" +
+            "    options.headers = headers;\r\n" +
+            "    return nativeFetch.call(window, input, options);\r\n" +
+            "  };\r\n" +
+            "})();\r\n" +
+            "</script>";
+
+        private static string AddCsrfToken(string html, WebSession session)
+        {
+            if (session == null || String.IsNullOrEmpty(html))
+            {
+                return html;
+            }
+
+            string token = WebSessions.CsrfToken(session);
+
+            if (String.IsNullOrEmpty(token))
+            {
+                return html;
+            }
+
+            Match anchor = CharsetMetaPattern.Match(html);
+
+            if (!anchor.Success)
+            {
+                anchor = HeadTagPattern.Match(html);
+            }
+
+            if (!anchor.Success)
+            {
+                return html;
+            }
+
+            string block =
+                "\r\n<meta name=\"csrf-token\" content=\"" + token + "\">\r\n" +
+                CsrfFetchScript + "\r\n";
+
+            return html.Insert(anchor.Index + anchor.Length, block);
+        }
 
         private static string AddMobileBar(string html)
         {

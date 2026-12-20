@@ -3607,6 +3607,8 @@ namespace Server
 
             OnAfterDelete();
 
+            EventSink.InvokeMobileDeleted(this);
+
             FreeCache();
         }
 
@@ -4134,6 +4136,12 @@ namespace Server
 				return;
 			}
 
+			if (RewardHoldLock.IsLocked(item))
+			{
+				SendMessage(0x22, "Your event reward is not confirmed yet. Wait for the next world save.");
+				return;
+			}
+
 			DisruptiveAction();
 
 			if (m_Spell != null && !m_Spell.OnCasterUsingObject(item))
@@ -4195,7 +4203,12 @@ namespace Server
 
 				if (!item.Deleted)
 				{
-					item.OnDoubleClick(this);
+					EventSink.InvokeItemDoubleClick(item, this);
+
+					if (!item.Deleted)
+					{
+						item.OnDoubleClick(this);
+					}
 				}
 			}
 		}
@@ -4268,6 +4281,11 @@ namespace Server
 					else if (!item.VerifyMove(from))
 					{
 						reject = LRReason.CannotLift;
+					}
+					else if (RewardHoldLock.IsLocked(item))
+					{
+						reject = LRReason.CannotLift;
+						from.SendMessage(0x22, "Your event reward is not confirmed yet. Wait for the next world save.");
 					}
 					else if (item.QuestItem && amount != item.Amount && !from.IsStaff())
 					{
@@ -10016,6 +10034,16 @@ namespace Server
 		public virtual bool CheckTrade(
 			Mobile to, Item item, SecureTradeContainer cont, bool message, bool checkItems, int plusItems, int plusWeight)
 		{
+			if (RewardHoldLock.IsLocked(item))
+			{
+				if (message)
+				{
+					SendMessage(0x22, "Your event reward is not confirmed yet. Wait for the next world save.");
+				}
+
+				return false;
+			}
+
 			return true;
 		}
 

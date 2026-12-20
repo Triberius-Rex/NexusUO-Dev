@@ -1,0 +1,35 @@
+{
+  "id": "trinsic-under-siege",
+  "name": "Trinsic Under Siege",
+  "kind": "quest",
+  "title": "Trinsic Under Siege",
+  "description": "Minax\u0027s invaders burn the outer farms of Trinsic. The Guard Captain needs them driven back.",
+  "offer": "Eight invaders have crossed the wall. Cut them down and Trinsic can breathe.",
+  "refuse": "Then the city burns while you think.",
+  "inProgress": "Eight Trinsic Invaders. The Watch is counting.",
+  "complete": "The wall holds. Take this halberd and stand with us again.",
+  "restartDelaySeconds": 3600,
+  "doneOnce": false,
+  "chain": "trinsic-defense",
+  "objectives": [
+    {
+      "kind": "slay",
+      "amount": 8,
+      "definition": "trinsic-invader",
+      "name": "Trinsic Invader"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 1500
+    },
+    {
+      "kind": "item",
+      "amount": 1,
+      "type": "trinsic-guards-halberd",
+      "name": "Trinsic Guard\u0027s Halberd"
+    }
+  ],
+  "next": "trinsic-counterattack"
+}

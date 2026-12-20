@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -196,6 +200,20 @@ namespace Server.Crucible.Kestrel
                         CreatedUtc = session.CreatedUtc,
                         ExpiresUtc = session.ExpiresUtc
                     });
+            }
+
+            //
+            // Keep the file bounded: when there are more sessions than the cap,
+            // the rows that expire soonest are dropped first, so the sessions
+            // most likely to be in use stay.
+            //
+            if (file.Sessions.Count > WebSessions.MaxStoredSessions)
+            {
+                file.Sessions = file.Sessions
+                    .OrderByDescending(row => row.ExpiresUtc)
+                    .ThenByDescending(row => row.CreatedUtc)
+                    .Take(WebSessions.MaxStoredSessions)
+                    .ToList();
             }
 
             lock (Sync)

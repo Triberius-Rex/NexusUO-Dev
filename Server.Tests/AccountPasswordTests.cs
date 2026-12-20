@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 
 using Server.Accounting;
@@ -80,6 +83,28 @@ namespace Server.Tests
 
             Assert.True(AccountHandler.IsPasswordLongEnough("12345678", out message));
             Assert.Null(message);
+        }
+
+        [Fact]
+        public void NewPasswordMustDifferFromTheAccountName()
+        {
+            Assert.False(AccountHandler.IsPasswordDifferentFromName("Buffy", "buffy", out string message));
+            Assert.NotEmpty(message);
+
+            Assert.True(AccountHandler.IsPasswordDifferentFromName("Buffy", "buffy123", out message));
+            Assert.Null(message);
+
+            Assert.True(AccountHandler.IsPasswordDifferentFromName(null, "anything", out message));
+
+            string name = NewName("same");
+
+            Assert.Null(AccountHandler.RegisterAccount(
+                name,
+                name.ToLowerInvariant(),
+                null,
+                out string error));
+            Assert.Contains("account name", error);
+            Assert.Null(Accounts.GetAccount(name));
         }
 
         [Fact]

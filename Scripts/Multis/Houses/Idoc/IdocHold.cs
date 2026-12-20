@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Server.Commands;
 using Server.Items;
+using Server.Mobiles;
 
 namespace Server.Multis
 {
@@ -18,6 +20,105 @@ namespace Server.Multis
         private static Timer m_Timer;
 
         private int m_OwnerSerial;
+
+        public static void Initialize()
+        {
+            CommandSystem.Register("IdocHolds", AccessLevel.GameMaster, IdocHolds_OnCommand);
+        }
+
+        //
+        // Lists the hold crates whose character is gone, and gives one crate's
+        // items to a living character. Those crates sit on Map.Internal, so this
+        // command is the way a GM finds them without reading the save files.
+        //
+        [Usage("IdocHolds [number character]")]
+        [Description("Lists orphaned IDOC hold crates whose owner is gone. With a list number and a character name, gives that crate's items to the character.")]
+        private static void IdocHolds_OnCommand(CommandEventArgs e)
+        {
+            Mobile from = e.Mobile;
+            List<IdocHold> orphans = new List<IdocHold>();
+
+            foreach (Item item in World.Items.Values)
+            {
+                if (item is IdocHold hold && !hold.Deleted && hold.Items.Count > 0 && hold.Owner == null)
+                    orphans.Add(hold);
+            }
+
+            orphans.Sort((a, b) => a.Serial.Value.CompareTo(b.Serial.Value));
+
+            if (e.Length == 0)
+            {
+                if (orphans.Count == 0)
+                {
+                    from.SendMessage("No orphaned IDOC hold crates.");
+                    return;
+                }
+
+                from.SendMessage("{0} orphaned IDOC hold crate(s):", orphans.Count);
+
+                for (int i = 0; i < orphans.Count; i++)
+                {
+                    IdocHold hold = orphans[i];
+                    from.SendMessage("#{0}: serial {1}, former owner {2}, {3} item(s)", i + 1, hold.Serial, hold.OwnerSerial, hold.Items.Count);
+                }
+
+                from.SendMessage("Use [IdocHolds <number> <character> to give one crate's items to a character.");
+                return;
+            }
+
+            if (e.Length < 2)
+            {
+                from.SendMessage("Use [IdocHolds or [IdocHolds <number> <character>.");
+                return;
+            }
+
+            int number = e.GetInt32(0);
+
+            if (number < 1 || number > orphans.Count)
+            {
+                from.SendMessage("Use a list number between 1 and {0}.", orphans.Count);
+                return;
+            }
+
+            string name = e.GetString(1);
+            Mobile target = null;
+
+            foreach (Mobile m in World.Mobiles.Values)
+            {
+                if (m != null && !m.Deleted && m is PlayerMobile && Insensitive.Equals(m.Name, name))
+                {
+                    target = m;
+                    break;
+                }
+            }
+
+            if (target == null)
+            {
+                from.SendMessage("No character named '{0}' was found.", name);
+                return;
+            }
+
+            IdocHold crate = orphans[number - 1];
+            List<Item> items = new List<Item>(crate.Items);
+            int given = 0;
+
+            foreach (Item item in items)
+            {
+                if (item == null || item.Deleted)
+                    continue;
+
+                if (Give(target, item) || Hold(target, item))
+                    given++;
+            }
+
+            if (crate.Items.Count == 0)
+            {
+                m_Table.Remove(crate.OwnerSerial);
+                crate.Delete();
+            }
+
+            from.SendMessage("Gave {0} item(s) from crate {1} to {2}.", given, crate.Serial, target.Name);
+        }
 
         [CommandProperty(AccessLevel.GameMaster)]
         public Mobile Owner => World.FindMobile(m_OwnerSerial);

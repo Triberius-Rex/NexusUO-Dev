@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -49,6 +52,12 @@ namespace Server.Crucible.Frameworks.Agent
 
         public AccessLevel Access { get; set; }
 
+        //
+        // True for a row that changes the running world. Both doors ask for an
+        // explicit confirmation beside the line before such a row runs.
+        //
+        public bool Destructive { get; set; }
+
         public Func<string[], List<string>> Handler { get; set; }
     }
 
@@ -90,6 +99,63 @@ namespace Server.Crucible.Frameworks.Agent
         public static List<AgentCommandRow> All()
         {
             return new List<AgentCommandRow>(Table);
+        }
+
+        //
+        // True when the line names a row that changes the running world and
+        // needs confirm: true beside it. A refused or unknown line returns
+        // false here and is answered by Run with its own error.
+        //
+        public static bool RequiresConfirmation(string line)
+        {
+            string text = (line ?? string.Empty).Trim();
+
+            if (text.StartsWith(CommandSystem.Prefix, StringComparison.Ordinal))
+            {
+                text = text.Substring(CommandSystem.Prefix.Length).Trim();
+            }
+
+            string[] words = CommandSystem.Split(text);
+
+            if (words.Length < 2)
+            {
+                return false;
+            }
+
+            AgentCommandRow row = Find(
+                words[0].ToLowerInvariant(),
+                words[1].ToLowerInvariant());
+
+            return row != null && row.Destructive;
+        }
+
+        //
+        // The confirmation flag out of a JSON body: {"line":"...","confirm":true}.
+        // A plain text body, or JSON without a true flag, has no confirmation.
+        //
+        public static bool ReadConfirm(string body)
+        {
+            string text = (body ?? string.Empty).Trim();
+
+            if (!text.StartsWith("{", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(text);
+
+                return document.RootElement.ValueKind == JsonValueKind.Object &&
+                       document.RootElement.TryGetProperty(
+                           "confirm",
+                           out JsonElement confirm) &&
+                       confirm.ValueKind == JsonValueKind.True;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
 
         //
@@ -267,7 +333,8 @@ namespace Server.Crucible.Frameworks.Agent
             string usage,
             AccessLevel access,
             string summary,
-            Func<string[], List<string>> handler)
+            Func<string[], List<string>> handler,
+            bool destructive = false)
         {
             string[] parts = CommandSystem.Split(usage);
 
@@ -282,6 +349,7 @@ namespace Server.Crucible.Frameworks.Agent
                 Usage = usage,
                 Summary = summary,
                 Access = access,
+                Destructive = destructive,
                 Handler = handler
             };
         }
@@ -306,13 +374,15 @@ namespace Server.Crucible.Frameworks.Agent
                     "Events start <id> [force]",
                     AccessLevel.Seer,
                     "Starts the event now, ignoring its schedule; force starts past validation errors.",
-                    EventsStart),
+                    EventsStart,
+                    true),
 
                 Row(
                     "Events stop <id>",
                     AccessLevel.Seer,
                     "Stops a running event and pays the top donors.",
-                    EventsStop),
+                    EventsStop,
+                    true),
 
                 Row(
                     "Events reload",
@@ -426,6 +496,11 @@ namespace Server.Crucible.Frameworks.Agent
             if (!string.IsNullOrEmpty(status.Outcome))
             {
                 lines.Add("outcome: " + status.Outcome);
+            }
+
+            if (!string.IsNullOrEmpty(status.WaitingFor))
+            {
+                lines.Add("waiting for: " + status.WaitingFor);
             }
 
             lines.Add(

@@ -429,6 +429,19 @@ namespace Server
                         "exiting for systemd to restart the shard without a second child.");
                     Console.Out.Flush();
                 }
+                else if (Service && IsWindows)
+                {
+                    //
+                    // A Windows service is owned by the SCM. Starting a child
+                    // here would leave the SCM tracking the parent that exits
+                    // and a child it never started. Exit so the service's
+                    // recovery action can restart it.
+                    //
+                    Console.WriteLine(
+                        "WARNING: Windows service supervisor detected (-service is set); " +
+                        "exiting for the service manager to restart the shard without a second child.");
+                    Console.Out.Flush();
+                }
                 else
                 {
                     StartSelf();
@@ -481,9 +494,7 @@ namespace Server
                 info.ArgumentList.Add(Assembly.Location);
             }
 
-            foreach (string argument in Arguments.Split(
-                         ' ',
-                         StringSplitOptions.RemoveEmptyEntries))
+            foreach (string argument in ArgumentList)
             {
                 info.ArgumentList.Add(argument);
             }
@@ -1083,50 +1094,58 @@ namespace Server
             }
         }
 
-        public static string Arguments
+        //
+        // The flags as separate words. StartSelf passes them straight to
+        // ProcessStartInfo.ArgumentList, so a future flag whose value holds a
+        // space is not split by a join-and-split round trip. Arguments below is
+        // the same list joined for the boot banner and crash restart.
+        //
+        public static IReadOnlyList<string> ArgumentList
         {
             get
             {
-                StringBuilder sb = new StringBuilder();
+                var arguments = new List<string>();
 
                 if (Debug)
                 {
-                    Utility.Separate(sb, "-debug", " ");
+                    arguments.Add("-debug");
                 }
 
                 if (Service)
                 {
-                    Utility.Separate(sb, "-service", " ");
+                    arguments.Add("-service");
                 }
 
                 if (Profiling)
                 {
-                    Utility.Separate(sb, "-profile", " ");
+                    arguments.Add("-profile");
                 }
 
                 if (!_Cache)
                 {
-                    Utility.Separate(sb, "-nocache", " ");
+                    arguments.Add("-nocache");
                 }
 
                 if (HaltOnWarning)
                 {
-                    Utility.Separate(sb, "-haltonwarning", " ");
+                    arguments.Add("-haltonwarning");
                 }
 
                 if (VBdotNet)
                 {
-                    Utility.Separate(sb, "-vb", " ");
+                    arguments.Add("-vb");
                 }
 
                 if (NoConsole)
                 {
-                    Utility.Separate(sb, "-noconsole", " ");
+                    arguments.Add("-noconsole");
                 }
 
-                return sb.ToString();
+                return arguments;
             }
         }
+
+        public static string Arguments => string.Join(" ", ArgumentList);
 
         public static int GlobalUpdateRange { get; set; }
         public static int GlobalMaxUpdateRange { get; set; }

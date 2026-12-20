@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -735,10 +738,28 @@ namespace NexusUO.Headless.Protocol
             world.Effects.Add(effect);
         }
 
+        /// <summary>
+        ///     0xB0 plain gump: 19-byte header, then the layout, then the line
+        ///     table. Every read is bounded so a truncated or malformed packet
+        ///     yields what fits instead of reading past the buffer. This shard
+        ///     sends the packed 0xDD gump; this path is kept for compatibility.
+        /// </summary>
         private static void PlainGump(WorldState world, byte[] b)
         {
-            int layoutLength = Bin.U16(b, 15);
-            int pos = 19;
+            if (b.Length < 19)
+            {
+                return;
+            }
+
+            int layoutLength = Bin.U16(b, 17);
+            int layoutBytes = Math.Max(0, Math.Min(layoutLength, b.Length - 19));
+            string layout = Encoding.ASCII.GetString(b, 19, layoutBytes);
+            int end = layout.IndexOf('\0');
+
+            if (end >= 0)
+            {
+                layout = layout.Substring(0, end);
+            }
 
             var gump = new GumpState
             {
@@ -746,21 +767,33 @@ namespace NexusUO.Headless.Protocol
                 TypeId = Bin.U32(b, 5),
                 X = Bin.U32(b, 9),
                 Y = Bin.U32(b, 13),
-                Layout = Encoding.ASCII.GetString(b, pos, Math.Max(0, Math.Min(layoutLength, b.Length - pos))).TrimEnd('\0')
+                Layout = layout
             };
 
-            pos += layoutLength;
+            long pos = 19L + layoutLength;
 
             if (pos + 2 <= b.Length)
             {
-                int lines = Bin.U16(b, pos);
+                int lines = Bin.U16(b, (int)pos);
                 pos += 2;
 
                 for (int i = 0; i < lines && pos + 2 <= b.Length; ++i)
                 {
-                    int chars = Bin.U16(b, pos);
+                    int chars = Bin.U16(b, (int)pos);
                     pos += 2;
-                    gump.Strings.Add(Bin.BigUniFixed(b, ref pos, chars));
+
+                    int cursor = (int)pos;
+
+                    if (pos + ((long)chars * 2) > b.Length)
+                    {
+                        // Truncated line: keep what fits and stop.
+                        gump.Strings.Add(Bin.BigUniFixed(b, ref cursor, chars));
+
+                        break;
+                    }
+
+                    gump.Strings.Add(Bin.BigUniFixed(b, ref cursor, chars));
+                    pos += (long)chars * 2;
                 }
             }
 

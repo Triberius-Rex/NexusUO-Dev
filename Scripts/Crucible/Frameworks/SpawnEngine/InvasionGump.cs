@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using Server.Gumps;
 using Server.Network;
 
@@ -69,7 +72,9 @@ namespace Server.Engines.JsonSpawner
                 108,
                 0x3B2,
                 $"Entries: {definition?.SpawnEntries?.Count ?? 0}   " +
-                $"Live: {live}   Waypoints: {points}");
+                $"Live: {live}   Waypoints: {points}   " +
+                $"Arrival: {(string.IsNullOrWhiteSpace(definition?.ArrivalEvent) ? "none" : definition.ArrivalEvent)}   " +
+                $"Failure: {(string.IsNullOrWhiteSpace(definition?.FailureEvent) ? "none" : definition.FailureEvent)}");
 
             AddLabel(20, 136, 1152, "Route");
 

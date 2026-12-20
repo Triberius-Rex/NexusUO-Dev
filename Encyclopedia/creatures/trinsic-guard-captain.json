@@ -1,0 +1,44 @@
+{
+  "id": "trinsic-guard-captain",
+  "name": "Trinsic Guard Captain",
+  "kind": "creature",
+  "baseType": "PrototypeQuester",
+  "overrides": {
+    "Name": "Trinsic Guard Captain",
+    "Title": "Captain of the Trinsic Watch",
+    "Hue": "1153",
+    "Hits": "1200",
+    "HitsMaxSeed": "1200",
+    "Str": "350",
+    "Dex": "180",
+    "Int": "200",
+    "PhysicalResistanceSeed": "55",
+    "FireResistSeed": "40",
+    "ColdResistSeed": "40",
+    "PoisonResistSeed": "45",
+    "EnergyResistSeed": "40",
+    "DamageMin": "18",
+    "DamageMax": "30",
+    "QuestIds": "trinsic-under-siege,trinsic-counterattack,ophidian-brood-cull,magincia-ruin-shard-quest,shadowlords-tear-quest"
+  },
+  "capabilities": [
+    "DoubleStrike",
+    "CrushingBlow",
+    "ParalyzingBlow"
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "event.onProximity",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "lines": "Hold the line. Trinsic will not fall.",
+        "radius": 4,
+        "cooldown": 20,
+        "hue": "0x35"
+      }
+    }
+  ],
+  "connections": []
+}

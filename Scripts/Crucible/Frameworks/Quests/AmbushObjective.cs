@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -46,7 +49,9 @@ namespace Server.Crucible.Frameworks.Quests
             string typeName,
             int amount,
             string message,
-            int seconds)
+            int seconds,
+            bool spawnAtPlayer = false,
+            bool alone = false)
             : base(
                 Array.Empty<Type>(),
                 string.IsNullOrWhiteSpace(name) ? "the guardian" : name,
@@ -62,6 +67,8 @@ namespace Server.Crucible.Frameworks.Quests
             DefinitionId = definitionId ?? string.Empty;
             TypeName = typeName ?? string.Empty;
             Message = message ?? string.Empty;
+            SpawnAtPlayer = spawnAtPlayer;
+            Alone = alone;
             Timed = true;
         }
 
@@ -81,6 +88,13 @@ namespace Server.Crucible.Frameworks.Quests
         public string TypeName { get; private set; }
 
         public string Message { get; private set; }
+
+        // Optional tuning: guardians spawn at the player instead of the
+        // document point, and the ambush springs only when no other player
+        // is at the site.
+        public bool SpawnAtPlayer { get; private set; }
+
+        public bool Alone { get; private set; }
 
         public bool Triggered => m_Triggered;
 
@@ -173,6 +187,24 @@ namespace Server.Crucible.Frameworks.Quests
             }
         }
 
+        //
+        // Called from the player movement hook: springs the ambush on the
+        // step that crosses the site instead of on the next one-second slice.
+        //
+        public void TrySpring(Mobile owner)
+        {
+            if (m_Triggered || Completed || Failed || owner == null ||
+                owner.Deleted)
+            {
+                return;
+            }
+
+            if (IsThere(owner))
+            {
+                Trigger(owner);
+            }
+        }
+
         public bool IsThere(Mobile owner)
         {
             if (owner == null || owner.Deleted)
@@ -180,6 +212,16 @@ namespace Server.Crucible.Frameworks.Quests
                 return false;
             }
 
+            if (Alone && !IsAlone(owner))
+            {
+                return false;
+            }
+
+            return IsInSite(owner);
+        }
+
+        private bool IsInSite(Mobile owner)
+        {
             if (!string.IsNullOrWhiteSpace(SiteRegion))
             {
                 return owner.Region != null &&
@@ -187,6 +229,32 @@ namespace Server.Crucible.Frameworks.Quests
             }
 
             return owner.Map == TargetMap && owner.InRange(Target, Radius);
+        }
+
+        private bool IsAlone(Mobile owner)
+        {
+            Map map = owner.Map;
+
+            if (map == null)
+            {
+                return true;
+            }
+
+            foreach (Mobile mobile in map.GetMobilesInRange(
+                         owner.Location,
+                         Math.Max(Radius, 8)))
+            {
+                if (mobile is PlayerMobile other &&
+                    other != owner &&
+                    !other.Deleted &&
+                    other.Alive &&
+                    IsInSite(other))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         //
@@ -215,11 +283,14 @@ namespace Server.Crucible.Frameworks.Quests
             m_Triggered = true;
             m_Spawned.Clear();
 
-            Map map = TargetMap ?? owner.Map;
+            Point3D spawn = SpawnAtPlayer ? owner.Location : Target;
+            Map map = SpawnAtPlayer
+                ? owner.Map
+                : TargetMap ?? owner.Map;
 
             for (int i = 0; i < MaxProgress; i++)
             {
-                BaseCreature creature = Create(owner, map);
+                BaseCreature creature = Create(owner, map, spawn);
 
                 if (creature != null)
                 {
@@ -240,7 +311,7 @@ namespace Server.Crucible.Frameworks.Quests
             }
         }
 
-        private BaseCreature Create(Mobile owner, Map map)
+        private BaseCreature Create(Mobile owner, Map map, Point3D spawn)
         {
             if (DefinitionId.Length > 0)
             {
@@ -254,7 +325,7 @@ namespace Server.Crucible.Frameworks.Quests
                 }
 
                 SpawnResult result =
-                    DefinitionSpawner.Spawn(path, owner, map, Target, true);
+                    DefinitionSpawner.Spawn(path, owner, map, spawn, true);
 
                 if (!result.Ok)
                 {
@@ -302,7 +373,7 @@ namespace Server.Crucible.Frameworks.Quests
             }
 
             creature.MoveToWorld(
-                DefinitionSpawner.FindLocation(Target, map),
+                DefinitionSpawner.FindLocation(spawn, map),
                 map);
 
             creature.Combatant = owner;

@@ -19,6 +19,10 @@ rolling world backups always have three matching content snapshots. A snapshot r
 world together with the content it was built from, not a world described by whatever
 content happens to be on disk today.
 
+`Saves/Events/` travels with `Saves/`, so the event state, held prizes, collection
+counts, reward holds and repeat payout records are in every snapshot and come back
+with a restore.
+
 `Config/` is deliberately not included: configuration is an operator action and lives in
 source control.
 
@@ -164,7 +168,7 @@ for a week. Nothing restores it for you: you copy the file.
 
 ## Restoring
 
-Restoring is a manual copy. There is no restore command.
+Restoring is a manual copy with the shard stopped, or the queued restore described below, which runs at the next start. No command replaces the live world while the shard runs.
 
 1. Save and stop the shard: `[save`, then `[shutdown`. Restoring under a running shard is
    the one thing that reliably corrupts a world, because the shard holds the account and
@@ -215,7 +219,7 @@ start:
 The world the restore replaced is kept first, and its name is in that line. To go
 back, queue a restore of that folder the same way.
 
-Two rules to know:
+Three rules to know:
 
 - A name the panel does not recognise refuses and writes nothing. The boot log
   then says the request names a folder that is not a backup, and the request stays
@@ -223,6 +227,11 @@ Two rules to know:
   want it.
 - A restore that fails to keep the world first does not run. The world in use is
   left alone and the request stays for the next start.
+- A restore copies the backup into a temporary folder first and swaps it with
+  `Saves/` only when every file arrived. If the backup has no account or mobile
+  folder, or the copy fails, the live `Saves/` is left as it was and the request
+  stays for the next start. The world in use was also kept as
+  `kept-before-restore-<utc>` as an undo.
 
 ## Reading a failed save
 

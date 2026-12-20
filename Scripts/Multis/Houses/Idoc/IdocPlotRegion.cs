@@ -164,16 +164,19 @@ namespace Server.Multis
         }
 
         /// <summary>
-        /// Blocks the plot for a fixed time, then removes itself. Used after a
-        /// raffle with no winners or an unclaimed plot.
+        /// Blocks the plot for a fixed time. The window is carried by an
+        /// IdocPlotCooldown item on Map.Internal so a restart keeps the time
+        /// that is left instead of the plot opening early.
         /// </summary>
-        public static IdocPlotRegion Cooldown(Map map, Rectangle3D[] area, int hours)
+        public static void Cooldown(Map map, Rectangle3D[] area, int hours)
         {
-            IdocPlotRegion region = new IdocPlotRegion(map, area, null, DateTime.MinValue);
+            if (map == null || map == Map.Internal || area == null || area.Length == 0)
+                return;
 
-            Timer.DelayCall(TimeSpan.FromHours(Math.Max(0, hours)), region.Unregister);
-
-            return region;
+            IdocPlotCooldown.Create(
+                map,
+                new Rectangle2D(area[0].Start, area[0].End),
+                DateTime.UtcNow.AddHours(Math.Max(0, hours)));
         }
     }
 }

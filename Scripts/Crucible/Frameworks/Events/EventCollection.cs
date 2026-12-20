@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -136,6 +139,10 @@ namespace Server.Crucible.Frameworks.Events
         public const int MaxTopPrizes = 5;
         public const int MaxRequired = 100;
         public const int MaxRegions = 24;
+        public const int MaxDropCooldownSeconds = 86400;
+        public const int MaxDailyDropCap = 100000;
+        public const int DefaultDropCooldownSeconds = 30;
+        public const int DefaultDailyDropCap = 200;
         public const double MinChance = EventCollectionDrop.MinChance;
 
         // What a kill can drop. A drop marked for turn-in is currency; the
@@ -189,6 +196,17 @@ namespace Server.Crucible.Frameworks.Events
         // items from a backpack, and `chance` stops mattering.
         //
         public bool DonationOnly { get; set; }
+
+        //
+        // Per-character limits on kill drops. The cooldown is seconds after
+        // a kill that dropped something before the same character can get
+        // another kill drop. The daily cap is how many drop items one
+        // character may receive per UTC day. Zero turns either limit off.
+        // Both are stored per event and character in collections.json.
+        //
+        public int DropCooldownSeconds { get; set; } = DefaultDropCooldownSeconds;
+
+        public int DailyDropCap { get; set; } = DefaultDailyDropCap;
 
         public const int MaxPrizePoints = 1000000;
 

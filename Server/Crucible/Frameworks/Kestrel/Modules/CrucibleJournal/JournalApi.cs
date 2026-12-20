@@ -1,9 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Http;
 
+using Server.Crucible.Audit;
 using Server.Crucible.Kestrel;
 
 namespace Server.Crucible.Frameworks.Kestrel.JournalModule
@@ -60,6 +64,32 @@ namespace Server.Crucible.Frameworks.Kestrel.JournalModule
                         auditFile = ContentAudit.AuditPath,
                         auditDirectory = ContentAudit.RootDirectory,
                         historyDirectory = ContentAudit.HistoryDirectory
+                    });
+                return;
+            }
+
+            if (string.Equals(route, "panel", StringComparison.OrdinalIgnoreCase))
+            {
+                int count = 100;
+
+                if (int.TryParse(
+                        context.Request.Query["count"].ToString(),
+                        out int requested))
+                {
+                    count = Math.Clamp(requested, 1, PanelAudit.MaxEntries);
+                }
+
+                var entries = PanelAudit.Recent(count);
+
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = true,
+                        count = entries.Count,
+                        entries,
+                        file = PanelAudit.FilePath,
+                        rotatedFile = PanelAudit.RotatedFilePath
                     });
                 return;
             }

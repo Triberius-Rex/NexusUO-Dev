@@ -1,0 +1,107 @@
+{
+  "id": "shadowlord-champion",
+  "name": "Shadowlord Champion",
+  "kind": "creature",
+  "baseType": "AncientLich",
+  "overrides": {
+    "Name": "Shadowlord Champion",
+    "Title": "Herald of the Shadowlords",
+    "Hue": "1150",
+    "Hits": "2500",
+    "HitsMaxSeed": "2500",
+    "Mana": "1500",
+    "ManaMaxSeed": "1500",
+    "Str": "300",
+    "Dex": "150",
+    "Int": "400",
+    "PhysicalResistanceSeed": "60",
+    "FireResistSeed": "40",
+    "ColdResistSeed": "70",
+    "PoisonResistSeed": "80",
+    "EnergyResistSeed": "60",
+    "DamageMin": "25",
+    "DamageMax": "45"
+  },
+  "capabilities": [
+    "AuraOfNausea",
+    "RuneCorruption",
+    "EssenceOfDisease",
+    "LifeDrain",
+    "DragonBreath"
+  ],
+  "unique": true,
+  "uniqueMaps": "Felucca",
+  "uniqueDelay": 3600,
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 2,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 10000,
+        "max": 20000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "shadowlords-tear",
+        "chance": 100,
+        "min": 1,
+        "max": 1
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 5
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.summonAdds",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "types": "Wraith,Skeleton,BoneKnight",
+        "min": 2,
+        "max": 4,
+        "radius": 4,
+        "cap": 2,
+        "cooldown": 45,
+        "hitsPercent": 60,
+        "sound": "0x567"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    }
+  ]
+}

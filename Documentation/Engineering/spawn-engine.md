@@ -13,7 +13,7 @@ because the pathfinding and the in-game surface are a system of their own.
 | Path | Role |
 | --- | --- |
 | `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerEngine.cs` | Load, reconcile, spawn, ownership, save |
-| `Scripts/Crucible/Frameworks/SpawnEngine/SpawnDefinition.cs` | One spawn node (map, location, radius, delays, entries) |
+| `Scripts/Crucible/Frameworks/SpawnEngine/SpawnDefinition.cs` | One spawn node (map, location, radius, delays, entries, optional route and arrival event) |
 | `Scripts/Crucible/Frameworks/SpawnEngine/SpawnEntry.cs` | One creature/item template inside a node |
 | `Scripts/Crucible/Frameworks/SpawnEngine/ActiveSpawnState.cs` | Per-node runtime state: tier progress, live entities, fill health |
 | `Scripts/Crucible/Frameworks/SpawnEngine/TileValidator.cs` | Spawn tile choice, surface cache and spawn position cache |
@@ -21,29 +21,107 @@ because the pathfinding and the in-game surface are a system of their own.
 | `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerScheduleGump.cs` | The schedule window editor behind that box |
 | `Scripts/Crucible/Frameworks/SpawnEngine/SpawnSchedule.cs` | The window arithmetic: open, expired, repeat period, advance, parse and describe |
 | `Scripts/Crucible/Frameworks/SpawnEngine/SpawnerHooks.cs` | `ISpawnerHook` / `SpawnerHooks`, the per-`Kind` extension surface |
-| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAttachement.cs` | Ownership attachment placed on spawned entities |
+| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAttachement.cs` | Ownership attachment placed on spawned entities; version 6 stores passed `RouteId`, route leg and waypoint progress, `RouteProgressSeq`, `ArrivalEventFired` and `FailureEventFired` |
 | `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerCommands.cs` | `[AddJsonSpawn`, `[JsonReload`, `[JsonSave`, `[JsonResetNode`, `[SpawnAudit` |
-| `Scripts/Crucible/Frameworks/SpawnEngine/InvasionRoute.cs` | Invasion routes: apply, reapply, arrival, patrol (see `invasion-spawners.md`) |
+| `Scripts/Crucible/Frameworks/SpawnEngine/SpawnRoute.cs` | Named routes: `SpawnRoute`, `SpawnRouteStore`, one-point edits, load/save of `Spawns/routes.json` |
+| `Scripts/Crucible/Frameworks/SpawnEngine/InvasionRoute.cs` | Invasion routes: resolve inline/named, apply, resume, arrival, patrol (see `invasion-spawners.md`) |
 | `Scripts/Crucible/Frameworks/SpawnEngine/InvasionCommands.cs` | `[Invasion` in-game management |
 | `Scripts/Crucible/Frameworks/SpawnEngine/InvasionGump.cs` | The invasion node panel |
-| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAdmin.cs` | `[MigrateSpawns` (XML -> JSON); `HasLiveRouteNodes` / `LiveRouteWarning` route-loss guard |
-| `Scripts/Crucible/Frameworks/SpawnEngine/BuildWorld.cs` | `[BuildWorld` pipeline; refuses to start while live route/invasion nodes exist |
+| `Scripts/Crucible/Frameworks/SpawnEngine/JsonSpawnerAdmin.cs` | `[MigrateSpawns` (XML -> JSON); passes loaded nodes for route preservation on a live write |
+| `Scripts/Crucible/Frameworks/SpawnEngine/BuildWorld.cs` | `[BuildWorld` pipeline; live migration preserves route data |
 | `Scripts/Crucible/Frameworks/SpawnEngine/Web/SpawnWebApi.cs` | `/api/spawn/*` |
 | `Scripts/Crucible/Frameworks/SpawnEngine/Web/SpawnRegions.cs` | Region geometry, per-region node counts and the regional export; see `Documentation/Engineering/spawn-regions.md` |
-| `Scripts/Crucible/Frameworks/SpawnEngine/XmlToNativeJsonConverter.cs` | Migration source |
+| `Scripts/Crucible/Frameworks/SpawnEngine/XmlToNativeJsonConverter.cs` | Migration source; `PreserveRouteData` merges loaded route fields and route-only nodes into XML output |
 
-## Route-loss guard
+## Route preservation during migration
 
-`JsonSpawnerAdmin.HasLiveRouteNodes` reports any loaded node whose `Route` is
-non-empty or whose `Kind` is `invasion`. A live-destination `[MigrateSpawns`
-(`ExecuteMigrationSequence` with no destination file) and `[BuildWorld` both
-refuse before any write, naming up to eight node ids in the admin message and
-console line (`LiveRouteWarning`); a scratch destination
-`[MigrateSpawns <folder> <file>` still runs because it does not touch the live
-database. Built and unit-tested on 2026-12-17 (`GapFixTests.
-RouteGuardFindsAnInvasionNodeAndFormatsItsWarning`); the live
-`Spawns/all_spawns.json` had 0 route/invasion nodes then, so the guard was not
-triggered in a running shard.
+`XmlToNativeJsonConverter.PreserveRouteData` keeps route, invasion and arrival
+data when live migration rewrites `Spawns/all_spawns.json` from XML. A live
+`[MigrateSpawns` (`ExecuteMigrationSequence` with no destination file) and
+`[BuildWorld` pass `JsonSpawnerEngine.Definitions.Values` to the converter; a
+scratch `[MigrateSpawns <folder> <file>` passes nothing, so it stays XML-only.
+
+For a loaded node whose id matches an XML node on the same map, the converter
+copies `Kind`, `Route`, `RoutePatrol`, `RouteId` and `ArrivalEvent` onto the
+migrated node. `SameMigrationMap` compares map names with
+`SpawnRouteStore.NormalizeMapName`, so aliases such as `Tokuno Islands`/`Tokuno`
+and `Ter Mur`/`TerMur` count as the same map; unknown names compare trimmed and
+case-insensitive. A loaded route, invasion or arrival node whose id is not in
+XML is kept whole. A loaded route node whose XML node changed map does not copy
+the route because the points belong to the old map; the converter counts it as
+skipped. It prints one `[JsonSpawner] Preserved route data on N node(s) and kept
+M route node(s) not in XML...` line when any data is preserved or skipped.
+Tests: `XmlConverterTests.Live_migration_preserves_route_fields_and_route_only_nodes`,
+`XmlConverterTests.Migration_skips_route_data_on_a_map_change_but_keeps_arrival_hook`
+and `XmlConverterTests.Migration_compares_normalized_map_names`.
+Built and focused-tested on 2026-12-19 after the alias review: 0 warnings, 0
+errors; the focused `PathingTests`, `GapFixTests` and `XmlConverterTests` run
+passed 36 of 36. A
+temporary world ran `[Self MigrateSpawns` with two live invasion nodes absent
+from XML; the journal reported migration complete with no refusal, the console
+printed `[JsonSpawner] Preserved route data on 0 node(s) and kept 2 route node(s) not in XML.`,
+and both nodes survived in `Spawns/all_spawns.json` with `Kind: invasion` and
+their entry. `[BuildWorld` was not run separately; it calls the same
+`ExecuteMigrationSequence`. A matching-id merge and a map-change skip were
+unit-tested only.
+Rejected: keeping the old refusal, because it blocked `[BuildWorld` and live
+migrations after any invasion node was authored. Rejected: preserving only the
+route fields and dropping route-only nodes, because hand-created nodes have no
+XML record.
+
+## Named routes
+
+A node can point at a reusable route through its optional `RouteId` field.
+Routes live in `Spawns/routes.json` as an array of `{ Id, MapName, Points }` and
+are loaded by `SpawnRouteStore.Load()` at startup and on `[JsonReload`; ids are
+case-insensitive, 1 to 64 characters of letters, numbers, dash and underscore.
+`MapName` is the route's start facet; a point may carry its own `MapName` when
+it is on another facet, and that field is omitted when it matches the start
+facet so existing single-facet files keep their shape.
+`SpawnDefinition.RouteId` is omitted from `all_spawns.json` when null, so ordinary
+nodes keep the old file shape. `SpawnRouteStore.Save()` writes sorted, indented
+routes through a temporary file and replace.
+
+`InvasionRoute.ResolveRoute(def)` prefers a stored route when it has points and
+its start facet matches the node's map, then falls back to an inline
+`Kind: "invasion"` route. The route plans contiguous same-facet legs; see
+`invasion-spawners.md` for leg walking, boundary holds and resume.
+The web API serves `GET /api/spawn/routes?map=` (and `all=1`),
+`POST /api/spawn/route`, `POST /api/spawn/route/point` and
+`POST /api/spawn/route/delete?id=`. Route save clamps each point on its facet,
+snaps z with `TileValidator.ResolveSurfaceHeight`, caps the route at 1000 points,
+updates all node `RouteId` values on a rename (updates live creature attachments
+through `InvasionRoute.SetRouteIdForNode`, then queues a database save), and calls
+`InvasionRoute.ApplyNode` for live nodes when geometry or facets change. The point
+endpoint applies one `append`, `move`, `insert` or `delete` change with
+`SpawnRouteStore.TryEditRoutePoint`, clamps and snaps the one point on its map,
+saves the route and redirects live nodes when geometry changed; pin 1 stays on
+the start facet. Delete refuses while any node names the route. `SaveNode` and
+`MoveNode` reject a route whose start facet differs from the node's; `CopyNode`
+carries `RouteId` only when the route exists with a matching start facet on the
+copy's map. The in-game control matrix shows a `Route ID` box and carries the
+field across its rebuild. The node passes its route id to each owned creature
+through `JsonSpawnerAttachment.RouteId`; version 6 stores that id, `RouteLeg`,
+`RouteIndex`, `RouteProgressSeq`, `ArrivalEventFired` and `FailureEventFired`,
+not in `all_spawns.json`; see `invasion-spawners.md`.
+
+`SpawnDefinition.ArrivalEvent` is the optional event hook for a non-patrol routed
+column. It is omitted from `all_spawns.json` when null, so `SchemaVersion` stays 1.
+`SaveNode` validates the id with `EventDefinitions.Load`; `SpawnContentSource`
+emits a required `event:<id>` reference; `CopyNode` and `JsonSpawnerControlGump`
+carry the field; and the web node editor sends `arrivalEvent`. `InvasionRoute.Watch`
+starts the document once with `EventEngine.TryStartFromHook`; the attachment
+marker keeps a shard restart from starting it again for a persisted column.
+
+The web spawn manager draws all routes on the current map as coloured numbered
+pins and connecting polylines. **Route Pins** creates a new route per off-to-on
+toggle unless a route pin was double-clicked, which selects that route for
+continuation; **New Route** in the Route panel starts another route at any time.
+Pins drag to move, click to select, and **Delete Pin** removes the selected
+point while keeping at least one point. Each pin drop, move, delete or undo posts
+one point change through a serialized browser queue; **Save Route** still posts
+the whole route for a rename. The node editor has a `Route ID` field with
+a datalist of routes on that map.
 
 ## Database
 
@@ -70,7 +148,8 @@ snapshot, not the file today):
 Measured 2026-12-12; the file now holds **6,540 nodes** and **25,140
 entries**, an entry ceiling of **127,617**, and **6,532 node totals summing
 64,370**; 1,880 of those totals sit below the sum of their entries' maxima, so
-they are pools. Respawn delays run from `00:00:00` to `40.00:00:00`. The 2026-12-05
+they are pools. On 2026-12-19 the eight nodes without a total were given the sum
+of their entries' `MaxCount`, so all 6,540 nodes now carry a `TotalCap`. Respawn delays run from `00:00:00` to `40.00:00:00`. The 2026-12-05
 delay rewrite no longer describes the file.
 
 The four proximity nodes added on 2026-12-08 are included; five nodes were
@@ -234,11 +313,17 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
   count. The 45.7k-unit boot fill has not been timed, and nothing has confirmed
   the new populations in a running world.
 
+- **Node data touch-up, 2026-12-19 (data only, not loaded on a shard).** The
+  eight nodes whose `TotalCap` was 0 were given the sum of their entries'
+  `MaxCount` (`f559e140...` 130, `0b897dae...` 1, `edd60e96...` 1,
+  `71575348...` 8, `d31360c0...` 3, `d3c248cb...` 130, `9efada61...` 1,
+  `2321b587...` 1), which keeps the same ceiling the independent fill had.
+
 ### Known gaps and next step
 
-- **Node totals are authored, not migrated.** 6,532 of the 6,540 nodes carry a
-  `TotalCap`, and 1,880 of those are pools. A node with a total of 0 keeps the old
-  independent fill, so the entry ceiling still describes those nodes.
+- **Node totals are migrated.** The converter sets `TotalCap` from XML
+  `<MaxCount>`; all 6,540 nodes in `Spawns/all_spawns.json` now carry a
+  `TotalCap`, and 1,880 of those are pools.
 - **The matrix layout is checked by arithmetic, not by eye.** A scratch script
   parsed every `Add*` call out of `JsonSpawnerControlGump.cs`, treated each
   label's width as 6 pixels per character, and compared the 35 boxes against
@@ -246,14 +331,19 @@ those facets is thin (8 Malas files; no shared TerMur at all, only
   background. A label whose text is built from string interpolation is measured
   by its literal, so the estimate errs wide, but the real rendering has still
   not been seen.
-- **The converter is tested in isolation, not on the real tree.**
-  `Server.Tests/XmlConverterTests.cs` runs `RunPrioritizedLayeredMigration` on a
-  scratch folder and reads the JSON back. `[MigrateSpawns` itself is still
-  unrun, because it would rewrite `all_spawns.json` and flatten the 3,045 nodes
-  the 2026-12-08 pass reconciled; a full test needs a scratch copy of `Spawns/`
-  and a scratch destination, which the command cannot be pointed at yet.
-- **`[AddJsonSpawn`** still creates a node with no total, which is the right
-  default.
+- **The converter is tested on a scratch tree, not on the real `Spawns/`
+  database.** `Server.Tests/XmlConverterTests.cs` runs
+  `RunPrioritizedLayeredMigration` on a scratch folder and reads the JSON back,
+  and `The_migration_command_writes_to_a_scratch_file` covers
+  `JsonSpawnerAdmin.ExecuteMigrationSequence` with a scratch source and
+  destination. A temporary world ran `[Self MigrateSpawns` with route data
+  preserved. `[MigrateSpawns` with no arguments is still unrun, because it
+  rewrites `all_spawns.json` and flattens the 3,045 nodes the 2026-12-08 pass
+  reconciled.
+- **`[AddJsonSpawn`** starts with no entries and `TotalCap` 0; a new node has
+  nothing to count, and the first entry sets a population. The GM sets **Node
+  Total** when a pool is wanted; `[Invasion` nodes add entries after creation
+  and use the same path.
 - **Areas still under ModernUO:** Shame 0.59, Wrong 0.59, Destard 0.65, Deceit
   0.67, Hythloth 0.67, Despise 0.71, TownsPeople 0.80, Covetous 0.81, Fire 0.83,
   Ice 0.84, TrinsicPassage 0.91. ModernUO holds more spawners in those places
@@ -404,8 +494,8 @@ Two numbers matter before anyone runs it for real:
 | Command | Effect |
 | --- | --- |
 | `[JsonReload` | **Reload only.** `LoadDatabaseStreaming()` + `ReconcileWorld()`, then mirrors the new definition set into the content registry. Never touches XML, never rewrites the JSON. Staff only, in game: the server console does not run `[` commands (see [Node totals and weighted pools](#node-totals-and-weighted-pools)). |
-| `[MigrateSpawns [<sourceFolder> <destinationFile>]` | XML -> JSON migration only. With no arguments it **rewrites `all_spawns.json`** from `Spawns/*.xml`, refusing first when any loaded node has a route or invasion kind (`HasLiveRouteNodes`); with two paths it writes there instead, so a full run can be tested against a scratch copy. A relative path is taken from the shard's own folder (`JsonSpawnerAdmin.ResolvePath`). |
-| `[BuildWorld` | Migration, then reload, then `[CreateWorld nogump`. **Rewrites `all_spawns.json`.** Refuses to start when any loaded node has a route or invasion kind. |
+| `[MigrateSpawns [<sourceFolder> <destinationFile>]` | XML -> JSON migration only. With no arguments it **rewrites `all_spawns.json`** from `Spawns/*.xml` and preserves loaded route fields on matching node ids plus route-only nodes that XML does not name; with two paths it writes XML-only output there instead, so a full run can be tested against a scratch copy. A relative path is taken from the shard's own folder (`JsonSpawnerAdmin.ResolvePath`). |
+| `[BuildWorld` | Migration, then reload, then `[CreateWorld nogump`. **Rewrites `all_spawns.json`** and preserves route data the same way as live `[MigrateSpawns`. |
 | `[JsonSave` | Writes the shard's in-memory set over `all_spawns.json`, discarding any edit made to the file. The override for the external-change guard. |
 | `[JsonResetNode <id>` | Clears a node's abandonment flag and failed-fill count so it retries without a restart. Runtime only. |
 | `[SpawnAudit [nodeId]` | **Read-only.** Per node: authored ceiling beside the counted population; then every mobile whose attachment names a node the database no longer defines. See [Population audit](#population-audit). |
@@ -1013,8 +1103,9 @@ calls `JsonSpawnerEngine.CopyNode(sourceId, id, location, map)`.
 
 `CopyNode` builds a new `SpawnDefinition` with a fresh `Id` and the
 source's `Radius`, `HomeRange`, `HomeRangeIsRelative`, `MinDelay`,
-`MaxDelay`, `IsProgressive`, `Kind`, `Route` (copied, with
-`RoutePatrol`), `TriggerRange`, `SchemaVersion` and
+`MaxDelay`, `IsProgressive`, `Kind`, `RouteId` (copied only when the route exists
+on the destination map), `Route` (copied, with `RoutePatrol`), `ArrivalEvent`,
+`TriggerRange`, `SchemaVersion` and
 `TierAdvancementKills` (copied, not shared). Then it rebuilds every
 `SpawnEntry` field by field. Each new entry takes the `EntryId` its own
 initializer generates, and that is the load-bearing part:
@@ -1400,11 +1491,6 @@ so a scheduled pin is gold when open and dim gold while it waits.
   back inside the current one, not at the start of the next.
 - Setting a window on a node that is an invasion node is allowed and has no
   special meaning: the route is unchanged and the window only gates the fill.
-- A respawn queued just before the window closes fires once the gate is shut and
-  logs `[JsonSpawner] Respawn failed for <template> on node <id>`. The fill is
-  correctly refused and the failure counter is untouched — the gate returns before
-  it — so the line is noise, not a fault. It should be suppressed when the node's
-  window is closed.
 - A rule names a weekday, not a weekend. `weekend` in the weekday box counts
   Saturdays, so "the 2nd weekend of November" is the second Saturday of November
   and the window's own length decides whether it lasts a day or two. Rejected:
@@ -1670,7 +1756,11 @@ mutation left the new creature unowned while the node replaced the old one;
 `JsonSpawnerEngine.CleanupLeakedVoidCreatures` runs once at startup (marker
 `Saves/Misc/void-leak-cleanup.txt`, written by `HandleVoidCleanupAfterWorldSave`
 only after a successful save) to delete the unowned `BaseVoidCreature` and
-`Ortanord` mobiles already saved.
+`Ortanord` mobiles already saved. A bonus `Ortanord` from a mutation now takes
+a slot on the same node and entry through
+`JsonSpawnerEngine.AttachBonusOwnership(bonus, source)`, which attaches the same
+`SpawnerId` and `SpawnEntryId`, adds an `Ownership` record and increments
+`entry.CurrentCount`. A source with no node attachment gets no bonus.
 See `Documentation/Engineering/void-creatures.md` for the full design and
 verification.
 
@@ -1698,10 +1788,12 @@ spawn data. Its own page is
   `JsonSpawnerAttachment`, so nothing owns them and nothing deletes them. That
   is expected and is not a leak.
 
-One gap belongs to that page and to this one: five zoo nodes (and six Malas
-vendor nodes) store `Radius` 0 where the XML `<Range>` is 10 or 15, so their
-creatures start on the node's centre tile and only spread out by walking. See
-"Gap: five zoo nodes have `Radius` 0" in `community-collections.md`.
+One gap belonged to that page and to this one: five zoo nodes and six Malas
+vendor nodes stored `Radius` 0 where the XML `<Range>` was 10 or 15, so their
+creatures started on the node's centre tile and only spread out by walking. The
+five zoo nodes were set first, and the six Malas vendor nodes were set to their
+source ranges on 2026-12-19. See "Radius 0 nodes: zoo and Malas set" in
+`community-collections.md`.
 
 ## Known limitations
 
@@ -1778,3 +1870,9 @@ Spawner-side next steps:
   (invasion first), so `Kind` means one thing,
 - measure the position cache: count failed fill attempts before and after, and
   record it here — the benefit is inferred from the retry loop, not measured.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

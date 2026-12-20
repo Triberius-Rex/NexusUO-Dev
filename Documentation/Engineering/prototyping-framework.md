@@ -22,7 +22,7 @@ working.
 | `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs` | The node ledger: every node's id, title, pins, properties, labels and defaults |
 | `Server/Crucible/Frameworks/Definitions/NodeModel.cs` | `NodeDescriptor`, `NodePinDescriptor`, `NodePropertyDescriptor` and their types |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraphAttachment.cs` | Binds every event node - death, think, double-click, proximity and the three combat events; owns the think timer |
-| `Scripts/Crucible/Frameworks/Prototyping/UniqueSpawns.cs` | Keeps one instance of a `unique` definition alive: spawned at world load, replaced after death |
+| `Scripts/Crucible/Frameworks/Prototyping/UniqueSpawns.cs` | Keeps one instance of a `unique` definition alive: spawned at world load, replaced after death or delete, extra copies removed |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendor.cs` | Data-driven vendor: buy/sell catalogue lives on the instance and is serialized |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendorCommands.cs` | `[VendorStock` editor for that catalogue |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Routes `/prototyping-lab`, Seer-only access |
@@ -51,7 +51,12 @@ working.
 - `baseType` is required for `creature` and `item` definitions.
 - `overrides` is a string→string map applied reflectively; values are parses of
   the target property's type (enum names, `true`/`false`, time spans such as
-  `00:03:00`).
+  `00:03:00`). Only names on `PrototypeApi`'s curated safe-override list are
+  accepted: identity, health and stat seeds, damage, resist seeds, `QuestIds`,
+  basic item fields, and the item attribute groups `Attributes`,
+  `WeaponAttributes`, `ArmorAttributes`, `SkillBonuses` and
+  `AosElementDamages`. Anything else is refused at save and skipped with a
+  warning at spawn.
 - **A name is either assigned or drawn, never both.** `DefinitionSpawner`
   reads the assignment first, in `AssignedName(root)`: an `"Name"` entry in
   `overrides`, or the `name` field of a `creature.identity` / `item.identity`
@@ -95,11 +100,14 @@ working.
   **World presence** group for creatures: unique, facets, respawn delay (see
   **Unique definitions**).
 - **Behaviour graph**: the palette is read from `/api/proto/nodes` when the page
-  opens, so it lists exactly the nodes the shard can execute - 49 ids across
+  opens, so it lists exactly the nodes the shard can execute - 50 ids across
   Events / Creatures / Items / Abilities / Stats / Equipment / Loot / Vendors /
   World / Flow / Values - with pan, wheel zoom, draggable nodes, exec/data pins,
-  drag-to-wire and node delete. The page holds no node table of its own; see
-  **Node registry**.
+  drag-to-wire and node delete. New nodes go to a free grid slot near the viewport
+  centre, dragging refuses a position that overlaps another node, and a loaded
+  definition with missing or overlapping `x`/`y` values is spread onto free grid
+  slots before it is shown. Saving writes the resulting `x`/`y` back. The page
+  holds no node table of its own; see **Node registry**.
 - **Typed data pins**: refs carry a kind (`corpse`, `mobile`, `creature`) and
   `connect()` refuses a mismatch, e.g. corpse into a creature input. Pins
   without a kind stay wildcards. `event.onDeath` exposes Exec, Corpse, Killer
@@ -135,12 +143,19 @@ One C# ledger describes every node; nothing else does.
   inspector rows. `value.constant` and every future node need no page change.
 - `PrototypeApi.Validate` checks a saved node against its descriptor: an unknown
   property, a missing required value and a value of the wrong shape are save
-  errors. A node whose descriptor declares no properties is not checked, so a
-  half-written family does not block authors.
-- Six choices read a vocabulary the page owns - `SKILLS`, `SLAYERS`,
-  `AI_TYPES`, `FIGHT_MODES`, `LOOT_PACKS` and `RESISTANCES` - through `source`.
-  Several nodes share each list, so it is not node metadata. The server checks
-  only that such a value is text.
+  errors. Every descriptor is a closed schema, including the event nodes that
+  take no properties: a prop on `event.onDeath` or `flow.foreach` is an error.
+  `ability.summonUndead` declares the same eight fields as `ability.summonAdds`.
+- Six choices read a shared vocabulary - `SKILLS`, `SLAYERS`, `AI_TYPES`,
+  `FIGHT_MODES`, `LOOT_PACKS` and `RESISTANCES` - through `source`. The lists
+  live in `NodeContentSource` beside the descriptors; `FillVocabulary` copies
+  them into the registered property's `options` before the API serves the
+  ledger, so save validation checks `Choice` values and table cells (a skill
+  row, a resistance row) against the same lists the page draws. A type field
+  (`NodePropertyType.Item` / `Creature`) is also checked at save: the value must
+  be a compiled class of that kind or a definition id of that kind.
+- `NodeRegistry.ValidateNode` reports an undeclared property as an `Error`; the
+  earlier warning escaped the check when a descriptor declared no properties.
 - `PrototypeGraph.NodeIds` is the executor's list. `VerifyRegistry()` compares
   it with the ledger in both directions - "Implementation exists without a
   descriptor" and "Descriptor exists without an implementation" - and runs
@@ -184,14 +199,14 @@ in a chain:
 | Items | `item.create`, `item.resource` | Type, amount, hue, name; `item.create` also chooses where it lands, within three tiles or in the corpse |
 | | `item.container`, `item.fill` | Container creation and chance/min-max content |
 | | `item.give`, `item.equip` | Backpack/bank, or `EquipItem` |
-| | `item.artifact` | Sets `ArtifactRarity` (or `Rarity`) when the item has one, warns otherwise |
+| | `item.artifact` | Sets `ArtifactRarity` (or `Rarity`) when the item has one; warns when the type exposes neither |
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Same setters as the build pass; `ai` sets `AI`, `FightMode`, `RangePerception` |
-| Equipment | `weapon.config`, `armor.config` | Damage/skill/slayer on a `BaseWeapon`; rating and durability on a `BaseArmor` |
+| Equipment | `weapon.config`, `armor.config` | `MinimumDamage`/`MaximumDamage`, `Skill` and `Slayer` on a `BaseWeapon`; `BaseArmorRating` and durability on a `BaseArmor` |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | Against the wired creature, or the current one |
 | Abilities | `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Boss abilities lifted from the bosses: a radius kill with FX, a summon of any creature pool, the Stygian Dragon's lava line and meteor shower, and Medusa's petrifying gaze, plus the timed conditions (paralyze, freeze, poison) the spells and fields apply. See **Abilities** below. |
-| World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | `BaseDoor` (locked, key value), `BaseTrap` (damage, passive, reset), sign text, a line of unsaved fire tiles (`CrucibleFireField`) that burn once a second then delete themselves, `MoveToWorld` to a fixed point, and a timed damage rectangle (`CrucibleDamageRegion`) |
+| World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | `BaseDoor` (locked, key value), `BaseTrap` (damage, passive, reset; warns when the trap type has no writable property), sign type and text (falls back to `Name`), a line of unsaved fire tiles (`CrucibleFireField`) that burn once a second then delete themselves, `MoveToWorld` to a fixed point, and a timed damage rectangle (`CrucibleDamageRegion`) |
 | Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/False pins, `Timer.DelayCall` continuation (never under one second), percent gate, Body/Done over an enumerable |
-| Values | `value.random`, `value.constant` | Pure; evaluated when a wired input reads them |
+| Values | `value.random`, `value.constant`, `value.list` | Pure; `value.list` turns lines of text into a list for `flow.foreach` or another list input |
 
 Data pins are pull-based: a ref/number/bool input with an edge reads the source
 node's output (and `value.*` is evaluated on demand), an unwired input falls
@@ -230,8 +245,8 @@ of living inside one boss class; the third is the survey's first ranked
 candidate. They run in the event pass only - a definition reaches them from
 `event.onThink`, `event.onDeath` or `event.onDoubleClick` - and all three are
 gated by a per-creature, per-node cooldown kept on `PrototypeGraphAttachment` (a
-`Dictionary<string, DateTime>`, pruned at 64 entries, runtime only, so a restart
-makes an ability ready again).
+`Dictionary<string, DateTime>` saved as UTC deadlines in serialization version
+1, pruned at 64 entries; expired entries are not saved and are dropped on load).
 
 | Node | Props | Effect |
 | --- | --- | --- |
@@ -459,6 +474,22 @@ addresses them with a dotted path:
 - `PrototypeApi.TryFindProperty(type, path, ...)` is the same walk without an
   instance and is what document validation uses, so a document can be checked
   before anything is built.
+- `PrototypeApi.IsSafeOverride` checks a curated list in `PrototypeApi`
+  (`SafeOverrides` for top-level names, `SafeOverrideGroups` for one dotted
+  level). `Validate` refuses an unlisted override with
+  `Property '<name>' is not in the safe override list.`, and
+  `DefinitionSpawner.ApplyOverrides` skips the same key with a warning. The list
+  covers identity and display fields (`Name`, `Title`, `CorpseNameOverride`,
+  `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`,
+  `HitsMaxSeed`, `StamMaxSeed`, `ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`,
+  `Fame`, `VirtualArmor`), damage and resists (`DamageMin`, `DamageMax`,
+  `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
+  `PoisonResistSeed`, `EnergyResistSeed`, `ChaosDamage`, `PoisonDamage`),
+  `QuestIds`, basic item fields (`Amount`, `Weight`, `LootType`, `ItemID`,
+  `Stackable`, `QuestItem`) and the groups `Attributes`, `WeaponAttributes`,
+  `ArmorAttributes`, `SkillBonuses`, `AosElementDamages`. Graph property nodes
+  and JSON spawn entries are not filtered by this list; they set fixed names
+  from their own props.
 - One setter backs all three authoring paths: definition `overrides`
   (`DefinitionSpawner`), behaviour-graph property nodes
   (`PrototypeGraph.SetProperty`) and a JSON spawn node's entry `Properties`
@@ -488,14 +519,27 @@ mongbat specific, so it is a definition flag instead of a class.
 - At world load every definition with `unique: true` is read. An instance that
   already exists - found through `PrototypeAttachment.DefinitionId`, so a
   hand-placed copy counts too - is adopted; otherwise one is built and placed at
-  a random valid point on a random listed facet.
-- On `EventSink.MobileDeath` the instance this system owns is cleared and, after
-  `uniqueDelay` seconds, another is spawned. The definition is re-read then, so
-  an edited facet list or delay applies to the next appearance rather than the
-  one that just died.
+  a random valid point on a random listed facet. If the save holds more than one
+  copy of the same definition, the extra copies are deleted with a console line,
+  so an older save with duplicates ends with one instance.
+- On `EventSink.MobileDeath` or `EventSink.MobileDeleted` the instance this
+  system owns is cleared and, after `uniqueDelay` seconds, another is spawned.
+  A death deletes a non-player mobile before `MobileDeath` is raised, so
+  whichever event arrives first clears the live entry and the other one does
+  nothing. The replacement always waits for the next timer tick, even with a
+  zero delay. The definition is re-read then, so an edited facet list or delay
+  applies to the next appearance rather than the one that just died.
 - Placement uses `Map.GetRandomSpawnPoint` inside the facet's bounds, rejecting
   water (`Spawner.IsValidWater`) and tiles `CanSpawnMobile` refuses, for up to
   200 attempts. Finding no valid point is a console line, not a silent nothing.
+- A spawn while an instance already exists is refused. `DefinitionSpawner`
+  checks `UniqueSpawns.IsUnique` and `UniqueSpawns.TryGetExisting` in both
+  `Spawn` (the Lab route, `[PrototypeSpawn` and quest ambush) and
+  `TryCreateDefinitionEntity` (JSON spawn nodes and event placements); the
+  error names the existing serial. `UniqueSpawns` passes `allowUnique: true`
+  only for its own world-load and replacement spawn. The check searches the
+  live table and the world's mobiles by `PrototypeAttachment.DefinitionId`, so
+  a hand-made copy from before the guard also blocks a new one.
 - `Configure` is the hook point, not `Initialize`: `World.Load` raises
   `EventSink.WorldLoad` before `ScriptCompiler.Invoke("Initialize")` runs, so an
   `Initialize` subscription would miss the load it exists for.
@@ -751,6 +795,28 @@ that a definition could not approximate.
 
 ## Verification
 
+- **Graph node spacing and overlap guard, 2026-12-19.** Twelve saved creature
+  definitions under `Encyclopedia/creatures/` had nodes with no `x`/`y`, so the
+  Lab loaded every node on `0,0` and only the top one was clickable. Those 12
+  files now carry grid positions (`x` 60 / 348, `y` 50 / 210 / 370, two
+  columns), and `prototyping-lab.html` now normalises loaded positions, places
+  palette additions in a free grid slot at the visible top-left and refuses
+  overlapping drag moves.
+  The page's two inline scripts passed a Bun `new Function` parse. In headless
+  Edge, signed in as a Seer against the running shard at
+  `https://127.0.0.1:5001/prototyping-lab`:
+  - opened `terathan-brood-mother`: all **5** nodes appeared at distinct,
+    non-overlapping boxes that fit inside the canvas;
+  - intercepted `GET /api/proto/entry?id=juka-warlord` and returned its three
+    nodes without `x`/`y`: the page placed them at `(60,50)`, `(348,50)` and
+    `(60,210)`;
+  - clicked three palette entries on a new definition: **3** nodes at distinct,
+    non-overlapping positions that fit inside the canvas;
+  - dragged one node toward another: it stopped **20 px** short of the other
+    node and did not overlap it; dragging to empty space still moved it;
+  - clicked Save with `POST /api/proto/entry` intercepted: every node in the
+    payload had numeric `x`/`y` values and distinct positions; no file was
+    written by the test, and the page logged no runtime error.
 - **Node registry unification, 2026-12-11.** `NodeModel.cs` gained the node
   title and the property label, help, options, vocabulary source and table
   columns; `NodeContentSource.cs` declared all 38 ids at that time (49 today) with pins and
@@ -1003,19 +1069,112 @@ that a definition could not approximate.
   `GapFixTests.BuildPassNodeReachedFromEventIsWarned` passes: a wired
   `event.onDeath -> creature.stats` warns, while an unwired `loot.gold` does not.
   No live definition was saved through the Lab after the change; the warning
-  display in a browser was not seen.
+  display in a browser was not seen. (Superseded 2026-12-18: the warning became
+  the save-refusing `DoubleRunErrors` check below.)
+- **Graph save refusal and unique spawn guard, 2026-12-18.** Built with the
+  shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; full
+  `Server.Tests` run -> 150 passed, 0 failed, 0 skipped. `GapFixTests` now checks
+  `DoubleRunErrors` refuses a wired `event.onDeath -> creature.stats`, and
+  `UniqueFlagIsReadFromTheDefinitionFile` reads `unique: true` and `false` from
+  temporary definition files. On a temporary world copy at
+  `%LOCALAPPDATA%\Temp\nexusuo-p1-6-check` (ports 2594/5000, HTTPS off, agent
+  and auto-save off, `Saves` copied without `Accounts`), a temporary definition
+  `unique-probe` with `unique: true` was spawned once at world load:
+  `[Definition] Unique 'unique-probe' spawned at (1705, 2723, 10) on Felucca.`
+  Signed in as a disposable Owner, `POST /api/proto/spawn?id=unique-probe` with
+  coordinates answered **400** with
+  `Definition 'unique-probe' is unique and already exists in the world (serial 0xFC).`
+  and the log still held one unique spawn. An ordinary definition
+  (`circle-keeper`) spawned through the same route answered **200**. A
+  `POST /api/proto/entry` for `gap-double-run` (`event.onDeath -> creature.stats`)
+  answered **400** with
+  `Node 'n2' (creature.stats) is a build-pass node reached from an event chain; ...`
+  and `Encyclopedia/creatures/gap-double-run.json` was not written. The copy
+  was stopped with `shutdown.request` and deleted, and the live shard was
+  restarted on the workspace world. **Not verified:** `[PrototypeSpawn` in a
+  client and the Lab page in a browser; both go through the same
+  `DefinitionSpawner.Spawn` guard and save route tested above.
 - **Not verified:** double-click, think and proximity chains after the registry
   change (they read the same table, but no run has exercised them), and the
   no-corpse fallback warning, which needs a chain that asks for a corpse outside
   a death event.
+- **P1 item 6 remaining gaps, 2026-12-18.** Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; full `Server.Tests`
+  run -> 152 passed, 0 failed, 0 skipped. New tests:
+  `GapFixTests.SafeOverrideListRefusesUnlistedWritableProperties` validates a
+  creature definition with `Name`, `Hits` and a refused `Blessed` override, and
+  checks `IsSafeOverride` for top-level, dotted and unknown names;
+  `GapFixTests.GraphAttachmentCooldownsSurviveSerialize` writes a
+  `PrototypeGraphAttachment` with an active `n1` cooldown through
+  `BinaryFileWriter`, reads it back through `BinaryFileReader`, and confirms
+  `n1` stays on cooldown while `n2` starts. The live shard was restarted on the
+  workspace world after the build.
+- **Unique duplicate cleanup and deletion respawn, live check on a temporary
+  copy, 2026-12-18.** A temporary world copy at
+  `%LOCALAPPDATA%\Temp\nexusuo-p1-6c-check` (ports 2594/5000, HTTPS off, agent
+  and auto-save off, `Saves` copied without `Accounts`, disposable Owner
+  `TempOwner`) started with `unique-dup-probe` and `unique-del-probe` both set
+  to `unique: false` and `uniqueDelay: 2`. Two `unique-dup-probe` copies were
+  spawned through `POST /api/proto/spawn` at Felucca (1706, 2723) and
+  (1706, 2721) (serials 1716 and 1718). A manual event `delete-probe` with one
+  `gate` step placed `unique-del-probe` at (1706, 2723, 0) on Felucca; the
+  console logged `[Events] delete-probe: opened gate 'unique-del-probe': Orc
+  at (1706, 2723, 0) (Felucca)` and `Saves/Events/state.json` recorded
+  `"Placed": [1721]`. The world was saved from the server console (`Save
+  finished in 0.32 seconds`), the copy was stopped, both definition files were
+  changed to `unique: true`, and the copy was started again.
+  - **Duplicate cleanup:** world load logged exactly one removal,
+    `[Definition] Unique 'unique-dup-probe': removed duplicate instance at
+    (1706, 2721, 10) on Felucca.` The first copy stayed at (1706, 2723, 10).
+  - **Deletion respawn:** the event resumed from saved state
+    (`[Events] Resuming 'delete-probe' from 2026-12-18 09:59:51Z (1 step(s)
+    already fired).`). After `POST /api/events/stop?id=delete-probe`, the log
+    showed `[Events] delete-probe: stop removed 1 gate placement(s)` followed
+    by `[Definition] Unique 'unique-del-probe' spawned at (5528, 2582, 1) on
+    Felucca.` The delete came from `RemovePlaced` calling `Mobile.Delete`, not
+    from a kill, so the `EventSink.MobileDeleted` path was exercised. A later
+    `POST /api/proto/spawn?id=unique-del-probe` answered **400** with
+    `Definition 'unique-del-probe' is unique and already exists in the world
+    (serial 0xFC).`
+  - The copy was stopped with `shutdown.request` and deleted, along with the
+    temporary files; the live shard was restarted on the workspace world.
+- **Not verified at runtime:** no live creature was saved and reloaded while
+  an ability cooldown was running, and no API save was sent through the Lab.
+  The death-triggered respawn path was not run again in the live copy check;
+  the delete path above exercised the shared `Replace` helper and the
+  `MobileDeleted` raise in `Mobile.Delete`.
+
+- **Gap closure, 2026-12-19 - not yet built or tested at the time of writing.**
+  `NodeContentSource` gained the six shared vocabularies filled into the
+  descriptors, the `ability.summonUndead` schema, the `world.sign` `type` field
+  and the `value.list` node; `PrototypeGraph` added `value.list`, strict
+  property setting and the writable property names (`BaseArmorRating`,
+  `MinimumDamage`/`MaximumDamage`); `PrototypeApi.Validate` now rejects unknown
+  props on every node, validates vocabulary choices and table cells, and
+  resolves item/creature type names; `NodeRegistry.ValidateNode` reports
+  undeclared props as errors; `UniqueSpawns` persists pending respawns; and
+  `orcishnecromancer`/`ubersquirrel` no longer wire build-pass nodes from an
+  event chain (`ubersquirrel`'s spawn now names its own definition;
+  `ragingbull`/`ubersquirrel` skill rows say `Parrying`).
+  New `Server.Tests/PrototypeGapTests.cs` covers closed schemas and filled
+  vocabularies, prop-less event nodes, the summon alias schema, table/type
+  validation, the `value.list` doc, pending respawn round-trip, and both fixed
+  creature files. **Build, tests and a live shard run are still to be done.**
+- **Item double-click hook, 2026-12-19 - not yet built or tested.**
+  `EventSink.ItemDoubleClick` is raised from `Mobile.Use` just before the
+  item's `OnDoubleClick`, and `PrototypeGraphEvents.EnsureHooked` subscribes
+  `NotifyItemDoubleClick`. `Server.Tests/RewardLockTests.cs` checks that the
+  event reaches a subscriber. Item death events remain unsupported. **Build,
+  tests and a live run are still to be done.**
 
 ## Known gaps
 
 - Only `item.create` offers `place`. `item.resource` and `item.container` always
   land on the ground, and no node can target an arbitrary container yet.
-- `POST /api/proto/spawn` has no place fields of its own: the Lab's spawn button
-  only works while a character of the signed-in account is online, because the
-  route refuses a spawn with no character and no coordinates.
+- `POST /api/proto/spawn` accepts `map`, `x`, `y`, `z` and `aggro` query
+  values, but the Lab's spawn button sends only `id`. With no online character
+  and no coordinates the route refuses, so the Lab button still needs a
+  character of the signed-in account online.
 - Runtime consumption is the proof-of-concept spawn path (`DefinitionSpawner`
   behind the Lab button, `[PrototypeSpawn` and `[JAddMob`) plus `JsonSpawnerEngine`,
   where a spawn node template may now be a definition id for creatures and items.
@@ -1023,19 +1182,29 @@ that a definition could not approximate.
   stores can drift.
 - Build-pass nodes win over a same-field `overrides` entry, since the graph is
   applied second.
-- Item definitions have no event binding yet: death and double-click are
-  observed on `Mobile`, so an `event.onDoubleClick` on an item never fires.
-  `ApplyItem` exists but item graphs rarely need it.
-- `flow.foreach` needs an enumerable, and only `creature.group` produces one;
-  there is no generic list node yet.
-- Declarative nodes reached from an event chain still run *again*, so wiring
-  `onDeath -> loot.pack` adds a second batch after the corpse was made. The save
-  response now includes a `warnings` entry for every such node
-  (`PrototypeGraph.DoubleRunWarnings`, reachable from an `event.*` node along
-  `connections`) but does not refuse the save.
-- `item.artifact`, `armor.config`, `world.trap` and `world.sign` set whichever
-  property the type exposes and warn when it does not; they are best-effort
-  rather than schema-checked, and the editor does not validate them.
+- **Item double-click binding is wired to the shard.** **Closed 2026-12-19:**
+  `EventSink.ItemDoubleClick` is raised from `Mobile.Use` just before the
+  item's `OnDoubleClick` (whatever the item class), and `PrototypeGraphEvents`
+  subscribes it to `NotifyItemDoubleClick`. `PrototypeGraphAttachment` keeps
+  item graphs in their own table and runs `event.onDoubleClick` with the item as
+  `Current`. Item graphs still do not receive a death event.
+- `value.list` turns lines or a string array into `List<string>` for
+  `flow.foreach`. It carries text only; there is no typed list of mobiles or
+  items yet.
+- The old `orcishnecromancer` and `ubersquirrel` double-run wiring is gone:
+  `orcishnecromancer` keeps its loot pack as a build-pass node and
+  `ubersquirrel`'s death spawn now names the `ubersquirrel` definition, which
+  rebuilds the stats, skills, AI and loot pack automatically. Save validation
+  (`PrototypeGraph.DoubleRunErrors`) still refuses any new build-pass node
+  reached from an event chain.
+- Property setting is strict now: `SetProperty` warns on a missing or
+  read-only property, the fallback pairs (`ArtifactRarity`/`Rarity`,
+  `DamageLevel`/`Damage`, `Passive`/`PassivelyTriggered`,
+  `ResetDelay`/`Reset`) report once when neither works, and the writable names
+  are used (`BaseArmorRating`, `MinimumDamage`/`MaximumDamage`).
+  `BaseTrap` exposes its trigger settings as read-only virtual overrides, so a
+  `world.trap` that asks for damage, passive or reset warns unless the trap
+  class adds a writable property.
 - `ability.gaze` copies Medusa's gorgon-lens deflection: a worn helm, shield,
   neck or ear item with `GorgonLenseCharges` blocks the gaze at its grade's rate
   (enhanced 100 %, regular 50 %, limited 15 %), spends one charge and sends
@@ -1082,9 +1251,15 @@ The tiles are never saved; a copy restored from an old save deletes itself in
 - Reference checks run on save and on registry load, but a class deleted after a
   definition was saved is only reported by `[ContentRegistry validate`; spawning
   still fails at resolution time.
-- Every node declares its properties, so an unknown property is now a save
-  error. The six vocabulary choices (`SKILLS` and the rest) are still checked
-  only as text, because their lists live in the page.
+- Every node descriptor is a closed schema, so an unknown property is a save
+  error everywhere. Seven nodes take no properties by design
+  (`event.onDeath`, `event.onDoubleClick`, `event.onDamaged`,
+  `event.onSpellDamaged`, `event.onGaveMelee`, `item.equip`, `flow.foreach`);
+  `ability.summonUndead` now declares the same eight fields as `ability.summonAdds`.
+  The six shared vocabularies are copied into the descriptors by
+  `NodeContentSource.FillVocabulary`, so choice values and table cells are
+  checked at save; the page's `NODE_VOCAB` still owns its pickers and must be
+  kept in step with that copy.
 - Property reads instantiate types; classes with side-effecting constructors may
   create transient objects. `[PrototypeInfo` builds one temporary creature to
   report a tribe and deletes it in a `finally`, so a heavy constructor is
@@ -1112,21 +1287,22 @@ The tiles are never saved; a copy restored from an old save deletes itself in
   `QuestHelper.RandomQuest` constructs through `Activator.CreateInstance(type)`
   with no arguments, and `BaseQuest.Serialize` stores no objective list, so a
   quest's constructor must rebuild the objectives it will deserialize.
-- `ability.*` cooldowns live on the attachment in memory only, so a shard
-  restart makes an ability ready again. `ability.summonAdds` matches its `cap`
+- `ability.*` cooldowns are saved on the attachment as absolute UTC deadlines
+  (version 1), so a restart keeps an ability on cooldown; a shard restart while
+  the clock is set back extends the deadline. Proximity cooldowns stay runtime
+  only. `ability.summonAdds` matches its `cap`
   by class name or by `PrototypeAttachment.DefinitionId`, so a
   definition-backed add counts once its own definition id is in `types`; two
   definitions sharing a class still count separately unless both ids are listed.
 - Crafting a definition whose `baseType` already acts on think (`LordSoth`, for
   one) and adding the same ability as a graph node runs it twice. The graph is
   the second trigger, not a replacement for the compiled class.
-- A `unique` definition can still be duplicated by hand: the Lab's spawn button
-  and `[PrototypeSpawn` do not consult the flag, and the next world load adopts
-  the first instance it finds and leaves the others alone.
-- The unique respawn is driven by death only. A unique creature that is deleted,
-  or lost to a crash before a save, is not replaced until the next world load,
-  and a pending `uniqueDelay` timer is runtime-only, so a restart during the
-  delay spawns the replacement immediately.
+- A pending `uniqueDelay` timer is saved in `Saves/Crucible/unique-respawn.json`
+  on each successful world save (definition id and UTC due time) and read at
+  world load, so a restart during the delay waits the remaining time. A unique
+  lost before a save has no pending entry and is replaced at the next load, as
+  before. The file is written atomically and is never read when the file is
+  missing or unreadable.
 - `uniqueDelay` is whole seconds: no time-of-day window, no per-facet point, and
   no announcement when the unique appears.
 
@@ -1339,3 +1515,9 @@ The tiles are never saved; a copy restored from an old save deletes itself in
 6. Exercise the remaining event chains in a live shard: double-click, think and
   proximity. The palette, the inspector, the save path and the property
   refusals were seen on 2026-12-11, and the first death chain ran the same day.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

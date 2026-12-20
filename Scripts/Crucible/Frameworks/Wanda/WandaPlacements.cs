@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -789,6 +792,73 @@ namespace Server.Crucible.Frameworks.Wanda
                             map.Width + " x " + map.Height + ").";
                     return false;
                 }
+
+                if (!CheckGround(entry, map, at, out error))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        //
+        // How far below the land and above the highest surface an item may
+        // sit. An item on a house floor has no static tile under it, so the
+        // ceiling is generous enough for several floors; a value outside the
+        // range is buried or floating where no item could have been staged.
+        //
+        public const int MaxBelowGround = 20;
+        public const int MaxAboveSurface = 60;
+
+        private static bool CheckGround(
+            WandaItem entry,
+            Map map,
+            string at,
+            out string error)
+        {
+            error = null;
+
+            if (map.Tiles == null)
+            {
+                return true;
+            }
+
+            int ground = map.GetAverageZ(entry.X, entry.Y);
+            int top = ground;
+
+            try
+            {
+                LandTile land = map.Tiles.GetLandTile(entry.X, entry.Y);
+
+                if (land.Z > top)
+                {
+                    top = land.Z;
+                }
+
+                foreach (StaticTile tile in map.Tiles.GetStaticTiles(entry.X, entry.Y, true))
+                {
+                    int surface = tile.Z + tile.Height;
+
+                    if (surface > top)
+                    {
+                        top = surface;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Tile data that is missing for this facet cannot judge the
+                // height; the bounds check above already passed.
+                return true;
+            }
+
+            if (entry.Z < ground - MaxBelowGround || entry.Z > top + MaxAboveSurface)
+            {
+                error = at + "height z " + entry.Z + " does not fit the ground at " +
+                        entry.X + "," + entry.Y + " on " + map.Name + " (the ground is " +
+                        ground + " to " + top + ").";
+                return false;
             }
 
             return true;

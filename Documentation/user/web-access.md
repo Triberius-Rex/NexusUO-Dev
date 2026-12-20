@@ -27,7 +27,8 @@ is the operator's side, not a sign-in problem.
 New to the shard? Select **Create an account** on the sign-in page, or open `/register`.
 Choose an account name and a password of at least 8 characters. The account works in the
 game client and on the panel. The game client does not create accounts on its own while
-this is on.
+this is on. One address may make three account creation attempts in one hour; after that
+the panel says how long to wait.
 
 The `Community` group in the sidebar also has a **Website** entry and a **Community**
 entry. Your operator sets where they point, and either can be absent.

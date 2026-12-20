@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -130,6 +133,104 @@ namespace Server.Crucible.Frameworks.Events
         }
 
         //
+        // How many drop items one character may still receive from a kill in
+        // this event, at this moment. Zero means a cooldown or the daily cap
+        // refuses the drop. A daily cap of 0 means no cap. The cooldown runs
+        // from the last kill that actually dropped something.
+        //
+        public static int DropAllowance(
+            Mobile player,
+            string eventId,
+            int dailyCap,
+            int cooldownSeconds,
+            DateTime nowUtc)
+        {
+            if (player == null || string.IsNullOrWhiteSpace(eventId))
+            {
+                return 0;
+            }
+
+            int cap = Math.Max(0, dailyCap);
+            int cooldown = Math.Max(0, cooldownSeconds);
+            int today = DayNumber(nowUtc);
+
+            if (_counts.TryGetValue(eventId.Trim(), out Dictionary<int, Count> players) &&
+                players.TryGetValue(player.Serial.Value, out Count count))
+            {
+                int used = count.DropDay == today ? count.DropsToday : 0;
+
+                if (cap > 0 && used >= cap)
+                {
+                    return 0;
+                }
+
+                if (cooldown > 0 &&
+                    count.LastDropUtc != default(DateTime) &&
+                    nowUtc - count.LastDropUtc < TimeSpan.FromSeconds(cooldown))
+                {
+                    return 0;
+                }
+
+                return cap > 0 ? cap - used : int.MaxValue;
+            }
+
+            return cap > 0 ? cap : int.MaxValue;
+        }
+
+        //
+        // Records the items a kill dropped for one character: raises the
+        // day's count and starts the cooldown from this kill. The day turns
+        // over at UTC midnight; the old count is discarded on the first drop
+        // of the new day.
+        //
+        public static void RecordDrop(
+            Mobile player,
+            string eventId,
+            int count,
+            DateTime nowUtc)
+        {
+            if (player == null || string.IsNullOrWhiteSpace(eventId) || count <= 0)
+            {
+                return;
+            }
+
+            string id = eventId.Trim();
+
+            if (!_counts.TryGetValue(id, out Dictionary<int, Count> players))
+            {
+                players = new Dictionary<int, Count>();
+                _counts[id] = players;
+            }
+
+            if (!players.TryGetValue(player.Serial.Value, out Count entry))
+            {
+                entry = new Count();
+                players[player.Serial.Value] = entry;
+            }
+
+            int today = DayNumber(nowUtc);
+
+            if (entry.DropDay != today)
+            {
+                entry.DropDay = today;
+                entry.DropsToday = 0;
+            }
+
+            entry.DropsToday = (int)Math.Min(
+                int.MaxValue,
+                (long)entry.DropsToday + Math.Max(1, count));
+            entry.LastDropUtc = nowUtc;
+            entry.Name = player.Name ?? string.Empty;
+
+            Save();
+        }
+
+        private static int DayNumber(DateTime utc)
+        {
+            return (int)(utc.Date.Ticks / TimeSpan.TicksPerDay);
+        }
+
+        //
         // The donors of one event, biggest giver first, cut to `limit` rows.
         // A tie is broken by serial so two callers always read the same order.
         // The name comes from the last turn-in, because the ranking is read
@@ -233,7 +334,10 @@ namespace Server.Crucible.Frameworks.Events
                         foreach (CollectionPlayer player in entry.Players)
                         {
                             if (player == null ||
-                                (player.TurnedIn <= 0 && player.Donated <= 0))
+                                (player.TurnedIn <= 0 &&
+                                 player.Donated <= 0 &&
+                                 player.DropsToday <= 0 &&
+                                 player.LastDropUtc == default(DateTime)))
                             {
                                 continue;
                             }
@@ -251,7 +355,10 @@ namespace Server.Crucible.Frameworks.Events
                                         0,
                                         player.Donated > 0
                                             ? player.Donated
-                                            : player.TurnedIn)
+                                            : player.TurnedIn),
+                                    DropsToday = Math.Max(0, player.DropsToday),
+                                    DropDay = player.DropDay,
+                                    LastDropUtc = player.LastDropUtc
                                 };
                         }
                     }
@@ -284,7 +391,10 @@ namespace Server.Crucible.Frameworks.Events
                                 Serial = player.Key,
                                 Name = player.Value.Name ?? string.Empty,
                                 TurnedIn = player.Value.Balance,
-                                Donated = player.Value.Donated
+                                Donated = player.Value.Donated,
+                                DropsToday = player.Value.DropsToday,
+                                DropDay = player.Value.DropDay,
+                                LastDropUtc = player.Value.LastDropUtc
                             });
                     }
 
@@ -318,6 +428,12 @@ namespace Server.Crucible.Frameworks.Events
             public int Balance { get; set; }
 
             public int Donated { get; set; }
+
+            public int DropsToday { get; set; }
+
+            public int DropDay { get; set; }
+
+            public DateTime LastDropUtc { get; set; }
         }
 
         private sealed class CollectionFile
@@ -343,6 +459,12 @@ namespace Server.Crucible.Frameworks.Events
             public int TurnedIn { get; set; }
 
             public int Donated { get; set; }
+
+            public int DropsToday { get; set; }
+
+            public int DropDay { get; set; }
+
+            public DateTime LastDropUtc { get; set; }
         }
     }
 }

@@ -177,8 +177,9 @@ Runtime checklist for the next start:
   graph node that names the old group keeps naming it; after a save that becomes
   an empty group again. There is no "rename everywhere" pass.
 - **Warnings re-run on every `state`.** `DefinitionUsage` reads every file in
-  every kind folder under `Encyclopedia/` per request (14 today). Fine at that size, not a pattern to
-  copy at a thousand.
+  the `creatures/`, `items/` and `quests/` folders under `Encyclopedia/` per
+  request (41 documents on 2026-12-19; `events/` and `decorations/` are not
+  read). Fine at that size, not a pattern to copy at a thousand.
 - **Nothing improves `TribeType`.** The compiled enum still has eight named tribes (plus `None`), so
   a brand-new group is reachable only through an override or `[TribeSet`; the
   page explains this, it cannot lift it.

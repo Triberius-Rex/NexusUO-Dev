@@ -81,8 +81,8 @@ Point `Constructor` at one of: `ConstructHairDye`, `ConstructHaochisPigment`,
 3. Open `[Store` and check the entry appears under the right tab with the right
    price.
 
-The file is git-ignored content data. A fresh checkout has to bring its own
-copy; the built-in seed writes exactly one Soulstone entry.
+`Data/UltimaStore.json` is tracked in Git, so a fresh checkout has the catalog.
+If the file is removed, the built-in seed writes exactly one Soulstone entry.
 
 ## Buying
 
@@ -162,10 +162,9 @@ milestone and an ordinary code never block each other. All locks persist on the
 account.
 
 **Failed attempts.** Five unknown codes within ten minutes block redemption for
-ten minutes, and the player is told how long is left. The block is in memory
-only: restarting the shard clears it. A valid code clears the record, including
-one that is already claimed or outside its window, so typos from earlier do not
-pile up.
+ten minutes, and the player is told how long is left. The block survives a shard
+restart. A valid code clears the record, including one that is already claimed
+or outside its window, so typos from earlier do not pile up.
 
 ## Common mistakes
 
@@ -178,7 +177,8 @@ pile up.
   redeems and the player gets an error instead of a reward.
 - **Editing the loaded file and expecting it live.** Nothing changes until
   `[StoreReload` or `[PromoReload`.
-- **Expecting the cooldown to survive a restart.** It does not, by design.
+- **A block that seems to last too long.** The ten-minute block and its window
+  survive a restart; a valid code clears the block.
 
 Selling items for **gold from a vendor** is a different system: `[VendorStock`
 authoring belongs with prototype vendors, not this catalogue. See

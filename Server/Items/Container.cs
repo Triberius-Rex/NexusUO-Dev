@@ -1247,6 +1247,11 @@ namespace Server.Items
 
 		public virtual bool TryDropItem(Mobile from, Item dropped, bool sendFullMessage)
 		{
+            if (RewardHoldLock.IsLocked(dropped))
+            {
+                return false;
+            }
+
             if (CheckStack(from, dropped))
             {
                 if (!CheckHold(from, dropped, sendFullMessage, false))
@@ -1260,7 +1265,7 @@ namespace Server.Items
                 {
                     Item item = list[i];
 
-                    if (!(item is Container) && item.StackWith(from, dropped, false))
+                    if (!(item is Container) && !RewardHoldLock.IsLocked(item) && item.StackWith(from, dropped, false))
                     {
                         return true;
                     }

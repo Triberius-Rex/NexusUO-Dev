@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 
@@ -123,9 +126,9 @@ namespace Server.Crucible.Definitions
         }
 
         //
-        // Checks one node instance. Unknown properties are only reported
-        // when the descriptor declares a property list, so a node whose
-        // schema is not yet documented is not silently rejected.
+        // Checks one node instance. Every descriptor is a closed schema,
+        // including the event nodes that take no properties at all, so a
+        // property the descriptor does not declare is an error.
         //
         public List<ContentIssue> ValidateNode(
             string id,
@@ -145,8 +148,7 @@ namespace Server.Crucible.Definitions
                 return issues;
             }
 
-            if (descriptor.Properties.Count == 0 ||
-                propertyNames == null)
+            if (propertyNames == null)
             {
                 return issues;
             }
@@ -167,7 +169,7 @@ namespace Server.Crucible.Definitions
 
                 issues.Add(
                     new ContentIssue(
-                        ContentIssueSeverity.Warning,
+                        ContentIssueSeverity.Error,
                         "node.property",
                         id ?? string.Empty,
                         "Node '" + id + "' does not declare a property " +

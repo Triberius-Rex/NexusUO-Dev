@@ -1,7 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 
 using Microsoft.AspNetCore.Http;
 
@@ -106,6 +111,14 @@ namespace Server.Crucible.Kestrel
         //
         public static AccessLevel OwnerMinimumAccess = AccessLevel.Owner;
 
+        //
+        // A ceiling on the rows in web-sessions.json. Each signed-in browser
+        // is one row, so a normal panel has a handful; the cap stops a stuck
+        // client or script from growing the file without bound. When the cap
+        // is reached, the rows that expire soonest are dropped first.
+        //
+        public const int MaxStoredSessions = 128;
+
         public static readonly TimeSpan Lifetime = TimeSpan.FromHours(12);
 
         //
@@ -201,6 +214,19 @@ namespace Server.Crucible.Kestrel
             int kept = 0;
             int dropped = 0;
 
+            if (rows.Count > MaxStoredSessions)
+            {
+                int overCap = rows.Count - MaxStoredSessions;
+
+                rows = rows
+                    .OrderByDescending(row => row.ExpiresUtc)
+                    .ThenByDescending(row => row.CreatedUtc)
+                    .Take(MaxStoredSessions)
+                    .ToList();
+
+                dropped += overCap;
+            }
+
             foreach (StoredSession row in rows)
             {
                 if (row.ExpiresUtc <= now || now >= row.CreatedUtc + AbsoluteLifetime)
@@ -287,6 +313,37 @@ namespace Server.Crucible.Kestrel
             return Find(context.Request.Cookies[CookieName]);
         }
 
+        //
+        // The CSRF token for one session. It is derived from the session hash,
+        // so it needs no new field in web-sessions.json and a session restored
+        // from the file gets the same token its page was given. A request that
+        // carries this value for a different session is refused.
+        //
+        public static string CsrfToken(WebSession session)
+        {
+            if (session == null || String.IsNullOrEmpty(session.Hash))
+            {
+                return null;
+            }
+
+            return SessionStore.Hash("crucible-csrf:" + session.Hash);
+        }
+
+        public static bool ValidateCsrf(WebSession session, string token)
+        {
+            string expected = CsrfToken(session);
+
+            if (expected == null || String.IsNullOrEmpty(token))
+            {
+                return false;
+            }
+
+            byte[] wanted = Encoding.UTF8.GetBytes(expected);
+            byte[] given = Encoding.UTF8.GetBytes(token.Trim().ToLowerInvariant());
+
+            return CryptographicOperations.FixedTimeEquals(wanted, given);
+        }
+
         public static void Remove(WebSession session)
         {
             if (session == null || String.IsNullOrEmpty(session.Hash))
@@ -340,6 +397,65 @@ namespace Server.Crucible.Kestrel
             {
                 Persist();
             }
+        }
+
+        //
+        // True when a public form post did not come from another site. A
+        // browser sends Origin on a POST and Referer on older browsers and some
+        // links, so either is compared with the Host this request carried. A
+        // request with neither header is not from a browser form, or came from
+        // a client that is not trying to ride a visitor's cookies, and is
+        // allowed. Origin "null" (a sandboxed frame or a data: URL) is refused.
+        //
+        public static bool IsTrustedOrigin(HttpContext context)
+        {
+            if (context == null)
+            {
+                return false;
+            }
+
+            string origin = context.Request.Headers["Origin"].ToString().Trim();
+
+            if (origin.Length > 0)
+            {
+                return OriginMatchesHost(context, origin);
+            }
+
+            string referer = context.Request.Headers["Referer"].ToString().Trim();
+
+            if (referer.Length > 0)
+            {
+                return OriginMatchesHost(context, referer);
+            }
+
+            return true;
+        }
+
+        private static bool OriginMatchesHost(HttpContext context, string value)
+        {
+            if (String.Equals(value, "null", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!Uri.TryCreate(value, UriKind.Absolute, out Uri uri))
+            {
+                return false;
+            }
+
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+
+            string host = context.Request.Host.Value;
+
+            if (String.IsNullOrEmpty(host))
+            {
+                return false;
+            }
+
+            return String.Equals(uri.Authority, host, StringComparison.OrdinalIgnoreCase);
         }
 
         public static void Attach(HttpContext context, WebSession session)

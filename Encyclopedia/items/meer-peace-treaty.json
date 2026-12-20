@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "meer-peace-treaty",
+  "name": "Meer Peace Treaty",
+  "kind": "item",
+  "baseType": "BlankScroll",
+  "overrides": {
+    "Name": "Meer Peace Treaty",
+    "Hue": "1153",
+    "Weight": "1",
+    "QuestItem": "true"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

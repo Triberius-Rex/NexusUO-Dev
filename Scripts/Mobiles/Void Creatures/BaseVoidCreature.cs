@@ -117,8 +117,6 @@ namespace Server.Mobiles
             new[] { typeof(Anzuanord),     typeof(Relanord),   typeof(Vasanord) }
         };
 
-        private BaseCreature _MutateTo;
-
         public void Mutate(VoidEvolution evolution)
         {
             if (!Alive || Deleted || Stage == 3)
@@ -138,8 +136,6 @@ namespace Server.Mobiles
 
             BaseCreature bc = (BaseCreature)Activator.CreateInstance(type);
 
-            _MutateTo = bc;
-
             if (bc != null)
             {
                 //TODO: Effents/message?
@@ -148,9 +144,6 @@ namespace Server.Mobiles
 
                 bc.Home = Home;
                 bc.RangeHome = RangeHome;
-
-                if (0.05 > Utility.RandomDouble())
-                    SpawnOrtanords();
 
                 if (bc is BaseVoidCreature creature)
                     creature.BuddyMutate = m_BuddyMutate;
@@ -188,6 +181,18 @@ namespace Server.Mobiles
             }
 
             ortanords.MoveToWorld(spawnLoc, Map);
+
+            //
+            // The bonus creature takes a slot on the same spawn node and
+            // entry as this creature. A creature with no node (wild or
+            // released) has no slot to give, so it gets no bonus.
+            //
+            if (!JsonSpawnerEngine.AttachBonusOwnership(ortanords, this))
+            {
+                ortanords.Delete();
+                return;
+            }
+
             ortanords.BoltEffect(0);
         }
 
@@ -206,39 +211,6 @@ namespace Server.Mobiles
 
             if (Stage == 3 && Utility.RandomDouble() < 0.12)
                 c.DropItem(new VoidCore());
-        }
-
-        public override void Delete()
-        {
-            if (_MutateTo != null)
-            {
-                ISpawner s = Spawner;
-
-                if (s is XmlSpawner xml)
-                {
-                    if (xml.SpawnObjects == null)
-                        return;
-
-                    for (var index = 0; index < xml.SpawnObjects.Length; index++)
-                    {
-                        XmlSpawner.SpawnObject so = xml.SpawnObjects[index];
-
-                        for (int i = 0; i < so.SpawnedObjects.Count; ++i)
-                        {
-                            if (so.SpawnedObjects[i] == this)
-                            {
-                                so.SpawnedObjects[i] = _MutateTo;
-
-                                Spawner = null;
-                                base.Delete();
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-
-            base.Delete();
         }
 
         public BaseVoidCreature(Serial serial) : base(serial)

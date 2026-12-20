@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "exodus-power-core",
+  "name": "Exodus Power Core",
+  "kind": "item",
+  "baseType": "PigIron",
+  "overrides": {
+    "Name": "Exodus Power Core",
+    "Hue": "1152",
+    "Weight": "2",
+    "Stackable": "true"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

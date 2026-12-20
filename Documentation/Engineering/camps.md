@@ -95,8 +95,8 @@ the boot check wants.
 | mage | `MageCamp` | three `EvilMage` |
 | healer | `HealerCamp` | three `Healer` |
 
-The guards do not respawn and the camp does not spawn anything on a timer: a
-camp is one placement, not a spawner.
+A killed guard respawns in the same spot after 60 seconds while the camp stands
+(`BaseCamp.CheckGuards`); the camp itself is one placement, not a spawner.
 
 ### Placement
 
@@ -203,6 +203,12 @@ camp and the camp should stay until the node takes it away.
   nodes. The build and boot are checked; `[add OrcCamp` itself has not been run
   in game yet.
 
+- **Guard respawn, 2026-12-19 (not yet built or tested):** `BaseCamp` records
+  each guard's type and offset in `m_GuardSpawns`, and `CheckGuards` puts a new
+  guard in the same spot 60 seconds after one dies. A camp saved before this
+  change rebuilds its slots from each guard's saved `Home` on load. Not seen in
+  game.
+
 ## Known gaps and next step
 
 - The camp has no art of its own, so it cannot be clicked. A GM reaches it with
@@ -211,8 +217,9 @@ camp and the camp should stay until the node takes it away.
   back to `CampItemID` so that such a camp does not keep the multi id.
 - `[add OrcCamp` uses the same constructor and the same `OnMapChange` build as a
   spawned camp, but only the spawned path has been seen in game.
-- The guards do not respawn. A raided camp keeps its tents and empty chests
-  until the clock removes it.
+- Guards now respawn: `BaseCamp.CheckGuards` replaces a dead guard after 60
+  seconds while the camp stands (`GuardRespawnSeconds`); the slot data is in
+  `BaseCamp` serialization version 1. Not yet seen in game.
 - The unlocked wooden chest refills itself 10 to 60 minutes after it is first
   opened (`BaseTreasureChest.StartResetTimer`), which can hold off the decay
   clock. ServUO has the same behaviour.
@@ -223,3 +230,9 @@ camp and the camp should stay until the node takes it away.
 - Next step: empty both chests of one camp and watch the 30 minutes with
   `[XmlFind OrcCamp` and the Props button, restart the shard inside them, and
   run `[add OrcCamp` once to confirm the hand placement path.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

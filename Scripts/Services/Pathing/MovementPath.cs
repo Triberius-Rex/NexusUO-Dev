@@ -1,4 +1,6 @@
 using Server.Commands;
+using Server.Items;
+using Server.Mobiles;
 using Server.PathAlgorithms;
 using Server.PathAlgorithms.FastAStar;
 using Server.PathAlgorithms.SlowAStar;
@@ -14,6 +16,7 @@ namespace Server
         private readonly Point3D m_Start;
         private readonly Point3D m_Goal;
         private readonly Direction[] m_Directions;
+        private readonly bool m_AwaitsTeleport;
 
         public MovementPath(Mobile m, Point3D goal)
             : this(m, goal, m.Map)
@@ -31,7 +34,7 @@ namespace Server
             if (map == null || map == Map.Internal)
                 return;
 
-            if (Utility.InRange(start, goal, 1))
+            if (IsSameSpot(start, goal))
                 return;
 
             try
@@ -47,12 +50,140 @@ namespace Server
 
                 if (alg != null && alg.CheckCondition(p, map, start, goal))
                     m_Directions = alg.Find(p, map, start, goal);
+
+                //
+                // A routed creature can use a creature teleporter as a path
+                // hop. A* is local, so the hop is a separate leg: the path
+                // ends on the teleporter tile, PathFollower waits there for
+                // the teleport, and OnTeleported repaths from the landing.
+                //
+                if (p is BaseCreature creature && creature.NavPathfinding)
+                {
+                    Direction[] viaTeleporter =
+                        FindTeleporterPath(creature, map, start, goal, m_Directions);
+
+                    if (viaTeleporter != null)
+                    {
+                        m_Directions = viaTeleporter;
+                        m_AwaitsTeleport = true;
+                    }
+                }
             }
             catch (Exception e)
             {
                 Console.WriteLine("Warning: {0}: Pathing error from {1} to {2}", e.GetType().Name, start, goal);
                 Diagnostics.ExceptionLogging.LogException(e);
             }
+        }
+
+        internal static bool IsSameSpot(Point3D start, Point3D goal)
+        {
+            return Utility.InRange(start, goal, 1) &&
+                   Math.Abs(start.Z - goal.Z) < PathFollower.FloorZRange;
+        }
+
+        //
+        // A teleporter edge only pays when the landing is nearer to the goal
+        // than the tile the creature stands on. The strict check also stops
+        // two linked teleporters from choosing each other forever.
+        //
+        internal static bool TeleportMovesCloser(Point3D start, Point3D destination, Point3D goal)
+        {
+            long startX = start.X - goal.X;
+            long startY = start.Y - goal.Y;
+            long destX = destination.X - goal.X;
+            long destY = destination.Y - goal.Y;
+
+            return destX * destX + destY * destY < startX * startX + startY * startY;
+        }
+
+        internal static int TeleportEstimateSteps(Point3D from, Point3D to)
+        {
+            return Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y));
+        }
+
+        private static Direction[] FindTeleporterPath(
+            Mobile mobile,
+            Map map,
+            Point3D start,
+            Point3D goal,
+            Direction[] direct)
+        {
+            const int searchRange = 38;
+
+            if (direct != null && direct.Length <= 2)
+                return null;
+
+            Direction[] bestPath = null;
+            int bestCost = direct != null ? direct.Length : int.MaxValue;
+
+            IPooledEnumerable eable = map.GetItemsInRange(start, searchRange);
+
+            try
+            {
+                foreach (Item item in eable)
+                {
+                    if (!(item is Teleporter teleporter))
+                        continue;
+
+                    Point3D source = teleporter.GetWorldLocation();
+
+                    if (IsSameSpot(start, source))
+                        continue;
+
+                    if (!teleporter.TryGetCreaturePathDestination(
+                            mobile,
+                            map,
+                            out Point3D destination))
+                    {
+                        continue;
+                    }
+
+                    if (!TeleportMovesCloser(start, destination, goal))
+                        continue;
+
+                    Direction[] toSource =
+                        FastAStarAlgorithm.Instance.Find(mobile, map, start, source);
+
+                    if (toSource == null || toSource.Length == 0)
+                        continue;
+
+                    int tail;
+
+                    if (IsSameSpot(destination, goal))
+                    {
+                        tail = 0;
+                    }
+                    else if (Utility.InRange(destination, goal, searchRange))
+                    {
+                        Direction[] fromDestination =
+                            FastAStarAlgorithm.Instance.Find(mobile, map, destination, goal);
+
+                        if (fromDestination == null || fromDestination.Length == 0)
+                            continue;
+
+                        tail = fromDestination.Length;
+                    }
+                    else
+                    {
+                        tail = TeleportEstimateSteps(destination, goal);
+                    }
+
+                    int cost = toSource.Length + 1 + tail;
+
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        bestPath = toSource;
+                    }
+                }
+            }
+            finally
+            {
+                eable.Free();
+            }
+
+            return bestPath;
         }
 
         public static PathAlgorithm OverrideAlgorithm
@@ -66,6 +197,12 @@ namespace Server
         public Point3D Goal => m_Goal;
         public Direction[] Directions => m_Directions;
         public bool Success => m_Directions != null && m_Directions.Length > 0;
+
+        //
+        // True when the path ends on a teleporter tile and the next step
+        // must wait for the teleport instead of walking off the tile.
+        //
+        public bool AwaitsTeleport => m_AwaitsTeleport;
 
         public static void Initialize()
         {

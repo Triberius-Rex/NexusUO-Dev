@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -51,12 +54,28 @@ namespace Server.Crucible.Frameworks.Events
         // "x,y" or "x,y,map"; the map defaults to Felucca.
         public string Where { get; set; } = string.Empty;
 
+        // Run steps only: the id of another event document to start.
+        public string Event { get; set; } = string.Empty;
+
         // Reward steps only: 1-based objective number whose contributors are
         // paid, and the minimum personal progress each contributor needs.
         // Zero means all participants, as before per-player progress existed.
         public int Objective { get; set; }
 
         public int MinProgress { get; set; } = 1;
+
+        // Sequence steps only: event documents started in order, each one
+        // after the previous one is no longer running.
+        public List<string> Events { get; set; } = new List<string>();
+
+        // Spawner steps only: node radius in tiles; 0 keeps the default 12.
+        public int Radius { get; set; }
+
+        // Spawner steps only: respawn delay in seconds; 0 and 0 keep the
+        // default 30-60.
+        public int MinRespawnSeconds { get; set; }
+
+        public int MaxRespawnSeconds { get; set; }
     }
 
     //
@@ -84,6 +103,11 @@ namespace Server.Crucible.Frameworks.Events
         // DurationMinutes + RepeatMinutes, which is what turns a document
         // into a daily or weekly fixture without a second concept.
         public int RepeatMinutes { get; set; }
+
+        // For a repeating document: how many occurrences may pay one
+        // participant for the same reward step. 1 pays once (default),
+        // 0 pays every repeat (farming allowed), a higher number caps it.
+        public int RewardRepeatLimit { get; set; } = 1;
 
         public bool Enabled { get; set; } = true;
 
@@ -290,6 +314,13 @@ namespace Server.Crucible.Frameworks.Events
                 issues.Add("error: repeat must be between 0 and 10080 minutes.");
             }
 
+            if (definition.RewardRepeatLimit < 0 ||
+                definition.RewardRepeatLimit > 10000)
+            {
+                issues.Add(
+                    "error: reward repeat cap must be between 0 and 10000.");
+            }
+
             if (definition.Steps.Count == 0)
             {
                 issues.Add("note: the event has no steps, so it will only log its start.");
@@ -356,7 +387,9 @@ namespace Server.Crucible.Frameworks.Events
                     issues.Add($"error: step {i + 1} ({kind.Id}) needs text.");
                 }
 
-                if (kind.NeedsText && step.Text != null && step.Text.Length > 1000)
+                if ((kind.NeedsText || kind.OptionalText) &&
+                    step.Text != null &&
+                    step.Text.Length > 1000)
                 {
                     issues.Add($"error: step {i + 1} text is longer than 1000 characters.");
                 }
@@ -419,6 +452,100 @@ namespace Server.Crucible.Frameworks.Events
                                 "is not an item or creature definition.");
                         }
                     }
+                }
+
+                if (kind.NeedsEvent)
+                {
+                    if (string.IsNullOrWhiteSpace(step.Event))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} ({kind.Id}) needs an event id.");
+                    }
+                    else if (string.Equals(
+                                 step.Event.Trim(),
+                                 definition.Id,
+                                 StringComparison.OrdinalIgnoreCase))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} ({kind.Id}) cannot name the " +
+                            "event itself.");
+                    }
+                    else if (!EventDefinitions.IsValidId(step.Event.Trim()) ||
+                             EventDefinitions.Load(step.Event) == null)
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} names event '{step.Event}', " +
+                            "which is not in Encyclopedia/events/.");
+                    }
+                }
+
+                if (kind.NeedsEvents)
+                {
+                    List<string> targets = EventActionKinds.SequenceTargets(step);
+
+                    if (targets.Count == 0)
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} (sequence) needs at least " +
+                            "one event id.");
+                    }
+
+                    foreach (string target in targets)
+                    {
+                        if (string.Equals(
+                                target,
+                                definition.Id,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            issues.Add(
+                                $"error: step {i + 1} (sequence) cannot name " +
+                                "the event itself.");
+                        }
+                        else if (!EventDefinitions.IsValidId(target) ||
+                                 EventDefinitions.Load(target) == null)
+                        {
+                            issues.Add(
+                                $"error: step {i + 1} names event '{target}', " +
+                                "which is not in Encyclopedia/events/.");
+                        }
+                    }
+                }
+
+                if (string.Equals(
+                        kind.Id,
+                        "spawner",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    if (step.Radius != 0 && (step.Radius < 1 || step.Radius > 30))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} radius must be between 1 and 30.");
+                    }
+
+                    if ((step.MinRespawnSeconds == 0) !=
+                        (step.MaxRespawnSeconds == 0))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} needs both minRespawnSeconds " +
+                            "and maxRespawnSeconds, or neither.");
+                    }
+                    else if (step.MinRespawnSeconds != 0 &&
+                             (step.MinRespawnSeconds < 5 ||
+                              step.MaxRespawnSeconds > 3600 ||
+                              step.MaxRespawnSeconds < step.MinRespawnSeconds))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} respawn seconds must satisfy " +
+                            "5 <= minRespawnSeconds <= maxRespawnSeconds <= 3600.");
+                    }
+                }
+                else if (step.Radius != 0 ||
+                         step.MinRespawnSeconds != 0 ||
+                         step.MaxRespawnSeconds != 0)
+                {
+                    issues.Add(
+                        $"error: step {i + 1} radius and respawn seconds only " +
+                        "apply to spawner steps.");
                 }
 
                 if (kind.NeedsCollection &&
@@ -501,9 +628,25 @@ namespace Server.Crucible.Frameworks.Events
 
             if (hasRewardStep && definition.RepeatMinutes > 0)
             {
-                issues.Add(
-                    "note: repeat is greater than 0, so reward steps can be " +
-                    "claimed on every repeat.");
+                if (definition.RewardRepeatLimit == 0)
+                {
+                    issues.Add(
+                        "note: repeat is greater than 0, so reward steps are " +
+                        "paid on every repeat (farming allowed).");
+                }
+                else if (definition.RewardRepeatLimit == 1)
+                {
+                    issues.Add(
+                        "note: repeat is greater than 0, so each participant is " +
+                        "paid at most once for each reward step.");
+                }
+                else
+                {
+                    issues.Add(
+                        "note: repeat is greater than 0, so each participant is " +
+                        $"paid at most {definition.RewardRepeatLimit} times for " +
+                        "each reward step.");
+                }
             }
 
             if (definition.Objectives.Count > EventObjectiveKinds.MaxObjectives)
@@ -710,6 +853,22 @@ namespace Server.Crucible.Frameworks.Events
                         $"{EventCollection.MaxRequired}.");
                 }
 
+                if (collection.DropCooldownSeconds < 0 ||
+                    collection.DropCooldownSeconds > EventCollection.MaxDropCooldownSeconds)
+                {
+                    issues.Add(
+                        "error: collection drop cooldown must be between 0 and " +
+                        $"{EventCollection.MaxDropCooldownSeconds} seconds.");
+                }
+
+                if (collection.DailyDropCap < 0 ||
+                    collection.DailyDropCap > EventCollection.MaxDailyDropCap)
+                {
+                    issues.Add(
+                        "error: collection daily drop cap must be between 0 and " +
+                        $"{EventCollection.MaxDailyDropCap}.");
+                }
+
                 if (!string.IsNullOrWhiteSpace(collection.Map) &&
                     !MapExists(collection.Map))
                 {
@@ -864,7 +1023,137 @@ namespace Server.Crucible.Frameworks.Events
                     "error: a collection needs at least one item definition id.");
             }
 
+            ValidateEventCycles(definition, issues);
+
             return issues;
+        }
+
+        //
+        // Refuses an indirect cycle through event references (run and stop
+        // steps). The per-step checks already catch a missing target and a
+        // self-reference; this catches a loop across two or more documents
+        // before it can be written to disk.
+        //
+        private static void ValidateEventCycles(
+            EventDefinition definition,
+            List<string> issues)
+        {
+            string start = (definition.Id ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (start.Length == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < definition.Steps.Count; i++)
+            {
+                EventStep step = definition.Steps[i];
+                EventActionKind kind = EventActionKinds.Find(step.Kind);
+
+                if (kind == null)
+                {
+                    continue;
+                }
+
+                foreach (string target in EventTargetsOf(step, kind))
+                {
+                    if (target.Length == 0 ||
+                        string.Equals(target, start, StringComparison.OrdinalIgnoreCase) ||
+                        !IsValidId(target) ||
+                        Load(target) == null)
+                    {
+                        continue;
+                    }
+
+                    var path = new List<string> { start };
+                    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    if (ReachesEvent(target, start, path, visited))
+                    {
+                        issues.Add(
+                            $"error: step {i + 1} ({kind.Id}) makes an event " +
+                            $"cycle: {string.Join(" -> ", path)}.");
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<string> EventTargetsOf(
+            EventStep step,
+            EventActionKind kind)
+        {
+            if (kind.NeedsEvent && !string.IsNullOrWhiteSpace(step.Event))
+            {
+                string target = step.Event.Trim().ToLowerInvariant();
+
+                if (target.Length > 0)
+                {
+                    yield return target;
+                }
+            }
+
+            if (kind.NeedsEvents)
+            {
+                foreach (string target in EventActionKinds.SequenceTargets(step))
+                {
+                    yield return target;
+                }
+            }
+        }
+
+        private static bool ReachesEvent(
+            string current,
+            string goal,
+            List<string> path,
+            HashSet<string> visited)
+        {
+            string id = (current ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (id.Length == 0)
+            {
+                return false;
+            }
+
+            if (string.Equals(id, goal, StringComparison.OrdinalIgnoreCase))
+            {
+                path.Add(id);
+                return true;
+            }
+
+            if (!visited.Add(id))
+            {
+                return false;
+            }
+
+            EventDefinition target = Load(id);
+
+            if (target == null)
+            {
+                return false;
+            }
+
+            path.Add(id);
+
+            foreach (EventStep step in target.Steps)
+            {
+                EventActionKind kind = EventActionKinds.Find(step.Kind);
+
+                if (kind == null)
+                {
+                    continue;
+                }
+
+                foreach (string next in EventTargetsOf(step, kind))
+                {
+                    if (ReachesEvent(next, goal, path, visited))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            path.RemoveAt(path.Count - 1);
+            return false;
         }
 
         public static bool HasErrors(List<string> issues)
@@ -916,6 +1205,12 @@ namespace Server.Crucible.Frameworks.Events
 
                 writer.WriteNumber("durationMinutes", definition.DurationMinutes);
                 writer.WriteNumber("repeatMinutes", definition.RepeatMinutes);
+
+                if (definition.RewardRepeatLimit != 1)
+                {
+                    writer.WriteNumber("rewardRepeatLimit", definition.RewardRepeatLimit);
+                }
+
                 writer.WriteBoolean("enabled", definition.Enabled);
 
                 if (definition.Objectives.Count > 0)
@@ -1024,6 +1319,16 @@ namespace Server.Crucible.Frameworks.Events
                     }
 
                     writer.WriteNumber("required", collection.Required);
+
+                    if (collection.DropCooldownSeconds != EventCollection.DefaultDropCooldownSeconds)
+                    {
+                        writer.WriteNumber("dropCooldownSeconds", collection.DropCooldownSeconds);
+                    }
+
+                    if (collection.DailyDropCap != EventCollection.DefaultDailyDropCap)
+                    {
+                        writer.WriteNumber("dailyDropCap", collection.DailyDropCap);
+                    }
 
                     if (!collection.AllowCrafted)
                     {
@@ -1141,6 +1446,42 @@ namespace Server.Crucible.Frameworks.Events
                     if (!string.IsNullOrWhiteSpace(step.Where))
                     {
                         writer.WriteString("where", step.Where);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(step.Event))
+                    {
+                        writer.WriteString("event", step.Event);
+                    }
+
+                    if (step.Events != null && step.Events.Count > 0)
+                    {
+                        writer.WriteStartArray("events");
+
+                        foreach (string target in step.Events)
+                        {
+                            writer.WriteStringValue(target);
+                        }
+
+                        writer.WriteEndArray();
+                    }
+
+                    if (step.Radius != 0)
+                    {
+                        writer.WriteNumber("radius", step.Radius);
+                    }
+
+                    if (step.MinRespawnSeconds != 0)
+                    {
+                        writer.WriteNumber(
+                            "minRespawnSeconds",
+                            step.MinRespawnSeconds);
+                    }
+
+                    if (step.MaxRespawnSeconds != 0)
+                    {
+                        writer.WriteNumber(
+                            "maxRespawnSeconds",
+                            step.MaxRespawnSeconds);
                     }
 
                     if (step.Objective > 0)
@@ -1288,6 +1629,7 @@ namespace Server.Crucible.Frameworks.Events
                 CompletionText = StringOf(root, "complete"),
                 DurationMinutes = IntOf(root, "durationMinutes", 60),
                 RepeatMinutes = IntOf(root, "repeatMinutes", 0),
+                RewardRepeatLimit = IntOf(root, "rewardRepeatLimit", 1),
                 Enabled = BoolOf(root, "enabled", true)
             };
 
@@ -1351,6 +1693,14 @@ namespace Server.Crucible.Frameworks.Events
                 {
                     Map = StringOf(collection, "map"),
                     Required = IntOf(collection, "required", 10),
+                    DropCooldownSeconds = IntOf(
+                        collection,
+                        "dropCooldownSeconds",
+                        EventCollection.DefaultDropCooldownSeconds),
+                    DailyDropCap = IntOf(
+                        collection,
+                        "dailyDropCap",
+                        EventCollection.DefaultDailyDropCap),
                     AllowCrafted = BoolOf(collection, "allowCrafted", true),
                     DonationOnly = BoolOf(collection, "donationOnly", false)
                 };
@@ -1580,21 +1930,47 @@ namespace Server.Crucible.Frameworks.Events
                     return null;
                 }
 
-                definition.Steps.Add(
-                    new EventStep
+                var step = new EventStep
+                {
+                    Id = Lower(StringOf(entry, "id"), string.Empty),
+                    AtMinutes = IntOf(entry, "atMinutes", 0),
+                    Kind = StringOf(entry, "kind"),
+                    Missed = Lower(StringOf(entry, "missed"), "skip"),
+                    Text = StringOf(entry, "text"),
+                    Node = StringOf(entry, "node"),
+                    Item = StringOf(entry, "item"),
+                    Amount = IntOf(entry, "amount", 1),
+                    Where = StringOf(entry, "where"),
+                    Event = Lower(StringOf(entry, "event"), string.Empty),
+                    Objective = IntOf(entry, "objective", 0),
+                    MinProgress = IntOf(entry, "minProgress", 1),
+                    Radius = IntOf(entry, "radius", 0),
+                    MinRespawnSeconds = IntOf(entry, "minRespawnSeconds", 0),
+                    MaxRespawnSeconds = IntOf(entry, "maxRespawnSeconds", 0)
+                };
+
+                if (entry.TryGetProperty("events", out JsonElement stepEvents) &&
+                    stepEvents.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement target in stepEvents.EnumerateArray())
                     {
-                        Id = Lower(StringOf(entry, "id"), string.Empty),
-                        AtMinutes = IntOf(entry, "atMinutes", 0),
-                        Kind = StringOf(entry, "kind"),
-                        Missed = Lower(StringOf(entry, "missed"), "skip"),
-                        Text = StringOf(entry, "text"),
-                        Node = StringOf(entry, "node"),
-                        Item = StringOf(entry, "item"),
-                        Amount = IntOf(entry, "amount", 1),
-                        Where = StringOf(entry, "where"),
-                        Objective = IntOf(entry, "objective", 0),
-                        MinProgress = IntOf(entry, "minProgress", 1)
-                    });
+                        if (target.ValueKind != JsonValueKind.String)
+                        {
+                            continue;
+                        }
+
+                        string targetId = (target.GetString() ?? string.Empty)
+                            .Trim()
+                            .ToLowerInvariant();
+
+                        if (targetId.Length > 0)
+                        {
+                            step.Events.Add(targetId);
+                        }
+                    }
+                }
+
+                definition.Steps.Add(step);
             }
 
             //

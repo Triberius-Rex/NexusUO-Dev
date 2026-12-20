@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -61,6 +64,14 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 case "/api/auth/password":
                     await HandleChangePasswordAsync(context);
                     return;
+
+                case "/api/auth/signout-all":
+                    await HandleSignOutAllAsync(context);
+                    return;
+
+                case "/api/auth/accounts":
+                    await HandleAccountsAsync(context);
+                    return;
             }
 
             await WriteJsonAsync(
@@ -105,6 +116,11 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                     405,
                     "{\"ok\":false,\"error\":\"Use POST to sign in.\"}");
 
+                return;
+            }
+
+            if (!await IsAllowedOriginAsync(context, "/api/auth/login"))
+            {
                 return;
             }
 
@@ -342,23 +358,12 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
-            if (!AccountHandler.IsPasswordLongEnough(newPassword, out string policyMessage))
+            if (!IsAcceptableNewPassword(session.Username, newPassword, out string policyMessage))
             {
                 await WriteJsonAsync(
                     context,
                     400,
                     "{\"ok\":false,\"error\":" + Quote(policyMessage) + "}");
-
-                return;
-            }
-
-            if (!AccountHandler.IsPasswordPrintable(newPassword))
-            {
-                await WriteJsonAsync(
-                    context,
-                    400,
-                    "{\"ok\":false,\"error\":" +
-                    Quote("Password must use only printable characters.") + "}");
 
                 return;
             }
@@ -482,6 +487,11 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
+            if (!await IsAllowedOriginAsync(context, "/api/auth/register"))
+            {
+                return;
+            }
+
             RegisterRequest request = null;
 
             try
@@ -521,7 +531,7 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 return;
             }
 
-            if (!AccountHandler.IsPasswordLongEnough(password, out string policyMessage))
+            if (!IsAcceptableNewPassword(username, password, out string policyMessage))
             {
                 await WriteJsonAsync(
                     context,
@@ -557,6 +567,39 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
 
                 return;
             }
+
+            //
+            // Per-address registration limit, checked before the game thread
+            // and before any password hashing. A successful registration
+            // still counts, so a script cannot create accounts back to back.
+            //
+            if (RegistrationThrottle.IsLocked(address, out TimeSpan registrationCooldown))
+            {
+                PanelAudit.Record(
+                    username ?? "-",
+                    address,
+                    "POST",
+                    "/api/auth/register",
+                    "refused",
+                    "registration throttled: the address is cooling down");
+
+                int registrationMinutes = Math.Max(
+                    1,
+                    (int)Math.Ceiling(registrationCooldown.TotalMinutes));
+
+                await WriteJsonAsync(
+                    context,
+                    429,
+                    "{\"ok\":false,\"error\":" +
+                    Quote(
+                        "Too many account registrations from this address. " +
+                        "Try again in " + registrationMinutes + " minute(s).") +
+                    "}");
+
+                return;
+            }
+
+            RegistrationThrottle.RecordAttempt(address);
 
             LoginResult result;
             string failure;
@@ -621,6 +664,238 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
                 ",\"canUseTools\":" + Boolean(session.CanUseTools) +
                 ",\"minimumAccess\":" + Quote(WebSessions.MinimumAccess) +
                 "}");
+        }
+
+        private static async Task HandleSignOutAllAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsPost(context.Request.Method))
+            {
+                await WriteJsonAsync(
+                    context,
+                    405,
+                    "{\"ok\":false,\"error\":\"Use POST to sign an account out.\"}");
+
+                return;
+            }
+
+            WebSession session = WebSessions.FromRequest(context);
+
+            if (session == null)
+            {
+                await WriteJsonAsync(
+                    context,
+                    401,
+                    "{\"ok\":false,\"error\":\"Not signed in.\",\"login\":\"/login\"}");
+
+                return;
+            }
+
+            string address = RemoteAddress(context);
+
+            if (session.AccessLevel < WebSessions.OwnerMinimumAccess)
+            {
+                PanelAudit.Record(
+                    session.Username,
+                    address,
+                    "POST",
+                    "/api/auth/signout-all",
+                    "refused",
+                    "sign out every session requires Owner access");
+
+                await WriteJsonAsync(
+                    context,
+                    403,
+                    "{\"ok\":false,\"error\":\"Owner access is required.\"}");
+
+                return;
+            }
+
+            SignOutRequest request = null;
+
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<SignOutRequest>(
+                    context.Request.Body,
+                    SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                request = null;
+            }
+
+            string username = request?.Username?.Trim();
+
+            if (String.IsNullOrEmpty(username))
+            {
+                await WriteJsonAsync(
+                    context,
+                    400,
+                    "{\"ok\":false,\"error\":\"An account name is required.\"}");
+
+                return;
+            }
+
+            int removed = WebSessions.RemoveAllForUser(username);
+
+            Console.WriteLine(
+                $"[Web Auth] {session.Username} signed out {removed} web session(s) for {username}.");
+
+            PanelAudit.Record(
+                session.Username,
+                address,
+                "POST",
+                "/api/auth/signout-all",
+                "ok",
+                $"signed out {removed} web session(s) for {username}");
+
+            await WriteJsonAsync(
+                context,
+                200,
+                "{\"ok\":true,\"removed\":" + removed + "}");
+        }
+
+        //
+        // The same new-password rules for both web forms: long enough,
+        // printable, and not the account name itself. Existing accounts keep
+        // signing in with a password made before these rules; they apply only
+        // when a password is chosen or changed.
+        //
+        internal static bool IsAcceptableNewPassword(
+            string username,
+            string password,
+            out string message)
+        {
+            if (!AccountHandler.IsPasswordLongEnough(password, out message))
+            {
+                return false;
+            }
+
+            if (!AccountHandler.IsPasswordPrintable(password))
+            {
+                message = "Password must use only printable characters.";
+                return false;
+            }
+
+            return AccountHandler.IsPasswordDifferentFromName(
+                username,
+                password,
+                out message);
+        }
+
+        //
+        // A signed-in Owner's account list for the Accounts page. It shows only
+        // the name, rank and whether a game client is in the world; it never
+        // returns a password field, an address or a character list.
+        //
+        private static async Task HandleAccountsAsync(HttpContext context)
+        {
+            if (!HttpMethods.IsGet(context.Request.Method))
+            {
+                await WriteJsonAsync(
+                    context,
+                    405,
+                    "{\"ok\":false,\"error\":\"Use GET to list accounts.\"}");
+
+                return;
+            }
+
+            WebSession session = WebSessions.FromRequest(context);
+
+            if (session == null)
+            {
+                await WriteJsonAsync(
+                    context,
+                    401,
+                    "{\"ok\":false,\"error\":\"Not signed in.\",\"login\":\"/login\"}");
+
+                return;
+            }
+
+            string address = RemoteAddress(context);
+
+            if (session.AccessLevel < WebSessions.OwnerMinimumAccess)
+            {
+                PanelAudit.Record(
+                    session.Username,
+                    address,
+                    "GET",
+                    "/api/auth/accounts",
+                    "refused",
+                    "the account list requires Owner access");
+
+                await WriteJsonAsync(
+                    context,
+                    403,
+                    "{\"ok\":false,\"error\":\"Owner access is required.\"}");
+
+                return;
+            }
+
+            var rows = new List <IAccount>();
+
+            foreach (IAccount account in Accounts.GetAccounts())
+            {
+                if (account != null)
+                {
+                    rows.Add(account);
+                }
+            }
+
+            rows.Sort(
+                (left, right) => StringComparer.OrdinalIgnoreCase.Compare(
+                    left.Username,
+                    right.Username));
+
+            var json = new System.Text.StringBuilder();
+
+            json.Append("{\"ok\":true,\"accounts\":[");
+
+            for (int index = 0; index < rows.Count; index++)
+            {
+                if (index > 0)
+                {
+                    json.Append(',');
+                }
+
+                IAccount account = rows[index];
+
+                json.Append("{\"username\":")
+                    .Append(Quote(account.Username))
+                    .Append(",\"accessLevel\":")
+                    .Append(Quote(account.AccessLevel))
+                    .Append(",\"inGame\":")
+                    .Append(Boolean(IsAccountInGame(account.Username)))
+                    .Append('}');
+            }
+
+            json.Append("]}");
+
+            await WriteJsonAsync(context, 200, json.ToString());
+        }
+
+        //
+        // True while a game client for this account has a character in the
+        // world. Sitting at the character list is not counted.
+        //
+        private static bool IsAccountInGame(string username)
+        {
+            for (int index = 0; index < NetState.Instances.Count; index++)
+            {
+                NetState state = NetState.Instances[index];
+
+                if (state != null &&
+                    state.Mobile != null &&
+                    state.Account != null &&
+                    String.Equals(
+                        state.Account.Username,
+                        username,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static PasswordChangeResult ChangePassword(
@@ -715,6 +990,49 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             return LoginResult.Success(account.Username, account.AccessLevel);
         }
 
+        //
+        // The sign-in and registration forms run before a session exists, so
+        // they have no CSRF token to carry. A browser still sends Origin (or
+        // Referer) on a POST; when that names another host the request is
+        // refused before the body is read or a password is checked.
+        //
+        private static async Task<bool> IsAllowedOriginAsync(
+            HttpContext context,
+            string route)
+        {
+            if (WebSessions.IsTrustedOrigin(context))
+            {
+                return true;
+            }
+
+            PanelAudit.Record(
+                "-",
+                RemoteAddress(context),
+                context.Request.Method,
+                route,
+                "refused",
+                "cross-origin request refused");
+
+            await WriteJsonAsync(
+                context,
+                403,
+                "{\"ok\":false,\"error\":\"Cross-site requests are not allowed here.\"}");
+
+            return false;
+        }
+
+        private static string RemoteAddress(HttpContext context)
+        {
+            IPAddress remote = context.Connection.RemoteIpAddress;
+
+            if (remote != null && remote.IsIPv4MappedToIPv6)
+            {
+                remote = remote.MapToIPv4();
+            }
+
+            return remote?.ToString() ?? "unknown";
+        }
+
         private static async Task WriteJsonAsync(
             HttpContext context,
             int status,
@@ -752,6 +1070,11 @@ namespace Server.Crucible.Frameworks.Kestrel.Auth
             public string NewPassword { get; set; }
 
             public string ConfirmPassword { get; set; }
+        }
+
+        private sealed class SignOutRequest
+        {
+            public string Username { get; set; }
         }
 
         private sealed class RegisterRequest

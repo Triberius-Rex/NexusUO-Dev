@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System.Collections.Generic;
 
 namespace NexusUO.Headless.Scenarios
@@ -12,6 +15,9 @@ namespace NexusUO.Headless.Scenarios
     {
         /// <summary>The flame pillar id `[FlameText` uses (0x3709).</summary>
         public const int FlamePillar = 0x3709;
+
+        /// <summary>The item the vendor check trades unless --item names another.</summary>
+        public const string DefaultVendorItem = "0xF6B";
 
         public static List<ScenarioDefinition> All()
         {
@@ -80,10 +86,12 @@ namespace NexusUO.Headless.Scenarios
             }
         };
 
-        public static ScenarioDefinition Vendor() => new ScenarioDefinition
+        public static ScenarioDefinition Vendor(string item = DefaultVendorItem) => new ScenarioDefinition
         {
             Name = "vendor",
-            Description = "Finds the nearest vendor within 8 tiles, opens its buy window, buys a Torch, opens the sell window and sells a Torch back.",
+            Description = item == DefaultVendorItem
+                ? "Finds the nearest vendor within 8 tiles, opens its buy window, buys a Torch, opens the sell window and sells a Torch back."
+                : $"Finds the nearest vendor within 8 tiles, opens its buy window, buys one {item}, opens the sell window and sells it back.",
             Steps = new List<ScenarioStep>
             {
                 new ScenarioStep
@@ -94,19 +102,23 @@ namespace NexusUO.Headless.Scenarios
                 },
                 new ScenarioStep
                 {
-                    Buy = "0xF6B",
-                    Note = "buy one torch (graphic 0xF6B) from the vendor"
+                    Buy = item,
+                    Note = item == DefaultVendorItem
+                        ? "buy one torch (graphic 0xF6B) from the vendor"
+                        : $"buy {item} from the vendor"
                 },
                 new ScenarioStep
                 {
                     SellWindow = true,
                     ExpectVendorWanted = 1,
-                    Note = "open the sell window; the bought torch is wanted"
+                    Note = "open the sell window; the bought item is wanted"
                 },
                 new ScenarioStep
                 {
-                    Sell = "0xF6B",
-                    Note = "sell one torch back to the vendor"
+                    Sell = item,
+                    Note = item == DefaultVendorItem
+                        ? "sell one torch back to the vendor"
+                        : $"sell {item} back to the vendor"
                 }
             }
         };

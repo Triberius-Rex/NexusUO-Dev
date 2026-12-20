@@ -133,9 +133,10 @@ before `LoginThrottle` and before the password. A blocked address receives HTTP
 no failed-password count; the `[Web Auth]` console line is not printed. The
 order in `HandleLoginAsync` is firewall, throttle, password/Banned.
 Registration checks the same firewall in `HandleRegisterAsync`, with the same
-`403`, audit line and no account created. The signed-in password change route
-checks `LoginThrottle` for the address and records a wrong current password as
-a failure.
+`403`, audit line and no account created; a request that passes the firewall
+then meets `RegistrationThrottle` before the game thread. The signed-in password
+change route checks `LoginThrottle` for the address and records a wrong current
+password as a failure.
 
 ### Temporary refusals
 
@@ -150,6 +151,12 @@ line.
   answers `ALRReason.BadPass`; the web answers `Too many failed sign-ins. Try
   again in ...`. A successful sign in clears the count. The game, the web sign
   in and the web password change share the count.
+- `RegistrationThrottle` counts web account registration attempts per address.
+  Three attempts are allowed in an hour (`Accounts.RegistrationLimit`, `Accounts.RegistrationCooldown`),
+  and a successful registration also counts. The fourth try answers `429` with
+  `Too many account registrations from this address. Try again in ...` and
+  writes a `refused` panel-audit line. The counts are in memory and clear on
+  restart.
 - `AccountAttackLimiter` drops the three login packets (`0x80`, `0x91`, `0xCF`)
   after invalid accesses from one address. The wait grows: 2 s after the first,
   10 s at 3, 20 s at 5, one minute at 10, five minutes at 15. The address is
@@ -279,6 +286,12 @@ reaches step 2 or 3.
   failed web sign-ins returned 401 and the sixth returned 429 (see
   `hello-world-webux.md` and `accounts.md`). The firewall rows, the ban and
   unban rows and the login refusal are proven above.
+- **Registration rate limit, 2026-12-18.** `RegistrationThrottle` was added to
+  `HandleRegisterAsync` after the firewall check. On a temporary copy, three
+  valid registration posts answered 200 and the fourth answered 429 with
+  `Too many account registrations from this address. Try again in 60 minute(s).`;
+  `panel-audit.jsonl` recorded the refused line. See `accounts.md` for the
+  sequence.
 
 ## Gaps and next step
 

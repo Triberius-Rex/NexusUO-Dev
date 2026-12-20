@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -60,6 +63,9 @@ namespace NexusUO.Headless
                     case "--kick-wait":
                         options.KickWait = int.Parse(Next(args, ref i));
                         break;
+                    case "--trade-spacing-ms":
+                        options.TradeSpacingMs = int.Parse(Next(args, ref i));
+                        break;
                     default:
                         rest.Add(arg);
                         break;
@@ -111,7 +117,7 @@ namespace NexusUO.Headless
                             {
                                 string arg = rest[index];
 
-                                if (arg == "--repeat")
+                                if (arg == "--repeat" || arg == "--item")
                                 {
                                     ++index;
                                     continue;
@@ -125,7 +131,7 @@ namespace NexusUO.Headless
                                 names.Add(arg);
                             }
 
-                            return RunScenarios(options, names, Int("--repeat", 1));
+                            return RunScenarios(options, names, Int("--repeat", 1), Text("--item", null));
                         }
                     case "stand":
                         return Stand.Run(options, Int("--seconds", 3600), Console.Out);
@@ -202,10 +208,131 @@ namespace NexusUO.Headless
                 return 1;
             }
 
-            if (!args.Contains("--confirm"))
+            var create = new CreateCharacterOptions();
+            bool confirm = false;
+
+            for (int index = 0; index < args.Count; ++index)
+            {
+                string arg = args[index];
+                string Value()
+                {
+                    if (index + 1 >= args.Count)
+                    {
+                        throw new ArgumentException($"{arg} needs a value.");
+                    }
+
+                    return args[++index];
+                }
+
+                string error;
+
+                switch (arg)
+                {
+                    case "--confirm":
+                        confirm = true;
+                        break;
+                    case "--race":
+                        if (!create.SetRace(Value(), out error))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {error}.");
+
+                            return 1;
+                        }
+
+                        break;
+                    case "--gender":
+                        if (!create.SetGender(Value(), out error))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {error}.");
+
+                            return 1;
+                        }
+
+                        break;
+                    case "--female":
+                        create.Female = true;
+                        break;
+                    case "--profession":
+                        if (!int.TryParse(Value(), out int profession))
+                        {
+                            Console.WriteLine("create-character will not use these options: the profession must be a number from 0 to 7.");
+
+                            return 1;
+                        }
+
+                        create.Profession = profession;
+                        break;
+                    case "--stats":
+                        if (!create.SetStats(Value(), out error))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {error}.");
+
+                            return 1;
+                        }
+
+                        break;
+                    case "--skills":
+                        if (!create.SetSkills(Value(), out error))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {error}.");
+
+                            return 1;
+                        }
+
+                        break;
+                    case "--city":
+                        if (!create.SetCity(Value(), out error))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {error}.");
+
+                            return 1;
+                        }
+
+                        break;
+                    case "--skin-hue":
+                    case "--hair":
+                    case "--hair-hue":
+                    case "--beard":
+                    case "--beard-hue":
+                    case "--shirt-hue":
+                    case "--pants-hue":
+                        if (!int.TryParse(Value(), out int look))
+                        {
+                            Console.WriteLine($"create-character will not use these options: {arg} needs a number.");
+
+                            return 1;
+                        }
+
+                        switch (arg)
+                        {
+                            case "--skin-hue": create.SkinHue = look; break;
+                            case "--hair": create.HairStyle = look; break;
+                            case "--hair-hue": create.HairHue = look; break;
+                            case "--beard": create.BeardStyle = look; break;
+                            case "--beard-hue": create.BeardHue = look; break;
+                            case "--shirt-hue": create.ShirtHue = look; break;
+                            case "--pants-hue": create.PantsHue = look; break;
+                        }
+
+                        break;
+                    default:
+                        Console.WriteLine($"create-character does not know the option {arg}.");
+
+                        return 1;
+                }
+            }
+
+            if (!create.Validate(out string optionError))
+            {
+                Console.WriteLine($"create-character will not use these options: the options are not valid: {optionError}.");
+
+                return 1;
+            }
+
+            if (!confirm)
             {
                 Console.WriteLine(
-                    $"No character was created. Add --confirm to create \"{name}\" on {options.Account}@{options.Host}:{options.Port}: human male, city index 0, stats 30/30/30, Swords 50 and Tactics 50.");
+                    $"No character was created. Add --confirm to create \"{name}\" on {options.Account}@{options.Host}:{options.Port}: {create.Describe()}.");
 
                 return 1;
             }
@@ -213,7 +340,7 @@ namespace NexusUO.Headless
             using var session = new Session(options);
 
             session.Connect();
-            session.CreateCharacter(name);
+            session.CreateCharacter(name, create);
 
             Console.WriteLine(
                 $"created {session.World.PlayerName} 0x{session.World.PlayerSerial:X8} at {session.World.X},{session.World.Y},{session.World.Z}");
@@ -221,9 +348,9 @@ namespace NexusUO.Headless
             return 0;
         }
 
-        private static int RunScenarios(SessionOptions options, List<string> names, int repeat)
+        private static int RunScenarios(SessionOptions options, List<string> names, int repeat, string vendorItem)
         {
-            List<ScenarioDefinition> scenarios = Resolve(names);
+            List<ScenarioDefinition> scenarios = Resolve(names, vendorItem);
 
             if (scenarios.Count == 0)
             {
@@ -246,6 +373,7 @@ namespace NexusUO.Headless
                         Password = scenario.Password ?? options.Password,
                         Version = options.Version,
                         CharacterName = scenario.Character ?? options.CharacterName,
+                        TradeSpacingMs = options.TradeSpacingMs,
                         KeepPacketLog = true
                     };
 
@@ -282,9 +410,16 @@ namespace NexusUO.Headless
             return failures == 0 ? 0 : 7;
         }
 
-        private static List<ScenarioDefinition> Resolve(List<string> names)
+        private static List<ScenarioDefinition> Resolve(List<string> names, string vendorItem)
         {
             var all = BuiltIn.All();
+
+            if (!string.IsNullOrEmpty(vendorItem))
+            {
+                all = all.ConvertAll(scenario =>
+                    scenario.Name == "vendor" ? BuiltIn.Vendor(vendorItem) : scenario);
+            }
+
             var chosen = new List<ScenarioDefinition>();
 
             if (names.Count == 0)
@@ -388,8 +523,12 @@ namespace NexusUO.Headless
         {
             Console.WriteLine(
                 "NexusUO headless client\n\n" +
-                "  run [names|file.json] [--repeat N]   run scenarios (default: login)\n" +
-                "  create-character --character name --confirm  create one character and enter the world with it\n" +
+                "  run [names|file.json] [--repeat N] [--item selector]   run scenarios (default: login);\n" +
+                "        --item sets the graphic or name the built-in vendor check trades (default 0xF6B)\n" +
+                "  create-character --character name [--race human|elf|gargoyle] [--gender male|female]\n" +
+                "        [--profession 0..7] [--stats S,D,I] [--skills Name:Value,...] [--city N|name]\n" +
+                "        [--skin-hue N] [--hair N] [--hair-hue N] [--beard N] [--beard-hue N]\n" +
+                "        [--shirt-hue N] [--pants-hue N] --confirm  create one character and enter the world with it\n" +
                 "  list                                 list built-in scenarios\n" +
                 "  stand [--seconds N]                  log in and stay connected, sending nothing but pings\n" +
                 "  probe [--seconds N] [--use serial] [--say text] [--walk dirs] [--menu serial [--sell]] [--tooltip serial]\n" +
@@ -402,7 +541,7 @@ namespace NexusUO.Headless
                 "        [--player-character name] [--kick-wait N]  log in once per client version; the player pass waits N s (default 22)\n" +
                 "  template <name> [--out file]          write a scenario file to edit\n" +
                 "  golden [--image file] [--golden file] draw the next gump and compare it with a reference\n\n" +
-                "Connection options: --host --port --account --password --version --character --slot\n" +
+                "Connection options: --host --port --account --password --version --character --slot --trade-spacing-ms\n" +
                 "Matrix options: --player-account --player-password --player-character --kick-wait\n" +
                 "Exit codes: 0 ok, 1 error, 2 unknown server packet, 3 login for fuzz missing,\n" +
                 "            4 shard dead after fuzz, 5 no version accepted, 6 soak failures,\n" +

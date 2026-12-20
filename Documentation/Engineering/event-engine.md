@@ -12,12 +12,14 @@ a start, a duration, and a list of steps; each step says "at minute N, do this
 kind of thing". The kinds are a vocabulary table, not a class per event, so a
 new event is a JSON file and no build.
 
-It runs six kinds — `announce`, `spawn`, `clear`, `gate`, `collector`, `reward` —
-which is enough for the shape the page always described: warn the players, open
-the spawn group, put the boss in the world, place the token collector, hand out
-the prize, close it again. `EventActionKinds._all` is the list; `collector` was
-added with the Treasures-style season and is offered by the page's dropdown even
-where the surrounding prose still says five.
+It runs twelve kinds — `announce`, `spawn`, `spawner`, `clear`, `run`, `stop`,
+`wait`, `sequence`, `fail`, `gate`, `collector`, `reward` — which is enough for the shape the page
+always described: warn the players, open the spawn group, put the boss in the world,
+place the token collector, hand out the prize, close it again. `spawner` creates
+a temporary spawn node at a location for the run and deletes it when the run
+stops or ends. `fail` ends a live run early as failed. `EventActionKinds._all`
+is the list, and the page builds its kind dropdown from
+`/api/events/catalog`.
 
 A document can also carry a **collection**: a Treasures-of-Tokuno shaped
 season where kills drop a token item and an NPC the run places takes the
@@ -36,23 +38,26 @@ step pays only those players.
 | File | Owns |
 | --- | --- |
 | `Scripts/Crucible/Frameworks/Events/EventDefinition.cs` | `EventStep`, `EventDefinition`, the loader/validator/serializer `EventDefinitions` |
-| `Scripts/Crucible/Frameworks/Events/EventActionKinds.cs` | The action vocabulary: `EventActionKind` and the `EventActionKinds` table |
+| `Scripts/Crucible/Frameworks/Events/EventActionKinds.cs` | The action vocabulary: `EventActionKind`, `EventActionContext`, and the `EventActionKinds` table including the run-owned `spawner` step |
 | `Scripts/Crucible/Frameworks/Events/EventObjective.cs` | The objective model: `EventObjective` (slay, visit, quest) and the `EventObjectiveKinds` table |
-| `Scripts/Crucible/Frameworks/Events/EventEngine.cs` | Schedule evaluation, step firing, catch-up, run state, participant list, per-player progress, activity log |
+| `Scripts/Crucible/Frameworks/Events/EventEngine.cs` | Schedule evaluation, step firing, catch-up, run state, participant list, per-player progress, activity log, and hook start |
 | `Scripts/Crucible/Frameworks/Events/EventApi.cs` | `/api/events/` routes (`IKestrelApi`) |
 | `Server/Crucible/Core/ContentAudit.cs` | Revision tokens, previous-version snapshots and the audit line for every event save |
 | `Scripts/Crucible/Frameworks/Events/EventContentSource.cs` | Contributes the document and its references to `ContentRegistry` (`event:` descriptors) |
 | `Scripts/Crucible/Frameworks/Events/EventCollection.cs` | The collection block: the drops (`EventCollectionDrop`: item, per-drop chance, turn-in flag), the facet and region list that scope the season, reward price and rewards, plus the drop-matching rule |
 | `Scripts/Crucible/Frameworks/Events/EventCollector.cs` | The collector NPC and its turn-in and reward gumps |
-| `Scripts/Crucible/Frameworks/Events/EventCollectionState.cs` | Per-character, per-event turn-in counts in `Saves/Events/collections.json` |
-| `Scripts/Crucible/Frameworks/Events/EventRewardHolds.cs` | Held step rewards for offline participants and online participants whose backpack and bank box are full, in `Saves/Events/reward-holds.json`; sign-in and tick delivery, backpack then bank placement, and delivery markers finalized by a successful world save |
+| `Scripts/Crucible/Frameworks/Events/EventCollectionState.cs` | Per-character, per-event turn-in counts and drop limits in `Saves/Events/collections.json` |
+| `Scripts/Crucible/Frameworks/Events/EventRewardHolds.cs` | Held step rewards for offline participants and online participants whose backpack and bank box are full, in `Saves/Events/reward-holds.json`; sign-in and tick delivery, backpack then bank placement, delivery markers finalized by a successful world save, and 30-day expiry |
+| `Scripts/Crucible/Frameworks/Events/EventRewardPayouts.cs` | Which occurrences a repeating event's reward step has paid per character, in `Saves/Events/reward-paid.json`; rows are written only for `rewardRepeatLimit` above 0, and the event's repeat cap counts these rows |
 | `Scripts/Crucible/Frameworks/Events/EventAwards.cs` | Donation-event prizes for the biggest donors in `Saves/Events/awards.json`, handed over on the winner's next sign-in, with delivery markers finalized by a successful world save |
+| `Server/RewardHoldLock.cs` | In-memory locks on unconfirmed reward item serials, checked by the core item and mobile hooks and released after the next successful world save |
 | `Scripts/Crucible/Frameworks/Events/EventCommands.cs` | `[Events list\|status\|start\|stop\|reload` |
 | `Server/Crucible/Pages/event-engine.html` | The editor page (`/event-engine`) |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Access gate: page and API sit at `WebSessions.LabMinimumAccess` (Seer) |
 | `Encyclopedia/events/<id>.json` | The documents (content data, tracked in git) |
-| `Saves/Events/state.json` | Which run is in progress, which steps already fired, objective progress, participants (serial, name, per-player objective progress, turn-ins and points), outcome, and the serials it placed |
-| `Saves/Events/reward-holds.json` | Rewards held for participants who could not take them at a reward step (offline, or full backpack and bank box), until handed over |
+| `Saves/Events/state.json` | Which run is in progress, which steps already fired, objective progress, participants (serial, name, per-player objective progress, turn-ins and points), outcome, the target a `wait` or `sequence` step is paused on (`WaitingFor`), the next target index per `sequence` step (`SequencePositions`), the serials it placed, the spawn node ids its `spawner` steps created, and the sub-event ids its `run` and `sequence` steps started (`Children`) |
+| `Saves/Events/reward-holds.json` | Rewards held for participants who could not take them at a reward step (offline, or full backpack and bank box), until handed over or expired after 30 days |
+| `Saves/Events/reward-paid.json` | Payouts made by a repeating document's reward step with `rewardRepeatLimit` above 0, keyed by event, step id, serial and occurrence; limit 0 writes no rows |
 | `Saves/Events/awards.json` | Paid runs and prizes held for offline winners, until handed over |
 
 ## Save protection
@@ -66,6 +71,14 @@ write. See `content-audit.md`.
 
 A save is also refused with `409` while the event has a live run; stop the
 run first. A direct edit to the JSON file on disk is not guarded.
+
+`POST /api/events/save` returns HTTP 200 with `ok: false`, `error` and `issues`
+when validation fails. The page's `api()` helper treats `ok: false` as a
+failure even when the HTTP status is 200. The save handler then lists `issues`
+in `evIssues` and shows `error` in `evNote` instead of a Saved message. A parse
+failure returns `error` without `issues`, so the handler shows `error` as one
+issue line. A conflict or a running event uses HTTP 409 and takes the same
+failure branch.
 
 ## How it works
 
@@ -114,8 +127,14 @@ definition readers never see an event document.
   and `[Events start` or the page's Start now button begins it.
 - `repeatMinutes` > 0 re-runs the timeline every
   `durationMinutes + repeatMinutes`, which turns a document into a daily or
-  weekly fixture without a second concept. If such a document also has a `reward`
-  step, validation adds a `note:` that the reward can be claimed every repeat.
+  weekly fixture without a second concept. `rewardRepeatLimit` (default 1,
+  omitted from canonical JSON) sets how many occurrences may pay one
+  participant for the same `reward` step: `1` pays once per player across
+  repeats, `0` pays on every repeat (farming allowed) and writes no payout
+  rows, and a higher number is a manual cap (1-10000). For a limit above 0,
+  `EventRewardPayouts` counts the paid occurrences for that event, step id and
+  character. Validation adds a `note:` when a repeating document has a reward
+  step.
 - `id` is the step's stable identity in the run's fired set, 1-64 characters of
   `a-z`, `0-9`, `-` or `_`, starting with a letter or digit. The editor
   generates it and the validator checks it is present and unique. A legacy
@@ -128,9 +147,12 @@ definition readers never see an event document.
 - `atMinutes` is relative to the start of the run, not to the previous step.
 - `item` names an Encyclopedia definition, `amount` is how many each player
   receives (1–100, written only when it is not 1), and `where` is a location
-  as `"x,y"` or `"x,y,map"` with Felucca as the default facet. A step carries
-  all these fields whatever its kind; the kind decides which of them it needs
-  and the validator says so. A `reward` step can also carry `objective`
+  as `"x,y"` or `"x,y,map"` with Felucca as the default facet. A `run` step
+  carries `event`, the id of another event document to start now; it must
+  exist and cannot name the same document. The started id is kept on the run
+  in `Children`, so every ending of the parent stops the child. A step carries
+  all these fields whatever its kind; the kind decides which of them it needs and the
+  validator says so. A `reward` step can also carry `objective`
   (1-based objective number, default 0 = all participants) and `minProgress`
   (minimum personal progress on that objective, default 1, 1–100). Both are
   written only when they differ from the default.
@@ -218,8 +240,9 @@ the three the shard can answer with what it already knows:
 
 Kills are pushed: `EventEngine.Initialize` subscribes `EventSink.MobileDeath`
 and counts a death only when the dead mobile is a `BaseCreature`, the killer
-is a player (or a pet whose control master is one), and the run is inside its
-window. `MobileDeath` fires after `Mobile.OnDeath` deletes a non-player mobile,
+is a player, a controlled pet, or a summon whose control or summon master
+leads to a player (`PlayerBehind` follows the control and summon master chain),
+and the run is inside its window. `MobileDeath` fires after `Mobile.OnDeath` deletes a non-player mobile,
 so the handler accepts the deleted creature. `PrototypeAttachment.Find` reads
 the attachment from the mobile table, and collection drops read the corpse's
 map and region because the deleted creature has neither. A `slay` by
@@ -269,10 +292,13 @@ the event is won at minute 20. A won run is therefore never left with steps
 that never fired.
 
 A run that never meets its objectives ends on its duration as before, with
-outcome `expired`. `[Events stop` records `stopped`, and disabling a document
-records `disabled`. The outcome is written with the run, shown in `[Events
-status`, in the page's status block and after the list entry, and cleared when
-the next occurrence begins.
+outcome `expired`. A `fail` step ends a live run early with outcome `failed`,
+separate from `expired`, so a run ended by a failure condition reads
+differently from one that merely ran out of time. `[Events stop` records
+`stopped`, disabling a document records `disabled`, and a scheduled start
+refused by validation records `invalid`. The outcome is written with the run,
+shown in `[Events status`, in the page's status block and after the list
+entry, and cleared when the next occurrence begins.
 
 ### Participation and rewards
 
@@ -335,12 +361,17 @@ amount back to the hold, clears the marker, and saves; when the world did not
 save, no matching item exists and the full amount is restored the same way. The
 reward is then delivered once instead of being lost, and a later world save
 cannot duplicate it because the unconfirmed item was removed or was never in
-the saved world. While its marker is unconfirmed the placed item is an ordinary
-item, so a player can move, use up or merge it. Real shard tests on 2026-12-17
-(move, merge and potion use) found that a crash before the save restored the
-saved world and redelivered the reward once, with no duplicate and the
-interaction undone. See the unconfirmed-item gap in **Known gaps and the next
-step**.
+the saved world. While its marker is unconfirmed the placed item is locked in memory by
+`RewardHoldLock`: the player cannot lift, drop, store, trade, equip, merge, use
+or consume it, and a container skips a locked stack and refuses to drop onto a
+locked item. `Mobile.Use` refuses the double-click with
+`Your event reward is not confirmed yet. Wait for the next world save.` The lock
+is released by `FinalizeSavedWorld` after a successful world save, and by the
+failed-ledger and startup rollback paths as they delete the item. Earlier real
+shard tests on 2026-12-17 (move, merge and potion use) showed that a crash
+before the save restored the saved world and redelivered the reward once, with
+no duplicate and the interaction undone; those interactions are now refused
+while the item is locked.
 Holds are keyed by event, occurrence, step id, serial and item. The occurrence
 key is compared and stored to whole seconds, because
 `Saves/Events/state.json` stores the occurrence start without fractional
@@ -363,6 +394,29 @@ reward stays held, the player is told once, and the tick delivers it as soon
 as there is room. `EventRewardHolds.Remove` drops a deleted event's holds. A
 run with no participants pays nobody and logs `no participants took part`.
 
+A repeating document pays each participant according to its
+`rewardRepeatLimit`. `EventActionContext.Repeat` is set when
+`repeatMinutes > 0`, and `RewardRepeatLimit` carries the event's value.
+`ExecuteReward` asks `EventRewardPayouts.PaidBefore` for each eligible
+participant before it pays. With the default limit 1, a later occurrence
+skips a participant already paid for that step id; limit 0 skips nobody and
+never reads or writes the ledger, so an every-repeat farming event cannot grow
+`reward-paid.json`; a higher limit allows that many paid occurrences before
+skipping. Eligible characters are recorded with
+`EventRewardPayouts.MarkPaid` after their holds are written and before the run
+state is saved, only when `Repeat` is set and the limit is above 0; a row
+carries event id, step id, serial and the occurrence start. A re-run of the
+same occurrence after a crash still proceeds, because the existing row and
+hold are deduplicated. The ledger lives in `Saves/Events/reward-paid.json`;
+deleting the event removes its rows. Changing or removing a reward step id
+makes it a new step for this rule, so the payout cap starts again for that
+step.
+
+A held reward expires after 30 days (`EventRewardHolds.HoldDays`). `ExpireOld`
+runs at startup after `Load` and on each tick through `DeliverPending`. It
+skips a row with unconfirmed placed items, removes a row whose `HeldUtc` is
+older than the cutoff, writes an activity line, and saves the file.
+
 ### The action vocabulary
 
 `EventActionKinds.All` is the single source of truth used by three consumers:
@@ -375,10 +429,63 @@ which is exactly the drift the quest and behaviour vocabularies suffer from.
 | --- | --- | --- |
 | `announce` | text | `World.Broadcast(0x35, true, text)` |
 | `spawn` | spawn node id | `JsonSpawnerEngine.RespawnNode(node)` — despawn, reset tier progression, refill; an invasion node hands its creatures their route as they spawn (see `invasion-spawners.md`) |
+| `spawner` | definition id, amount, location; optional radius and respawn seconds | `JsonSpawnerEngine.CreateNode` for node `evt-<event id>-<step id>` at the point, one entry of the definition with min = max = amount, then `RespawnNode` and `ForceSaveDatabase`; the node id is added to the run's `Spawners` list and deleted at stop or run end. `radius` is 1-30 (default 12) and `minRespawnSeconds`/`maxRespawnSeconds` must be set together, 5-3600 and max >= min (both absent keeps 30-60 seconds) |
 | `clear` | spawn node id | `JsonSpawnerEngine.DespawnNode(node)` |
+| `run` | another event id | `EventEngine.TryStartFromEvent` starts that document; it runs on its own timeline, and every ending of this run (stop, disable, restart, delete, fail, expiry or win) stops the child |
+| `stop` | another event id | `EventEngine.TryStop` stops that document now with its usual stop cleanup; a target that is not running is skipped with a log line, and this run's `Children` entry for the target is dropped if present |
+| `wait` | another event id | pauses the timeline at this step while the target is running; `EventEngine.Evaluate` returns before firing later steps, stores `WaitingFor`, and logs `waiting for event '<id>'` once; when the target is no longer running the wait step fires and later steps resume. A wait step with no running target finishes at once, and a wait step is skipped in a won finale. A run paused on a wait still ends as `expired` when `durationMinutes` is reached: `Evaluate` checks the elapsed time before returning on the pause, so a manual run cannot stay live past its window waiting on an event that never stops |
+| `sequence` | an ordered list of event ids (`events`) | starts the first target with `EventEngine.TryStartFromEvent`, tracks it in `Children`, and keeps the step open while it runs; the next tick waits on it through `SequenceWaitTarget` (the same pause and expiry rule as `wait`), then `ExecuteSequence` starts the next target. The next index per step id is stored in the run's `SequencePositions` and in `state.json`, so a restart continues with the next target instead of starting the first again. The last target starting fires the step. In a won finale, remaining targets are started in order and the run then ends normally, stopping them. The validator refuses an empty list, a self-reference, a missing event, and cycles through a sequence |
+| `fail` | optional text | broadcasts the text when set, then ends the run as `failed`; later steps do not run, and gates, event spawners and recorded sub-events are removed. A won run skips fail steps in its finale |
 | `gate` | definition id, location | `DefinitionSpawner.TryCreateDefinitionEntity` then `MoveToWorld`; the serial is tracked on the run |
 | `reward` | item definition id, amount; optional `objective`, `minProgress` | backpack then bank placement per eligible online participant; offline eligible participants, and any part that fits in neither, get a held reward delivered when there is room or on sign-in |
 | `collector` | location | builds `EventCollector` for this document, moves it to the point and tracks its serial |
+
+`run` starts the named document through the same validation gate as a
+manual start, with the activity line `started by event '<id>'`. A target that is
+already running is skipped instead of restarted; this also stops a reference
+cycle when it reaches a live run. The parent and child then run on their own
+timelines: the child's steps, placements and participants belong to its own run.
+The parent records each child it started in `Children` (saved in
+`Saves/Events/state.json`), and `StopChildren` stops every recorded child that
+is still running. Every ending of the parent calls it: stop, disable, restart,
+delete, fail, expiry and win. Each child's `TryStop` removes that child's own
+placements, spawners and activated nodes, so no child outlives its parent.
+A child that was already
+running before the step is skipped and not recorded, so the parent never stops
+an unrelated run. Validation refuses a missing target, a self-reference and any
+indirect cycle among event references; the error names the step and the loop
+(`error: step 1 (run) makes an event cycle: a -> b -> a.`). The content registry
+records the edge, and `graph.cycle` remains the backstop for hand-edited files
+or other content kinds.
+
+`wait` holds the rest of the timeline until the named event stops running.
+`EventEngine.Evaluate` checks a due `wait` step before the missed-step rule: if
+the target is running, it records `WaitingFor` in the run state and returns, so
+later steps do not fire. When the target stops, the wait step itself fires even
+if it is now more than five minutes late; later steps keep the normal wall-clock
+minute and five-minute missed rule. A `run` step followed by a `wait` step can
+order two or more child events. A wait step in a won finale is skipped because
+the finale runs at once and the run ends. `WaitingFor` is shown in status as
+`waiting for: <id>` and is persisted in `Saves/Events/state.json`, so a restart
+keeps the wait.
+
+`stop` is the other half of composition: it calls `TryStop` on the named
+document, so the target's cleanup is the same as an operator pressing Stop. A
+target that is not running logs `event '<id>' not stopped: it is not running.`
+and does nothing. Validation refuses a missing target, a self-reference and an
+indirect cycle through event references. If the target was this run's child,
+`ExecuteStop` removes it from `Children`, so a
+later end of the parent does not try to stop it again. Unlike a fail step, a stop
+step in a won finale runs normally.
+
+`fail` is the failure condition on the timeline. When its minute arrives on a
+live run, `ExecuteFail` sets the context's `FailureRequested` flag (and
+broadcasts `Text` when it is not empty), and `FireStep` sees the flag and calls
+`Finish` with outcome `failed`. `Finish` sets `Finished` before clean-up, so
+`Evaluate` returns at once and the later steps in the same tick do not fire.
+The finale in `Complete` skips fail steps with the line `skipped fail step ...
+on a won run`, because a run that met its objectives cannot be failed by a
+later deadline.
 
 `RespawnNode` returns the number it **removed** before refilling, not the number
 placed, so the log line reports a rebuild rather than a population count it does
@@ -438,6 +545,20 @@ a season has winners, but no single moment that ends it.
   service scales its chance with luck and the creature's fame; a document says
   a flat number so an author can predict the cost of a season. The stock
   service is untouched and still available.
+- `dropCooldownSeconds` (default 30, 0-86400) is the minimum time after a kill
+  that dropped at least one item before the same character can get another
+  kill drop. `dailyDropCap` (default 200, 0-100000) is the most drop items one
+  character can get from kills per UTC day. Zero turns either limit off. Both
+  are stored per event and character in `collections.json` (`DropsToday`,
+  `DropDay`, `LastDropUtc`) and survive a restart. `RollCollectionDrop` asks
+  `EventCollectionState.DropAllowance` before it rolls; each item placed,
+  including `turnIn: false` loot, uses one allowance, and a kill that drops
+  anything starts the cooldown with `RecordDrop`. `donationOnly` never rolls
+  kill drops, so the limits do not apply to it. The fields are written only
+  when they differ from the defaults; older documents load with the defaults.
+  In the editor the **Drop limits** selector offers `On` (writes 30 and 200),
+  `Off` (writes 0 and 0) and `Manual values` (keeps the two number boxes
+  editable); a document with any other pair opens as `Manual values`.
 - `map` is optional and names a facet: every kill on that facet counts. That is
   the Treasures-of-Tokuno shape - the facet has seven regions and the whole of it
   is valid, so naming one region there would be wrong. `regions` is an optional
@@ -633,10 +754,14 @@ offline winner.
 - `EventAwards.PayOut` runs from `EventEngine.Finish` (the scheduled end) and
 from `TryStop` (an operator ending the run). It does not run when a start
 replaces a live run: a restart is not an ending. Each event has one record in
-`Saves/Events/awards.json` and that record holds a list of paid runs, each with
-its occurrence start. A second end for the same run - a restart reading the
-state file, a stop after the clock expired - finds the run and pays nothing,
-and a later run of the same event adds a run instead of replacing the record.
+`Saves/Events/awards.json` and that record   holds a list of paid runs, each with
+its occurrence start. The occurrence start is compared and stored to whole
+seconds, like the reward hold ledger, because `state.json` stores it without
+fractional seconds; a manual start has fractional seconds, so comparing them
+directly would let a later end pay the same run again after a restart. A second
+end for the same run - a restart reading the state file, a stop after the clock
+expired - finds the run and pays nothing, and a later run of the same event adds
+a run instead of replacing the record.
 That last part was a bug: the record used to hold a single run, so the next
 payout deleted the previous awards, and a prize still held for an offline
 winner went with them. The record keeps the last twenty paid runs, and a run
@@ -649,14 +774,22 @@ prize takes, so a misspelled 2nd prize logs `2nd prize 'X' is neither ...` and
 the other ranks still pay.
 - `PayOut` writes the run and all its unpaid award rows to `awards.json` before
 it places any prize, then places online prizes and records each one's serial in
-the award's `PlacedSerial` (and `PlacedUtc`) marker with a second save. If the
-  first save fails, the built items are deleted and the awards stay pending in
-  memory, but the run is not removed from memory; `awards.json` has no row for
-  it. If the shard stops before a later successful awards save, that run and
-  award are lost. While the winner stays online, the event tick retries
-  `Deliver` each second and logs the failed save each time. If that delivery
-  save fails, the placed prizes are deleted and the award fields are restored
-  so no item is left beside a pending row. The marker
+the award's `PlacedSerial` (and `PlacedUtc`) marker with a second save. It
+returns false only when the first save fails. On that failure it deletes the
+built items and restores the event record to its state before the run, removing
+a newly created record, so no unsaved run or award stays in memory and
+`awards.json` still matches memory. `EventEngine.TryStop` and `Finish` set
+`EventRuntime.PayoutPending` from that result and write it to
+`Saves/Events/state.json`. `EventEngine.Tick` calls `RetryPendingPayouts` before
+the scheduled work each second: for every run with the flag it loads the
+event, calls `PayOut` again, clears the flag on success and saves the state.
+`Prune` keeps a finished run while the flag is set. A restart loads the flag and
+retries on its first tick, so a transient ledger write failure does not lose
+the award. The retry ranks from the donation totals in `collections.json`; if
+another run of the same event takes more turn-ins before the ledger becomes
+writable, the retried ranking uses those new totals instead of a frozen
+snapshot. If that delivery save fails, the placed prizes are deleted and the
+award fields are restored so no item is left beside a pending row. The marker
 is not final yet: `EventEngine` waits for a successful world save
 (`World.LastSaveSucceeded`) and then calls `EventAwards.FinalizeSavedWorld`,
 which sets `GivenUtc`, clears the marker, and saves; a failed finalizing save
@@ -672,17 +805,17 @@ own item, not merged into an existing stack, so the marker serial remains
 valid. While its marker is unconfirmed the placed prize is an ordinary item;
 see the unconfirmed-item gap in **Known gaps and the next step**.
 - A winner who is online gets the item in their backpack and a green message.
-`Place` tries the backpack, then the bank box, and holds the prize only when
-both refuse it; the `BankBox` getter creates the box, so it is never null. A
-prize that goes to the bank says so in the player's message and logs
-`, backpack full so it went to the bank box`. Current behavior for an offline
-winner: `PayOut` calls `World.FindMobile(award.Serial)` without checking
-`NetState`, so a disconnected character still in `World.Mobiles` is treated as
-online; the prize is placed in their backpack (or bank), `HeldUtc` stays null,
-and the message is lost. Only a serial not found in `World.Mobiles` is held.
-The item is never left on the ground: the ground is not the winner. The order
-is the one `UltimaStore` uses, except that a purchase is cancelled and an event
-prize waits.
+`PayOut` treats a winner as online only when `World.FindMobile` finds a mobile
+that is not deleted and has `NetState != null`; `DeliverPending` uses the same
+test. A disconnected character still loaded in `World.Mobiles` is therefore
+offline: the built prize is deleted, `HeldUtc` is set, no prize message is sent,
+and the next tick delivers the prize after the winner signs in again. `Place`
+tries the backpack, then the bank box, and holds the prize only when both refuse
+it; the `BankBox` getter creates the box, so it is never null. A prize that goes
+to the bank says so in the player's message and logs
+`, backpack full so it went to the bank box`. The item is never left on the
+ground: the ground is not the winner. The order is the one `UltimaStore` uses,
+except that a purchase is cancelled and an event prize waits.
 - The hold is handed over by the event tick. `EventEngine.Tick` calls
 `EventAwards.DeliverPending` while `HasHeld` is true, so the prize arrives on
 the winner's next sign-in, within a second of them entering the world. This
@@ -699,8 +832,10 @@ either way.
 The drops are rolled in the same `EventSink.MobileDeath` handler that counts
 objectives, but before the objective pass and independent of it: a run with no
 objectives still drops, which is what a season is. Every entry in `items` rolls
-separately. A creature that is tamed, summoned or has owners does not drop, and
-neither does one that dies outside the facet, or outside every named region. A drop goes to the killer's
+separately. A kill by a player's controlled pet or summon counts as that
+player's kill and rolls the same drops. A creature that is tamed, summoned or
+has owners does not drop, and neither does one that dies outside the facet, or
+outside every named region. A drop goes to the killer's
 backpack, then their bank box, then the ground at their feet — the fallback
 order the stock service uses, so a full pack does not silently eat it. A
 turn-in drop is currency; any other drop is ordinary loot the player keeps,
@@ -708,12 +843,17 @@ which is what lets one season mix both.
 
 `EventCollector` is a `BaseVendor` that holds only the event id and reads
 `EventEngine.LiveCollection(id)` rather than the document, so it stops paying
-out the moment the run ends, even in the second before it is removed.
-Double-clicking it opens one of two `BaseImageTileButtonsGump`s: the turn-in
-drops the player is carrying, or the rewards once their count is paid up. What
-it takes is decided by `EventCollection.IsTurnIn`, which matches each
-`turnIn: true` entry by definition id, so keepable drops and lookalikes are
-both ignored. Reward icons
+out the moment the run ends, even in the second before it is removed. Its
+gumps use the same `BaseImageTileButtonsGump` layout as the stock ToT minister.
+Like the minister, `OnMovement` greets a player who walks within 3 tiles (with
+the same 16-Z band): `Greet` says the balance and cheapest prize, or `AskLine`,
+then the turn-in list opens when `CollectionTurnInGump.FindRedeemable` has a
+tile (turn-in items, a pet tile, or an affordable Spend tile) and no collector
+gump is open. Walking beyond 7 tiles closes `CollectionTurnInGump`,
+`CollectionRewardGump` and `CollectionPetGump`. Double-clicking still opens the
+same list directly within 5 tiles. What it takes is decided by
+`EventCollection.IsTurnIn`, which matches each `turnIn: true` entry by
+definition id, so keepable drops and lookalikes are both ignored. Reward icons
 and labels come from building the reward once and deleting it, so the gump
 shows the authored item, or the class's own defaults, without a second
 description of it existing anywhere.
@@ -754,10 +894,24 @@ world moved fails loudly in the log instead of dropping nothing.
 and evaluates immediately, so a manual run and a scheduled run share every
 line of code after that point.
 
+`TryStartFromHook(source, id, out error)` lets a non-event system, such as an
+invasion arrival, start a document through the same validation gate and writes
+`started by <source>` to the log. `TryStartFromEvent` does the same for a `run`
+step. Automatic callers check `IsRunning` first: both the `run` step and the
+invasion arrival hook leave a live run alone instead of restarting it or
+looping back through a `spawn` step.
+
 `TryStop(id)` despawns every node that this run actually activated — collected
 from the fired steps whose kind is `spawn`, not from the document's `clear`
 steps — so a stop cleans up even when the author wrote no cleanup step. It then
-removes everything the run's `gate` steps placed and marks the run finished.
+removes everything the run's `gate` steps placed, deletes every spawn node its
+`spawner` steps created, and marks the run finished. `Finish` does the same
+deleting for a run that ends on its clock, on completion, or because it was
+disabled, so a spawner never outlives the event that placed it. A spawner node
+uses id `evt-<event id>-<step id>`, so a step that fires again replaces its own
+old node instead of stacking a second one. The ids are kept in
+`Saves/Events/state.json` under `Spawners`, so a restart in the middle of a run
+still deletes the node at the stop or end after it.
 
 A gate placement is remembered by serial in `EventRuntime.Placed`, which is the
 list written to `Saves/Events/state.json`. Serials survive a restart and
@@ -793,8 +947,9 @@ thing the document names:
 | Reference | Expected kind |
 | --- | --- |
 | `spawn`/`clear` step `node` | `Spawn` (`spawn:<id>`) |
+| `run` step `event` | `Event` (`event:<id>`) |
 | `reward` step `item` | `Item` |
-| `gate` step `item` | `Type` — a creature or an item |
+| `gate` or `spawner` step `item` | `Type` — a creature or an item |
 | `slay` objective `definition` | `Creature` |
 | `visit` objective `region` | `Region` (`region:<name>`) |
 | `quest` objective `quest` | `Quest` (`quest:<id>`) |
@@ -815,7 +970,11 @@ run is live (`EventEngine.IsRunning`) — a deleted document is cleaned up by
 upserts the descriptor immediately, so a new reference is in the graph before the
 page gets its response. Because these are ordinary graph edges, deleting a
 creature an event slays or places, or a quest it offers, is refused by
-`PrototypeApi`'s existing delete guard as well.
+`PrototypeApi`'s existing delete guard as well. The same edge protects a
+sub-event named by a `run` step: deleting it is refused with the parent event in
+the error until the `run` step is removed. Deleting the parent is allowed once
+it is not running, so its children were already stopped with it, or it ended by
+its clock or was won and stopped them with it.
 
 ### Commands
 
@@ -831,8 +990,9 @@ cache. All at `AccessLevel.Seer`.
 `/event-engine` keeps the existing shell (sidebar, canvas) and replaces the
 former description page with the editor: a filterable list on the left, the
 document on the right, a timeline row per step (minutes, kind, and only the
-fields that kind needs — text, spawn node, definition, amount, location, and
-for a reward objective and minimum progress), the validator's issues inline,
+fields that kind needs — text, spawn node, event id for a run step, definition,
+amount, location, and for a reward objective and minimum progress), the
+validator's issues inline,
 Start now / Stop / Delete / Show JSON, a live status block, and the last 25 log
 lines. It polls `list` and `log` every 15 seconds.
 
@@ -902,6 +1062,21 @@ what is already typed in the others, because a step keeps all its values.
 - **The finale runs immediately.** The alternative — finish at once and skip
   the rest — would let a won event pay nobody, which reads as a bug to every
   player who fought for it.
+- **Failure is a timeline step, not an objective.** A `fail` step ends a live
+  run as `failed` when its minute arrives. Rejected alternative: a new failure
+  objective kind or an automatic fail when the duration ends, which would blur
+  failure into expiry and need a condition model the timeline does not have.
+  The step is skipped in a won run's finale, so a later deadline cannot turn a
+  win into a failure.
+- **Composition is explicit timeline steps.** `run` starts another document,
+  `stop` stops one, and `wait` pauses the timeline at its position until the
+  named event is no longer running. Rejected alternative: making every `run`
+  step wait automatically, which would remove independent child timelines and
+  stop an author from running two events side by side. A reference cycle
+  between event steps is refused when the document is saved; `run` still skips
+  a target that is already running, which breaks a forced start of a
+  hand-edited cycle. Every ending of the parent — stop, disable, restart,
+  delete, fail, expiry and win — stops the children that parent started.
 - **Per-player progress is per objective, not a task system.** Each participant
   carries one counter per objective plus collection turn-in totals, so a reward
   step can filter on one objective's minimum progress without adding accept,
@@ -913,6 +1088,13 @@ what is already typed in the others, because a step keeps all its values.
   whose backpack and bank box are both full, gets a held reward; an offline hold
   is delivered from `PlayerMobile.OnLogin` on the next sign-in, and the event
   tick retries a hold that could not be placed.
+- **A failed award ledger write is retried from the run state.** Rejected
+  alternative: deleting a failed payout or keeping it only in memory. Deleting
+  a failed payout loses the award; keeping it only in memory lets a later
+  save write a record that was never acknowledged on disk and loses it on a
+  crash. `PayoutPending` in `state.json` makes the retry durable across a
+  restart, and restoring the pre-run snapshot on failure keeps memory equal to
+  the file.
 - **Held step rewards live in their own file.** `EventRewardHolds` follows
   `EventAwards`' sign-in handover but keeps item definition, amount, occurrence
   and step id (plus the old step index for pre-id holds), because a `reward`
@@ -922,6 +1104,28 @@ what is already typed in the others, because a step keeps all its values.
   hold. Rejected alternative: adding step rewards to `awards.json`, which
   would mix a ranked payout with general held items and complicate the award
   snapshot.
+- **A repeating reward step has an authored payout cap.** The default
+  `rewardRepeatLimit` is 1 (once per player per step id), 0 pays on every
+  repeat (farming allowed), and a higher number is a manual cap up to 10000.
+  Rejected alternative: always paying once, which broke Treasures-style events
+  where repeatable farming is the design, and always paying, which let a
+  nightly document farm the same character forever. Limit 0 writes no payout
+  rows, because it never skips anyone and recording every farming occurrence
+  would let `reward-paid.json` grow without limit. The editor's Reward repeats
+  selector edits this value; a changed step id starts the cap again.
+- **Collection drops have per-character time and daily limits.** The defaults
+  are a 30-second cooldown after a kill that dropped something and 200 drop
+  items per UTC day. Rejected alternative: luck scaling or a shard-wide cap;
+  both are harder to explain to an author. The editor's Drop limits selector
+  turns both off, uses the defaults, or edits manual values. Zero in the
+  document turns either limit off. Every dropped item counts, including
+  keepable loot, and the counters live in `collections.json` so a restart does
+  not reset them.
+- **A held reward expires after 30 days.** Rejected alternative: keeping a
+  never-claimed row forever, which grew the hold file and left old rewards
+  pending indefinitely. The expiry skips rows with an unconfirmed placed item
+  so a delivery in progress is never removed; the activity log records the
+  expiry.
 - **Points are spent only when the player says so.** Rejected alternative:
   keeping the automatic jump to the prize list at the cheapest price. It reads as
   a demand to spend now, it hides the total as soon as the list is open, and it
@@ -929,6 +1133,112 @@ what is already typed in the others, because a step keeps all its values.
   click and makes the balance and the choice visible.
 
 ## Verification
+
+2026-12-18, event editor save error message:
+
+- **Changed:** `Server/Crucible/Pages/event-engine.html` (read per request, no
+  build): `api()` now returns `ok: false` when the HTTP status is OK but the
+  JSON has `ok: false`; `save()` renders `issues` (or `error` alone) and shows
+  the API error. Earlier the page checked only the HTTP status, so a validation
+  error took the success branch and showed
+  `Saved Encyclopedia/events/undefined.json.` The same helper fix also makes
+  delete, start, stop and restore handle HTTP 200 `ok: false` responses as
+  failures.
+- **Checked in a browser (Microsoft Edge):** signed in at `/event-engine`,
+  started a new `ui-invalid-test` event with no name and no announce text, and
+  clicked Save. The page showed `Document has errors.` in the toolbar note and
+  `error: name is required.` plus `error: step 1 (announce) needs text.` above
+  the buttons. It did not say Saved. No event file or audit history was created
+  for the failed save. The workspace event folder stayed at the two original
+  files.
+- **Valid save and history restore checked in the same browser session:**
+  filled the Name and Announcement text and clicked Save; the toolbar note
+  showed `Saved Encyclopedia/events/ui-invalid-test.json.` and the file was
+  written. A second save with a changed name again showed the Saved note and
+  kept the earlier version in history. Clicking Restore on that kept version
+  and accepting the confirm dialog restored the name and announcement in the
+  form and the file; the audit log recorded the restore as a save entry. The
+  test event was then deleted through the page Delete button (confirm dialog
+  accepted), and its history folder and audit lines were removed. The event
+  folder is back to the two original files.
+
+2026-12-18, configurable repeat reward cap and collection limit selector:
+
+- **Built:** live shard stopped with `shutdown.request`; `dotnet build
+  NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- **Temporary xUnit harness:** a temporary `Server.Tests/EventConfigTempTests.cs`
+  redirected `Core._BaseDirectory` and `World.Mobiles` to temp objects and ran
+  4 tests, all passed: `PaidBefore` counted distinct paid occurrences and
+  survived `Load`; `rewardRepeatLimit` values 0, 1 and 3 validated, produced
+  their repeat notes, round-tripped through serialize and parse, and an invalid
+  value 10001 produced the cap error; a collection with 0/0 limits round-tripped
+  and defaults loaded as 30/200; and `ExecuteReward` paid a manual cap of 2 for
+  two occurrences, skipped the third with `reached the repeat cap`, and paid
+  again when the limit was set to 0. That harness ran before the limit-0 row
+  skip was added, so it did not assert the payout row count. The temp test file
+  and temp folder were deleted; the workspace `Saves` folder was not used.
+- **Browser check (Microsoft Edge, signed in):** on `/event-engine`, a
+  temporary `ui-cap-test` event was created and its controls were saved and
+  checked. `Manual cap` with `3` and `Drop limits` `Manual values` with `12`
+  and `34` saved `"rewardRepeatLimit": 3`, `"dropCooldownSeconds": 12` and
+  `"dailyDropCap": 34`; reopening the event showed the same values.
+  `Every repeat (farming allowed)` with `Off (no limits)` saved
+  `"rewardRepeatLimit": 0` with `"dropCooldownSeconds": 0` and
+  `"dailyDropCap": 0`; the cap box stayed disabled and showed `3` before the
+  switch and `0`/`0` under Off. `On (default limits)` showed 30 and 200 and
+  saved by omitting both fields, which load as the defaults. A validation error
+  during setup showed `Saved Encyclopedia/events/undefined.json.` while the API
+  returned HTTP 200 with `ok: false`; a valid save showed
+  `Saved Encyclopedia/events/ui-cap-test.json.` That API/UI error-message gap
+  was fixed later; see the save error message entry above. The temporary event
+  was deleted through the page; the folder again held only `2026-12-09.json`
+  and `top-prize-test.json`.
+- **Not run:** no live repeating event was played through a reward cap, and
+  `reward-paid.json` growth was not observed at runtime for a limit-0 event;
+  no Node syntax check was available.
+
+2026-12-18, farming-loop gaps (repeat payouts, collection drop limits, hold expiry):
+
+- **Built:** live shard stopped with `shutdown.request`; `dotnet build
+  NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- **Temporary xUnit harness:** a temporary `Server.Tests/FarmingGapTempTests.cs`
+  redirected `Core._BaseDirectory` to a temp folder and ran 4 tests, all passed:
+  the repeat payout ledger blocked a later occurrence, still allowed the same
+  occurrence and a new serial, survived `Load` and cleared on `Remove`; a hold
+  was still present after 10 days and removed after 31 days; a collection
+  returned allowance 2, refused during the 30-second cooldown, kept the
+  remaining daily count, blocked after the cap and reset after UTC midnight,
+  including across `Load`; and `dropCooldownSeconds` / `dailyDropCap` parsed,
+  serialized and defaulted correctly. The temp test file and its temp folder
+  were deleted; the workspace `Saves` folder was not used.
+- **Not run:** the new cooldown and cap validation errors were compiled and read
+  but not run (the validator needs the shard's `ScriptCompiler`); the
+  `RollCollectionDrop` integration, `ExecuteReward` repeat skip and the edited
+  editor page were not exercised on a live shard or browser.
+
+2026-12-18, event award loss and duplication fixes (temporary harness against the built assemblies):
+
+- **Built:** live shard stopped with `shutdown.request`; `dotnet build
+  NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- **Offline loaded winner:** a temporary xUnit harness in the test output
+  folder created a donor in `World.Mobiles` with `NetState == null`, gave it 50
+  points, and called `EventAwards.PayOut` with a manual-start occurrence of
+  `2026-12-18T12:00:00.500Z`. The run stored `OccurrenceStartUtc` as
+  `2026-12-18T12:00:00Z`; the award had `HeldUtc` set and `GivenUtc` null; the
+  built probe item was deleted rather than placed. A second `PayOut` 300 ms
+  later left one run and one award (no duplicate).
+- **Failed first ledger save:** with `awards.json.tmp` held by a
+  `FileShare.None` stream, `PayOut` returned false, left `Snapshot()` empty and
+  wrote no `awards.json`. After releasing the lock, a retry returned true and
+  wrote one held award. This checks the record restore and retry path; it does
+  not exercise `EventEngine`'s `PayoutPending` state flag through a real tick
+  or restart.
+- **Cleanup:** the temporary test file and its test-output `Saves/Events`
+  folder were deleted; the workspace `Saves` folder was not read or written.
+- **Not run:** a real shard restart during a locked `awards.json.tmp`, the
+  `PayoutPending` tick retry on a loaded state file, and a connected client
+  receiving the held prize on sign-in. Those paths were built and read in
+  code, not exercised at runtime.
 
 2026-12-17, Event Engine top-donor awards, reward interactions and ledger-write failures (real shard, temp copy):
 
@@ -1827,49 +2137,345 @@ restart, and the old binary is still the one serving the page.
   through a connected `NetState`. **Still not verified live:** the boot line
   `web session(s) restored from ...` after a real shard restart, and the item
   handover to a genuinely connected client.
+- **Hook start, 2026-12-19.** `EventEngine.TryStartFromHook` was added for the
+  invasion arrival hook; it passes the same validation gate and logs
+  `started by invasion '<node>' arrival`. `EventCompositionTests.HookStartRecordsItsSourceAndStops`
+  covers the hook start log, and the focused `GapFixTests` plus
+  `EventCompositionTests` run passed 22 of 22. The arrival hook checks
+  `EventEngine.IsRunning` and leaves a live run alone, the same rule as a `run`
+  step; that skip was checked by build and focused tests, not in a live run.
+- **Event composition step, 2026-12-18.** `run` starts a named event through
+  `EventEngine.TryStartFromEvent`, the validator requires an existing target
+  and refuses a self-reference, and `EventContentSource` adds an
+  `event:<id>` reference so the delete guard protects the target. The editor
+  shows an event-id input for a `run` step and offers event ids from the
+  catalog. Built with the shard stopped: `dotnet build NexusUO.sln -v q` ->
+  0 warnings, 0 errors; full `Server.Tests` run -> 149 passed, 0 failed, 0
+  skipped. `git -c core.whitespace=cr-at-eol diff --check` -> exit 0.
+- **Live `run` step, 2026-12-18, on the running shard.** Two temporary
+  documents were added to `Encyclopedia/events/`: `run-step-live-parent` had
+  two `run` steps at minute 0, both aimed at `run-step-live-child`; the child
+  had one minute-0 `announce`. Started the parent with the agent bridge
+  (`Events start run-step-live-parent`). The log, newest first, showed the
+  parent `manual start`, the child `started by event 'run-step-live-parent'`,
+  the child `announced: Run step live check: child event started.`, the first
+  parent step `started event 'run-step-live-child'`, and the second parent
+  step `event 'run-step-live-child' not started: it is already running.`
+  Status showed both running: parent 2/2 steps fired, child 1/1. Stopped the
+  parent: parent finished with outcome `stopped`, child stayed `running` with
+  1/1. Then stopped the child. Both temporary documents were deleted, the
+  event list returned to the two tracked documents, and `Saves/Events/state.json`
+  was reset to `{"Events": []}` because the deleted documents' finished rows
+  stay on disk until the next state save.
+- **Editor run-step input and delete guard, 2026-12-18, on a temporary world
+  copy.** The live shard was stopped and a copy was started at
+  `%LOCALAPPDATA%\Temp\nexusuo-run-editor-check` from the built runtime files,
+  `Config`, `Data`, `Encyclopedia`, `Spawns`, `Server/Crucible/Pages` and
+  `Saves` without `Accounts`; in the copy `HttpsPort=0`, game port 2594, agent
+  off and auto-save off. Two temporary event documents were added:
+  `run-check-parent` had an `announce` step and a `run` step aimed at
+  `run-check-child`; the child had one `announce` step. A disposable Owner
+  account `RunTester` was created through the console's first-start prompt and
+  signed in at `http://127.0.0.1:5000/login` in an incognito browser tab. On
+  `/event-engine`, opening `Run Check Parent` showed two step rows: the
+  `announce` row hid its event-id input (hidden, not visible), and the `run`
+  row showed its event-id input (`placeholder` `event id to start`,
+  `list="evEventList"`, visible, value `run-check-child`); the datalist held
+  `run-check-child`, `run-check-parent`, `2026-12-09` and `top-prize-test`.
+  Changing the first row's kind select from `announce` to `run` made its
+  event-id input visible as well. With `Run Check Child` open, pressing Delete
+  sent `POST /api/events/delete?id=run-check-child` and the server answered
+  `409`; the page's note showed `Event is still referenced by:
+  event:run-check-parent.` and the child's file stayed on disk. A curl call
+  with the session cookie and CSRF token got the same `409` body
+  `{"ok":false,"error":"Event is still referenced by: event:run-check-parent."}`.
+  The preview tool's coordinate clicks did not fire the page's buttons in this
+  run; the same DOM `click()` handlers were invoked from the browser tab, and
+  the network log still showed the real `/api/events/delete` request. The copy
+  was stopped with `shutdown.request` and deleted, and the live shard was
+  restarted on the workspace world (`1 web session(s) restored`, 2 event
+  documents, 0 running).
+- **Start now button id fix, 2026-12-18.** The schedule input and the
+  Start now button both used `id="evStart"`, so `el("evStart")` returned the
+  input and the click listener never reached the button. The button is now
+  `evStartNow` and the listener binds to it; the input keeps `evStart`. Checked
+  that the page has no duplicate `id` values and that the page is read per
+  request, so no build or restart is needed. Not checked in a signed-in
+  browser.
+- **Event-owned spawner step, 2026-12-18.** `spawner` added to
+  `EventActionKinds` with `EventEngine` cleanup and state persistence. Built
+  with `dotnet build NexusUO.sln` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventRunStepTests"`
+  -> 13 passed, 0 failed. Live: shard stopped with `shutdown.request`, built and
+  started again; `trinsic-invasion` saved with a `spawner` step (`trinsic-invader`,
+  15, `1808,2781,Trammel`) and its log showed `placed spawner
+  'evt-trinsic-invasion-s2': 15 x 'trinsic-invader' at (1808, 2781, 0)
+  (Trammel)`; `Spawns/all_spawns.json` held that node with Radius 12, MinDelay
+  00:00:30, MaxDelay 00:01:00 and MinCount = MaxCount = CurrentCount = 15. A
+  temporary `spawner-probe` event with one `meer-peacekeeper` spawner was started:
+  `/api/spawn/nodes?map=Felucca` listed `evt-spawner-probe-s1`; stop logged
+  `stop removed 1 event spawner(s)` and the node was gone from the node list at
+  once and from `Spawns/all_spawns.json` after the save. The temporary event was
+  deleted and its state entry left no trace. The earlier `shadowlords-return`
+  spawner test was stopped with the same log line and the node disappeared; the
+  event was put back on its `gate` step after `shadowlord-champion` reported
+  `Definition 'shadowlord-champion' is unique and already exists in the world
+  (serial 0x178)`. The old permanent node
+  `51897e06-306a-4faf-a32a-2f11e119bbfb` was deleted through
+  `/api/spawn/node/delete` and `Spawns/all_spawns.json` no longer contains it.
+  Not checked live: end-by-duration cleanup, disable cleanup, and in-game
+  creature removal; only stop cleanup, document validation, build and the
+  focused tests were run.
+- **Pet and summon kill credit, 2026-12-18.** `EventEngine.PlayerBehind` used
+  to accept only a player or a controlled pet, so a kill by an uncontrolled
+  summon (which names its caster in `SummonMaster`, not `ControlMaster`)
+  earned no slay progress and rolled no collection drop. It now follows
+  `Controlled`/`ControlMaster` and `Summoned`/`SummonMaster` up to a chain
+  limit of 8 and returns the player at the end. Built with `dotnet build
+  NexusUO.sln` -> 0 warnings, 0 errors; focused tests `dotnet test
+  Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventRunStepTests"`
+  -> 13 passed, 0 failed. The shard was stopped with `shutdown.request`,
+  rebuilt, and started again. Not checked live: no player has yet killed a
+  creature with a controlled pet or a summon and observed the drop or slay
+  progress.
+- **Wait step, 2026-12-19.** Added action kind `wait` (`ExecuteWait`). A due
+  wait step with a running target sets `EventRuntime.WaitingFor`, saves it to
+  `Saves/Events/state.json`, logs `waiting for event '<id>'`, and returns from
+  `Evaluate` before later steps. When the target stops, the wait step fires
+  even past the missed-step grace and later steps resume. Status shows
+  `waiting for: <id>` in `EventCommands`, the agent bridge and the editor page.
+  A wait step is skipped in a won finale. Validation, the catalog and the
+  content reference use `NeedsEvent`; the editor hint and event-id placeholder
+  now name wait. New tests in `Server.Tests/EventCompositionTests.cs` cover a
+  paused timeline that resumes after the child stops, plus wait self-reference,
+  missing target and round trip. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests|FullyQualifiedName~EventStopStepTests|FullyQualifiedName~EventCompositionTests"`
+  -> 35 passed, 0 failed. On the live shard, temporary events
+  `p15-wait-parent` (30 minutes; `run` child, `wait` child and an announce at
+  minute 0) and `p15-wait-child` (30 minutes, one announce) were started with
+  the agent bridge. After start the parent read `phase: running`, `steps fired:
+  1/3` (the wait step does not count until it fires), `waiting for:
+  p15-wait-child`, and the child read `phase: running`, `steps fired: 1/1`; the
+  log ended with `waiting for event 'p15-wait-child'` and no announce yet.
+  `Events stop p15-wait-child` made the parent read `steps fired: 3/3` with no
+  waiting line; the log showed `event 'p15-wait-child' is not running; wait
+  ended.` then `announced: P1-5 wait released.`. The temporary documents and
+  their `state.json` rows were removed and the shard was restarted. **Not
+  verified live:** restart while waiting, a wait step skipped in a won finale,
+  the editor page, and the in-game `[Events status` line (the agent status line
+  was checked).
+- **Save-time event cycle refusal, 2026-12-19.** `EventDefinitions.Validate`
+  now calls `ValidateEventCycles`: for every step whose kind has `NeedsEvent`
+  (`run` or `stop`), it walks loaded event documents through their event
+  references and reports `error: step N (kind) makes an event cycle: a -> b ->
+  a.` when the chain returns to the document being validated. This makes
+  `EventDefinitions.Save` (and the `/api/events/save` path that calls it)
+  refuse the save, and the activation gate refuses a hand-edited cyclic
+  document. The editor hint and both event docs now state that event cycles are
+  refused. New tests in `Server.Tests/EventCompositionTests.cs` cover a
+  two-event run cycle, a three-event run cycle, a `stop` step that closes a
+  cycle, and an acyclic run chain. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests|FullyQualifiedName~EventStopStepTests|FullyQualifiedName~EventCompositionTests"`
+  -> 33 passed, 0 failed. On the live shard, temporary hand-written pair
+  `p15-cycle-a` and `p15-cycle-b` (each `run` the other) was loaded with
+  `Events reload`. `Events status p15-cycle-a` showed `error: step 1 (run)
+  makes an event cycle: p15-cycle-a -> p15-cycle-b -> p15-cycle-a.`; `Events
+  start` refused both events with 1 validation error and started neither.
+  The temporary documents were removed and `Events reload` returned 5
+  documents; no state row was created. The editor was not opened and no
+  `/api/events/save` request was sent live; save refusal is covered by the
+  tests that call `EventDefinitions.Save`.
+- **Parent ending stops its sub-events, 2026-12-19.** `EventEngine.Finish` now
+  always calls `StopChildren`; before, only `disabled` and `failed` did, while
+  `expired` and `won` cleared `Children` and left the children running. The
+  action summary, editor hint and both event docs now say every parent ending
+  stops a child. New `Server.Tests/EventCompositionTests.cs` starts a parent
+  with a `run` step to an empty child and invokes `Finish` for `expired` and
+  `won`; it asserts the child is not running, its outcome is `stopped`, and the
+  parent's `Children` list is empty. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests|FullyQualifiedName~EventStopStepTests|FullyQualifiedName~EventCompositionTests"`
+  -> 29 passed, 0 failed. On the live shard:
+  - Temporary scheduled event `p15-end-parent` (1 minute, `run`
+    `p15-end-child` at minute 0, start time 45 seconds in the past) started its
+    child (`phase: running`). When the parent expired, the parent read
+    `phase: finished`, `outcome: expired`; the child read `phase: finished`,
+    `outcome: stopped`; the log showed `stopped sub-event 'p15-end-child'` and
+    `run finished (expired)`.
+  - Temporary manual event `p15-win-parent` (30 minutes, visit objective at
+    `5283,1186,Trammel`, `run` `p15-win-child` at minute 0) started its child.
+    Buffy Staff signed in at `5283,1186,0` with the headless probe. The parent
+    won (`phase: finished`, `outcome: won`), the child read `outcome: stopped`,
+    and the log showed `stopped sub-event 'p15-win-child'` and
+    `run finished (won)`.
+
+  The temporary documents and their `state.json` rows were removed and the
+  shard was restarted. The editor hint was read in the file, not viewed in a
+  browser.
+- **Collector proximity greeting and gump close, 2026-12-19.** `EventCollector`
+  now matches the ToT minister's proximity behavior, while its gumps already
+  use the same `BaseImageTileButtonsGump` layout. `OnMovement` greets at 3
+  tiles with the same 16-Z band and opens `CollectionTurnInGump` when
+  `FindRedeemable` has buttons and no collector gump is open; leaving 7 tiles
+  closes `CollectionTurnInGump`, `CollectionRewardGump` and `CollectionPetGump`.
+  `Open` now shares `Greet`. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests|FullyQualifiedName~EventStopStepTests"`
+  -> 27 passed, 0 failed. The shard was restarted on the new build.
+  **Live check with the headless client, 2026-12-19:** a temporary event
+  `p15-verify` placed a collector at `5456,1100` on Trammel. Buffy Staff
+  (Seer) walked from `5450,1100` carrying one temporary `FancyShirt`.
+  - At `5452,1100` (4 tiles away) no gump arrived.
+  - Walking to `5453,1100` (3 tiles) spoke
+    `Bring me FancyShirt and I will give you points toward a prize. The cheapest is 10.`
+    and opened the turn-in gump (type `0xDAB23038`) with the title
+    `Turn in: FancyShirt - you have 0 points` and buttons `0` and `100`.
+  - Walking to `5448,1100` (8 tiles) sent a close-gump packet (`0xBF`
+    subcommand `0x04`) for type `0xDAB23038`.
+  - Walking back to `5453,1100` opened the same turn-in gump again. Pressing
+    tile `100` gave `That is worth 10 points. You have 10.`, the refreshed gump
+    showed `Spend 10 points`, and pressing that tile opened the reward gump
+    (type `0x9C60A0B7`) with `Spend points - you have 10 points`, `Robe (10 pts)`
+    and buttons `0` and `100`.
+  - Walking to `5448,1100` sent a close-gump packet for type `0x9C60A0B7`.
+  - Re-entering with 10 points and no item spoke
+    `You have 10 points. The cheapest prize is 10.` and opened the turn-in list
+    with only the `Spend 10 points` tile.
+
+  A temporary headless harness read the raw packets; the game-client GUI was
+  not viewed. The temporary event, its `state.json` row and its
+  `collections.json` row were removed, Buffy Staff was returned to
+  `5283,1186,0`, and her pack returned to its 15 items. The shard was
+  restarted after the cleanup.
+- **Stop step, 2026-12-19.** Added action kind `stop` (`ExecuteStop`) that
+  calls `EventEngine.TryStop` for another event, logs a message for a missing,
+  non-running or self target, and removes the target id from `Children` when it
+  was this run's child. Validation and `EventContentSource` use `NeedsEvent`.
+  The editor placeholder and hint were updated. The user doc cleanup wording
+  was corrected to separate plain `spawn` nodes (not despawned on natural end,
+  fail or disable) from gates, collectors and `Place a spawner` nodes. New
+  `Server.Tests/EventStopStepTests.cs` adds 8 tests. Built with the shard
+  stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused
+  tests `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests|FullyQualifiedName~EventStopStepTests"`
+  -> 27 passed, 0 failed. On the live shard, temporary events `p15-stop-parent`
+  (`run` then `stop` of `p15-stop-child` at minute 0, later announce) and
+  `p15-stop-child` (one `announce`) were started with the agent bridge. The
+  parent stayed `phase: running`, `steps fired: 2/3`; the child became `phase:
+  finished`, `outcome: stopped`. The log showed `started event
+  'p15-stop-child'`, the child `stopped`, and the parent `stopped event
+  'p15-stop-child'`; `Saves/Events/state.json` held `Children: []` on the
+  parent and `Outcome: stopped` on the child. Temporary documents and state
+  rows were removed and the shard was restarted. **Not verified live:** a stop
+  step inside a won finale, stopping an unrelated running event by id, and the
+  editor field in a browser.
+- **Fail step, 2026-12-19.** Added action kind `fail` (`ExecuteFail`), which
+  sets `EventActionContext.FailureRequested`; `FireStep` sees the flag and calls
+  `Finish` with outcome `failed`; `Evaluate` returns at once so later steps in
+  the same tick do not fire, and `Complete` skips fail steps in a won finale.
+  `EventActionKind.OptionalText` adds optional broadcast text to the catalog and
+  the editor text field, with the 1000-character validator limit. `Finish`
+  treats `failed` like `disabled` for sub-events (`StopChildren`). New
+  `Server.Tests/EventFailStepTests.cs` covers optional text, the length limit,
+  round trip and the failure flag. Built with the shard stopped:
+  `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests|FullyQualifiedName~EventFailStepTests"`
+  -> 19 passed, 0 failed. On the live shard, temporary event `p15-fail-probe`
+  (manual, 30 minutes, `fail` with text at minute 0 and an `announce` after it
+  at minute 0) was started with the agent bridge. Its status showed `phase:
+  finished`, `steps fired: 1/2`, `outcome: failed`; the log showed `announced
+  and failed: P1-5 failure probe: the gate is lost.` then `run finished
+  (failed)`, and the later announce did not run. `Saves/Events/state.json` held
+  `"Outcome": "failed"` with `FiredSteps: ["s1"]`. The temporary document and
+  its state row were removed and the shard was restarted. **Not verified
+  live:** a fail step skipped by a won finale, the editor's optional text
+  field in a browser, and the text-less fail line.
+- **Sub-event stop cleanup, 2026-12-19.** `run` steps now record started
+  children in `EventRuntime.Children` (`Children` in `Saves/Events/state.json`),
+  and   `StopChildren` stops a still-running child from every parent ending: stop,
+  disable, restart, delete, fail, expiry and win. The editor hint and the
+  action summary say so.
+  `EventRunStepTests` gained `RunContextTracksAChildOnce`. Built with the shard
+  stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors; focused tests
+  `dotnet test Server.Tests/Server.Tests.csproj --no-build --filter
+  "FullyQualifiedName~EventRunStepTests|FullyQualifiedName~EventSpawnerTests"`
+  -> 14 passed, 0 failed. On the live shard, temporary events
+  `p15-cancel-parent` (`run` at minute 0 to `p15-cancel-child`) and
+  `p15-cancel-child` (one `announce`) were started with the agent bridge. After
+  start both were `phase: running` (parent 1/2 steps, child 1/1) and
+  `Saves/Events/state.json` held `"Children": ["p15-cancel-child"]` on the
+  parent. `Events stop p15-cancel-parent` logged `stopped sub-event
+  'p15-cancel-child'` on the parent and   `stopped` on both runs (the child first,
+  then the parent); both statuses then read `phase: finished` with `outcome:
+  stopped`. The temporary documents and their state rows were removed and the
+  shard was restarted. **Not verified live:** disable, restart, delete, fail
+  and the natural expiry/win path (they call the same `StopChildren` helper).
 - **Not run:** the authenticated editor page in a browser, and a collection kill
   drop with a facet or region scope after the death-handler change. The editor
   fields and status lines were read in code and built, not exercised at run
   time; the corpse map/region path was built, not exercised.
+- **2026-12-19, sequence step, wait expiry and spawner options (code and tests
+  changed, not yet built or run when this block was written):** `sequence` is a
+  new kind with an `events` list in the document, validation, cycle check,
+  content references and editor field; a run paused on `wait` or `sequence`
+  ends as `expired` at `durationMinutes`; a `spawner` step accepts `radius`,
+  `minRespawnSeconds` and `maxRespawnSeconds`. New `Server.Tests/EventGapTests.cs`
+  covers wait expiry, ordered sequence start and its saved position, sequence
+  validation, round trip and references, a sequence cycle refusal, and spawner
+  option round trip and validation. The shared build and focused test run
+  happen after this edit; the live shard was not exercised for any of these.
+  **Not verified:** the browser editor fields for sequence/options, a live
+  `sequence` run across a real restart, and a spawner node created with a
+  custom radius and respawn delay.
+
+- **Unconfirmed reward lock, 2026-12-19 - not yet built or tested.**
+  `Server/RewardHoldLock.cs` keeps the serials of reward items placed by
+  `EventRewardHolds.Deliver`, `EventAwards.PayOut` and `EventAwards.Deliver`
+  until the next successful world save. `Item.CheckLift`/`CheckEquip`/
+  `StackWith`/`OnDropped*`/`DropToItem`/`DropToWorld`, `Mobile.Use`/`Lift`/
+  `CheckTrade`, `PlayerMobile.CheckTrade` and `Container.TryDropItem` refuse a
+  locked item and show `Your event reward is not confirmed yet. Wait for the
+  next world save.`; containers also skip a locked stack and refuse to drop
+  onto a locked item. `FinalizeSavedWorld` unlocks after the save; the
+  failed-ledger and startup rollback paths unlock as they delete the item. The
+  lock is memory only. New `Server.Tests/RewardLockTests.cs` checks the lock on
+  lift, equip, trade and stacking and the new item double-click event. **Build,
+  tests and a live run are still to be done.**
 
 ## Known gaps and the next step
 
-- **Offline top-donor winners are not held (2026-12-17).**
-  `EventAwards.PayOut` uses `World.FindMobile` without checking `NetState`, so a
-  winner who disconnected before the run ended but is still loaded in
-  `World.Mobiles` gets the prize placed silently in their backpack (or bank box)
-  at payout, with no prize message and no `HeldUtc`; the award is marked
-  `PlacedSerial` and later `GivenUtc` by the next world save. Only a winner
-  absent from `World.Mobiles` is held for next sign-in. The planned fix is to
-  treat `NetState == null` as offline, delete the built prize, and set
-  `HeldUtc`.
-- **A failed first top-donor ledger save leaves an unsaved run in memory.**
-  `EventAwards.PayOut` adds the run and its awards to `_records` before the
-  first `Save()`. If that save fails, the items are deleted, but the run stays
-  in memory with null `GivenUtc`/`HeldUtc`; `awards.json` has no row. For an
-  online winner the tick retries `Deliver` each second. A later successful save
-  persists the run, but a crash or restart before that loses the run and award
-  from the ledger.
-- **No event to event reference.** Composition does not exist yet (no `run`
-  step), so a season container contributes no edges and nothing protects a
-  sub-event from being deleted.
-- **Held step rewards do not expire.** A hold waits in
-  `Saves/Events/reward-holds.json` until the player signs in or the event is
-  deleted. A long-offline character keeps a row forever; an expiry would need a
-  policy.
-- **An unconfirmed reward item is usable at once.** Items placed by
-  `EventRewardHolds.Deliver`, `EventAwards.PayOut` and `EventAwards.Deliver` are
-  ordinary items until the next successful world save finalizes their marker.
-  A player can move, store, trade, merge, use up or consume them in that
-  window. Rollback and startup reconciliation delete the item by serial, so a
-  moved, stored or traded item is still removed. A consumed or merged-away
-  serial is gone, so on restart the hold or award goes back to pending and is
-  delivered once. If using the item changed state saved outside the world save
-  files (another saved system or ledger), and the shard stops before the next
-  world save, that effect can stay while the reward is delivered again. There
-  is no interaction lock on unconfirmed items. Rejected alternative for now:
-  marking or locking unconfirmed rewards until finalization, which needs a
-  visible item state and blocks normal use during the save interval.
+- **Event composition has a list-of-events step, but no shared participants.**
+  A `run` step starts another event, a `wait` step pauses later steps until it
+  stops, a `stop` step stops one that is running, a `sequence` step is one row
+  holding an ordered list of event ids and starts each target after the
+  previous one stops (`SequencePositions` keeps the place across a restart),
+  and the content registry protects every named target from deletion. Every
+  ending of a parent stops the children that parent and its sequence started.
+  A reference cycle between event steps, including a sequence list, is refused
+  at save time; a forced start of a hand-edited cyclic document still breaks at
+  run time when a target is already running. There is still no shared
+  participant list between parent and child.
+- **An unconfirmed reward item is locked, with a few paths still open.**
+  **Closed 2026-12-19:** items placed by `EventRewardHolds.Deliver`,
+  `EventAwards.PayOut` and `EventAwards.Deliver` are locked in `RewardHoldLock`
+  until the next successful world save finalizes their marker. The lock is
+  checked in `Item.CheckLift`/`CheckEquip`/`StackWith`/`OnDropped*`/`DropToItem`/
+  `DropToWorld`, `Mobile.Use`/`Lift`/`CheckTrade`, `PlayerMobile.CheckTrade` and
+  `Container.TryDropItem`, and a locked item cannot be moved, dropped, stored,
+  traded, equipped, merged, used or consumed; rollback still deletes it. It is
+  memory only, so a restart clears it and the ledger deletes the item as before.
+  Still open: a script or GM command that calls `MoveToWorld` directly, and
+  context-menu actions that bypass `Mobile.Use`, are not blocked. The item has
+  no visible locked state; only the refusal message shows it.
 - **Per-player progress is objective contribution only.** A participant's
   counters record kills, visits, finished quests and collection turn-ins in
   this run. There is no accept step, completion flag, cooldown, quest-log
@@ -1885,17 +2491,29 @@ restart, and the old binary is still the one serving the page.
   follows a quest line — but it means a long-finished repeatable quest still
   counts. A `doneOnce` quest, or a chain step written for the occasion, is the
   way to make the event the only way in.
-- **No failure condition.** The clock running out is the only failure, and it
-  is not distinguished from "nobody tried"; there is no `fail` outcome, no
-  per-objective timer and no branching on success or failure.
-- **A gate places one entity.** A group of guardians is still a spawn node. If
-  events need their own multi-creature placements, a node owned by the run is a
-  better answer than N gate steps.
-- **`reward` can still be farmed by repeating documents.** An event that repeats
-  and pays out every occurrence still pays every occurrence; `Validate` now adds
-  a `note:` when `repeatMinutes > 0` and a reward step exists, and saving is not
-  blocked. The remaining choice is design: pay once per participant across
-  occurrences, or keep the repeat as an explicit reward farm.
+- **Failure is a timeline step only.** A `fail` step ends a run early as
+  `failed`, separate from `expired`, but it fires by time alone: there is no
+  condition such as "fail if a creature dies", no per-objective timer and no
+  branching on success or failure.
+- **A gate places one entity; a spawner places a group.** A `spawner` step
+  creates an event-owned node for one definition and count. Since 2026-12-19
+  the step takes optional `radius` (1-30, default 12) and
+  `minRespawnSeconds`/`maxRespawnSeconds` (set together, 5-3600, default
+  30-60); the editor exposes both rows for spawner steps. The author still
+  cannot mix several definitions in one step; a mixed group still needs a
+  normal spawn node and a `spawn` step, which stays in the spawn database after
+  the event. A `spawner` step for a definition with
+  `"unique": true` cannot place a copy while `UniqueSpawns` already has one in
+  the world: the node stays at 0 of the count and the log reports the unique
+  conflict, as a `gate` step does. `shadowlords-return` keeps its `gate` step
+  for that reason; no existing event carries a working spawner for a unique
+  creature.
+- **A changed reward step id resets the repeat payout cap.** A repeating
+  document counts paid occurrences per event and step id against
+  `rewardRepeatLimit`. Editing or removing a reward step id makes it look new
+  to the payout ledger, so the cap starts again for that step. A limit-0 step
+  writes no ledger rows, so it has no stored cap to reset. The validation note
+  stays advisory and does not block saving.
 - **Hand edits during a run are still not guarded.** Web saves and history
   restores are refused while the run is live, but a direct edit to the file on
   disk is not. Step ids keep an already-fired step from shifting when steps
@@ -1903,6 +2521,11 @@ restart, and the old binary is still the one serving the page.
   makes it look new, and adding a historical step can fire it if its missed
   rule allows. The five-minute missed grace is global, not configurable per
   step; the per-step field only chooses skip or run.
+- ~~**A manual run waiting on a `wait` step never expires.**~~ **Closed
+  2026-12-19:** `Evaluate` checks the elapsed time before returning on a `wait`
+  or `sequence` pause and calls `Finish(..., "expired")`, so the run ends on
+  its clock and stops its children. `EventGapTests` covers a manual run paused
+  on `wait`; the same code path now covers a sequence pause.
 - **Conditions are run-level, not step-level.** A step always runs when its
   minute arrives; there is no "only if players are online" on an individual
   step and no branching, only the run's own objectives deciding whether it was
@@ -1911,10 +2534,10 @@ restart, and the old binary is still the one serving the page.
   a coarse tick with per-event wake-up times is the fix if this ever grows.
 - **No log persistence.** Activity is an in-memory ring (200 entries) plus the
   console; a restart loses it.
-- **A collection has no per-player cap.** Every drop rolls for every kill of an
-  unowned creature, so a farm spot can outpace a designed hunting ground even
-  at a flat chance. Luck, a per-character cooldown and a daily ceiling are the
-  obvious next levers.
+- **Collection drop limits are flat and per event.** The cooldown and daily
+  cap are per character and per event, count every dropped item including
+  keepable loot, and reset at UTC midnight. Luck scaling and a shared
+  account-wide limit are not implemented.
 - **A given pet is gone for good.** There is no receipt and no way back: the
   confirmation is the only warning, and a player who confirms a bonded pet loses
   it. Holding the pet in a stable instead of deleting it would be a kinder
@@ -1922,9 +2545,6 @@ restart, and the old binary is still the one serving the page.
 - **A pet row is matched by exact type.** A `Horse` row does not take a
   `WarHorse`, so a line of noble steeds needs one row per class; a definition
   row is the way to name a whole authored breed.
-- **A turn-in drop is always worth one.** The collector counts items, so a rare
-  find cannot be worth three tokens without handing over three copies. A
-  per-drop `worth` field is the obvious next change.
 - **Keepable drops leave no ledger entry.** They are never counted, so the only
   record that one fell is the activity log line the death handler writes.
 - **The collector counts only its own season.** Counts are keyed by event id,
@@ -1934,8 +2554,8 @@ restart, and the old binary is still the one serving the page.
   activity log.** The ledger holds a number, so which characters are close to
   a reward, and who earned one, is visible in status and state rather than in
   the log.
-- **The collector must be double-clicked.** It has no context menu entry and no
-  proximity greeting, unlike the stock ToT minister.
+- **The collector has no context menu entry.** It opens on approach like the
+  stock ToT minister, closes on walking away, and still opens on double-click.
 - **Times are UTC in the document and local in the editor input**, converted in
   the browser. The page shows the run's UTC timestamps as-is, which is correct
   but reads oddly next to a local input.
@@ -1954,3 +2574,9 @@ restart, and the old binary is still the one serving the page.
   add the remaining quest themes as Quest Engine objective kinds or compiled
   scripts.
 
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

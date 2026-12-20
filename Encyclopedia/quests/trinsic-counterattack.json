@@ -1,0 +1,39 @@
+{
+  "id": "trinsic-counterattack",
+  "name": "Trinsic Counterattack",
+  "kind": "quest",
+  "title": "Trinsic Counterattack",
+  "description": "Exodus machines march on Trinsic while the city is weak. Break their sentries before they reach the gate.",
+  "offer": "Exodus sentries are coming. Meet them at the south road and break them.",
+  "refuse": "Then we fight them at the gate.",
+  "inProgress": "Two Exodus Minion Sentries at the south road.",
+  "complete": "The machines are scrap. Trinsic owes you a debt.",
+  "restartDelaySeconds": 7200,
+  "doneOnce": false,
+  "chain": "trinsic-defense",
+  "requires": [
+    "trinsic-under-siege"
+  ],
+  "objectives": [
+    {
+      "kind": "ambush",
+      "amount": 2,
+      "definition": "exodus-minion-sentry",
+      "location": "1828,2767,Trammel",
+      "radius": 6,
+      "message": "Exodus machines march on Trinsic."
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 2500
+    },
+    {
+      "kind": "item",
+      "amount": 2,
+      "type": "exodus-power-core",
+      "name": "Exodus Power Core"
+    }
+  ]
+}

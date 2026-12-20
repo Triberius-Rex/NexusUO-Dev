@@ -18,7 +18,7 @@ the restart timer both active, two shards can load the world on one port.
 | `Server/WorldLock.cs` | `Acquire`, `Release`, `IsStale`, `Describe`, the file's contents, the takeover |
 | `Application/NexusUO.cs` | `Main` takes the lock before `Core.Setup` and holds it for the run |
 | `Server/Main.cs` | `Core.Kill` releases it before the replacement process starts |
-| `world.lock` | The record: `pid`, `host`, `started`, one per line |
+| `world.lock` | The record: `pid`, `host`, `started`, `processStarted`, one per line |
 
 ## How it works
 
@@ -50,16 +50,24 @@ the file is created only when it does not exist. It holds:
 pid=20520
 host=DESKTOP
 started=2026-12-14T05:52:52Z
+processStarted=2026-12-14T05:52:49Z
 ```
 
 A second process finds the file. It reads the pid and asks the operating system
 whether that process is alive:
 
-- **alive** → two console lines naming the holder and the refused pid, and `Main`
-  returns. The exit code is 0 and nothing under `Saves/` is touched.
-- **gone** → one line saying the lock is being taken over, the file is deleted and
-  the creation is tried once more. A shard that crashed, or that was killed, does
-  not lock the folder for ever.
+- **alive and the same process** → two console lines naming the holder and the
+  refused pid, and `Main` returns. The exit code is 0 and nothing under `Saves/`
+  is touched.
+- **gone, or a different process with the same pid** → one line saying the lock
+  is being taken over, the file is deleted and the creation is tried once more.
+  A shard that crashed, or that was killed, does not lock the folder for ever, and
+  a recycled process id no longer refuses the start: `processStarted` is
+  compared with the live process's start time (two-second tolerance). An older
+  lock file without that line falls back to the pid check.
+- **The lock sits on a network share** → the shard prints one warning at start.
+  A process id from another machine cannot be checked, so the lock is not
+  reliable there.
 
 `Core.Kill(restart)` calls `WorldLock.Release()` **before** `StartSelf()`. That
 order matters: `StartSelf` starts the child and then kills this process, so the
@@ -88,6 +96,10 @@ process, so one shard's exit never deletes another shard's lock.
   guard must stay.
 - **A file with no pid counts as stale.** Otherwise a hand-written empty file
   refuses every start for ever.
+- **The process start time is in the file.** The first build of the lock stored
+  only the pid, so a recycled pid read as a live shard. The start time is one
+  more line and a comparison of at most two seconds; it is optional on read so
+  an old file is still honoured.
 
 ## Rejected alternatives
 
@@ -124,8 +136,15 @@ process, so one shard's exit never deletes another shard's lock.
   It exited with code 0 and never reached the world load.
 - **Release before a restart, seen 2026-12-17.** The console's `restart` saved,
   exited and started a new shard process (`auto-restart.md`); that path calls
-  `Core.Kill(true)`, which releases `world.lock` before `StartSelf()`. The
-  scheduled `AutoRestart` path itself is still unobserved.
+  `Core.Kill(true)`, which releases `world.lock` before `StartSelf()`.
+- **A scheduled restart released and retook the lock, seen 2026-12-18.** On a
+  temporary world with `AutoRestart` two minutes ahead, the log held two
+  `World: Loading...` blocks and `Save finished in 0.37 seconds.`, followed by
+  `Exiting...done` and the child boot. No `World lock:` line appeared (neither a
+  refusal nor a takeover). The only process afterwards was PID 37052, started
+  05:47:10, and `world.lock` held `pid=37052` with
+  `started=2026-12-18T10:47:10Z`. The temporary copy was then stopped and
+  deleted.
 - **A normal stop removes the file, seen 2026-12-14.** `shutdown.request` stopped
   the shard and `world.lock` was gone before the next start, so `Core.Kill`
   reached `WorldLock.Release`. The takeover path is still what covers a crash or
@@ -140,16 +159,30 @@ process, so one shard's exit never deletes another shard's lock.
   boot from another working directory, and a restart that restores a web
   session from `Saves/Crucible/web-sessions.json`.
 
+- **Changed 2026-12-19 (not yet built or run):** the lock file carries
+  `processStarted`, `WorldLock.IsLiveShard` compares it with the live process's
+  start time (two-second tolerance), and a network-share path prints a warning
+  at start. `WorldLockTests` cover the recycled id, the old file without the
+  line, a missing pid, and the takeover write of a dead lock. Not seen on Linux
+  or on a real network share.
+
 ## Known gaps and next step
 
-- **A recycled process id reads as a live shard.** The lock refuses rather than
-  guesses; the operator deletes the file, which is the same action as stopping a
-  real second shard.
-- **A lock on a network share.** Two machines on one folder each see a local
-  process id, and the ids mean different processes; the file is refused correctly
-  only while the holder is on the same machine.
+- ~~**A recycled process id reads as a live shard.**~~ **Closed in code
+  2026-12-19** (tests added, main pass builds and runs): the lock records when
+  its writer started, so a live process with a different start time is treated
+  as gone and the lock is taken over.
+- **A lock on a network share is still unreliable.** The shard now prints a
+  warning when the lock path is on a mapped network drive; two machines on one
+  folder still each see only a local process id, so keep one shard per shared
+  folder.
 - **`world.lock` is git-ignored, not removed from the index.** A fresh clone has
   no file until the first start.
-- **Next step:** run one scheduled `AutoRestart` on a scratch world and confirm the child
-  takes the lock and the parent's `World lock: released` path leaves no file
-  behind.
+- **Next step:** run one scheduled `AutoRestart` under a real systemd unit or
+  Windows SCM and confirm the restarted service takes the lock.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

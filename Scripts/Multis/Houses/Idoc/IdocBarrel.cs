@@ -409,20 +409,58 @@ namespace Server.Multis
         {
             base.Serialize(writer);
 
-            writer.Write(0); // version
+            writer.Write(1); // version
 
             writer.Write(m_Hits);
             writer.Write(Breakable);
+
+            //
+            // The damage shares survive a restart, so the next attacker on a
+            // barrel someone else already hit still splits the contents.
+            //
+            writer.Write(m_LastAttacker);
+
+            var damage = new List<KeyValuePair<Mobile, int>>();
+
+            foreach (KeyValuePair<Mobile, int> pair in m_Damage)
+            {
+                if (pair.Key != null && !pair.Key.Deleted && pair.Value > 0)
+                    damage.Add(pair);
+            }
+
+            writer.Write(damage.Count);
+
+            foreach (KeyValuePair<Mobile, int> pair in damage)
+            {
+                writer.Write(pair.Key);
+                writer.Write(pair.Value);
+            }
         }
 
         public override void Deserialize(GenericReader reader)
         {
             base.Deserialize(reader);
 
-            reader.ReadInt();
+            int version = reader.ReadInt();
 
             m_Hits = reader.ReadInt();
             Breakable = reader.ReadBool();
+
+            if (version >= 1)
+            {
+                m_LastAttacker = reader.ReadMobile();
+
+                int damageCount = reader.ReadInt();
+
+                for (int i = 0; i < damageCount; i++)
+                {
+                    Mobile attacker = reader.ReadMobile();
+                    int amount = reader.ReadInt();
+
+                    if (attacker != null && !attacker.Deleted && amount > 0)
+                        m_Damage[attacker] = amount;
+                }
+            }
         }
     }
 

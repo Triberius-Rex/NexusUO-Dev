@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -5,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 
 using Server.Crucible;
+using Server.Crucible.Frameworks.Diagnostics;
 using Server.Crucible.Frameworks.Events;
 using Server.Crucible.Kestrel;
 using Server.Items;
@@ -49,6 +53,17 @@ namespace Server.Crucible.Frameworks.Agent
         //
         private const AccessLevel TokenAccess = AccessLevel.Owner;
 
+        //
+        // Per-address limits: 120 read calls and 20 run calls per ten seconds.
+        // Each call crosses to the game thread once, and this bounds a local
+        // loop without getting in the way of a normal tool.
+        //
+        private static readonly AgentRateLimit ReadLimit =
+            new AgentRateLimit(120, TimeSpan.FromSeconds(10));
+
+        private static readonly AgentRateLimit RunLimit =
+            new AgentRateLimit(20, TimeSpan.FromSeconds(10));
+
         public string Name => "Agent bridge";
 
         public bool CanHandle(string path)
@@ -88,6 +103,8 @@ namespace Server.Crucible.Frameworks.Agent
             }
 
             string route = path.Substring(Prefix.Length).Trim('/').ToLowerInvariant();
+            string caller =
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
             //
             // One route acts, the rest read. The method is checked per route
@@ -109,6 +126,20 @@ namespace Server.Crucible.Frameworks.Agent
                     return;
                 }
 
+                if (!RunLimit.TryAcquire(caller, DateTime.UtcNow))
+                {
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = false,
+                            error = "Too many commands. Wait a few seconds and try again."
+                        },
+                        429);
+
+                    return;
+                }
+
                 string body = await AgentHttp.ReadBodyAsync(context);
 
                 if (body == null)
@@ -121,10 +152,28 @@ namespace Server.Crucible.Frameworks.Agent
                     return;
                 }
 
+                string line = AgentCommands.ReadLine(body);
+
+                if (AgentCommands.RequiresConfirmation(line) &&
+                    !AgentCommands.ReadConfirm(body))
+                {
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = false,
+                            error = "This line changes the running shard and needs confirmation. Send confirm: true with the line."
+                        },
+                        428);
+
+                    return;
+                }
+
                 AgentCommandRun result = await GameThread.Run(
-                    () => AgentCommands.Run(
-                        AgentCommands.ReadLine(body),
-                        TokenAccess));
+                    () => AgentCommands.Run(line, TokenAccess));
+
+                Console.WriteLine(
+                    "Command: agent ran " + result.Line);
 
                 await AgentHttp.WriteAsync(context, result);
 
@@ -141,6 +190,20 @@ namespace Server.Crucible.Frameworks.Agent
                         error = "That route is read only. Use run to act, with POST."
                     },
                     405);
+
+                return;
+            }
+
+            if (!ReadLimit.TryAcquire(caller, DateTime.UtcNow))
+            {
+                await AgentHttp.WriteAsync(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "Too many requests. Wait a few seconds and try again."
+                    },
+                    429);
 
                 return;
             }
@@ -224,6 +287,31 @@ namespace Server.Crucible.Frameworks.Agent
                     return;
                 }
 
+                case "feed":
+                {
+                    int count = QueryInt(
+                        context,
+                        "count",
+                        100,
+                        ShardFeed.Capacity);
+
+                    ShardFeed.FeedSnapshot snapshot =
+                        ShardFeed.Snapshot(0, count);
+
+                    await AgentHttp.WriteAsync(
+                        context,
+                        new
+                        {
+                            ok = true,
+                            capacity = snapshot.Capacity,
+                            oldest = snapshot.Oldest,
+                            newest = snapshot.Newest,
+                            lines = snapshot.Lines
+                        });
+
+                    return;
+                }
+
                 case "history":
                 {
                     //
@@ -294,7 +382,7 @@ namespace Server.Crucible.Frameworks.Agent
                 {
                     ok = false,
                     error = "Unknown agent route. Use status, events, log, awards, " +
-                            "players, journal, history or run."
+                            "players, journal, feed, history or run."
                 },
                 404);
         }
@@ -398,8 +486,12 @@ namespace Server.Crucible.Frameworks.Agent
                         alive = mobile.Alive,
                         packItems = pack == null ? 0 : pack.TotalItems,
                         packMax = pack == null ? 0 : pack.MaxItems,
+                        packWeight = pack == null ? 0 : pack.TotalWeight,
+                        packMaxWeight = pack == null ? 0 : pack.MaxWeight,
                         bankItems = bank == null ? 0 : bank.TotalItems,
-                        bankMax = bank == null ? 0 : bank.MaxItems
+                        bankMax = bank == null ? 0 : bank.MaxItems,
+                        bankWeight = bank == null ? 0 : bank.TotalWeight,
+                        bankMaxWeight = bank == null ? 0 : bank.MaxWeight
                     });
             }
 

@@ -235,6 +235,99 @@ namespace Server.Items
             return true;
         }
 
+        //
+        // True when a routed creature can use this teleporter as a path hop
+        // on the given map. Only stable conditions are checked: an active
+        // teleporter that accepts creatures, a real same-map destination, and
+        // no combat, criminal, held item or trade order that would refuse it.
+        // It does not call CanTeleport because that sends messages and runs
+        // region entry scripts while pathfinding.
+        //
+        public bool TryGetCreaturePathDestination(
+            Mobile m,
+            Map map,
+            out Point3D destination)
+        {
+            bool inCombat = m != null && m_CombatCheck && SpellHelper.CheckCombat(m);
+            bool criminal = m != null && m_CriminalCheck && m.Criminal;
+            bool holding = m != null && m.Holding != null;
+            bool trade = m != null && CityTradeSystem.HasTrade(m);
+            bool siegeTrammel = Siege.SiegeShard && m_MapDest == Map.Trammel;
+
+            return CanUseForCreaturePath(
+                m_Active,
+                m_Creatures,
+                m_CombatCheck,
+                inCombat,
+                m_CriminalCheck,
+                criminal,
+                holding,
+                trade,
+                siegeTrammel,
+                m_PointDest,
+                map,
+                m_MapDest,
+                out destination);
+        }
+
+        internal static bool CanUseForCreaturePath(
+            bool active,
+            bool creatures,
+            bool combatCheck,
+            bool inCombat,
+            bool criminalCheck,
+            bool criminal,
+            bool holding,
+            bool trade,
+            bool siegeTrammel,
+            Point3D pointDest,
+            Map sourceMap,
+            Map destinationMap,
+            out Point3D destination)
+        {
+            destination = Point3D.Zero;
+
+            if (!active || !creatures || sourceMap == null || sourceMap == Map.Internal)
+            {
+                return false;
+            }
+
+            if (pointDest == Point3D.Zero || siegeTrammel)
+            {
+                return false;
+            }
+
+            if (holding || trade)
+            {
+                return false;
+            }
+
+            if (combatCheck && inCombat)
+            {
+                return false;
+            }
+
+            if (criminalCheck && criminal)
+            {
+                return false;
+            }
+
+            Map destMap = destinationMap;
+
+            if (destMap == null || destMap == Map.Internal)
+            {
+                destMap = sourceMap;
+            }
+
+            if (destMap != sourceMap)
+            {
+                return false;
+            }
+
+            destination = pointDest;
+            return true;
+        }
+
         private bool CheckDestination(Mobile m)
         {
             Map map = m_MapDest;

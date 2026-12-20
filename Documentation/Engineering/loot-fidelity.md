@@ -249,6 +249,46 @@ Rejected alternatives:
 - *Model rates first.* Rejected: the record carries almost no rates, and the gold
   and membership defects are large, measurable and cheap to fix.
 
+## Audit tool and alias join (2026-12-19)
+
+The join and comparison are now a script: `Tools/LootAudit/loot-audit.mjs`, with
+`Tools/LootAudit/aliases.json` holding the curated class-to-record aliases.
+Both live under `Tools/`, which `.gitignore` keeps on this machine only (the
+same as `Tools/Ghost`), so a fresh clone does not have them. The script reads
+the same dump read-only and writes `Logs/LootAudit/loot-audit-<utc>.txt` with
+`--write`.
+
+- **Alias table.** `aliases.json` holds 12 confident matches whose names differ
+  between the code and the record (`SummonedAirElemental` to
+  `Air Elemental (Summoned)`, `Fezzik` to `Fezzik The Ogre Cook`,
+  `Navrey` to `Navrey Night-Eyes`, `Harrower` to `The True Harrower`, and so on).
+  The tool applies them after the normalized-name join and reports them as alias
+  matches.
+- **LootOld and LootSpecial.** A record with an empty `Loot` uses `LootOld` as
+  its drop list. `LootSpecial` is scanned for explicit `Name (NN%)` rates.
+- **Item names to types.** Every class name in `Scripts/` is an index; each
+  record drop phrase is normalized and matched to a class name (trying the
+  plural forms too, with HTML tags removed first).
+- **Supplementary packs.** Supplement pack names (`Gems`, `MedScrolls`, ...) are
+  checked against a keyword list for each record, and `AddLoot(LootPack.LootItem<T>)`
+  types are compared with the resolved record item types.
+
+Result of the 2026-12-19 run: 581 creature classes, 697 records, **388 matched
+(12 by alias)**, 193 classes with no record; 250 matched creatures have a usable
+gold range with `LOW 34 / overlap 186 / HIGH 22 / no pack 8`; 106 records fall
+back to `LootOld`; 308 records have `LootSpecial` and 3 explicit percentage
+rates are found (`Hydra Scales 100%`, `Abcess Tail 100%`, `Paragon Chest 10%`);
+293 unique drop phrases, **133 resolved to a class** and 160 not
+(top unresolved: `Gems`, the five `Level N Treasure Map` names, `Medium Level
+Scroll(s)`); specific `LootItem<T>` matches: 95 covered and 248 not; heuristic
+supplementary category gaps: 60; 93 unmatched classes list token-overlap alias
+candidates in the report.
+
+Caveats: the pitch of the `missing` counts includes carving yields and category
+words that are not item classes; the supplementary check is keyword-based and
+not a replacement for a pack-by-pack review; and this is a data comparison,
+not a runtime drop sample.
+
 ## Verification status
 
 Ran: three read-only Bun scripts against the dump and the source tree (creature→pack
@@ -275,18 +315,28 @@ code *would* drop, not what has been seen dropping.
 
 ## Known gaps
 
-- Name join is exact-after-normalisation: 205 classes have no record and 312 records
-  have no class. Many are naming variants (`OrcCaptain` vs "Orc Captain"), some are
-  genuinely unrecorded. The join needs an alias table and a review queue.
-- Only the seven base packs are compared. Secondary packs (`Gems`, `MedScrolls`,
-  `MageryRegs`, `LootItem<T>` …) are counted but not yet reconciled against the
-  record's item lists.
-- Item names in the record are not resolved to `Type`s ("Shadow Iron Ore" →
-  `ShadowIronOre`); that mapping is the real cost of the next phase.
-- `LootOld` is imported but not yet used as an era layer, and `LootSpecial`
-  percentages are not yet extracted.
-- `Core.Expansion => Expansion.EJ` remains, so any era-sensitive loot change is
-  currently applied against a modern gate set.
+- **Alias table started, review queue open.** `Tools/LootAudit/aliases.json`
+  holds 12 confident matches (`matched 388`, 193 classes with no record). The
+  report lists 93 token-overlap candidates (`UndeadKnight` -> Bone Knight |
+  Skeletal Knight | Shadow Knight, and so on); each needs a person to decide
+  whether the class and the record are the same creature.
+- **Item names mostly not resolved yet.** 133 of 293 unique drop phrases resolve
+  to a class name; the unresolved 160 are mostly categories (`Gems`), treasure
+  maps (`Level N Treasure Map`), scroll levels and HTML-wrapped names. The
+  resolver is name-only and does not check that the class is an `Item` type.
+- **Supplementary packs are compared by keyword, not reconciled.** The tool
+  checks pack names against a keyword list and `LootItem<T>` types against
+  resolved record types (95 covered, 248 not in the 2026-12-19 run); carving
+  yields and category words inflate the missing count, and the record's item
+  lists are not yet matched pack by pack.
+- **`LootOld` is a fallback, not an era layer.** It is used only when `Loot` is
+  empty; it is not filtered by era, and `LootSpecial` has only three explicit
+  percentage rates to extract (the rest are plain names).
+- **`Core.Expansion => Expansion.EJ` remains**, so any era-sensitive loot
+  change is currently applied against a modern gate set.
+- **Not run at runtime.** The tool is a source/dump comparison; no in-game drop
+  sample exists. `[LootAudit` (roll N kills with a fixed seed and write the
+  observed distribution) is still the next step after the join is trusted.
 
 ## Next step
 
@@ -298,3 +348,9 @@ then the 38 name variants as a curated alias table so the join stops losing them
 After that, add `[LootAudit`: roll N kills per template with a fixed seed, write the
 observed distribution to `Logs/LootAudit/`, and compare it against the record — so the
 next measurement is behaviour rather than intent.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

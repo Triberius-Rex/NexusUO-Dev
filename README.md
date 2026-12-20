@@ -368,16 +368,22 @@ NexusUO is distributed under the **GNU General Public License v3.0**. The full t
 The tree was published as GPL v2.0 until 2026-12-09. It moved to v3 because its files do not all
 carry the same grant:
 
+- **216 NexusUO-authored source files** say GPL **v3 or later** through an SPDX notice
+  (`Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**` and four new
+  helper files).
 - **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
   later**. They came in with the TrueUO import, which ships them the same way.
-- **20 inherited RunUO files** say GPL **v2 or later**.
-- **About 6,403 files** carry no header. They take the notice that shipped with TrueUO, which says
+- **20 inherited RunUO files** say GPL **v2 or later**, and RunUO's original engine notices say
+  the same.
+- **13 X-RunUO files** say LGPL **v3 or later**; **1 Vita-Nex file** carries an MIT notice.
+- **About 6,241 files** carry no header. They take the notice that shipped with TrueUO, which says
   "version 2 … or any later version", and GPL v2 §9 gives the recipient that choice when no
   version is specified.
 
-v3 is the only label that covers all three groups. A v2-only release did not cover the eight
-ModernUO files. The file headers are unchanged: they are grants from their authors, and they
-already permit v3.
+v3 covers the ModernUO files and every group with an explicit or-later notice. The open question
+is whether the unheadered ServUO/TrueUO contributions were meant as v2-or-later; see the request to
+TrueUO in `licensing.md`. The inherited headers are never removed: they are grants from their
+authors, and they already permit v3.
 
 Ultima Online client data is Electronic Arts' and is not distributed here. The full inventory,
 the spawn-data provenance and the remaining questions are set out in

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace Server
 {
@@ -180,13 +181,21 @@ namespace Server
                 return null;
             }
 
+            //
+            // Store the name the operator typed, not the resolved path. A
+            // request holds "kept-x", while Normalize returns the resolved
+            // "Kept/kept-x"; RunPending calls Resolve on the stored name, and
+            // it accepts only the bare kept name or Automatic/<slot>.
+            //
+            string requestName = folder.Replace('\\', '/').Trim().Trim('/');
+
             lock (Sync)
             {
                 Directory.CreateDirectory(Root);
 
                 var request = new RestoreRequest
                 {
-                    Folder = name,
+                    Folder = requestName,
                     At = DateTime.UtcNow.ToString(
                         "yyyy-MM-ddTHH:mm:ssZ",
                         CultureInfo.InvariantCulture)
@@ -275,13 +284,24 @@ namespace Server
                 return false;
             }
 
-            CopyTree(
+            int contentMissed = 0;
+
+            contentMissed += CopyTree(
                 Path.Combine(source, "Encyclopedia"),
                 Path.Combine(baseDirectory, "Encyclopedia"));
 
-            CopyTree(
+            contentMissed += CopyTree(
                 Path.Combine(source, "Data"),
                 Path.Combine(baseDirectory, "Data"));
+
+            if (contentMissed > 0)
+            {
+                Console.WriteLine(
+                    "WARNING: the restore missed " + contentMissed +
+                    " content file(s); the request is kept for the next start.");
+
+                return false;
+            }
 
             try
             {
@@ -301,37 +321,179 @@ namespace Server
             return true;
         }
 
+        //
+        // Copies the backup into Saves-Restore-<utc> first, then swaps the two
+        // folders. A rename can be refused at random on this machine (see
+        // content-backups.md), so a refused swap falls back to a copy, and a
+        // failed copy rolls Saves/ back. The old tree is kept aside as
+        // Saves-Replaced-<utc> until the swap has succeeded, then removed.
+        //
         private static bool ReplaceWorld(string saves, string source)
         {
-            try
-            {
-                if (Directory.Exists(saves))
-                {
-                    Directory.Delete(saves, true);
-                }
+            string baseDirectory = Core.BaseDirectory ?? ".";
+            string stamp = DateTime.UtcNow.ToString(
+                "yyyyMMddTHHmmssZ",
+                CultureInfo.InvariantCulture);
 
-                Directory.CreateDirectory(saves);
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine(
-                    "WARNING: Saves/ could not be cleared for the restore (" +
-                    e.Message + ").");
+            string staging = Path.Combine(baseDirectory, "Saves-Restore-" + stamp);
+            string replaced = Path.Combine(baseDirectory, "Saves-Replaced-" + stamp);
 
-                return false;
-            }
+            DeleteTree(staging);
 
-            int missed = CopyContents(source, saves);
+            int missed = CopyWorldContents(source, staging);
 
             if (missed > 0)
             {
                 Console.WriteLine(
                     "WARNING: the restore missed " + missed +
-                    " file(s) out of " + source + ".");
+                    " file(s) out of " + source +
+                    "; Saves/ was not changed and the request is kept for the next start.");
+
+                DeleteTree(staging);
+
+                return false;
             }
 
-            return Directory.Exists(Path.Combine(saves, "Accounts")) ||
-                   Directory.Exists(Path.Combine(saves, "Mobiles"));
+            if (!Directory.Exists(Path.Combine(staging, "Accounts")) &&
+                !Directory.Exists(Path.Combine(staging, "Mobiles")))
+            {
+                Console.WriteLine(
+                    "WARNING: the restore source " + source +
+                    " has no Accounts or Mobiles folder; Saves/ was not changed.");
+
+                DeleteTree(staging);
+
+                return false;
+            }
+
+            bool moved = false;
+
+            if (Directory.Exists(saves))
+            {
+                if (TryMoveDirectory(saves, replaced, 6))
+                {
+                    moved = true;
+                }
+                else if (!TryDeleteDirectory(saves, 6))
+                {
+                    Console.WriteLine(
+                        "WARNING: Saves/ could not be moved aside or cleared for the restore; the request is kept for the next start.");
+
+                    DeleteTree(staging);
+
+                    return false;
+                }
+            }
+
+            if (TryMoveDirectory(staging, saves, 6))
+            {
+                if (moved)
+                {
+                    DeleteTree(replaced);
+                }
+
+                return true;
+            }
+
+            int copyMissed = CopyWorldContents(staging, saves);
+
+            if (copyMissed == 0)
+            {
+                DeleteTree(staging);
+
+                if (moved)
+                {
+                    DeleteTree(replaced);
+                }
+
+                return true;
+            }
+
+            Console.WriteLine(
+                "WARNING: the restore missed " + copyMissed +
+                " file(s) while putting the backup in place; the request is kept for the next start.");
+
+            if (moved)
+            {
+                DeleteTree(saves);
+
+                if (!TryMoveDirectory(replaced, saves, 6))
+                {
+                    Console.WriteLine(
+                        "WARNING: the previous Saves/ could not be put back; it is kept at " +
+                        replaced + ".");
+                }
+            }
+
+            DeleteTree(staging);
+
+            return false;
+        }
+
+        private static bool TryMoveDirectory(string source, string destination, int attempts)
+        {
+            for (int attempt = 1; ; ++attempt)
+            {
+                try
+                {
+                    Directory.Move(source, destination);
+                    return true;
+                }
+                catch (Exception e) when (
+                    attempt < attempts &&
+                    (e is IOException || e is UnauthorizedAccessException))
+                {
+                    Thread.Sleep(150);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
+
+        private static bool TryDeleteDirectory(string path, int attempts)
+        {
+            for (int attempt = 1; ; ++attempt)
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        Directory.Delete(path, true);
+                    }
+
+                    return true;
+                }
+                catch (Exception e) when (
+                    attempt < attempts &&
+                    (e is IOException || e is UnauthorizedAccessException))
+                {
+                    Thread.Sleep(150);
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(
+                        "WARNING: " + path + " could not be deleted (" + e.Message + ").");
+
+                    return false;
+                }
+            }
+        }
+
+        private static void DeleteTree(string path)
+        {
+            if (!Directory.Exists(path))
+            {
+                return;
+            }
+
+            if (!TryDeleteDirectory(path, 4))
+            {
+                Console.WriteLine(
+                    "WARNING: the leftover restore folder " + path +
+                    " could not be deleted; remove it by hand.");
+            }
         }
 
         private static RestoreRequest ReadRequest(string path)
@@ -463,6 +625,56 @@ namespace Server
             return text.Length == 0 ? "manual" : text.ToString().Trim('-');
         }
 
+        //
+        // A kept folder holds the contents of Saves/ plus Encyclopedia/ and
+        // Data/ beside them. Restoring Saves/ must take only the world: the
+        // two content trees are copied back to the shard root by RunPending,
+        // and copying them into Saves/ as well would add stray
+        // Saves/Encyclopedia and Saves/Data folders to the world.
+        //
+        private static int CopyWorldContents(string source, string destination)
+        {
+            if (!Directory.Exists(source))
+            {
+                return 0;
+            }
+
+            int missed = 0;
+
+            try
+            {
+                Directory.CreateDirectory(destination);
+
+                foreach (string folder in Directory.GetDirectories(source))
+                {
+                    string name = Path.GetFileName(folder);
+
+                    if (String.Equals(name, "Encyclopedia", StringComparison.OrdinalIgnoreCase) ||
+                        String.Equals(name, "Data", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    missed += CopyTree(folder, Path.Combine(destination, name));
+                }
+
+                foreach (string file in Directory.GetFiles(source))
+                {
+                    missed += CopyFile(file, Path.Combine(destination, Path.GetFileName(file)));
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(
+                    "WARNING: " + source + " could not be copied (" +
+                    e.Message + ").");
+
+                return missed + 1;
+            }
+
+            return missed;
+        }
+
         private static int CopyContents(string source, string destination)
         {
             if (!Directory.Exists(source))
@@ -537,17 +749,33 @@ namespace Server
             return missed;
         }
 
+        //
+        // Four attempts 150 ms apart, like AutoSave.CopyFile: a file open for
+        // a moment (the audit append, a scanner) made a whole restore fail
+        // over a millisecond.
+        //
         private static int CopyFile(string source, string destination)
         {
-            try
-            {
-                File.Copy(source, destination, true);
+            const int attempts = 4;
 
-                return 0;
-            }
-            catch (Exception)
+            for (int attempt = 1; ; ++attempt)
             {
-                return 1;
+                try
+                {
+                    File.Copy(source, destination, true);
+
+                    return 0;
+                }
+                catch (Exception e) when (
+                    attempt < attempts &&
+                    (e is IOException || e is UnauthorizedAccessException))
+                {
+                    Thread.Sleep(150);
+                }
+                catch (Exception)
+                {
+                    return 1;
+                }
             }
         }
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -35,6 +38,9 @@ namespace Server.Crucible.Frameworks.Discord
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 PropertyNameCaseInsensitive = true
             };
+
+        private static readonly DiscordThrottle WrongTokens =
+            new DiscordThrottle();
 
         public string Name => "Discord Status API";
 
@@ -74,6 +80,55 @@ namespace Server.Crucible.Frameworks.Discord
 
         public async Task HandleAsync(HttpContext context, string path)
         {
+            string caller =
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            DateTime now = DateTime.UtcNow;
+
+            //
+            // A caller that has just failed the token check several times is
+            // refused before the token is compared, so guessing does not get
+            // faster by repeating it.
+            //
+            if (WrongTokens.IsBlocked(caller, now))
+            {
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "Too many wrong tokens. Try again later."
+                    },
+                    429);
+
+                return;
+            }
+
+            //
+            // The token check runs before the method check, like the agent
+            // bridge: a stranger must not learn from a 405 that the route
+            // exists. A wrong token is counted per address.
+            //
+            if (!DiscordStatus.Allows(
+                    DiscordStatus.Enabled,
+                    DiscordStatus.Token,
+                    SuppliedToken(context)))
+            {
+                WrongTokens.RecordFailure(caller, now);
+
+                await WriteJson(
+                    context,
+                    new
+                    {
+                        ok = false,
+                        error = "This shard does not answer that token."
+                    },
+                    401);
+
+                return;
+            }
+
+            WrongTokens.Reset(caller);
+
             if (!string.Equals(
                     context.Request.Method,
                     "GET",
@@ -83,23 +138,6 @@ namespace Server.Crucible.Frameworks.Discord
                     context,
                     new { ok = false, error = "Use GET." },
                     405);
-
-                return;
-            }
-
-            if (!DiscordStatus.Allows(
-                    DiscordStatus.Enabled,
-                    DiscordStatus.Token,
-                    SuppliedToken(context)))
-            {
-                await WriteJson(
-                    context,
-                    new
-                    {
-                        ok = false,
-                        error = "This shard does not answer that token."
-                    },
-                    401);
 
                 return;
             }
@@ -121,7 +159,8 @@ namespace Server.Crucible.Frameworks.Discord
                     Config.Get("Server.Name", "NexusUO"),
                     NetState.Instances.Count,
                     Core.StartTime.ToUniversalTime(),
-                    DateTime.UtcNow));
+                    DateTime.UtcNow,
+                    VersionText()));
 
             await WriteJson(context, view);
         }
@@ -141,6 +180,25 @@ namespace Server.Crucible.Frameworks.Discord
             }
 
             return context.Request.Headers["X-Discord-Token"].ToString();
+        }
+
+        private static string VersionText()
+        {
+            try
+            {
+                Version version = Core.Assembly == null
+                    ? null
+                    : Core.Assembly.GetName().Version;
+
+                return version == null
+                    ? string.Empty
+                    : version.Major + "." + version.Minor + "." +
+                      version.Build + "." + version.Revision;
+            }
+            catch (Exception)
+            {
+                return string.Empty;
+            }
         }
 
         private static async Task WriteJson(

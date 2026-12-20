@@ -1,0 +1,54 @@
+{
+  "kind": "event",
+  "id": "magincia-ruin-collection",
+  "name": "Magincia Ruin Collection",
+  "description": "Collect ruin shards and Shadowlord tears from the ruins of Magincia and trade them for prizes.",
+  "complete": "The Magincia Ruin Collection is closed. Thank you, donors.",
+  "durationMinutes": 180,
+  "repeatMinutes": 0,
+  "enabled": true,
+  "collection": {
+    "items": [
+      {
+        "item": "magincia-ruin-shard",
+        "chance": 0.25,
+        "turnIn": true
+      },
+      {
+        "item": "shadowlords-tear",
+        "chance": 0.25,
+        "turnIn": true
+      }
+    ],
+    "map": "Trammel",
+    "required": 10,
+    "rewards": [
+      "bane-chosen-sigil",
+      "shattered-obelisk-fragment"
+    ],
+    "topPrizes": [
+      "shadowlords-tear",
+      "bane-chosen-sigil"
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "atMinutes": 0,
+      "kind": "announce",
+      "text": "The Magincia Ruin Collection is open. Bring ruin shards to the collector."
+    },
+    {
+      "id": "s2",
+      "atMinutes": 0,
+      "kind": "collector",
+      "where": "4538,1376,Trammel"
+    },
+    {
+      "id": "s3",
+      "atMinutes": 180,
+      "kind": "announce",
+      "text": "The Magincia Ruin Collection is closing."
+    }
+  ]
+}

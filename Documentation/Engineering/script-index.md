@@ -163,10 +163,11 @@ Search results render straight into `#protoScriptResults` instead of calling
 
 ## Known gaps and next step
 
-- **The property list is not a safety list.** Reflection offers any setter;
-  `PrototypeApi` decides what it will actually apply. A curated "safe to
-  override" set is the next useful step, and it belongs in `PrototypeApi`, not
-  here.
+- **The property list is still not a safety list.** Reflection offers any
+  setter; the panel still lists every writable property. `PrototypeApi` now
+  keeps the curated safe-override list for definition `overrides` and refuses
+  anything outside it at save, so the panel can show a property that the save
+  will reject.
 - **No kind guard in the panel.** Adopting an item type into a creature
   definition is refused by `PrototypeApi` with an error message rather than
   filtered out of the list. Filtering would mean the panel knows the definition

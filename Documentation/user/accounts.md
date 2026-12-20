@@ -18,8 +18,8 @@ Your account name and password are the same on the web panel as in the game.
 With the default settings, the game client does not make an account for an
 unknown name. To create one, open the web panel's sign-in page and select
 **Create an account**, or open `/register`. Choose an account name and a
-password of at least **8 characters**, type the password twice, and select
-**Create Account**. You are signed in to the web panel after the account is
+password of at least **8 characters** that is not the account name itself, type
+the password twice, and select **Create Account**. You are signed in to the web panel after the account is
 made, and the same name and password work in the game client.
 
 An operator can turn this off with `Kestrel.WebAccountCreation=False` in
@@ -29,6 +29,10 @@ account on first sign in again, as it did before.
 The account name may not contain spaces or any of `< > : " / \ | ? *`, and it
 may not end with a dot. The `AccountsPerIp` setting in `Config/Accounts.cfg`
 limits how many accounts one address may create.
+
+One address may make three account creation attempts in one hour. After that,
+the panel refuses more for the rest of the hour and says how many minutes are
+left to wait. A successful creation counts as one of the three attempts.
 
 ## If a sign in stops working
 
@@ -46,8 +50,9 @@ once under the new setting is already rewritten and keeps working either way.
 
 - On the web panel, open **Account** in the sidebar under **Session**. Enter your
   current password, then the new password twice, and select **Change Password**.
-  The new password must be at least **8 characters** and use printable
-  characters. Changing the password signs out every web panel session for the account and disconnects the account
+  The new password must be at least **8 characters**, must use printable
+  characters, and must not be the account name itself. Changing the password
+  signs out every web panel session for the account and disconnects the account
   from the game client. Sign in again with the new password on every device.
 - The `[password` command lets a player change their own password. It is off in a
   fresh install. To turn it on, set `PasswordCommandEnabled=True` in
@@ -55,13 +60,25 @@ once under the new setting is already rewritten and keeps working either way.
 - The command takes the new password twice: `[password newpass newpass`. Your
   connection must come from the same IP range as the one that created the
   account.
-- A new password must be at least **8 characters**. Shorter ones are refused
+- A new password must be at least **8 characters** and must not be the account
+  name itself. Shorter ones and the account name are refused
   when a player changes a password, when staff add an account or set a password,
   when an account is created on the web panel, and in the server console and
   Remote Admin tools.
 - A staff member can set an account's password from the admin gump.
 - There is no password reset by email. A forgotten password is replaced by
   staff.
+
+## The account list (Owner only)
+
+An account with Owner rank sees **Accounts** in the sidebar under
+**Operations**, at `/accounts`. The page lists each account's name, its rank
+and whether a character is in the game. It does not show passwords or
+addresses.
+
+Select **Sign out everywhere** beside an account to end every web panel
+session for that account. The answer says how many sessions ended. A character
+that is in the game stays connected; only the web panel sign-ins end.
 
 ## Too many wrong passwords
 

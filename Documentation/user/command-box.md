@@ -54,13 +54,18 @@ page instead, not to your client.
   click something, and a browser cannot.
 - **No spawn commands.** `[SpawnAudit`, `[JsonReload` and the rest are not in the
   table yet; keep using the client for those.
-- **No confirmation prompt.** A start or a stop happens when you press Enter.
+
+A start or a stop asks for confirmation first. The page shows one question
+before it sends the line, and the shard refuses `Events start` or `Events stop`
+without the confirmation flag.
 
 ## Limits
 
 - A line is 200 characters at most.
 - A reply that runs past 200 lines ends with `[more lines cut]`.
 - A refused line, or one above your access level, shows in red and does not run.
+- One account can run 20 lines in 10 seconds. After that the reply is red and
+  says to wait a few seconds.
 - The box keeps your last 25 lines in this browser only. They are not sent
   anywhere and not kept on the shard.
 
@@ -69,7 +74,9 @@ page instead, not to your client.
 - `Events start` and `Events stop` change the running shard. Check the id with
   `Events list` first.
 - `Events reload` and `Quests reload` only re-read the files; they do not save.
-- A box line is not written to the content audit, but it is recorded in the panel
-  audit with who, address, outcome and line. Tell the other staff what you changed.
+- A box line is not written to the content audit. It is recorded in the panel
+  audit with who, address, outcome and line, shown under **Panel actions** on
+  `/journal`. It also appears in **Shard Feed** as a `Command:` line. Tell the
+  other staff what you changed.
 
 Need the internals? See `../Engineering/command-box.md`.

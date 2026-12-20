@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "shadowlords-tear",
+  "name": "Shadowlord\u0027s Tear",
+  "kind": "item",
+  "baseType": "BlackPearl",
+  "overrides": {
+    "Name": "Shadowlord\u0027s Tear",
+    "Hue": "1150",
+    "Weight": "1",
+    "Stackable": "true"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

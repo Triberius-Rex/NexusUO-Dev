@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "id": "trinsic-guards-halberd",
+  "name": "Trinsic Guard\u0027s Halberd",
+  "kind": "item",
+  "baseType": "Halberd",
+  "overrides": {
+    "Name": "Trinsic Guard\u0027s Halberd",
+    "Hue": "1157",
+    "Weight": "8",
+    "Attributes.WeaponDamage": "25",
+    "WeaponAttributes.HitFireball": "20"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

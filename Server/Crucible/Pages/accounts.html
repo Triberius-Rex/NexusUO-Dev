@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello World - Accounts</title>
+
+    <link rel="stylesheet" href="/css/site.css">
+
+    <style>
+        .accounts-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1.2rem;
+            font-size: .92rem;
+        }
+
+        .accounts-table th,
+        .accounts-table td {
+            text-align: left;
+            padding: .55rem .6rem;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .accounts-table th {
+            color: var(--secondary-text);
+            font-size: .72rem;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+        }
+
+        .accounts-btn {
+            background: var(--accent-color);
+            color: #16100f;
+            border: 0;
+            border-radius: 8px;
+            padding: .45rem .75rem;
+            font: inherit;
+            font-size: .85rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .accounts-btn:disabled {
+            opacity: .6;
+            cursor: default;
+        }
+
+        .accounts-message {
+            min-height: 1.15rem;
+            margin-top: 1rem;
+            color: var(--secondary-text);
+            font-size: .85rem;
+        }
+
+        .accounts-message.error {
+            color: #ff8b7b;
+        }
+
+        .accounts-message.ok {
+            color: #8fd18f;
+        }
+    </style>
+</head>
+
+<body>
+
+<aside id="sidebar" class="sidebar">
+
+    <div class="sidebar-header">
+
+        <div class="sidebar-top">
+
+            <span class="brand">
+                NexusUO
+            </span>
+
+        </div>
+
+        <span class="tagline">
+            Build Capabilities.<br>
+            Create Worlds.
+        </span>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Hello World
+        </div>
+
+        <a href="/">
+            Home
+        </a>
+
+        <a href="/status">
+            Status
+        </a>
+
+        <a href="/my-characters">
+            My NexusUO
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Creation
+        </div>
+
+        <a href="/prototyping-lab">
+            Prototyping Lab
+        </a>
+
+        <a href="/spawn-manager">
+            Spawn Manager
+        </a>
+
+        <a href="/quest-engine">
+            Quest Engine
+        </a>
+
+        <a href="/event-engine">
+            Event Engine
+        </a>
+
+        <a href="/tribe-tools">
+            Tribe Tools
+        </a>
+
+        <a href="/wanda">
+            Wanda
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Operations
+        </div>
+
+        <a href="/journal">
+            Journal
+        </a>
+
+        <a href="/feed">
+            Shard Feed
+        </a>
+
+        <a href="/console">
+            Command Box
+        </a>
+
+        <a href="/config">
+            Config
+        </a>
+
+        <a href="/accounts">
+            Accounts
+        </a>
+
+        <a href="/accounts" class="active">
+            Accounts
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Community
+        </div>
+
+        <a href="/documentation">
+            Documentation
+        </a>
+
+        <a href="/commands">
+            Commands
+        </a>
+
+        <a href="/roadmap" data-config-link="Links.Roadmap">
+            Website
+        </a>
+
+        <a href="/community" data-config-link="Links.Community">
+            Community
+        </a>
+
+    </div>
+
+    <div class="nav-group">
+
+        <div class="nav-group-title">
+            Session
+        </div>
+
+        <a href="/account">
+            Account
+        </a>
+
+        <a href="#" id="signOut">
+            Sign Out
+        </a>
+
+    </div>
+
+</aside>
+
+<div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+<div class="canvas">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+</div>
+
+<main class="container">
+
+    <div class="eyebrow">
+        Operations
+    </div>
+
+    <h1>
+        Account <span>List</span>
+    </h1>
+
+    <div class="divider"></div>
+
+    <p class="lead">
+        Every account on this shard, with its rank and whether a character is in
+        the game. Only an Owner sees this page. Select Sign out everywhere to end
+        every web panel session for one account; a game client stays connected.
+    </p>
+
+    <section class="section">
+
+        <h2>
+            Accounts
+        </h2>
+
+        <div class="accounts-message" id="message" role="status"></div>
+
+        <table class="accounts-table">
+            <thead>
+                <tr>
+                    <th>Account</th>
+                    <th>Rank</th>
+                    <th>In game</th>
+                    <th>Web sessions</th>
+                </tr>
+            </thead>
+            <tbody id="accountRows">
+                <tr>
+                    <td colspan="4">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+
+    </section>
+
+    <div class="footer">
+        Powered by Crucible
+    </div>
+
+</main>
+
+<script>
+
+(function () {
+
+    const rowsEl =
+        document.getElementById("accountRows");
+
+    const messageEl =
+        document.getElementById("message");
+
+    function showMessage(text, kind) {
+
+        messageEl.textContent = text || "";
+        messageEl.className = "accounts-message" + (kind ? " " + kind : "");
+
+    }
+
+    function addCell(row, text) {
+
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.appendChild(cell);
+        return cell;
+
+    }
+
+    function render(accounts) {
+
+        rowsEl.textContent = "";
+
+        if (!accounts || accounts.length === 0) {
+
+            const row = document.createElement("tr");
+            const cell = addCell(row, "No accounts.");
+            cell.colSpan = 4;
+            rowsEl.appendChild(row);
+            return;
+
+        }
+
+        accounts.forEach(function (account) {
+
+            const row = document.createElement("tr");
+            addCell(row, account.username);
+            addCell(row, account.accessLevel);
+            addCell(row, account.inGame ? "Yes" : "No");
+
+            const actionCell = document.createElement("td");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "accounts-btn";
+            button.textContent = "Sign out everywhere";
+            button.addEventListener("click", function () {
+                signOutEverywhere(account.username, button);
+            });
+            actionCell.appendChild(button);
+            row.appendChild(actionCell);
+            rowsEl.appendChild(row);
+
+        });
+
+    }
+
+    function load() {
+
+        fetch("/api/auth/accounts", {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+        })
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+            })
+            .then(function (result) {
+                if (result.ok && result.data && result.data.ok) {
+                    render(result.data.accounts);
+                } else {
+                    showMessage(
+                        (result.data && result.data.error) ||
+                        "The account list could not be read.",
+                        "error");
+                    render([]);
+                }
+            })
+            .catch(function () {
+                showMessage("Could not reach the shard. Reload the page.", "error");
+                render([]);
+            });
+
+    }
+
+    function signOutEverywhere(username, button) {
+
+        button.disabled = true;
+        showMessage("Signing out " + username + "...", "");
+
+        fetch("/api/auth/signout-all", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify({ username: username })
+        })
+            .then(function (response) {
+                return response.json()
+                    .catch(function () { return {}; })
+                    .then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+            })
+            .then(function (result) {
+                if (result.ok && result.data && result.data.ok) {
+                    showMessage(
+                        "Signed out " + result.data.removed +
+                        " web session(s) for " + username + ".",
+                        "ok");
+                } else {
+                    showMessage(
+                        (result.data && result.data.error) ||
+                        "The sessions could not be signed out.",
+                        "error");
+                }
+            })
+            .catch(function () {
+                showMessage("Could not reach the shard. Try again.", "error");
+            })
+            .then(function () {
+                button.disabled = false;
+            });
+
+    }
+
+    const signOut =
+        document.getElementById("signOut");
+
+    if (signOut) {
+
+        signOut.addEventListener("click", function (event) {
+
+            event.preventDefault();
+
+            signOut.removeAttribute("href");
+
+            fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            }).then(function () {
+                window.location.href = "/login";
+            }).catch(function () {
+                window.location.href = "/login";
+            });
+
+        });
+
+    }
+
+    load();
+
+})();
+
+</script>
+
+</body>
+</html>

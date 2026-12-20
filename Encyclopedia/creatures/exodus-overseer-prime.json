@@ -1,0 +1,129 @@
+{
+  "id": "exodus-overseer-prime",
+  "name": "Exodus Overseer Prime",
+  "kind": "creature",
+  "baseType": "ExodusOverseer",
+  "overrides": {
+    "Name": "Exodus Overseer Prime",
+    "Title": "Voice of Exodus",
+    "Hue": "1151",
+    "Hits": "3000",
+    "HitsMaxSeed": "3000",
+    "Stam": "200",
+    "StamMaxSeed": "200",
+    "Mana": "1500",
+    "ManaMaxSeed": "1500",
+    "Str": "400",
+    "Dex": "150",
+    "Int": "500",
+    "PhysicalResistanceSeed": "70",
+    "FireResistSeed": "60",
+    "ColdResistSeed": "60",
+    "PoisonResistSeed": "80",
+    "EnergyResistSeed": "80",
+    "DamageMin": "30",
+    "DamageMax": "50"
+  },
+  "capabilities": [
+    "AuraOfEnergy",
+    "ExplosiveGoo",
+    "LifeDrain",
+    "DragonBreath"
+  ],
+  "unique": true,
+  "uniqueMaps": "Ilshenar",
+  "uniqueDelay": 7200,
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "UltraRich",
+        "amount": 3,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 15000,
+        "max": 25000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "exodus-power-core",
+        "chance": 100,
+        "min": 1,
+        "max": 2
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 5
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.summonAdds",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "types": "ExodusMinion,ExodusOverseer",
+        "min": 2,
+        "max": 4,
+        "radius": 6,
+        "cap": 3,
+        "cooldown": 60,
+        "hitsPercent": 50,
+        "sound": "0x567"
+      }
+    },
+    {
+      "id": "n7",
+      "type": "ability.castSpell",
+      "x": 348,
+      "y": 370,
+      "props": {
+        "spell": "Lightning",
+        "cooldown": 8,
+        "hitsPercent": 0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    },
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n7",
+        "pin": 0
+      }
+    }
+  ]
+}

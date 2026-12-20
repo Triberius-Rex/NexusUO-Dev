@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
+using System;
+using System.Collections.Generic;
+
 using Server.Crucible.Definitions;
 
 namespace Server.Crucible.Content
@@ -25,6 +31,47 @@ namespace Server.Crucible.Content
     //
     public sealed class NodeContentSource : IContentSource
     {
+        //
+        // The page-owned vocabularies, copied here so save validation and
+        // NodeRegistry.ValidateNode can check a choice value. The Lab still
+        // draws its pickers from the same lists; a value outside the list is
+        // refused at save instead of reaching the executor as text.
+        //
+        private static readonly Dictionary<string, string[]> Vocabulary =
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "SKILLS", new[]
+                    {
+                        "Alchemy", "Anatomy", "AnimalLore", "ItemID", "ArmsLore", "Parrying",
+                        "Begging", "Blacksmith", "Fletching", "Peacemaking", "Camping",
+                        "Carpentry", "Cartography", "Cooking", "DetectHidden", "Discordance",
+                        "EvalInt", "Healing", "Fishing", "ForensicEval", "Herding",
+                        "Hiding", "Provocation", "Inscribe", "Lockpicking", "Magery",
+                        "ResistSpells", "Tactics", "Snooping", "Musicianship", "Poisoning",
+                        "Archery", "SpiritSpeak", "Stealing", "Tailoring", "Taming",
+                        "TasteID", "Tinkering", "Tracking", "Veterinary", "Swords",
+                        "Macing", "Fencing", "Wrestling", "Lumberjacking", "Mining",
+                        "Meditation", "Stealth", "RemoveTrap", "Necromancy", "Focus",
+                        "Chivalry", "Bushido", "Ninjitsu", "Spellweaving", "Mysticism",
+                        "Imbuing", "Throwing"
+                    } },
+                { "RESISTANCES", new[] { "Physical", "Fire", "Cold", "Poison", "Energy" } },
+                { "SLAYERS", new[]
+                    {
+                        "None", "Silver", "OrcSlaying", "TrollSlaughter", "OgreTrashing",
+                        "Repond", "DragonSlaying", "Terathan", "SnakesBane", "LizardmanSlaughter",
+                        "GargoylesFoe", "ArachnidDoom", "ScorpionsBane", "ElementalHealth",
+                        "DemonDismissal", "Exorcism", "Fey", "Undead"
+                    } },
+                { "AI_TYPES", new[]
+                    {
+                        "AI_Melee", "AI_Archer", "AI_Mage", "AI_Animal", "AI_Vendor",
+                        "AI_Healer", "AI_Thief"
+                    } },
+                { "FIGHT_MODES", new[] { "Aggressive", "Defensive", "Passive", "All" } },
+                { "LOOT_PACKS", new[] { "Meager", "Average", "Rich", "FilthyRich", "UltraRich" } }
+            };
+
         public string Name
         {
             get { return "nodes"; }
@@ -359,7 +406,15 @@ namespace Server.Crucible.Content
                     .WithTitle("Summon Undead (alias)")
                     .In("In")
                     .Out("Out")
-                    .Out("Creatures", "ref"));
+                    .Out("Creatures", "ref")
+                    .Field("types", "Types (class name or definition id, comma list)", NodePropertyType.Text, "Skeleton,Wraith")
+                    .Field("min", "Min", NodePropertyType.Number, "1")
+                    .Field("max", "Max", NodePropertyType.Number, "3")
+                    .Field("radius", "Spawn radius", NodePropertyType.Number, "2")
+                    .Field("cap", "Stop at N nearby (0 = no cap)", NodePropertyType.Number, "1")
+                    .Field("cooldown", "Cooldown (seconds)", NodePropertyType.Number, "30")
+                    .Field("hitsPercent", "Only below % of hits (0 = always)", NodePropertyType.Number, "0")
+                    .Field("sound", "Sound id (0x.. or number)", NodePropertyType.Text, "0x567"));
 
             // ---------------- stats ----------------
 
@@ -688,6 +743,7 @@ namespace Server.Crucible.Content
                     .In("In")
                     .Out("Out")
                     .Out("Sign", "ref")
+                    .Field("type", "Sign type", NodePropertyType.Item, "Sign")
                     .Field("text", "Text", NodePropertyType.TextList));
 
             // ---------------- flow ----------------
@@ -744,6 +800,16 @@ namespace Server.Crucible.Content
 
             nodes.Register(
                 new NodeDescriptor(
+                    "value.list",
+                    "Values",
+                    "Produces a list of text values for flow.foreach and other list inputs.",
+                    false)
+                    .WithTitle("List")
+                    .Out("Values", "ref")
+                    .Field("items", "Items (one per line)", NodePropertyType.TextList));
+
+            nodes.Register(
+                new NodeDescriptor(
                     "value.random",
                     "Values",
                     "Produces a random integer in a range.",
@@ -762,6 +828,46 @@ namespace Server.Crucible.Content
                     .WithTitle("Constant")
                     .Out("Value", "number")
                     .Field("value", "Value", NodePropertyType.Number, "0"));
+
+            FillVocabulary(nodes);
+        }
+
+        //
+        // A Choice that names a shared vocabulary carries that source name
+        // only, because the list used to live in the page. The descriptors
+        // are already registered, so the options can be filled here once
+        // from this file's copy of the same lists.
+        //
+        private static void FillVocabulary(NodeRegistry nodes)
+        {
+            foreach (NodeDescriptor descriptor in nodes.All())
+            {
+                foreach (NodePropertyDescriptor property in descriptor.Properties)
+                {
+                    FillProperty(property);
+                }
+            }
+        }
+
+        private static void FillProperty(NodePropertyDescriptor property)
+        {
+            if (property == null)
+            {
+                return;
+            }
+
+            if (property.Type == NodePropertyType.Choice &&
+                property.Options.Count == 0 &&
+                !string.IsNullOrEmpty(property.Source) &&
+                Vocabulary.TryGetValue(property.Source, out string[] options))
+            {
+                property.WithOptions(options);
+            }
+
+            foreach (NodePropertyDescriptor column in property.Columns)
+            {
+                FillProperty(column);
+            }
         }
     }
 }

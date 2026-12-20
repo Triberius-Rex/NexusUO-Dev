@@ -12,12 +12,18 @@ A line is written to `Saves/Crucible/panel-audit.jsonl` every time somebody:
 - changes their own password from the Account page;
 - runs a line in the command box;
 - saves a value on the settings page;
-- keeps a backup or queues a restore.
+- keeps a backup or queues a restore;
+- sends a signed-in change without the right page token, which is refused.
 
 Each line says the time (UTC), the account, the address it came from, the route,
 whether it worked, and a short description. A failed sign-in records the name
 that was typed and the reason, and never the password. A refused registration
-or password change records the reason, and never the password.
+or password change records the reason, and never the password. A refused page
+token is recorded as `Missing or invalid CSRF token.`; the token itself is never
+written down.
+
+The sign-in and Create Account forms have no page token, because they run before
+a session exists, so a refusal there is not recorded.
 
 ## What it does not record
 
@@ -30,11 +36,19 @@ or password change records the reason, and never the password.
 
 ## How to read it
 
+Open `/journal` and look at the **Panel actions** section. It shows the newest
+15 rows: when, who, from where, the route, whether it worked, and the short
+description. The page refreshes when you press **Refresh**.
+
 The file is one JSON object per line. The last few lines are the newest:
 
 ```
 tail -3 Saves/Crucible/panel-audit.jsonl
 ```
+
+When the file reaches 5 MB it is moved to `panel-audit.jsonl.1` and a new file
+starts. The older rotated copy is replaced, so only the newest records are
+kept. The Journal section and the file reader show both files together.
 
 A line looks like this:
 

@@ -81,6 +81,28 @@ namespace Server.Misc
             return false;
         }
 
+        //
+        // A small complexity rule that cannot surprise existing accounts or an
+        // operator's test password: the new password must not be the account
+        // name itself. Applied where a password is chosen (registration,
+        // automatic account creation, Password command), never on sign in.
+        //
+        public static bool IsPasswordDifferentFromName(
+            string username,
+            string password,
+            out string message)
+        {
+            if (!String.IsNullOrEmpty(username) &&
+                String.Equals(username, password, StringComparison.OrdinalIgnoreCase))
+            {
+                message = "Password must not be the same as the account name.";
+                return false;
+            }
+
+            message = null;
+            return true;
+        }
+
         public static bool IsPasswordPrintable(string password)
         {
             if (String.IsNullOrEmpty(password))
@@ -196,6 +218,12 @@ namespace Server.Misc
             if (!IsPasswordLongEnough(pass, out string passwordMessage))
             {
                 from.SendMessage(passwordMessage);
+                return;
+            }
+
+            if (!IsPasswordDifferentFromName(acct.Username, pass, out string nameMessage))
+            {
+                from.SendMessage(nameMessage);
                 return;
             }
 
@@ -562,6 +590,12 @@ namespace Server.Misc
                 return null;
             }
 
+            if (!IsPasswordDifferentFromName(username, password, out string nameMessage))
+            {
+                error = nameMessage;
+                return null;
+            }
+
             bool isSafe = !(username.StartsWith(" ") || username.EndsWith(" ") || username.EndsWith("."));
 
             for (int i = 0; isSafe && i < username.Length; ++i)
@@ -612,6 +646,15 @@ namespace Server.Misc
                 Utility.PushColor(ConsoleColor.Red);
                 Console.WriteLine(
                     $"Login: {state}: Account '{un}' not created, {passwordMessage}");
+                Utility.PopColor();
+                return null;
+            }
+
+            if (!IsPasswordDifferentFromName(un, pw, out string nameMessage))
+            {
+                Utility.PushColor(ConsoleColor.Red);
+                Console.WriteLine(
+                    $"Login: {state}: Account '{un}' not created, {nameMessage}");
                 Utility.PopColor();
                 return null;
             }

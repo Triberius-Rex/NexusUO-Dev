@@ -1,0 +1,46 @@
+{
+  "kind": "event",
+  "id": "shadowlords-return",
+  "name": "Shadowlord\u0027s Return",
+  "description": "The Shadowlord Champion returns to the old grave field west of Yew. Complete the Shadowlord\u0027s Tear quest while the collection is open.",
+  "complete": "The Shadowlord Champion has fallen. The dark tide recedes.",
+  "durationMinutes": 90,
+  "repeatMinutes": 1440,
+  "rewardRepeatLimit": 0,
+  "enabled": true,
+  "objectives": [
+    {
+      "kind": "quest",
+      "name": "Shadowlord\u0027s Tear",
+      "quest": "shadowlords-tear-quest"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "atMinutes": 0,
+      "kind": "announce",
+      "text": "The Shadowlords stir in Magincia. The Shadowlord Champion walks again."
+    },
+    {
+      "id": "s2",
+      "atMinutes": 0,
+      "kind": "gate",
+      "item": "shadowlord-champion",
+      "where": "722,1119,Felucca"
+    },
+    {
+      "id": "s3",
+      "atMinutes": 0,
+      "kind": "run",
+      "event": "magincia-ruin-collection"
+    },
+    {
+      "id": "s4",
+      "atMinutes": 90,
+      "kind": "reward",
+      "item": "shadowlords-tear",
+      "objective": 1
+    }
+  ]
+}

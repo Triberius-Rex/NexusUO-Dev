@@ -38,6 +38,9 @@ created.
 
 - **It always saves.** There is no "do not save" version. To stop without
   writing the world, use the shard window and type `shutdown nosave`.
+- **It does not compete with a save already running.** If another save is in
+  progress, the shutdown is cancelled with a warning and the shard stays up.
+  Write `shutdown.request` again once the save finishes.
 - **It does not stop over a failed save.** The shard prints a warning and keeps
   running. The warning names the last good copy, under
   `Backups/Automatic/Most Recent`: that is the world as it stood before the

@@ -2,10 +2,11 @@
 
 ## Purpose and the problem it solves
 
-Wanda is a ClassicUO plugin, `Wanda.dll`, that stages decorations in the client
-only: the items appear in the world on that one screen, the shard never hears of
-them, and the plugin saves the set as a JSON file. That is the design tool; it
-is described in **The plugin** below. The rest of this page is the server half.
+Wanda is a ClassicUO plugin that stages decorations in the client only: the
+items appear in the world on that one screen, the shard never hears of them, and
+the plugin saves the set as a JSON file. Wanda has one build: `Wanda.zip` for
+the `net472` x64 launcher/bootstrap (`Wanda.dll`). The plugin is the design
+tool; it is described in **The plugin** below. The rest of this page is the server half.
 `seer-plugin.md` keeps the older Spike plugin and the history of the hook and
 packet work that led to Wanda.
 
@@ -40,7 +41,7 @@ upload, place, remove or delete a scene, and cannot change shard content.
 | `Server/Crucible/Core/ContentAudit.cs` | `Kinds` gains `decoration`, so a save keeps a history snapshot and writes an audit line |
 | `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/HistoryApi.cs` | Its kind list message names `decoration` |
 | `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 17 pages that carry the sidebar |
-| `Desktop/Seer Plugin/InClient/` (outside this repo) | The plugin source, built as `Wanda.dll`: `Engine.cs`, `Stage.cs`, `Batch.cs`, `Art.cs`, `Packets.cs`, `Bundled.cs`, `InClient.csproj` |
+| `Desktop/Seer Plugin/InClient/` (outside this repo) | The plugin source, built for net472 as `Wanda.dll`: `Engine.cs`, `Stage.cs`, `Batch.cs`, `Art.cs`, `Packets.cs`, `Bundled.cs`, `InClient.csproj` |
 | `Encyclopedia/decorations/<id>.json` | The stored scenes (the folder is created on the first upload) |
 | `Saves/Wanda/placements.json` | Placement state: scene id, who and when, schedule window, `Active` flag, item serials |
 
@@ -212,6 +213,14 @@ One refusal cancels the whole placement and names the item, for example
 exception occurs mid-creation, the items already built are deleted before the
 refusal returns.
 
+**Ground and height.** `WandaPlacements.CheckGround` compares each item's z
+with the tile beneath it: the land's average z and the highest land or static
+surface at that tile. An item may sit up to `MaxBelowGround` (20) tiles below
+the land and up to `MaxAboveSurface` (60) above the highest surface; outside
+that range the whole placement is refused and names the item and the surface
+values. The ceiling leaves room for several house floors, because a house
+floor is not a static tile.
+
 **Items.** Each item is a plain `Item(graphic)` with the scene's `Hue` and
 `Movable = false`, moved to `(x, y, z)` on the facet's map. It saves with the
 world like any other item. The serials of the items a placement created are
@@ -284,11 +293,15 @@ State file shape:
 
 ## The plugin: Wanda.dll
 
-`Wanda.dll` is the client half. It is loaded into `ClassicUO.exe`, the `net472`
-x64 bootstrap, and draws a panel inside the game window through the
-`OnDrawCmdList` hook. It is not a gump and not an overlay window. Staged items
-are injected into the client's own inbound packet queue, so only that client
-draws them; nothing is sent to the shard.
+The plugin is the client half: one `net472` x64 build, a single managed
+`Wanda.dll` loaded by the net472 bootstrap `ClassicUO.exe`. It draws the panel
+through the `OnDrawCmdList` hook using delegates resolved by reflection. The
+newer client's `cuo.dll` is .NET 10 (NativeAOT), but when the native `Install`
+lookup fails it falls back to that same net472 bootstrap loader
+(`Assembly.LoadFile` plus `Assistant.Engine.Install`), so `Wanda.dll` runs there
+too. The plugin draws inside the game window, not as a gump or overlay; staged
+items are injected into the client's own inbound packet queue, so only that
+client draws them and nothing is sent to the shard.
 
 ### Source layout
 
@@ -296,28 +309,43 @@ The source sits outside this repository in `Desktop/Seer Plugin/InClient/`.
 
 | File | Owns |
 | --- | --- |
-| `InClient.csproj` | `net472`, x64; assembly and file name `Wanda`, version 0.0.1; embeds the UltimaSDK inside `Wanda.dll`; no reference to `cuoapi.dll` or the client |
-| `Engine.cs` | `Install` (namespace `Assistant`, the entry the bootstrap calls), the 33-field `PluginHeader` copy, hook setup, `WndCallback` (mouse and keys), `PollKeys` (F10), `DrawCallback`, `Inject` / `OnPacketOut` / `OnPacketRecv` (facet from `0xBF 0x08`), `Search` for the number field, `Log` to `%TEMP%\wanda.log` |
+| `InClient.csproj` | single target `net472`, x64; assembly and file name `Wanda`, version 0.0.1; company `The Forging`; SPDX GPL-3.0-or-later, Copyright (C) 2026 NexusUO; embeds the UltimaSDK and its three .NET support libraries from `lib/` inside `Wanda.dll`; `<None Remove="lib\**" />` keeps SDK DLLs out of assembly candidate files; no reference to `cuoapi.dll` or the client |
+| `Engine.cs` | `Install` (namespace `Assistant`, the entry the bootstrap calls), the 33-field `PluginHeader` copy, reflection hooks for `OnDrawCmdList`, `OnWndProc`, `OnPlayerPositionChanged` and `OnPacketSendRecv`, `WndCallback` (mouse and keys), `PollKeys` (F10), `DrawCallback`, `Inject` / `OnPacketOut` / `OnPacketRecv` (facet from `0xBF 0x08`), `Search` for the number field, `Log` to `%TEMP%\wanda.log` |
 | `Stage.cs` | the staged item list, target cursor requests, add / move / delete / next, save and load, `SaveFolder`, the default file `inclient-staged.json` |
 | `Batch.cs` | the panel drawn as a command list: 10 by 8 grid of 53 pixel cells (the old 48 pixel layout scaled up 10%), tabs, footer buttons, number field, labels, hit tests, drag, show / hide |
-| `Art.cs` | `Files.SetMulPath` and `Ultima.Art.GetStatic`; art pixels for the grid |
+| `Art.cs` | `Files.SetMulPath`, `Hues.GetHue` and `Ultima.Art.GetStatic` through the embedded UltimaSDK; art pixels for the grid |
 | `Packets.cs` | the injected packets: `0x1A` below `0x4000`, `0xF3` at and above it, `0x1D` delete, `0x6C` target cursor |
-| `Bundled.cs` | loads the embedded `Assistant.Ultima.dll` from memory, so the plugin folder holds one file |
+| `Bundled.cs` | loads the embedded `Assistant.Ultima.dll` and the three support libraries (`System.Memory`, `System.Buffers`, `System.Runtime.CompilerServices.Unsafe`) from memory, so each plugin folder stays free of loose SDK DLLs |
+| `lib/` | `Ultima.dll` built for net472 from UOFiddler commit `5146bcff…` (version 4.3.2, Beerware), plus `System.Memory.dll` 4.6.3, `System.Buffers.dll` 4.6.1 and `System.Runtime.CompilerServices.Unsafe.dll` 6.1.2 |
+| `LICENSE`, `THIRD-PARTY-NOTICES.txt` | GPL-3.0 text and the Beerware, ClassicUO BSD-2-Clause and .NET MIT notices; both files are in `Wanda.zip` |
+
+**Licensing:** the plugin is `GPL-3.0-or-later` (Copyright (C) 2026 NexusUO).
+The six `.cs` files and `InClient.csproj` carry SPDX headers; `LICENSE` and
+`THIRD-PARTY-NOTICES.txt` ship in the source folder and in `Wanda.zip`. The
+embedded `Assistant.Ultima.dll` was rebuilt from `polserver/UOFiddler` commit
+`5146bcff60cf69c469797165279b340ef3e0a6a8` (version 4.3.2, Beerware) and no
+longer comes from the unlicensed `uoinfusion/ultimasdk` fork. The three support
+libraries are MIT. The `PluginHeader` declaration follows ClassicUO's
+`Plugin.cs` (BSD-2-Clause). The notices file carries all four notices.
 
 ### Install
 
-1. In the ClassicUO launcher, choose **Import Plugin** and pick `Wanda.zip` from
-   the NexusUO root folder. The launcher unpacks it into the selected shard
-   profile's plugin folder and adds it to that profile. This is the normal
-   install.
-2. Manual fallback: copy `Wanda.dll` from the zip to
+Use `Wanda.zip`. The ClassicUO launcher and its bootstrap `ClassicUO.exe` run on
+.NET Framework 4.7.2, and that bootstrap loads plugins with `Assembly.LoadFile`
+and `Assistant.Engine.Install`. The newer client's `cuo.dll` is .NET 10
+(NativeAOT), but it falls back to the same net472 bootstrap loader when the
+native `Install` lookup fails, so `Wanda.dll` runs there too. There is no net10
+package; the net10 target and `Wanda-net10.zip` were removed on 2026-12-20.
+
+1. **Normal install:** in the ClassicUO launcher, choose **Import Plugin** and
+   pick `Wanda.zip` from the NexusUO root folder. The launcher unpacks
+   `Wanda.dll` into the selected shard profile's plugin folder and adds it to
+   that profile.
+2. Manual fallback: copy `Wanda.dll` from `Wanda.zip` to
    `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll`, then add the full path to
    the profile's `plugins` array in
    `Documents/ClassicUO/settings_<profile>.json`, or use **Add Plugin** in the
-   launcher. Put nothing else in that folder: the launcher tries every DLL in
-   `Data/Plugins` as a plugin, which is why the SDK travels inside `Wanda.dll`.
-   **Import Plugin** rejects a bare DLL (`seer-plugin.md` records that failure
-   for Spike), so the manual path uses the folder and the profile entry.
+   launcher.
 
 ```json
 "plugins": [
@@ -325,11 +353,17 @@ The source sits outside this repository in `Desktop/Seer Plugin/InClient/`.
 ]
 ```
 
-3. Restart ClassicUO. `%TEMP%\wanda.log` should show `install, header at 0x...`
-   and the round-trip lines for the hooks it writes.
+Put no extra DLL in that folder: the launcher tries every DLL in `Data/Plugins`
+as a plugin. That is why the SDK travels inside `Wanda.dll`, with no loose
+SDK DLLs. **Import Plugin** rejects a bare DLL (`seer-plugin.md` records that
+failure for Spike), so the manual path uses the folder and the profile entry.
 
-The plugin has no access check. A copy of the DLL lets a player stage items on
-their own screen only; the upload page is the door to the shard (see **The
+3. Restart ClassicUO. `%TEMP%\wanda.log` should show `install, header at 0x...`,
+   `OnDrawCmdList type Plugin+OnDrawCmdList` and `bundled: Ultima 4.3.2.0 loaded
+   from resources`.
+
+The plugin has no access check. A copy of the plugin lets a player stage items
+on their own screen only; the upload page is the door to the shard (see **The
 gate**).
 
 ### Panel and controls
@@ -607,6 +641,53 @@ the page checks it again before storing it.
   because only the plugin source changed. The panel was **not opened in
   ClassicUO** in this session, so the new size, label fit and art pixels are not
   visually verified yet; restarting ClassicUO is needed to load the new DLL.
+- **License headers, notices and Beerware SDK rebuild, 2026-12-20:** the Wanda
+  plugin is now GPL-3.0-or-later. The six `.cs` files and `InClient.csproj` carry
+  SPDX headers; `LICENSE` and `THIRD-PARTY-NOTICES.txt` were added to the source
+  folder and packed into `Wanda.zip`. `InClient/lib/Ultima.dll` (196,608 bytes,
+  SHA-256 `cb8f3882…`) was built for net472 from `polserver/UOFiddler` commit
+  `5146bcff60cf69c469797165279b340ef3e0a6a8` (Beerware), with its three .NET
+  support libraries. Local net472 adaptations: csproj retarget and System.Memory
+  4.6.3; `Hash128` returns `Guid` (MD5) instead of `UInt128`; object locks;
+  `ReadExactly` helpers; zlib via `DeflateStream` with header and Adler-32;
+  span `GetString` uses `ToArray()`; `Math.Clamp`, `Random.Shared` and
+  `Dictionary.TryAdd` helpers; `Art.Ramp` and its callers use `ushort[]` to match
+  UOFiddler's `Hue.Colors`. `Bundled.cs` now embeds and resolves Ultima,
+  System.Memory, System.Buffers and System.Runtime.CompilerServices.Unsafe from
+  resources. `dotnet build "../Seer Plugin/InClient/InClient.csproj" -c Debug`
+  gave 0 warnings and 0 errors; `Wanda.dll` is 450,560 bytes, SHA-256
+  `60f89a70…`; `Wanda.zip` is 208,348 bytes, SHA-256 `40cebcc5…`, and holds
+  `Wanda.dll`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`. A net472 harness ran the
+  new SDK directly on `artLegacyMUL.uop`: `Art.IsValidStatic(0x0E40)` true,
+  `Art.GetStatic` 50x62 `Format16bppArgb1555`, `Hues.GetHue(0)` 32 `UInt16[]`
+  colours. A second net472 harness with only `Wanda.dll` in its folder registered
+  `Bundled` and called `Art.Load(0x0E40, 0)` through reflection: 12,400 bytes,
+  50x62 pixels. **Not verified in ClassicUO:** the panel, hue colours and all
+  client actions were not seen with the new build.
+  `Documents/ClassicUO/Data/Plugins/Wanda/Wanda.dll` could not be replaced at
+  that moment because ClassicUO had the file open; it was replaced after
+  ClassicUO closed (see the next bullet).
+- **Single-target net472 build, 2026-12-20:** the earlier dual target was
+  dropped because the ClassicUO launcher/bootstrap is net472. `InClient.csproj`
+  now targets only `net472`; the net10 branches and DNNE package were removed
+  from `Engine.cs`, `Bundled.cs` and the csproj; `lib/net10/Ultima.dll` and
+  `Wanda-net10.zip` were deleted; the notices lost the net10 and DNNE text.
+  The shard was stopped through `shutdown.request`. Wanda
+  `dotnet build "../Seer Plugin/InClient/InClient.csproj" -f net472 -c Debug
+  -v q` gave 0 warnings, 0 errors. `Wanda.dll` is 450,560 bytes, SHA-256
+  `4aca5377…`; `Wanda.zip` (repacked with `Wanda.dll`, `LICENSE` and the updated
+  notices, 4,764 bytes, SHA-256 `d55fb98a…`) is 208,441 bytes, SHA-256
+  `1468a170…`. The new `Wanda.dll`, `LICENSE` and notices were copied to
+  `Documents/ClassicUO/Data/Plugins/Wanda/`; the installed DLL matches the
+  build output and `settings_Local.json` points at it. The shard was restarted
+  (PID 24968, listening on port 2593). The 2026-12-19 21:57 session in
+  `%TEMP%\wanda.log` shows the earlier net472 `Wanda.dll` loaded in the
+  installed ClassicUO net472 bootstrap (`install, header at
+  0xBF6C1FD9F0`, `OnDrawCmdList type Plugin+OnDrawCmdList`, `bundled:
+  System.Memory`), built and drew its grid (`grid built for 2560x1369, setup 493
+  commands`, `first draw with commands, call 1335`, `draw calls: 1800`) and
+  handled `F10: the panel is off`. The panel's look was not reviewed visually,
+  and the rebuilt DLL was not reloaded into a running ClassicUO yet.
 - **Run in process:** a throwaway net10 harness against the built `Scripts.dll`
   passed 18 of 18 checks: `testscene.json` re-parses as 8 items on facet 1 and
   passes `Validate`; `FormatUtc` gives `2026-12-15T04:00:00Z` and `TryParseUtc`
@@ -652,6 +733,14 @@ the page checks it again before storing it.
 - **Not yet verified in the world:** `[Wanda list` and `[Wanda remove` output
   in game, the page's Remove button, and the save/delete `409` while placed.
   These need a character in game or a signed-in Seer session.
+- **Ground check and history restore, 2026-12-19 (not yet built or tested).**
+  `CheckPlaceable` now also calls `CheckGround` for each item (the height band
+  above). The Wanda page has a **History** button per scene: it lists
+  `kind=decoration` versions from `/api/history/versions`, and **Restore** reads
+  the kept version through `/api/history/version` and posts it to
+  `/api/wanda/save` with the scene's current revision. A placed scene must be
+  removed before a restore, since the save route refuses it with `409`. Not
+  seen in a browser or on a running shard.
 
 ## Known gaps and next step
 
@@ -659,18 +748,16 @@ the page checks it again before storing it.
   the window is placed once and cleaned up at its end. The state file already
   carries a start and an end, so a repeat field can be added without a
   migration.
-- **A placed scene gets no map check.** Items land at the exact x, y, z Wanda
-  saved; the shard does not check the tile or height beneath them. Movement
-  follows each item's own art: an impassable graphic blocks walking, a walkable
-  one does not. A scene can still put an item at a height or on a tile that
-  does not fit.
+- **The ground check is a height band, not an art fit.** `CheckGround` accepts
+  the tile when the z lies between 20 tiles below the land and 60 above the
+  highest land or static surface. It does not judge whether the item's art fits
+  on that tile or whether a house floor exists there; a scene can still place
+  an item where its art looks wrong.
 - **Re-uploading a placed scene is refused.** Remove it, upload the new file,
   then place it again. The same goes for deleting it.
 - **One placement per scene.** Placing the same id twice is refused; a scene
   cannot be shown in two places at once without a second saved copy under
   another id.
-- **No restore button.** `/api/history` serves kept versions for
-  `kind=decoration`, but the Wanda page has no History view to post one back.
 - **The list reads every file on each request.** Fine for scenes up to 2000
   items and tens of files; there is no index or cache.
 - **Adoption needs every item to match.** If any item of a lost placement was
@@ -681,3 +768,23 @@ the page checks it again before storing it.
   Remove and confirm the 8 items are gone; then confirm Delete on a placed
   scene answers `409` with the remove-first message. The scheduled window has
   already been seen working end to end.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.
+
+## Build check (2026-12-20)
+
+- The shard was stopped through an empty `shutdown.request`; `NexusUO.exe`
+  exited and the request file was removed.
+- `dotnet build NexusUO.sln -v q` gave 0 warnings, 0 errors.
+- Wanda was built separately, not through `NexusUO.sln`: after removing the
+  net10 target, `dotnet build "../Seer Plugin/InClient/InClient.csproj" -f
+  net472 -c Debug -v q` gave 0 warnings, 0 errors.
+- No unit tests or ClassicUO GUI runs were done for this check. The shard was
+  started again after the build.
+- The new net472 `Wanda.dll` and notices were copied to
+  `Documents/ClassicUO/Data/Plugins/Wanda/` (SHA-256 `4aca5377…`); `Wanda.zip`
+  was repacked with the same three files (SHA-256 `1468a170…`).

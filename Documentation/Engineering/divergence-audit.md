@@ -26,6 +26,7 @@ It also answers the question a file count cannot: is the difference ours, or has
 | Path | Role |
 | --- | --- |
 | `Documentation/Engineering/divergence-audit.md` | This page: the method, the rules, the constants |
+| `Documentation/Engineering/licensing.md` | The pair to this page: where the inherited material came from, what permission applies, and the open questions. This page says what changed; that page says where it came from |
 | Working note, outside the repository | The dated passes: sections 1–9 as measured, section 10 current. A clone has the method and the figures in `README.md`, not the pass-by-pass history |
 | `README.md` | Quotes the audit in several places: the engine sentence, the "Status at a glance" table,
   the "The distance to TrueUO" section, the merge-cost paragraph and the licence count |

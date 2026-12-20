@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
@@ -61,19 +64,88 @@ namespace Server.Engines.JsonSpawner
         // the waypoints instead of wandering around the node. See
         // InvasionRoute and Documentation/invasion-spawners.md.
         //
-        public string Kind { get; set; } = "standard";
+        // The JSON shim below writes this only when it is not "standard",
+        // so saving the database does not add route fields to every node.
+        //
+        private string _kind = "standard";
+
+        [JsonIgnore]
+        public string Kind
+        {
+            get => _kind;
+            set => _kind = String.IsNullOrWhiteSpace(value) ? "standard" : value;
+        }
+
+        [JsonPropertyName("Kind")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string SerializedKind
+        {
+            get => String.Equals(_kind, "standard", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : _kind;
+            set => _kind = String.IsNullOrWhiteSpace(value) ? "standard" : value;
+        }
 
         //
         // Waypoints, in order, on this node's own map. An empty route is
         // a normal spawner, whatever Kind says.
         //
-        public List<Point3D> Route { get; set; } = new List<Point3D>();
+        private List<Point3D> _route = new List<Point3D>();
+
+        [JsonIgnore]
+        public List<Point3D> Route
+        {
+            get => _route;
+            set => _route = value ?? new List<Point3D>();
+        }
+
+        [JsonPropertyName("Route")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<Point3D> SerializedRoute
+        {
+            get => _route.Count == 0 ? null : _route;
+            set => _route = value ?? new List<Point3D>();
+        }
 
         //
         // Walk the route again after the last waypoint instead of
         // holding the destination.
         //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool RoutePatrol { get; set; }
+
+        //
+        // Optional named route from Spawns/routes.json. When set, this
+        // node uses that route's points instead of the inline Route list.
+        // The route must be on this node's MapName.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string RouteId { get; set; }
+
+        //
+        // Optional event document (Encyclopedia/events/) started once when
+        // a non-patrol routed column settles at its destination. Omitted
+        // when null so nodes without one keep the old file shape.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string ArrivalEvent { get; set; }
+
+        //
+        // Optional event document started once when a routed force fails:
+        // it abandons a waypoint, makes no route progress for FailureTimeout,
+        // or a non-patrol column does not settle before that timeout. Omitted
+        // when null so nodes without one keep the old file shape.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string FailureEvent { get; set; }
+
+        //
+        // How long a routed force may go without route progress before the
+        // failure event starts. Zero (the default) uses the engine default of
+        // five minutes. Omitted when zero so existing files do not change.
+        //
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public TimeSpan FailureTimeout { get; set; }
 
         //
         // Proximity gate.

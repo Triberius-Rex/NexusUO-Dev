@@ -1,0 +1,40 @@
+{
+  "id": "shadowlords-tear-quest",
+  "name": "Shadowlord\u0027s Tear",
+  "kind": "quest",
+  "title": "Shadowlord\u0027s Tear",
+  "description": "The Shadowlord Champion has returned to the old grave field west of Yew. End it and bring back its tear.",
+  "offer": "Go to the grave field west of Yew. The Shadowlord Champion waits there.",
+  "refuse": "Then the Shadowlords will keep their foothold.",
+  "inProgress": "Stand in the grave field and destroy the Shadowlord Champion.",
+  "complete": "The Champion is gone. Take its tear, and keep it safe.",
+  "restartDelaySeconds": 14400,
+  "doneOnce": false,
+  "chain": "shadowlords-return",
+  "objectives": [
+    {
+      "kind": "visit",
+      "location": "722,1119,Felucca",
+      "radius": 8,
+      "name": "the old grave field west of Yew"
+    },
+    {
+      "kind": "slay",
+      "amount": 1,
+      "definition": "shadowlord-champion",
+      "name": "Shadowlord Champion"
+    }
+  ],
+  "rewards": [
+    {
+      "kind": "gold",
+      "amount": 5000
+    },
+    {
+      "kind": "item",
+      "amount": 1,
+      "type": "shadowlords-tear",
+      "name": "Shadowlord\u0027s Tear"
+    }
+  ]
+}

@@ -75,6 +75,12 @@ What to do:
 Do not fight it by saving again: the tab keeps the stale revision and will be
 refused until it reloads. Reloading is the whole point of the guard.
 
+A save from another site cannot get through either. Each editor sends a token
+for your signed-in session with every save and delete, and a request without it
+is refused with **The CSRF token is missing or stale. Reload the page and try
+again.** Nothing is written and the Journal gets no line. Reload the page and
+save again.
+
 ## Where previous versions live
 
 ```

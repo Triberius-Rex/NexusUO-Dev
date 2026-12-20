@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -657,6 +660,271 @@ namespace Server.Tests
                 File.Delete(first);
                 File.Delete(second);
             }
+        }
+
+        [Fact]
+        public void CreateCharacterOptionsFillThePacketFields()
+        {
+            var options = new CreateCharacterOptions
+            {
+                Race = "elf",
+                Female = true,
+                CityIndex = 3,
+                Strength = 50,
+                Dexterity = 20,
+                Intelligence = 20,
+                Skills = new List<SkillChoice>
+                {
+                    new SkillChoice((int)Server.SkillName.Magery, 50),
+                    new SkillChoice((int)Server.SkillName.Meditation, 50)
+                },
+                SkinHue = 0x1234,
+                HairStyle = 0x203C,
+                HairHue = 0x043F,
+                BeardStyle = 0,
+                BeardHue = 0,
+                ShirtHue = 0x0481,
+                PantsHue = 0x0482
+            };
+
+            Assert.True(options.Validate(out string reason), reason);
+            Assert.Equal(5, options.GenderRace);
+            Assert.Contains("elf female", options.Describe());
+            Assert.Contains("Britain", options.Describe());
+
+            byte[] packet = ClientPackets.CreateCharacter("New Name", options);
+
+            Assert.Equal(106, packet.Length);
+            Assert.Equal(0xF8, packet[0]);
+            Assert.Equal(5, packet[70]);
+            Assert.Equal(50, packet[71]);
+            Assert.Equal(20, packet[72]);
+            Assert.Equal(20, packet[73]);
+            Assert.Equal((int)Server.SkillName.Magery, packet[74]);
+            Assert.Equal(50, packet[75]);
+            Assert.Equal((int)Server.SkillName.Meditation, packet[76]);
+            Assert.Equal(50, packet[77]);
+            Assert.Equal(0, packet[78]);
+            Assert.Equal(0, packet[79]);
+            Assert.Equal(0x1234, Bin.U16(packet, 82));
+            Assert.Equal(0x203C, Bin.U16(packet, 84));
+            Assert.Equal(0x043F, Bin.U16(packet, 86));
+            Assert.Equal(3, packet[93]);
+            Assert.Equal(0x0481, Bin.U16(packet, 102));
+            Assert.Equal(0x0482, Bin.U16(packet, 104));
+
+            var human = new CreateCharacterOptions();
+            Assert.Equal(0, human.GenderRace);
+            human.Female = true;
+            Assert.Equal(1, human.GenderRace);
+            human.Race = "elf";
+            human.Female = false;
+            Assert.Equal(4, human.GenderRace);
+            human.Race = "gargoyle";
+            Assert.Equal(6, human.GenderRace);
+            human.Female = true;
+            Assert.Equal(7, human.GenderRace);
+        }
+
+        [Fact]
+        public void CreateCharacterOptionsCheckTheShardLimits()
+        {
+            var options = new CreateCharacterOptions();
+
+            Assert.True(options.Validate(out _));
+            Assert.True(options.SetRace("ELF", out _));
+            Assert.Equal("elf", options.Race);
+            Assert.False(options.SetRace("orc", out _));
+            Assert.True(options.SetGender("female", out _));
+            Assert.False(options.SetGender("other", out _));
+            Assert.True(options.SetStats("50,20,20", out _));
+            Assert.True(options.SetSkills("Magery:50,Meditation:50", out _));
+            Assert.True(options.SetCity("Britain", out _));
+            Assert.Equal(3, options.CityIndex);
+            Assert.True(options.Validate(out string reason), reason);
+
+            options = new CreateCharacterOptions { Strength = 60, Dexterity = 60, Intelligence = 60 };
+            Assert.False(options.Validate(out string stats));
+            Assert.Contains("add up to 90", stats);
+
+            options = new CreateCharacterOptions { Skills = new List<SkillChoice> { new SkillChoice(40, 50), new SkillChoice(27, 40) } };
+            Assert.False(options.Validate(out string total));
+            Assert.Contains("100 or 120", total);
+
+            options = new CreateCharacterOptions
+            {
+                Skills = new List<SkillChoice> { new SkillChoice(40, 50), new SkillChoice(40, 50) }
+            };
+            Assert.False(options.Validate(out string duplicate));
+            Assert.Contains("only once", duplicate);
+
+            options = new CreateCharacterOptions { CityIndex = 10 };
+            Assert.False(options.Validate(out string city));
+            Assert.Contains("city index", city);
+
+            options = new CreateCharacterOptions { ShirtHue = 0x4000 };
+            Assert.False(options.Validate(out _));
+
+            // A profession makes the shard use its own stats and skills.
+            options = new CreateCharacterOptions
+            {
+                Profession = 1,
+                Strength = 1,
+                Dexterity = 1,
+                Intelligence = 1,
+                Skills = new List<SkillChoice>()
+            };
+            Assert.True(options.Validate(out reason), reason);
+            Assert.Contains("profession 1", options.Describe());
+        }
+
+        [Fact]
+        public void PlainGumpFramesAndParsesLayoutAndLines()
+        {
+            byte[] packet = PlainGumpPacket(
+                0x00000001,
+                0x0000000C,
+                100,
+                120,
+                "{ resizepic 0 0 5054 300 200 }{ button 20 40 4005 4007 1 0 2 }{ text 20 60 100 0 1 }One ticket",
+                new[] { "One ticket", "200 gold" });
+
+            Assert.True(Framer.TryFrame(packet, 0, packet.Length, out int length));
+            Assert.Equal(packet.Length, length);
+
+            var world = new WorldState();
+            ServerPackets.Apply(world, new PacketRecord { Id = 0xB0, Data = packet }, new ServerPackets.LoginAnswer());
+
+            Assert.NotNull(world.LatestGump);
+            Assert.Equal(0x00000001, world.LatestGump.Serial);
+            Assert.Equal(0x0000000C, world.LatestGump.TypeId);
+            Assert.Equal(100, world.LatestGump.X);
+            Assert.Equal(120, world.LatestGump.Y);
+            Assert.Contains("One ticket", world.LatestGump.Layout);
+            Assert.Equal(new List<string> { "One ticket", "200 gold" }, world.LatestGump.Strings);
+            Assert.True(world.LatestGump.HasButton(2));
+        }
+
+        [Fact]
+        public void PlainGumpWaitsForTheRestAndRefusesImpossibleLengths()
+        {
+            byte[] packet = PlainGumpPacket(1, 12, 0, 0, "{ text 0 0 100 0 1 }Hi", new[] { "Hi" });
+
+            for (int cut = 1; cut < packet.Length; ++cut)
+            {
+                var partial = packet.Take(cut).ToArray();
+
+                Assert.False(Framer.TryFrame(partial, 0, partial.Length, out _));
+            }
+
+            var impossible = new byte[19];
+            impossible[0] = 0xB0;
+            ClientPackets.WriteInt16(impossible, 17, 0xFFFF);
+
+            Assert.Throws<InvalidOperationException>(() => Framer.TryFrame(impossible, 0, impossible.Length, out _));
+
+            // A line that claims more characters than a UO packet can carry is refused.
+            var badLine = new byte[23];
+            badLine[0] = 0xB0;
+            ClientPackets.WriteInt16(badLine, 17, 0);
+            ClientPackets.WriteInt16(badLine, 19, 1);
+            ClientPackets.WriteInt16(badLine, 21, 0xFFFF);
+
+            Assert.Throws<InvalidOperationException>(() => Framer.TryFrame(badLine, 0, badLine.Length, out _));
+
+            // Parsing a short 0xB0 directly keeps what fits and does not throw.
+            var world = new WorldState();
+            var shortPacket = packet.Take(packet.Length - 4).ToArray();
+
+            ServerPackets.Apply(world, new PacketRecord { Id = 0xB0, Data = shortPacket }, new ServerPackets.LoginAnswer());
+
+            Assert.NotNull(world.LatestGump);
+            Assert.Contains("Hi", world.LatestGump.Layout);
+            Assert.Single(world.LatestGump.Strings);
+        }
+
+        [Fact]
+        public void TradeSpacingCanBeConfigured()
+        {
+            var options = new SessionOptions();
+
+            Assert.Equal(150, options.TradeSpacingMs);
+            Assert.Equal(150, Session.TradeWaitMs(1000, 1000));
+            Assert.Equal(300, Session.TradeWaitMs(1000, 1000, 300));
+            Assert.Equal(260, Session.TradeWaitMs(1000, 1040, 300));
+            Assert.Equal(0, Session.TradeWaitMs(1000, 1400, 300));
+            Assert.Equal(0, Session.TradeWaitMs(1000, 1000, 0));
+
+            using (var session = new Session(new SessionOptions { TradeSpacingMs = 400 }))
+            {
+                Assert.Equal(0, session.LastWalkStoppedStep);
+                Assert.Equal("", session.LastWalkStopReason);
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Session(new SessionOptions { TradeSpacingMs = -1 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new Session(new SessionOptions { TradeSpacingMs = 5001 }));
+        }
+
+        [Fact]
+        public void SellStepAcceptsSeveralItems()
+        {
+            ScenarioDefinition scenario = JsonSerializer.Deserialize<ScenarioDefinition>(
+                "{\"Steps\":[{\"SellItems\":[\"0xF6B\",\"0x0E76\"],\"SellAmount\":2}]}",
+                ScenarioDefinition.Json);
+
+            ScenarioStep step = scenario.Steps[0];
+
+            Assert.Equal(new[] { "0xF6B", "0x0E76" }, step.SellItems);
+            Assert.Equal("sell 2 of each of 0xF6B, 0x0E76 to the vendor", step.ToString());
+            Assert.Null(new ScenarioStep().SellItems);
+        }
+
+        [Fact]
+        public void BuiltInVendorUsesTheChosenItem()
+        {
+            ScenarioDefinition torch = BuiltIn.Vendor();
+            ScenarioDefinition custom = BuiltIn.Vendor("0x0E76");
+
+            Assert.Contains(torch.Steps, step => step.Buy == "0xF6B");
+            Assert.Contains(torch.Steps, step => step.Sell == "0xF6B");
+            Assert.Contains(custom.Steps, step => step.Buy == "0x0E76");
+            Assert.Contains(custom.Steps, step => step.Sell == "0x0E76");
+            Assert.DoesNotContain(custom.Steps, step => step.Buy == "0xF6B");
+            Assert.Contains("0x0E76", custom.Description);
+        }
+
+        private static byte[] PlainGumpPacket(int serial, int typeId, int x, int y, string layout, string[] lines)
+        {
+            byte[] layoutBytes = Encoding.ASCII.GetBytes(layout);
+            int length = 19 + layoutBytes.Length + 2;
+
+            foreach (string line in lines)
+            {
+                length += 2 + (line.Length * 2);
+            }
+
+            var packet = new byte[length];
+            packet[0] = 0xB0;
+            ClientPackets.WriteInt32(packet, 1, serial);
+            ClientPackets.WriteInt32(packet, 5, typeId);
+            ClientPackets.WriteInt32(packet, 9, x);
+            ClientPackets.WriteInt32(packet, 13, y);
+            ClientPackets.WriteInt16(packet, 17, layoutBytes.Length);
+            Array.Copy(layoutBytes, 0, packet, 19, layoutBytes.Length);
+
+            int pos = 19 + layoutBytes.Length;
+            ClientPackets.WriteInt16(packet, pos, lines.Length);
+            pos += 2;
+
+            foreach (string line in lines)
+            {
+                ClientPackets.WriteInt16(packet, pos, line.Length);
+                pos += 2;
+                Array.Copy(Encoding.BigEndianUnicode.GetBytes(line), 0, packet, pos, line.Length * 2);
+                pos += line.Length * 2;
+            }
+
+            return packet;
         }
 
         private static byte[] HealthbarPacket(byte id, int serial, int kind, int value)

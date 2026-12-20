@@ -1,0 +1,81 @@
+{
+  "id": "meer-peacekeeper",
+  "name": "Meer Peacekeeper",
+  "kind": "creature",
+  "baseType": "MeerCaptain",
+  "overrides": {
+    "Name": "Meer Peacekeeper",
+    "Title": "Guardian of the Meer",
+    "Hue": "1153",
+    "Hits": "1500",
+    "HitsMaxSeed": "1500",
+    "Stam": "220",
+    "StamMaxSeed": "220",
+    "Mana": "700",
+    "ManaMaxSeed": "700",
+    "Str": "420",
+    "Dex": "200",
+    "Int": "300",
+    "PhysicalResistanceSeed": "60",
+    "FireResistSeed": "50",
+    "ColdResistSeed": "50",
+    "PoisonResistSeed": "60",
+    "EnergyResistSeed": "55",
+    "DamageMin": "20",
+    "DamageMax": "32"
+  },
+  "capabilities": [
+    "DoubleStrike",
+    "ParalyzingBlow",
+    "CrushingBlow",
+    "LifeDrain"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Rich",
+        "amount": 1,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 1500,
+        "max": 3000
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "meer-peace-treaty",
+        "chance": 50,
+        "min": 1,
+        "max": 1
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onProximity",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "lines": "Peace is the only victory.",
+        "radius": 4,
+        "cooldown": 30,
+        "hue": "0x35"
+      }
+    }
+  ],
+  "connections": []
+}

@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "id": "terathan-silk-bandage",
+  "name": "Terathan Silk Bandage",
+  "kind": "item",
+  "baseType": "Bandage",
+  "overrides": {
+    "Name": "Terathan Silk Bandage",
+    "Hue": "1268",
+    "Weight": "1"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": []
+}

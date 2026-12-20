@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +25,14 @@ namespace Server.Crucible.Frameworks.Events
     //
     public static class EventRewardHolds
     {
+        //
+        // A held reward that nobody claimed in this many days is removed at
+        // startup and on the tick. A row with unconfirmed placed items waits
+        // for the next world save instead, so a delivery is never expired
+        // mid-confirmation.
+        //
+        public const int HoldDays = 30;
+
         public static string FilePath =>
             Path.Combine(
                 Core.BaseDirectory,
@@ -124,6 +135,8 @@ namespace Server.Crucible.Frameworks.Events
 
         public static void DeliverPending()
         {
+            ExpireOld(DateTime.UtcNow);
+
             var waiting = new List<int>();
 
             foreach (HeldReward hold in _holds)
@@ -236,6 +249,7 @@ namespace Server.Crucible.Frameworks.Events
                     }
 
                     placedItems.Add(reward);
+                    RewardHoldLock.Lock(reward);
                     hold.Placed ??= new List<PlacedReward>();
                     hold.Placed.Add(
                         new PlacedReward
@@ -321,6 +335,11 @@ namespace Server.Crucible.Frameworks.Events
                 {
                     foreach (Item item in placedItems)
                     {
+                        if (item != null)
+                        {
+                            RewardHoldLock.Unlock(item);
+                        }
+
                         if (item != null && !item.Deleted)
                         {
                             item.Delete();
@@ -391,6 +410,17 @@ namespace Server.Crucible.Frameworks.Events
                     continue;
                 }
 
+                if (hold.Placed != null)
+                {
+                    foreach (PlacedReward placed in hold.Placed)
+                    {
+                        if (placed != null)
+                        {
+                            RewardHoldLock.Unlock(placed.Serial);
+                        }
+                    }
+                }
+
                 hold.Placed.Clear();
                 hold.Placed = null;
                 changed = true;
@@ -415,6 +445,49 @@ namespace Server.Crucible.Frameworks.Events
                     "[Events] could not finalize reward deliveries after the world " +
                     "save; they stay marked and will retry on the next save.");
             }
+        }
+
+        public static int ExpireOld(DateTime nowUtc)
+        {
+            if (_holds.Count == 0)
+            {
+                return 0;
+            }
+
+            DateTime cutoff = nowUtc - TimeSpan.FromDays(HoldDays);
+            int expired = 0;
+
+            for (int i = _holds.Count - 1; i >= 0; i--)
+            {
+                HeldReward hold = _holds[i];
+
+                if (hold == null ||
+                    hold.Amount <= 0 ||
+                    (hold.Placed != null && hold.Placed.Count > 0) ||
+                    hold.HeldUtc == default(DateTime) ||
+                    hold.HeldUtc > cutoff)
+                {
+                    continue;
+                }
+
+                _holds.RemoveAt(i);
+                expired++;
+
+                EventEngine.LogNote(
+                    hold.EventId,
+                    $"held reward '{hold.Item}' ({hold.Amount}) for " +
+                    $"{DisplayName(hold)} expired after {HoldDays} days",
+                    false);
+            }
+
+            if (expired > 0 && !Save())
+            {
+                Console.WriteLine(
+                    $"[Events] expired {expired} held reward(s) but could not save " +
+                    "the hold file; they are removed from memory.");
+            }
+
+            return expired;
         }
 
         public static void Remove(string eventId)
@@ -492,6 +565,8 @@ namespace Server.Crucible.Frameworks.Events
                                 rolledBack++;
                             }
 
+                            RewardHoldLock.Unlock(placed.Serial);
+
                             restored += Math.Max(1, placed.Amount);
                         }
 
@@ -518,6 +593,8 @@ namespace Server.Crucible.Frameworks.Events
                         "[Events] could not save the rolled-back reward holds; they " +
                         "stay pending in memory.");
                 }
+
+                ExpireOld(DateTime.UtcNow);
             }
             catch (Exception ex)
             {

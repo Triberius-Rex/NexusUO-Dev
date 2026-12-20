@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -105,7 +108,7 @@ namespace Server.Crucible.Content
             registry.RebuildGraph();
         }
 
-        private static ContentDescriptor Describe(SpawnDefinition definition)
+        internal static ContentDescriptor Describe(SpawnDefinition definition)
         {
             if (definition == null ||
                 string.IsNullOrWhiteSpace(definition.Id))
@@ -120,6 +123,26 @@ namespace Server.Crucible.Content
                 Name = definition.Id,
                 Origin = "spawn"
             };
+
+            if (!string.IsNullOrWhiteSpace(definition.ArrivalEvent))
+            {
+                descriptor.References.Add(
+                    new ContentReference(
+                        EventContentSource.Prefix + definition.ArrivalEvent.Trim(),
+                        ContentKind.Event,
+                        "ArrivalEvent",
+                        true));
+            }
+
+            if (!string.IsNullOrWhiteSpace(definition.FailureEvent))
+            {
+                descriptor.References.Add(
+                    new ContentReference(
+                        EventContentSource.Prefix + definition.FailureEvent.Trim(),
+                        ContentKind.Event,
+                        "FailureEvent",
+                        true));
+            }
 
             if (definition.SpawnEntries == null)
             {

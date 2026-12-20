@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using Server.Commands;
 using Server.Crucible.Frameworks.Diagnostics;
 using Server.Crucible.Frameworks.Prototyping;
@@ -121,6 +124,8 @@ namespace Server.Engines.JsonSpawner
             //
             EventSink.ItemParentChanged += HandleItemParentChanged;
             EventSink.ItemDeleted += HandleItemDeleted;
+
+            SpawnRouteStore.Load();
 
             LoadDatabaseStreaming();
 
@@ -1333,6 +1338,8 @@ namespace Server.Engines.JsonSpawner
                 SaveDatabaseNow(false);
             }
 
+            SpawnRouteStore.Load();
+
             LoadDatabaseStreaming();
 
             //
@@ -1777,6 +1784,9 @@ namespace Server.Engines.JsonSpawner
             {
                 entry.CurrentCount = 0;
             }
+
+            state.ClearEntities();
+            state.ResetRouteOutcome();
 
             RespawnQueue.RemoveAll(
                 r => r != null && r.SpawnState == state);
@@ -2786,7 +2796,15 @@ namespace Server.Engines.JsonSpawner
                 new JsonSpawnerAttachment(
                     attachment.SpawnerId,
                     attachment.SpawnEntryId,
-                    attachment.TemplateName);
+                    attachment.TemplateName)
+                {
+                    RouteId = attachment.RouteId,
+                    RouteIndex = attachment.RouteIndex,
+                    RouteLeg = attachment.RouteLeg,
+                    RouteProgressSeq = attachment.RouteProgressSeq,
+                    ArrivalEventFired = attachment.ArrivalEventFired,
+                    FailureEventFired = attachment.FailureEventFired
+                };
 
             XmlAttach.AttachTo(to, carried);
             attachment.Delete();
@@ -2799,6 +2817,74 @@ namespace Server.Engines.JsonSpawner
                 Ownership[to] = info;
                 info.State?.RegisterEntity(to);
             }
+
+            return true;
+        }
+
+        //
+        // A bonus Ortanord created by a void mutation takes a slot on the
+        // same spawn node and entry as the creature that produced it. The
+        // attachment and ownership record make the node count it, keep that
+        // count across a restart, and free the slot on its death like any
+        // other occupant. A creature with no node (wild or released) has no
+        // slot to give, so it gets no bonus.
+        //
+        public static bool AttachBonusOwnership(Mobile bonus, Mobile source)
+        {
+            if (bonus == null ||
+                source == null ||
+                bonus.Deleted ||
+                source.Deleted)
+            {
+                return false;
+            }
+
+            JsonSpawnerAttachment sourceAttachment =
+                FindAttachment(source);
+
+            if (sourceAttachment == null ||
+                String.IsNullOrWhiteSpace(sourceAttachment.SpawnerId))
+            {
+                return false;
+            }
+
+            if (!ActiveStates.TryGetValue(
+                    sourceAttachment.SpawnerId,
+                    out ActiveSpawnState state))
+            {
+                return false;
+            }
+
+            SpawnEntry entry =
+                ResolveSpawnEntry(state, sourceAttachment);
+
+            if (entry == null)
+            {
+                return false;
+            }
+
+            var attachment =
+                new JsonSpawnerAttachment(
+                    sourceAttachment.SpawnerId,
+                    entry.EntryId,
+                    bonus.GetType().Name)
+                {
+                    RouteId = sourceAttachment.RouteId,
+                    ArrivalEventFired =
+                        sourceAttachment.ArrivalEventFired ||
+                        (state.ArrivalHandled && !state.FailureFired),
+                    FailureEventFired =
+                        sourceAttachment.FailureEventFired || state.FailureFired
+                };
+
+            XmlAttach.AttachTo(bonus, attachment);
+
+            Ownership[bonus] =
+                (sourceAttachment.SpawnerId, state, entry.EntryId);
+
+            state.RegisterEntity(bonus);
+
+            entry.CurrentCount++;
 
             return true;
         }
@@ -3089,6 +3175,19 @@ namespace Server.Engines.JsonSpawner
                 return null;
             }
 
+            string routeId = null;
+
+            if (!String.IsNullOrWhiteSpace(source.RouteId) &&
+                SpawnRouteStore.TryGet(source.RouteId, out SpawnRoute sourceRoute) &&
+                sourceRoute != null &&
+                String.Equals(
+                    sourceRoute.MapName,
+                    map.Name,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                routeId = sourceRoute.Id;
+            }
+
             var copy = new SpawnDefinition
             {
                 Id = id,
@@ -3102,10 +3201,14 @@ namespace Server.Engines.JsonSpawner
                 IsProgressive = source.IsProgressive,
                 TotalCap = source.TotalCap,
                 Kind = source.Kind,
+                RouteId = routeId,
                 Route = source.Route == null
                     ? new List<Point3D>()
                     : new List<Point3D>(source.Route),
                 RoutePatrol = source.RoutePatrol,
+                ArrivalEvent = source.ArrivalEvent,
+                FailureEvent = source.FailureEvent,
+                FailureTimeout = source.FailureTimeout,
                 TriggerRange = source.TriggerRange,
                 Scheduled = source.Scheduled,
                 ScheduleStart = source.ScheduleStart,
@@ -3234,6 +3337,7 @@ namespace Server.Engines.JsonSpawner
             }
 
             state.ClearEntities();
+            state.ResetRouteOutcome();
 
             RespawnQueue.RemoveAll(
                 r => r != null &&
@@ -3709,7 +3813,7 @@ namespace Server.Engines.JsonSpawner
                 }
             }
         }
-        private static void AttachOwnership(object entity, string spawnerId, SpawnEntry entry)
+        private static void AttachOwnership(object entity, string spawnerId, SpawnEntry entry, string routeId = null)
         {
             if (entity == null ||
                 entry == null)
@@ -3717,11 +3821,31 @@ namespace Server.Engines.JsonSpawner
                 return;
             }
 
+            bool arrivalHandled = false;
+            bool failureFired = false;
+
+            if (entity is Mobile &&
+                !String.IsNullOrWhiteSpace(spawnerId) &&
+                ActiveStates.TryGetValue(spawnerId, out ActiveSpawnState nodeState) &&
+                nodeState != null)
+            {
+                arrivalHandled =
+                    nodeState.ArrivalHandled && !nodeState.FailureFired;
+                failureFired = nodeState.FailureFired;
+            }
+
             var attachment =
                 new JsonSpawnerAttachment(
                     spawnerId,
                     entry.EntryId,
-                    entry.TemplateName);
+                    entry.TemplateName)
+                {
+                    RouteId = String.IsNullOrWhiteSpace(routeId)
+                        ? null
+                        : routeId.Trim(),
+                    ArrivalEventFired = arrivalHandled,
+                    FailureEventFired = failureFired
+                };
 
             if (entity is Mobile mob)
             {
@@ -3876,15 +4000,6 @@ namespace Server.Engines.JsonSpawner
             }
 
             //
-            // An invasion node hands each creature its route as it
-            // spawns; a normal node has none and this does nothing.
-            //
-            if (mob is BaseCreature routed)
-            {
-                InvasionRoute.Apply(routed, def);
-            }
-
-            //
             // A progressive node advances its tiers on kills. A tamed
             // creature leaves the node at the moment it is tamed, so
             // allowing taming would let a player feed a tier without a
@@ -3900,7 +4015,19 @@ namespace Server.Engines.JsonSpawner
             AttachOwnership(
                 mob,
                 def.Id,
-                entry);
+                entry,
+                def.RouteId);
+
+            //
+            // An invasion node hands each creature its route as it
+            // spawns; a normal node has none and this does nothing.
+            // Applied after ownership so the attachment can hold the
+            // starting waypoint index.
+            //
+            if (mob is BaseCreature routed)
+            {
+                InvasionRoute.Apply(routed, def);
+            }
 
             RegisterOwnership(
                 mob,
@@ -3971,7 +4098,8 @@ namespace Server.Engines.JsonSpawner
                 AttachOwnership(
                     item,
                     def.Id,
-                    entry);
+                    entry,
+                    def.RouteId);
 
                 RegisterOwnership(
                     item,
@@ -4022,7 +4150,8 @@ namespace Server.Engines.JsonSpawner
             AttachOwnership(
                 item,
                 def.Id,
-                entry);
+                entry,
+                def.RouteId);
 
             RegisterOwnership(
                 item,

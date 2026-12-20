@@ -325,7 +325,7 @@ namespace Server.Mobiles
         private IPoint2D m_TargetLocation;
 
         private int _CurrentNavPoint;
-        private Dictionary<Map, List<Point2D>> _NavPoints;
+        private Dictionary<Map, List<Point3D>> _NavPoints;
 
         private Mobile m_SummonMaster;
 
@@ -1746,19 +1746,19 @@ namespace Server.Mobiles
         [CommandProperty(AccessLevel.GameMaster)]
         public bool NavPathfinding { get; set; }
 
-        public Dictionary<Map, List<Point2D>> NavPoints
+        public Dictionary<Map, List<Point3D>> NavPoints
         {
             get
             {
                 if (_NavPoints == null)
-                    _NavPoints = new Dictionary<Map, List<Point2D>>();
+                    _NavPoints = new Dictionary<Map, List<Point3D>>();
 
                 return _NavPoints;
             }
             set => _NavPoints = value;
         }
 
-        public List<Point2D> CurrentNavPoints
+        public List<Point3D> CurrentNavPoints
         {
             get
             {

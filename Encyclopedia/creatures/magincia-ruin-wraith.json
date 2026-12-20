@@ -1,0 +1,100 @@
+{
+  "id": "magincia-ruin-wraith",
+  "name": "Magincia Ruin Wraith",
+  "kind": "creature",
+  "baseType": "Wraith",
+  "overrides": {
+    "Name": "Magincia Ruin Wraith",
+    "Title": "Echo of the Fallen City",
+    "Hue": "1150",
+    "Hits": "900",
+    "HitsMaxSeed": "900",
+    "Stam": "180",
+    "StamMaxSeed": "180",
+    "Mana": "600",
+    "ManaMaxSeed": "600",
+    "Str": "250",
+    "Dex": "180",
+    "Int": "300",
+    "PhysicalResistanceSeed": "40",
+    "FireResistSeed": "30",
+    "ColdResistSeed": "70",
+    "PoisonResistSeed": "60",
+    "EnergyResistSeed": "60",
+    "DamageMin": "14",
+    "DamageMax": "24"
+  },
+  "capabilities": [
+    "LifeDrain",
+    "AuraOfNausea",
+    "EssenceOfDisease",
+    "ShadowStrike"
+  ],
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "loot.pack",
+      "x": 60,
+      "y": 50,
+      "props": {
+        "pack": "Rich",
+        "amount": 1,
+        "chance": 100
+      }
+    },
+    {
+      "id": "n3",
+      "type": "loot.gold",
+      "x": 348,
+      "y": 50,
+      "props": {
+        "min": 700,
+        "max": 1400
+      }
+    },
+    {
+      "id": "n4",
+      "type": "loot.item",
+      "x": 60,
+      "y": 210,
+      "props": {
+        "type": "magincia-ruin-shard",
+        "chance": 80,
+        "min": 1,
+        "max": 2
+      }
+    },
+    {
+      "id": "n5",
+      "type": "event.onThink",
+      "x": 348,
+      "y": 210,
+      "props": {
+        "interval": 6
+      }
+    },
+    {
+      "id": "n6",
+      "type": "ability.castSpell",
+      "x": 60,
+      "y": 370,
+      "props": {
+        "spell": "Fireball",
+        "cooldown": 12,
+        "hitsPercent": 0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": "n5",
+        "pin": 0
+      },
+      "to": {
+        "node": "n6",
+        "pin": 0
+      }
+    }
+  ]
+}

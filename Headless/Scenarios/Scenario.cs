@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,6 +56,12 @@ namespace NexusUO.Headless.Scenarios
 
         /// <summary>How many units Sell offers. The default is 1.</summary>
         public int SellAmount { get; set; } = 1;
+
+        /// <summary>
+        ///     Several wanted items to sell in one step, each a name fragment, a
+        ///     graphic or "*". SellAmount applies to each entry.
+        /// </summary>
+        public string[] SellItems { get; set; }
 
         public bool UseHouseSign { get; set; }
 
@@ -131,6 +140,15 @@ namespace NexusUO.Headless.Scenarios
                 return SellAmount == 1
                     ? $"sell {Sell} to the vendor"
                     : $"sell {SellAmount} of {Sell} to the vendor";
+            }
+
+            if (SellItems != null && SellItems.Length > 0)
+            {
+                string items = string.Join(", ", SellItems);
+
+                return SellAmount == 1
+                    ? $"sell {items} to the vendor"
+                    : $"sell {SellAmount} of each of {items} to the vendor";
             }
 
             if (UseHouseSign)
@@ -275,13 +293,23 @@ namespace NexusUO.Headless.Scenarios
         private static void WalkAndCheck(Session session, int[] directions, ScenarioResult result)
         {
             int walked = session.Walk(directions);
+            string stopped = session.LastWalkStoppedStep > 0
+                ? $" (step {session.LastWalkStoppedStep} {session.LastWalkStopReason})"
+                : "";
 
-            result.Passed_Steps.Add($"walked {walked} of {directions.Length} steps");
+            result.Passed_Steps.Add($"walked {walked} of {directions.Length} steps{stopped}");
 
             if (walked == 0)
             {
-                throw new AssertionFailure($"the shard rejected the first of {directions.Length} steps");
+                throw new AssertionFailure(FirstStepFailure(session, directions.Length));
             }
+        }
+
+        private static string FirstStepFailure(Session session, int count)
+        {
+            return session.LastWalkStopReason == "no ack"
+                ? $"the shard sent no acknowledgement for the first of {count} steps"
+                : $"the shard rejected the first of {count} steps";
         }
 
         private static void Execute(Session session, ScenarioStep step)
@@ -302,7 +330,7 @@ namespace NexusUO.Headless.Scenarios
                 // not move used to pass, which hid a wrong sequence number.
                 if (session.Walk(step.Walk) == 0)
                 {
-                    throw new AssertionFailure($"the shard rejected the first of {step.Walk.Length} steps");
+                    throw new AssertionFailure(FirstStepFailure(session, step.Walk.Length));
                 }
             }
 
@@ -362,6 +390,22 @@ namespace NexusUO.Headless.Scenarios
                 if (!session.SellToVendor(step.Sell, step.SellAmount, out string sellError))
                 {
                     throw new AssertionFailure(sellError);
+                }
+            }
+
+            if (step.SellItems != null)
+            {
+                foreach (string selector in step.SellItems)
+                {
+                    if (string.IsNullOrEmpty(selector))
+                    {
+                        continue;
+                    }
+
+                    if (!session.SellToVendor(selector, step.SellAmount, out string sellListError))
+                    {
+                        throw new AssertionFailure(sellListError);
+                    }
                 }
             }
 

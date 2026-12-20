@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -143,10 +146,13 @@ namespace Server.Crucible.Frameworks.Events
                         label = kind.Label,
                         summary = kind.Summary,
                         needsText = kind.NeedsText,
+                        optionalText = kind.OptionalText,
                         needsNode = kind.NeedsNode,
                         needsItem = kind.NeedsItem,
                         needsAmount = kind.NeedsAmount,
-                        needsWhere = kind.NeedsWhere
+                        needsWhere = kind.NeedsWhere,
+                        needsEvent = kind.NeedsEvent,
+                        needsEvents = kind.NeedsEvents
                     });
             }
 
@@ -230,6 +236,27 @@ namespace Server.Crucible.Frameworks.Events
                     });
             }
 
+            //
+            // A run step names another event document, so the editor offers
+            // the event ids instead of asking for one to be typed from memory.
+            //
+            var events = new List<object>();
+
+            foreach (EventDefinition definition in EventDefinitions.All())
+            {
+                if (events.Count >= MaxNodeList)
+                {
+                    break;
+                }
+
+                events.Add(
+                    new
+                    {
+                        id = definition.Id,
+                        name = definition.Name
+                    });
+            }
+
             return new
             {
                 ok = true,
@@ -238,6 +265,7 @@ namespace Server.Crucible.Frameworks.Events
                 nodes,
                 definitions,
                 quests,
+                events,
                 limits = new
                 {
                     maxSteps = EventDefinitions.MaxSteps,
@@ -546,6 +574,7 @@ namespace Server.Crucible.Frameworks.Events
                 EventCollectionState.Remove(id);
                 EventAwards.Remove(id);
                 EventRewardHolds.Remove(id);
+                EventRewardPayouts.Remove(id);
 
                 ContentRegistry.Current.Remove(
                     EventContentSource.Prefix + id);

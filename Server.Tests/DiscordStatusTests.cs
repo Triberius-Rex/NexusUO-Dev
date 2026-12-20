@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 
 using Server.Crucible.Frameworks.Discord;
@@ -74,6 +77,20 @@ namespace Server.Tests
             Assert.Equal("NexusUO", view.Shard);
             Assert.Equal(0, view.PlayersOnline);
             Assert.Equal("00.00:00:00", view.Uptime);
+        }
+
+        [Fact]
+        public void BodyReportsTheBuildVersionWhenGiven()
+        {
+            DateTime start = new DateTime(2026, 12, 9, 5, 0, 0, DateTimeKind.Utc);
+
+            DiscordStatusView plain =
+                DiscordStatus.Build("NexusUO Dev", 0, start, start);
+            DiscordStatusView versioned =
+                DiscordStatus.Build("NexusUO Dev", 0, start, start, "0.5.0.0");
+
+            Assert.Equal(string.Empty, plain.Version);
+            Assert.Equal("0.5.0.0", versioned.Version);
         }
     }
 }

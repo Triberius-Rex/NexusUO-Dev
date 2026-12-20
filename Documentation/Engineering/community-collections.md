@@ -231,36 +231,35 @@ consequences are worth knowing:
 - **Box state on the item, NPC state in a `.bin`.** Two collectors, two save
   paths; `CollectionsSystem` exists only because the NPC path needed one.
 
-## Gap: five zoo nodes have `Radius` 0 in the database
+## Radius 0 nodes: zoo and Malas set
 
 Of the 5,896 nodes that have an indexed XML record, 5,877 match the `<Range>`
 exactly and eight differ for other reasons (mostly a hand-widened Ter Mur radius).
-Eleven store `Radius` 0 while the source record has a range, and `HomeRange`
-keeps the right number in every case. Five are in the zoo:
+Eleven stored `Radius` 0 while the source record had a range, and `HomeRange`
+kept the right number in every case. Five were in the zoo:
 
-| Node | At | XML `Range` | JSON `Radius` | JSON `HomeRange` |
-| --- | --- | --- | --- | --- |
-| `1e79a38a` (Outdoors#404) | 4512,1372 | 10 | 0 | 10 |
-| `f3271616` (Outdoors#403) | 4531,1363 | 15 | 0 | 15 |
-| `c7989117` (Outdoors#405) | 4512,1380 | 10 | 0 | 10 |
-| `13cdbb26` (Outdoors#394) | 4530,1387 | 10 | 0 | 10 |
-| `6e350a72` (Outdoors#395) | 4511,1394 | 10 | 0 | 10 |
+| At | XML `Range` | JSON `Radius` on 2026-12-19 | JSON `HomeRange` |
+| --- | --- | --- | --- |
+| 4512,1372 | 10 | 10 | 10 |
+| 4531,1363 | 15 | 15 | 15 |
+| 4512,1380 | 10 | 10 | 10 |
+| 4530,1387 | 10 | 10 | 10 |
+| 4511,1394 | 10 | 10 | 10 |
 
-The other six are Malas vendor nodes at 976,512 / 976,527 / 1004,527 / 993,511 /
-1003,513 / 989,519 with ranges 4–5.
+Checked on 2026-12-19 in `Spawns/all_spawns.json`: all five zoo coordinates now
+carry the XML range, so the zoo part is closed. The six Malas vendor nodes at
+976,512 / 976,527 / 1004,527 / 993,511 / 1003,513 / 989,519 now carry `Radius`
+equal to their `HomeRange` (4, 4, 5, 5, 5, 4).
 
 Effect: `TileValidator.FindValidSpawnTile` draws within `Radius`, so with 0 every
 creature of the node starts on the node's single centre tile and only walks out
-afterwards, because `RangeHome` still holds 10 or 15. The cages stay populated
-and stay tamable — this is a spread and look difference, not a broken cage, and
-the creatures can still leave a blocked centre tile through their own movement.
+afterwards, because `RangeHome` still holds the right number. The cages stay
+populated and stay tamable — this is a spread and look difference, not a broken
+cage, and the creatures can still leave a blocked centre tile through their own
+movement.
 
-Fix: open the node in `/spawn-manager`, set **Radius** to the XML `Range` (10, or
-15 for `f3271616`), then save. `[MigrateSpawns` would also restore it — the
-converter sets `Radius = <Range>` — but it rewrites the whole database from XML
-and undoes hand pruning, so it is the wrong tool for eleven numbers.
-
-Not fixed here: `Spawns/all_spawns.json` is live shard data, not a source file.
+The six Malas radii were set in `Spawns/all_spawns.json` on 2026-12-19 to their
+source ranges (`HomeRange` values 4/5); nothing else in the file changed.
 
 ## Verification status
 
@@ -277,17 +276,26 @@ Read, parsed and measured on 2026-12-11, with no shard session:
 - **Not run:** no donation, no pet transfer, no tier change, no restart and no
   gump. The refill-after-tame behaviour is read from `ReleaseTamedCreature` and
   was already recorded as **built but not exercised** in `spawn-engine.md`.
-- **Not verified:** whether the five radius-0 cages look wrong in game, and
-  whether the zoo's NPC curators and the `.bin` file load cleanly on this shard.
-  Nothing here has been seen at the keyboard.
+- **Checked 2026-12-19:** `Spawns/all_spawns.json` has `Radius` 10 (15 at
+  4531,1363) for the five zoo nodes at 4512,1372 / 4531,1363 / 4512,1380 /
+  4530,1387 / 4511,1394, and `Radius` 4 or 5 for the six Malas vendor nodes at
+  976,512 / 976,527 / 1004,527 / 993,511 / 1003,513 / 989,519.
+- **Not verified:** whether the zoo cages now spread their creatures in game,
+  and whether the zoo's NPC curators and the `.bin` file load cleanly on this
+  shard. Nothing here has been seen at the keyboard.
 
 ## Known gaps and next step
 
-- Set the five zoo `Radius` values (and the six Malas ones) as above, then look at
-  the cages in game: the ice and bear cages should spread their creatures across
-  the cage on a fresh fill.
+- The zoo and Malas radii are set in the data; their look in game has not been
+  checked.
 - The zoo's tier points sit on the box, so a rebuilt world places a tier-0 box.
   Preserving the total across `[BuildWorld` is not implemented; a GM has to set
   `Points` in `[props` after a rebuild.
 - Nothing here is visible to a player as a command. If an operator wants to audit
   a collection, the only surface is `[props` on the box or the curator.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

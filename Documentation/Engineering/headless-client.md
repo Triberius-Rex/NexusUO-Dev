@@ -42,6 +42,7 @@ its own `bin`, and never touches `NexusUO.exe`.
 | `Headless/Tools/GumpImage.cs` | gump text drawn to PNG, with a hash and a golden compare |
 | `Headless/Program.cs` | the command line and the exit codes |
 | `Headless/CharacterName.cs` | the shard's name rule for a new character, checked before sending |
+| `Headless/CreateCharacterOptions.cs` | the 0xF8 character creation options and the shard's limits |
 | `Server/Network/Compression.cs` | gained `Decompress` and `HuffmanDecoder`, the mirror of the encoder |
 | `Server.Tests/HeadlessClientTests.cs` | 32 tests over the parts that need no shard |
 
@@ -868,46 +869,79 @@ so a second session is not the cause either.
   **Not verified live:** a vendor trade or version matrix run on the rebuilt
   client.
 
+- **Options and robustness pass, 2026-12-19:** `create-character` accepts the
+  creation options below through `CreateCharacterOptions` and checks them
+  against the shard's limits before connecting. The plain `0xB0` framer and
+  parser check every length and keep only the bytes that fit. A walk records
+  the step where it stopped and why, and `probe` and the runner print it. Trade
+  spacing is configurable with `--trade-spacing-ms`. A scenario step accepts a
+  `SellItems` list, and `run vendor --item <selector>` changes the item the
+  built-in vendor check trades. **Changed on 2026-12-19; not yet built or
+  tested at the time of writing.** New tests in
+  `Server.Tests/HeadlessClientTests.cs` are
+  `CreateCharacterOptionsFillThePacketFields`,
+  `CreateCharacterOptionsCheckTheShardLimits`,
+  `PlainGumpFramesAndParsesLayoutAndLines`,
+  `PlainGumpWaitsForTheRestAndRefusesImpossibleLengths`,
+  `TradeSpacingCanBeConfigured`, `SellStepAcceptsSeveralItems` and
+  `BuiltInVendorUsesTheChosenItem`.
+
 ## Known gaps and next step
 
-- **Character creation has fixed defaults.** `create-character --character
-  <name> --confirm` makes one human male in the first city with stats 30/30/30,
-  Swords 50 and Tactics 50; there are no options for gender, race, city,
-  appearance, stats or skills, and no scenario step. The name check copies the
-  shard's rule and word lists; `CharacterNameMatchesTheShardRules` fails if the
-  two lists differ, but a shard with different rules at run time can still
-  rename a name this client accepted. The command then fails after creation and
-  names the new name. The enhanced-client `0x8D` path is not built.
-- **The plain gump (`0xB0`) is best effort.** The shard sends the packed `0xDD`
-  once compression is on, so `0xB0` was read from one class and never seen on the
-  wire.
-- **A walk stops at the first missing ack or refusal.** That is deliberate, but it
-  means an obstacle or a lagging shard ends a long walk early, and the run reports
-  fewer steps than were asked for.
-- **There is no pathfinding.** A walk is a list of directions. Loops around
-  furniture, doors and stairs have to be written by hand.
-- **The built-in vendor check trades a Torch.** `run vendor` looks for a vendor
-  within 8 tiles (the vendor context menu entry range is 8), buys one Torch
-  (graphic `0xF6B`) and sells one Torch back, so the vendor must sell a Torch
-  and the character needs 8 gold in the pack or bank unless it is GameMaster or
-  above, which buys free. `BuyFromVendor` waits for the end packet and then for
-  pack gold to fall or the pack's item total to rise, so a refusal end packet is
-  not counted as a purchase; `SellToVendor` waits for pack gold to rise. `Buy`
-  and `Sell` name one item; `BuyAmount` and `SellAmount` set the unit count
-  (default 1), but a step cannot trade several different items at once.
-- **Trade spacing covers a throttle up to 150 ms.** `Session` spaces two buy
-  packets and two sell packets by 150 ms from the last send. A raised 130 ms
-  `[SetThrottle` delay passed the copy run on 2026-12-16; a 300 ms delay dropped
-  the second Buy, which then failed after about 5 s with "The shard did not
-  finish...". An operator who raises the delay above 150 ms must add a `WaitMs`
-  step of at least the delay between trades. Counselor and higher skip the
+- **Character creation sends what the command line gives it.** `create-character`
+  now accepts gender, race, city, profession, stats, skills and appearance
+  options (`--race`, `--gender`, `--female`, `--profession`, `--stats`,
+  `--skills`, `--city`, `--skin-hue`, `--hair`, `--hair-hue`, `--beard`,
+  `--beard-hue`, `--shirt-hue`, `--pants-hue`). `CreateCharacterOptions.Validate`
+  checks them against the shard's `CharacterCreation.SetStats`, `ValidSkills`
+  and `AccountHandler.StartingCities` limits before connecting. The city list
+  copies the ten normal cities; a Siege shard offers two, so an index above 1
+  there closes the connection and the command reports a create timeout. Hair,
+  beard and skin values the race does not allow are ignored or clipped by the
+  shard without a reply. The name check copies the shard's rule and word lists;
+  `CharacterNameMatchesTheShardRules` fails if the two lists differ, but a shard
+  with different rules at run time can still rename a name this client
+  accepted. The command then fails after creation and names the new name. The
+  enhanced-client `0x8D` path is not built and no scenario step creates a
+  character.
+- **The plain gump (`0xB0`) is a compatibility path.** The shard sends the packed
+  `0xDD` once compression is on, so `0xB0` was read from one class and never seen
+  on the wire. Its framer and parser now check every length and keep only the
+  bytes that fit; the layout still comes from the old packet shape and is tested
+  with synthetic packets only.
+- **A walk still stops at the first missing ack or refusal.** It now records the
+  step number and reason (`LastWalkStoppedStep`, `LastWalkStopReason`), and
+  `probe` and the runner's passed list print them, so an early stop is visible
+  instead of a smaller count. It does not continue past a refusal.
+- **There is no pathfinding, by design.** The client has no map or tile data;
+  it receives only what the shard sends about nearby mobiles, items and its own
+  position, and the shard decides whether a step is allowed. Loops around
+  furniture, doors and stairs stay hand-written direction lists.
+- **The built-in vendor check trades one chosen item.** `run vendor` looks for a
+  vendor within 8 tiles (the vendor context menu entry range is 8), buys one
+  Torch (graphic `0xF6B`) and sells one Torch back by default;
+  `run vendor --item <selector>` trades another name, graphic or `*`. The vendor
+  must sell that item and the character needs the price in the pack or bank
+  unless it is GameMaster or above, which buys free. `BuyFromVendor` waits for
+  the end packet and then for pack gold to fall or the pack's item total to
+  rise, so a refusal end packet is not counted as a purchase; `SellToVendor`
+  waits for pack gold to rise. `Buy` still names one item;
+  `BuyAmount` and `SellAmount` set the unit count (default 1).
+- **Trade spacing is configurable.** `Session` spaces two buy packets and two
+  sell packets by 150 ms from the last send by default. `--trade-spacing-ms N`
+  (0 to 5000) changes it for a run. A raised 130 ms `[SetThrottle` delay passed
+  the copy run on 2026-12-16; a 300 ms delay dropped the second Buy, which then
+  failed after about 5 s with "The shard did not finish...". An operator who
+  raises the shard's delay above 150 ms sets `--trade-spacing-ms` above that
+  delay, or adds a `WaitMs` step between trades. Counselor and higher skip the
   throttle and need no wait.
-- **A sell step names one item type and spaces its lines.**
+- **A sell step can list several item types and spaces its lines.**
   `VendorSellListPacket` (`0x9E`) sends one line per non-stackable pack item.
   `SellAmount` above 1 sends one `0x9F` packet per matching line, 150 ms apart,
   so selling many items takes time; fewer matching lines than asked sells the
-  lines that exist. `*` still selects only the first wanted line, so it sells
-  one non-stackable item. A step still cannot sell two different item types.
+  lines that exist. `SellItems` lists several selectors for one step and the
+  runner sells each in turn with `SellAmount`. `*` still selects only the first
+  wanted line, so it sells one non-stackable item.
 - **`SellWindow` needs a wanted item.** The shard sends no `0x9E` sell window
   when the vendor wants nothing in the pack; the vendor says it is not
   interested and the step fails with "The open vendor did not answer with a
@@ -922,3 +956,9 @@ so a second session is not the cause either.
 - Next step: run the matrix on `HeadlessPlayer` after 2026-12-26 and 25 hours
   of play time to see the kick. The kick-branch chat lines stay unobserved until
   then.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 NexusUO
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -35,6 +38,16 @@ namespace NexusUO.Headless
 
         public int KickWait { get; set; } = 22;
 
+        /// <summary>
+        ///     Minimum time between two trade packets of the same kind in
+        ///     milliseconds. Defaults to the client's built-in 150 ms margin over
+        ///     the shard's 100 ms trade throttle; raise it when an operator raises
+        ///     the shard's throttle.
+        /// </summary>
+        public int TradeSpacingMs { get; set; } = DefaultTradeSpacingMs;
+
+        public const int DefaultTradeSpacingMs = 150;
+
         public bool KeepPacketLog { get; set; } = true;
 
         public Action<string> Trace { get; set; }
@@ -62,7 +75,7 @@ namespace NexusUO.Headless
         ///     drops a repeat of client packet 0x3B or 0x9F from a Player inside its
         ///     100 ms throttle, measured from receipt, so the client keeps a margin.
         /// </summary>
-        public const int TradeSpacingMs = 150;
+        public const int TradeSpacingMs = SessionOptions.DefaultTradeSpacingMs;
 
         private long _lastBuySendMs = -1;
         private long _lastSellSendMs = -1;
@@ -70,8 +83,20 @@ namespace NexusUO.Headless
         public Session(SessionOptions options)
         {
             _options = options ?? throw new ArgumentNullException(nameof(options));
+
+            if (_options.TradeSpacingMs < 0 || _options.TradeSpacingMs > 5000)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), "TradeSpacingMs must be between 0 and 5000.");
+            }
+
             Connection = new Connection();
         }
+
+        /// <summary>The step where the last walk stopped, counting from 1; 0 when every step moved.</summary>
+        public int LastWalkStoppedStep { get; private set; }
+
+        /// <summary>"rejected" (0x21) or "no ack" when the last walk stopped early; empty otherwise.</summary>
+        public string LastWalkStopReason { get; private set; } = "";
 
         public Connection Connection { get; }
 
@@ -192,6 +217,16 @@ namespace NexusUO.Headless
         /// </summary>
         public void CreateCharacter(string name, int timeout = 20000)
         {
+            CreateCharacter(name, new CreateCharacterOptions(), timeout);
+        }
+
+        /// <summary>
+        ///     Creates one character with the given 0xF8 options and enters the
+        ///     world as it. The options are checked against the shard's own limits
+        ///     before the connection is used.
+        /// </summary>
+        public void CreateCharacter(string name, CreateCharacterOptions options, int timeout = 20000)
+        {
             name = (name ?? "").Trim();
 
             if (name.Length == 0)
@@ -206,9 +241,16 @@ namespace NexusUO.Headless
                 throw new ArgumentException($"The name \"{name}\" is not valid: the name {reason}.", nameof(name));
             }
 
+            options ??= new CreateCharacterOptions();
+
+            if (!options.Validate(out string optionReason))
+            {
+                throw new ArgumentException($"The create-character options are not valid: {optionReason}.", nameof(options));
+            }
+
             SignIn(timeout);
 
-            byte[] create = ClientPackets.CreateCharacter(name);
+            byte[] create = ClientPackets.CreateCharacter(name, options);
             byte[] ver = ClientPackets.ClientVersion(_options.Version);
 
             // 0xBD needs a mobile, so 0xF8 goes first. The shard then asks for
@@ -216,7 +258,7 @@ namespace NexusUO.Headless
             // LoginTimer tick once the version arrives.
             Connection.Send(create);
             Connection.Send(ver);
-            Trace($"create character: {name} (0x{create[0]:X2} {create.Length} bytes)");
+            Trace($"create character: {name}, {options.Describe()} (0x{create[0]:X2} {create.Length} bytes)");
 
             if (!WaitUntil(w => w.InWorld && !string.IsNullOrEmpty(w.PlayerName), TimeSpan.FromSeconds(20), "world entry (0x1B) and the player name"))
             {
@@ -428,12 +470,21 @@ namespace NexusUO.Headless
         /// </summary>
         public static int TradeWaitMs(long lastSendMs, long nowMs)
         {
-            if (lastSendMs < 0)
+            return TradeWaitMs(lastSendMs, nowMs, TradeSpacingMs);
+        }
+
+        /// <summary>
+        ///     Milliseconds still to wait before a trade packet when the spacing is
+        ///     set by the caller, such as the --trade-spacing-ms option.
+        /// </summary>
+        public static int TradeWaitMs(long lastSendMs, long nowMs, int spacingMs)
+        {
+            if (lastSendMs < 0 || spacingMs <= 0)
             {
                 return 0;
             }
 
-            long remaining = lastSendMs + TradeSpacingMs - nowMs;
+            long remaining = lastSendMs + spacingMs - nowMs;
 
             return remaining > 0 ? (int)remaining : 0;
         }
@@ -443,7 +494,7 @@ namespace NexusUO.Headless
         {
             long last = sell ? _lastSellSendMs : _lastBuySendMs;
 
-            while (TradeWaitMs(last, _clock.ElapsedMilliseconds) > 0)
+            while (TradeWaitMs(last, _clock.ElapsedMilliseconds, _options.TradeSpacingMs) > 0)
             {
                 Pump();
 
@@ -1033,6 +1084,9 @@ namespace NexusUO.Headless
         {
             int moved = 0;
 
+            LastWalkStoppedStep = 0;
+            LastWalkStopReason = "";
+
             foreach (int direction in directions)
             {
                 // The shard keeps its own expected sequence, starting at 0, and
@@ -1079,6 +1133,8 @@ namespace NexusUO.Headless
                 if (rejected || !acked)
                 {
                     _sequence = 0;
+                    LastWalkStoppedStep = moved + 1;
+                    LastWalkStopReason = rejected ? "rejected" : "no ack";
                     Trace($"walk stopped at step {moved + 1} ({(rejected ? "rejected" : "no ack")})");
                     break;
                 }

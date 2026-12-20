@@ -263,8 +263,33 @@ Making them hold items is a data change: replace the class name with a
 decoration. `[Decorate` adds items, it does not replace them, so re-running it
 over a world that already has the chests leaves a second chest on each spot.
 
+### Converting the existing decoration chests
+
+`[ConvertFillableChests` (Administrator) is the command the data change would
+otherwise need. It scans every item in the world and replaces a plain
+`WoodenChest`, `MetalChest`, `MetalGoldenChest`, `LargeCrate`, `SmallCrate` or
+`Barrel` when all of these hold:
+
+- the item is not inside another container and is on a real map,
+- `Movable` is false (a chest a player can pick up is left alone),
+- the container holds nothing (`TotalItems == 0`),
+- the item stands inside a `DungeonRegion`.
+
+The replacement is the fillable class with the same graphic
+(`FillableContainer.FillableReplacement` maps the pair), placed at the same
+location with the old hue. Its `OnMapChange` roll then picks a trade from the
+region and rolls the dungeon loot pack, so the new chest fills at once. The old
+chest is deleted only after the replacement got a trade. A chest outside a
+dungeon, a movable chest and a chest with contents are counted as skipped and
+left in place. `FullBookcase` has no fillable counterpart, so it is not offered.
+The command is additive: run it once, and read the `Converted N ... skipped M.`
+line.
+
 ## Verification status
 
+- **Not yet built or tested (2026-12-19):** `[ConvertFillableChests` and
+  `FillableContainer.FillableReplacement` were added without a build or run;
+  the mapping has a unit test, the world scan does not.
 - **Built:** `dotnet build NexusUO.sln --no-incremental`, 2026-12-09, 0 errors
   for the loose-loot change, written to a temporary `OutputPath` because the
   shard was running and holds the root binaries locked. The root build has not
@@ -283,10 +308,22 @@ over a world that already has the chests leaves a second chest on each spot.
 
 ## Known gaps and the next step
 
-- The dungeon decoration chests stay empty until their data lines change. Next
-  step, if that is wanted: a GM command that converts the existing chests to a
-  `Fillable*` class and sets a trade, instead of a decoration re-run.
+- The dungeon decoration chests now have a conversion command
+  (`[ConvertFillableChests`); the decoration data files themselves still name
+  the plain classes, so a fresh `[Decorate` run adds plain chests again.
 - Only dungeons have a fallback. Wilderness chests still need a vendor or an
   explicit `ContentType=`.
 - `CanSpawnRefinement()` hands out refinement components only on Felucca, so
   Felucca fallback chests can contain one and Trammel ones cannot.
+- The conversion command skips `FullBookcase` (no fillable class), movable
+  chests and non-empty chests; there is no report file or dry-run switch.
+- **Not yet built or tested** after the conversion command was added
+  (`FillableContainer.FillableReplacement`, `[ConvertFillableChests`,
+  `Server.Tests/FillableReplacementTests.cs`). The test covers only the class
+  mapping, not the world scan.
+
+## Build and test check (2026-12-19)
+
+- Built with the shard stopped: `dotnet build NexusUO.sln -v q` -> 0 warnings, 0 errors.
+- Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 283 passed, 0 failed, 0 skipped.
+- The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.
