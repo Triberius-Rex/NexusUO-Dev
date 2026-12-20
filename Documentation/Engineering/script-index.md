@@ -2,7 +2,7 @@
 
 ## Purpose and the problem it solves
 
-The shard compiles 6,429 `.cs` files into two assemblies, and nothing could list
+The shard compiles 6,413 `.cs` files into two assemblies, and nothing could list
 them. A creator who heard "there is a `LordSoth` in `Scripts/Custom/DeathKnight`"
 had to know the name already, or read the source tree. The Lab could list the
 types constructible from one base type (`/api/proto/catalog?type=...`), but not
@@ -109,7 +109,7 @@ Search results render straight into `#protoScriptResults` instead of calling
   dependency, parse about 6,400 files, and buy only *intent*, which is the part that
   cannot be trusted without execution.
 - **A separate `/api/scripts/` prefix.** `PrototypeApi` claims all of
-  `/api/proto/`, so a new route there would have meant editing a 2,825-line file
+  `/api/proto/`, so a new route there would have meant editing a 3,040-line file
   and the Seer gate would have been inherited by accident. A separate prefix
   keeps the feature self-contained and removable.
 - **The host owns the level.** `KestrelHost.RequiredAccess` returns
@@ -133,6 +133,11 @@ Search results render straight into `#protoScriptResults` instead of calling
 
 ## Verification status
 
+- **Reviewed 2026-12-20.** The paths, routes, limits and names above match
+  the current code. The solution has been rebuilt many times since 2026-12-11
+  and the current binaries include `ScriptIndex`, but this review made no
+  request to `/api/scripts/*`; the live 403/200 checks and the browser panel
+  remain unobserved.
 - **Host gate moved, 2026-12-11.** `KestrelHost.RequiredAccess` now returns
   `WebSessions.LabMinimumAccess` for `/api/scripts/`, so the prefix is gated in
   the same function as the Lab page and the other Creation prefixes. Built:
@@ -158,8 +163,8 @@ Search results render straight into `#protoScriptResults` instead of calling
   output path (a shard was running): 0 warnings, 0 errors;
   `dotnet test --filter ScriptIndexDuplicatesTests` - 5 tests pass. **Not
   verified in a browser:** no request has reached `/api/scripts/list` since the
-  change, so the warning line has not been seen, and the shard that is running
-  was built before it.
+  change, so the warning line has not been seen, and the shard that was running
+  at that time was built before it.
 
 ## Known gaps and next step
 

@@ -19,10 +19,14 @@ save, so the existing rotation carries them with the save they belong to.
 | `Scripts/Misc/AutoSave.cs` | `Backup` rotates the folders, holds and restores the `HeldFolders` (`Saves/Crucible`, `Saves/Events`, `Saves/Wanda`), and calls `CopyContent`; `m_Backups` is the three-slot world history and `m_SingleBackup` the one-slot list `DailyBackups` and `FailedSaves` use; `RemoveStaleSlots` deletes a folder whose slot a change removed; `CopyContent` copies the two trees into the snapshot; `CopyDailyContent` and `PruneDailyContent` keep the dated definition folders in `DailyBackups/`; `CopyFolder` copies a named shard-root tree, `CopyTree` copies between two arbitrary paths |
 | `Encyclopedia/` | The authored documents, one folder per kind: `creatures/`, `items/`, `quests/`, `events/` and `decorations/`. `CopyFolder` walks it recursively, so a new kind folder is backed up without a code change |
 | `Data/` | The world documents those resolve against: `Regions.xml`, `TeleporterRegions.xml`, `objects.xml`, the tribe documents and the flat config tables |
+| `Scripts/Misc/BackupRetention.cs` | `Prune`: the count limits on `Crashed` and `Recovered`, and the `BackupMaxMB` cap that removes only those two kinds and never a world snapshot |
+| `Server/BackupStore.cs` | `Keep`, `Queue`, `RunPending`, `Kept`, `Restorable`: kept copies under `Backups/Kept`, the `Backups/restore-request.json` request and the swap at the next start |
+| `Scripts/Misc/BackupCommands.cs` | `[KeepBackup`, `[RestoreSetup`, `[RestoreLater`, all at Administrator |
+| `Scripts/Crucible/Frameworks/Kestrel/BackupApi.cs` | `/api/backups/list`, `/api/backups/keep` and `/api/backups/restore`, Owner only |
 
-At the time of writing `Encyclopedia/` is 18 files (25 KB) and `Data/` is 259
-files (1.9 MB), so a snapshot is roughly 2 MB and three rotations hold about
-6 MB.
+On 2026-12-20 `Encyclopedia/` is 48 files (about 183 KB) and `Data/` is 259
+files (about 2.4 MB), so a snapshot is roughly 2.6 MB and three rotations hold
+about 8 MB.
 
 ## How it works
 
@@ -708,8 +712,8 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   snapshots and restores without a code change. **Not run:** a live save or
   restore with `reward-paid.json` present.
 
-- **2026-12-19, queued restore hardening (NOT YET BUILT OR RUN — the main pass
-  builds and runs tests):** `BackupStore.ReplaceWorld` now copies the snapshot
+- **2026-12-19, queued restore hardening (built and unit-tested in the
+  2026-12-19 check at the end; not seen live):** `BackupStore.ReplaceWorld` now copies the snapshot
   into `Saves-Restore-<utc>` first, swaps that with `Saves/` (rename with six
   retries, a copy fallback, and a rollback when the copy is incomplete), and
   keeps the old tree as `Saves-Replaced-<utc>` only until the swap succeeds.
@@ -785,7 +789,7 @@ are in `Scripts/Misc/BackupCommands.cs` and the routes in
   20 entries, `Temp/` empty and no `Saves-Pending` left. So the refusal came
   and went inside a single run.
 - **The per-child rollback and copy refusal now have unit tests (2026-12-19,
-  not yet built or run by the main pass).** The child loop and rollback moved
+  built and tested in the check at the end).** The child loop and rollback moved
   to `SaveTreeMover.MoveChildren` (Scripts/Misc/SaveTreeMover.cs) so a test can
   force them without starting the save timer. `SaveTreeMoverTests` force a
   refused child (copied, live copy stays) and an abort (moved children put

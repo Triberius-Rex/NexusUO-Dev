@@ -36,6 +36,7 @@ The page has two jobs, and the second one decided the design:
 | `Config/MyRunUO.cfg` | `MyRunUO.Enabled` |
 | `Server.Tests/MyRunUOTests.cs` | The skill selection rules, history format helpers, the listing guard and the name/guild search rules |
 | `Server.Tests/DailyPlayTimeTests.cs` | UTC midnight split, same-day addition, 30-day pruning and empty sessions |
+| `Server.Tests/PlayTimeFlushTests.cs` | The `FoldPlayTime` rules used when play time is saved and at logout |
 
 The feature sits in `Scripts/`, not `Server/`, for one reason: `PlayerMobile` is
 in the script assembly, and `Server` cannot reference it. `KestrelHost` discovers
@@ -388,8 +389,9 @@ markup is shown as text.
   click, dialog close/focus handling and the image inside the dialog were checked
   only through the served page text, API/PNG responses and offline PNG pixel
   analysis.
-- **Rename to My NexusUO, 2026-12-17:** the page title, heading and all 17 page
-  sidebars now read **My NexusUO** (the route remains `/my-characters`), and
+- **Rename to My NexusUO, 2026-12-17:** the page title, heading and all page
+  sidebars then in the tree now read **My NexusUO** (18 pages carry the sidebar
+  today; the route remains `/my-characters`), and
   the `[PublicChar`/`[PrivateChar` command descriptions and replies use
   **My NexusUO directory**. `dotnet build NexusUO.sln -v q` -> **0 warnings,
   0 errors**. After a save/stop restart, signed-in `GET /my-characters` served
@@ -505,11 +507,10 @@ markup is shown as text.
   snapshot. **Not verified:** the MUL directory is a generated fixture, not a
   full pre-UOP client install; custom body mods and gump patches are not drawn.
 
-- **Daily play time at save, 2026-12-19 (not yet built or tested).** Online
-  players fold the time since the last mark into `m_GameTime` and
-  `dailyPlayTime` in `Serialize` (`FlushPlayTime`), and logout does the same
-  before clearing the mark. `PlayTimeFlushTests` covers the static
-  `FoldPlayTime` rules; no shard save was watched.
+- **Daily play time at save, 2026-12-19 (built; rules covered by
+  `PlayTimeFlushTests`).** Online players fold the time since the last mark into
+  `m_GameTime` and `dailyPlayTime` in `Serialize` (`FlushPlayTime`), and logout
+  does the same before clearing the mark. No shard save was watched.
 
 ## Gaps
 

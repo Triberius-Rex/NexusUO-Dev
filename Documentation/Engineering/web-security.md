@@ -47,7 +47,7 @@ puts it in `script-src`. Before the page is written, `AddScriptNonce` adds
 `nonce="..."` to every `<script` open tag in the delivered HTML, including the
 block `AddCsrfToken` injects and the mobile bar. A script that arrives without
 the nonce - for example one injected from player-supplied text - does not run.
-The pages were checked: all 31 script tags are plain `<script>` blocks and no
+The pages were checked: all 33 script tags are plain `<script>` blocks and no
 page uses an inline event-handler attribute such as `onclick`, which a nonce
 cannot cover. Styles keep `'unsafe-inline'` because a style block cannot run
 script. Nothing in the pages loads from another host, so `'self'` costs
@@ -164,7 +164,7 @@ comes from `GET /api/auth/accounts`.
   tags there costs one regular expression and needs no per-page edit. The pages
   have no inline event-handler attributes, so no page had to change. The
   rejected alternative was a per-page nonce placeholder, which would have
-  touched all 20 pages and could be forgotten on a new one.
+  touched all 21 page files and could be forgotten on a new one.
 - **Allow a public form post with neither `Origin` nor `Referer`.** A browser
   sends `Origin` on every POST, so a browser form cannot omit it; curl and the
   tests send neither. Refusing the empty case would break scripted sign-in
@@ -176,8 +176,8 @@ comes from `GET /api/auth/accounts`.
   already removes every session for its own account; an Owner needs the same for
   any account after a ban or a lost laptop. The route sits in `WebAuthApi` with
   the other session routes and checks Owner itself because `/api/auth/` is
-  public. A page button needs an account administration page, which the panel
-  does not have yet.
+  public. The Owner's `/accounts` page (`accounts.md`) carries the **Sign out
+  everywhere** button that posts to this route.
 - **`X-Frame-Options` beside `frame-ancestors`.** The policy alone is ignored by
   an old browser, and the header alone does not stop `<iframe srcdoc>` tricks in
   a modern one.

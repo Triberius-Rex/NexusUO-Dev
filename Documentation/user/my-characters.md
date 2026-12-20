@@ -74,7 +74,8 @@ open its detail card and paper doll, with the same full skills and history you
 see for your own characters.
 
 - Results are sorted by total skill points, highest first. The strongest
-  characters are at the top, and a character with one skill is at the bottom.
+  characters are at the top, and a character with fewer or lower skills is
+  lower down.
 - A search starts again from the first page.
 - The list shows 200 characters at a time. Press **Show more characters** to
   add the next 200. The line under the list says how many are shown out of the
@@ -101,8 +102,8 @@ To put it back:
 ```
 
 **Staff characters are never listed**, so a staff member's test character does
-not appear among player characters. `[PrivateChar` and `[PublicChar` do
-nothing on a staff character.
+not appear among player characters. On a staff character, both `[PrivateChar`
+and `[PublicChar` reply that staff characters are never listed.
 
 ## Turn the page off
 

@@ -340,10 +340,11 @@ code *would* drop, not what has been seen dropping.
 
 ## Next step
 
-Work the phase-2 worklist in order: section A (59 tier moves; use `LootGold` for the
-record outliers rather than promoting them), then section B (57 missing categories),
-then the 38 name variants as a curated alias table so the join stops losing them. The
-92 custom creatures and 75 helper classes need a policy decision, not code.
+Work the phase-2 worklist in order: section A (tier moves; use `LootGold` for the
+record outliers rather than promoting them), then section B (missing categories).
+The curated alias table now exists with 12 confident matches; extend it from the
+93 token-overlap candidates listed in the 2026-12-19 report. The 92 custom
+creatures and 75 helper classes need a policy decision, not code.
 
 After that, add `[LootAudit`: roll N kills per template with a fixed seed, write the
 observed distribution to `Logs/LootAudit/`, and compare it against the record — so the

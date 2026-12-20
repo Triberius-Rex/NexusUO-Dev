@@ -52,7 +52,7 @@ rotation it contains `Accounts`, `Items`, `Mobiles` and so on directly, with
 next failure, because a fallback is not a history. `DailyBackups` keeps definitions, not
 worlds; the next section covers it.
 
-The weekly copies below cover the longer gap.
+The daily copies below cover the longer gap.
 
 ## Daily definition copies
 
@@ -77,7 +77,7 @@ document back, stop the shard, copy the file from that folder into the live
 
 `Encyclopedia/` is also under Git now: a document there is no longer ignored, so
 `git status` lists a change you made, `git diff` shows it and `git checkout` reverts it.
-The two cover different mistakes — Git tells you what changed, the weekly folder gives
+The two cover different mistakes — Git tells you what changed, the daily folder gives
 back what was there.
 
 ## Keeping the folder small
@@ -136,10 +136,10 @@ is capped by `ContentDaysKept` instead. On a small host, set `BackupMaxMB` to
 what you can spare, for example `300`; the three world saves stay whatever you
 set, so the folder can stay over the number.
 
-The shard then keeps fewer than three world saves and says so on the console
-when it removes one. The newest save is always kept, even when that leaves the
-folder over the cap. Keep a copy of `Saves/` somewhere off the machine if you
-need more than that.
+The cap never removes a world save: when the crash and failed-restore copies are
+gone and the folder is still over the cap, the shard prints a warning and keeps
+the three saves. Keep a copy of `Saves/` somewhere off the machine if you need
+more room.
 
 ## Which copy to restore a definition from
 
@@ -262,7 +262,8 @@ Three rules to know:
 
 ## What a backup cannot do
 
-- It does not restore itself, and it cannot be browsed in the web UI.
+- A backup is not restored by itself: use the queued restore above or copy the files by
+  hand. It cannot be browsed in the web UI.
 - It holds three saves. Anything older needs an archive you keep yourself.
 - It does not contain `Config/` or `Spawns/`.
 - It is not a version history of a single file: use `Saves/Crucible`, the content audit

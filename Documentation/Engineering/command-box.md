@@ -95,8 +95,8 @@ durable record.
   `KestrelHost.RequiredAccess` puts `/console` and `/api/console/` at
   `WebSessions.MinimumAccess` (GameMaster), and `CommandBoxApi` reads
   `WebSessions.FromRequest` and passes that session's rank to `Run`. The list
-  route returns only the rows the session's rank reaches, as `usage`, `access`
-  and `summary`, so the page never offers a row that would be refused.
+  route returns only the rows the session's rank reaches, as `usage`, `access`,
+  `summary` and `destructive`, so the page never offers a row that would be refused.
 - `POST /api/agent/run` takes the loopback address and the token from
   `Config/Agent.token`, and passes `AccessLevel.Owner`, because the token is the
   machine's credential and stands for the operator at the keyboard. It is the
@@ -227,13 +227,13 @@ follow, and `error` prints in red.
   `panel-audit.md`).
 - ~~**No confirmation prompt for a world-changing row, and no rate limit.**~~
   **Closed 2026-12-19:** `confirm: true` is required for `Events start`/`stop`
-  and the box allows twenty runs per account per ten seconds. Not yet built or
-  run.
+  and the box allows twenty runs per account per ten seconds. Built and
+  unit-tested in the 2026-12-19 check below; runtime not exercised.
 - The reply is text only: colours and message numbers are dropped, so a warning
   from a handler reads like any other line.
-- **2026-12-19 changes are not yet built or run.** The confirmation rule, rate
-  limit, feed line and page prompt were added with `CommandBoxTests`; no build
-  or test run followed yet and the page was not opened in a browser.
+- **2026-12-19 changes built and unit-tested (see the check below); not run live.**
+  The confirmation rule, rate limit, feed line and page prompt were added with
+  `CommandBoxTests`; the page was not opened in a browser.
 
 ## Build and test check (2026-12-19)
 

@@ -159,9 +159,11 @@ session to check. See [web-security.md](web-security.md) for the token itself.
 
 - ~~**No reader.**~~ **Closed 2026-12-19:** `GET /api/journal/panel?count=N`
   and the **Panel actions** section on `/journal` show the newest rows from the
-  live file and the rotated copy. Not yet built or run.
+  live file and the rotated copy. Built and unit-tested 2026-12-19; not opened in a
+  browser.
 - ~~**No rotation.**~~ **Closed 2026-12-19:** the live file rotates to
-  `panel-audit.jsonl.1` at 5 MB. Not yet built or run.
+  `panel-audit.jsonl.1` at 5 MB. Built and unit-tested 2026-12-19; not opened in a
+  browser.
 - ~~**No CSRF token.** The audit records a change, it does not prevent a forged
   one.~~ **Closed 2026-12-18:** every signed-in request with an unsafe method
   needs `X-CSRF-Token`; a missing or wrong token is refused with `403` and
@@ -174,9 +176,9 @@ session to check. See [web-security.md](web-security.md) for the token itself.
   The code calls `PanelAudit.Record` on `/api/config/save`, `/api/backups/keep`
   and `/api/backups/restore` (read in `ConfigApi.cs` and `BackupApi.cs`), but no
   such row was seen in the live `Saves/Crucible/panel-audit.jsonl` yet.
-- **2026-12-19 changes, not yet built or run.** The reader, rotation and Journal
-  section were added with `PanelAuditTests`; no build or test run followed yet.
-  The journal page was not opened in a browser.
+- **2026-12-19 changes.** The reader, rotation and Journal section were added
+  with `PanelAuditTests`; the 2026-12-19 build and full test check at the end of
+  this page passed. The journal page was not opened in a browser.
 - **Next step:** sign in and save one config entry, plus one backup keep or
   restore request, then open `/journal` and read the Panel actions rows. The
   console row is already in the live file.

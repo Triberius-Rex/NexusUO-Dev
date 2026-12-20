@@ -44,7 +44,7 @@ its own `bin`, and never touches `NexusUO.exe`.
 | `Headless/CharacterName.cs` | the shard's name rule for a new character, checked before sending |
 | `Headless/CreateCharacterOptions.cs` | the 0xF8 character creation options and the shard's limits |
 | `Server/Network/Compression.cs` | gained `Decompress` and `HuffmanDecoder`, the mirror of the encoder |
-| `Server.Tests/HeadlessClientTests.cs` | 32 tests over the parts that need no shard |
+| `Server.Tests/HeadlessClientTests.cs` | 39 tests over the parts that need no shard |
 
 Commands: `run`, `create-character`, `list`, `stand`, `probe`, `census`, `sniff`,
 `fuzz`, `soak`, `matrix`, `template`, `golden`, `help`. Exit codes run 0 to 9 and
@@ -192,7 +192,10 @@ alone (gumps, effects, items) would have settled the IDOC and flame text pages.
 | JSON result with a packet trail on failure | what a CI log needs |
 | Five seed scenarios | see below |
 
-The five seed scenarios, chosen for open gaps rather than for coverage:
+The original five seed scenarios, chosen for open gaps rather than for coverage.
+Only `login` and `flame-text` shipped among them; the seven built-ins are
+`login`, `walk`, `flame-text`, `flame-text-word`, `shard-answers`, `vendor` and
+`house` (see `BuiltIn.cs`).
 
 1. `login` - fresh session, character list, world entry, clean disconnect.
 2. `flame-text` - run `[FlameText`, expect the reply message and a pillar of

@@ -744,15 +744,14 @@ name, so `Idoc.Delete.AccountBound` is one exact key in the `Idoc` scope.
   The shard sends the numbers; it does not check that the client has them. The
   read of `Cliloc.enu` above fixed the block: the messages use 1165xxx, and the
   1155xxx numbers that were here before belong to unrelated custom strings.
-- **Saved state changes, 2026-12-19 (not yet built or tested).** `IdocBarrel`
-  now writes serialization version 1 with `m_LastAttacker` and the mobile/damage
-  pairs; older version 0 barrels load with an empty damage table as before.
-  `IdocPlotCooldown` (`IdocPlotCooldown.cs`) replaces the in-memory timer that
-  `IdocPlotRegion.Cooldown` used. Not yet seen on a running shard.
-- **Open orphan crates, 2026-12-19 (not yet built or tested):** `[IdocHolds`
+- **Saved state changes, 2026-12-19 (built; see the check below).**
+  `IdocBarrel` now writes serialization version 1 with `m_LastAttacker` and the
+  mobile/damage pairs; older version 0 barrels load with an empty damage table
+  as before. `IdocPlotCooldown` (`IdocPlotCooldown.cs`) replaces the in-memory
+  timer that `IdocPlotRegion.Cooldown` used. Not yet seen on a running shard.
+- **Open orphan crates, 2026-12-19 (built; see the check below):** `[IdocHolds`
   lists crates whose character is gone and gives one crate's items to a living
-  character. The command was added without a build or run; its list numbering
-  and handover are unverified.
+  character. Its list numbering and handover are unverified at runtime.
 - **Not seen: a client with those clilocs.** No client was run against this
   build, so the strings below were not read on screen.
 

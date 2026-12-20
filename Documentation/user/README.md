@@ -68,6 +68,7 @@ password as the game client.
 
 | Route | Page | Lowest access |
 | --- | --- | --- |
+| `/login` (alias `/signin`) | Sign in | Public |
 | `/` | Home | Player |
 | `/status` | Shard status | Player |
 | `/commands` | Command reference | GameMaster |
@@ -84,6 +85,7 @@ password as the game client.
 | `/feed` | Live shard console feed | GameMaster |
 | `/console` | Command box | GameMaster |
 | `/config` | Settings editor for `Config/*.cfg` | Owner |
+| `/accounts` | Account list and sign out everywhere | Owner |
 | `/spawn-manager` (alias `/spawn`) | Spawn map, node list and editor | GameMaster |
 
 `/commands` and `/documentation` are hand-kept copies of markdown in this tree, not rendered
@@ -105,8 +107,7 @@ These have engineering documents only, because there is nothing an end user does
 | `../Engineering/crucible-content-registry.md` | How definitions are discovered and resolved |
 | `../Engineering/node-survey.md` | Inventory of the behaviour graph; planning material |
 | `../Engineering/game-loop.md` | The loop's inside: one pass, its pacing and its CPU cost; nothing an operator sets or runs |
-| `../Engineering/void-creatures.md` | Void creature mutation, sector sleep and the one-time leak cleanup; the player-facing summary is [void-creatures.md](void-creatures.md) |
-| `../Engineering/creature-spawn-proof.md` | A probe that measures spawn/loot parity; a diagnostic |
+| `../Engineering/creature-spawn-proof.md` | The first end-to-end definition spawn proof: author a creature, place it, fight it; a diagnostic |
 | `../Engineering/linux-portability.md` | Porting rules for the engine; the run steps it needs are in `config.md` and this index |
 | `../Engineering/divergence-audit.md` | The method for measuring how far the tree is from TrueUO; developer work, nothing a player, GM or operator runs |
 | `../Engineering/quest-themes-and-event-gaps.md` | Survey of stock quest themes and what the Event Engine cannot express yet; planning material, nothing to run. Its user-facing summary sits on [quest-engine.md](quest-engine.md) |

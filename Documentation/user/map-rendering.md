@@ -61,8 +61,9 @@ If the lookup fails the status says `Regions unavailable: <reason>` rather than
 showing an empty overlay, so you can tell "no regions" from "could not read them".
 
 **Export Regions** writes the nodes of the current facet into per-region files under
-`Spawns/regions/<facet>/` and reports how many nodes went into how many files. It is
-a write to the project folder, not a download.
+`Spawns/regions/<map>/` (for example `Spawns/regions/trammel/`) and reports how
+many nodes went into how many files. It is a write to the project folder, not a
+download.
 
 ## Goto
 

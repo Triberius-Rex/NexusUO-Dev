@@ -360,8 +360,9 @@ that an event slays or places, or that a quest targets, for the same reason.
   **0 errors** (36 warnings on the incremental run; the 35-warning baseline plus
   `-o` solution-output warnings on a clean build).
 - Node vocabulary checked mechanically against `PrototypeGraph.Execute`: all 47
-  switch ids are in the catalog; `value.random` and `value.constant` are added
-  because they are evaluated in `ReadValue`, outside the switch.
+  switch ids are in the catalog; `value.random`, `value.constant` and
+  `value.list` are added because they are evaluated in `ReadValue`, outside the
+  switch.
 - Editor palette checked against the catalog: 49 of 49 palette ids are registered.
   Since 2026-12-11 the palette is built from the catalog itself, so the two
   cannot diverge; see `prototyping-framework.md`.
@@ -403,8 +404,8 @@ that an event slays or places, or that a quest targets, for the same reason.
   `ContentRelation.cs`, `DependencyGraph.cs`) reports **0 cycles for a chain
   link, 1 for a `next` loop, 1 for mutual `requires` — all three pass**; the
   solution builds with **0 errors, 40 warnings** (36 baseline plus the four `-o`
-  lines). The shard has not been restarted since, so `0 warning(s)` has not been
-  observed at startup.
+  lines). A later build and shard restart is recorded in the Build and test
+  check below.
 - **Not verified:** a 409 from the event or quest page, and a refused delete, have
   not been produced by hand since the last build.
 

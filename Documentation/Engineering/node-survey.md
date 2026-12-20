@@ -16,7 +16,7 @@ cannot express. The genuinely missing pieces are few and specific.
 
 ## Method, and what "complete" means here
 
-`Scripts/` holds **6,258 `.cs` files**. This survey does not claim to have read
+At the 2026-12-06 survey, `Scripts/` held **6,258 `.cs` files**. This survey does not claim to have read
 them line by line. It enumerates by *mechanism* instead, which is what matters
 for node extraction:
 
@@ -96,10 +96,10 @@ Two consequences follow, and they are the spine of this survey:
 
 ## Where the graph stands today
 
-49 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
-dispatched in `PrototypeGraph.Execute`. The count is 49 rather than 48 because
+50 node descriptors in `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs`,
+dispatched in `PrototypeGraph.Execute`. The count is 50 rather than 49 because
 `ability.summonUndead` is a legacy alias of `ability.summonAdds` that the palette
-now lists as an alias; the survey counts real mechanisms, so 48 is the working
+now lists as an alias; the survey counts real mechanisms, so 49 is the working
 number. Of those, the "ability" category has seven entries:
 `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`,
 `ability.fireColumn`, `ability.meteorShower`, `ability.gaze` and
@@ -234,10 +234,12 @@ ordering that matters for a vocabulary.
 | 8 | `ability.mirrorImage` | Travesty only, until `castSpell` exists | **Closed 2026-12-12:** cast the `MirrorImage` spell through `ability.castSpell`; no node |
 | 9 | sequence/phase primitive | 14 boss files with timers | **Left alone by decision, 2026-12-12.** New execution model, design separately if ever |
 
-**Items 1 and 2 are built (2026-12-12).** `ability.castSpell` closes #1 and the
-three damage/approach events close #2; items 3 to 9 remain. What #2 promised was
-right and cheap: the events took three `EventSink` hooks and four node ids, and
-no engine behaviour changed.
+**Items 1 to 7 are built (2026-12-12).** `ability.castSpell` closes #1 and the
+three damage/approach events close #2; items 3 to 7 were built on the same day,
+as the list and `prototyping-framework.md` record. Item 8 is closed by decision
+because `ability.castSpell` can cast `MirrorImage`, and item 9 is left alone by
+decision. What #2 promised was right and cheap: the events took three
+`EventSink` hooks and four node ids, and no engine behaviour changed.
 
 Note what happens at #8: once `ability.castSpell` and the damage events exist,
 Travesty's mirror image stops being a candidate node and becomes a two-node

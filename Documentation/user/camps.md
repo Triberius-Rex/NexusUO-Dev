@@ -23,8 +23,8 @@ There is no camp command. A camp is an ordinary item, so `[add` places it, and a
 - a tent on the camp tile, two tiles across: an orc tent wall in its brown hue,
 - a campfire with a cauldron on it, four tiles south,
 - three guards of the camp's kind,
-- a wooden chest two tiles north-east that opens by hand and holds gold,
-- a metal chest two tiles south-west that needs a lockpick and holds more gold.
+- a wooden chest two tiles south-east that opens by hand and holds gold,
+- a metal chest two tiles north-west that needs a lockpick and holds more gold.
 
 The camp itself has no art, so you cannot click it. To reach its properties, type
 `[XmlFind OrcCamp` and use the Props button on the camp you want, or type

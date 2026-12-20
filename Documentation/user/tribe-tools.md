@@ -49,6 +49,9 @@ created on save, because the shard invents one anyway - better to see it.
   apply.
 - **Reload from disk** - throws away your browser copy and pulls the file again.
   It asks before discarding unsaved edits.
+- **History** - lists the kept versions of `Data/Tribes.json` with their time,
+  revision and size. **Restore** re-applies a chosen version through the same
+  save path; the version in use is kept in history before it is replaced.
 
 ## Doing a change
 
@@ -114,8 +117,9 @@ page needs Seer.
 - Membership shows **definitions only**, never creature classes - a class declares
   its tribe in code, so the file cannot list it.
 - Every save is recorded in the journal at `/journal` under the `tribe` kind,
-  and that page needs GameMaster. There is no history browser for the file: the
-  copies under `Saves/Crucible/history/tribe/tribes/` are your history.
+  and that page needs GameMaster. The page's **History** button lists the kept
+  versions and restores one through the same save route; the copies stay under
+  `Saves/Crucible/history/tribe/tribes/`.
 - The compiled tribe vocabulary is fixed at eight named tribes plus `None`. A brand-new group is
   reachable only through an override or `[TribeSet` until it is used that way.
 - The page is not reachable from the Prototyping Lab; it is its own page.

@@ -25,6 +25,11 @@ working.
 | `Scripts/Crucible/Frameworks/Prototyping/UniqueSpawns.cs` | Keeps one instance of a `unique` definition alive: spawned at world load, replaced after death or delete, extra copies removed |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendor.cs` | Data-driven vendor: buy/sell catalogue lives on the instance and is serialized |
 | `Scripts/Crucible/Frameworks/Prototyping/PrototypeVendorCommands.cs` | `[VendorStock` editor for that catalogue |
+| `Scripts/Crucible/Frameworks/Prototyping/CrucibleFireField.cs` | Unsaved line of fire tiles for `world.fireField` and `ability.fireColumn` |
+| `Scripts/Crucible/Frameworks/Prototyping/CrucibleDamageRegion.cs` | Timed damage rectangle for `region.damage` |
+| `Scripts/Crucible/Frameworks/Prototyping/CrucibleMeteorShower.cs` | Timed meteor strike sequence for `ability.meteorShower` |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeAttachment.cs` | Serialized provenance (definition id and name) on a spawned instance |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeCommands.cs` | `[PrototypeSpawn` and `[PrototypeInfo` at GameMaster |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Routes `/prototyping-lab`, Seer-only access |
 | `Server/Crucible/Core/ContentAudit.cs` | Revision tokens, previous-version snapshots and the audit line for every content save |
 | `Encyclopedia/creatures/<id>.json`, `Encyclopedia/items/<id>.json` | One file per definition (created on first save), in the folder its `kind` names. `Encyclopedia/quests/` holds quests and `Encyclopedia/events/` events. A document still flat in `Encyclopedia/` is read (`DefinitionSpawner.FindFile`) and moves into its folder on the next save |
@@ -203,7 +208,7 @@ in a chain:
 | Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Same setters as the build pass; `ai` sets `AI`, `FightMode`, `RangePerception` |
 | Equipment | `weapon.config`, `armor.config` | `MinimumDamage`/`MaximumDamage`, `Skill` and `Slayer` on a `BaseWeapon`; `BaseArmorRating` and durability on a `BaseArmor` |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | Against the wired creature, or the current one |
-| Abilities | `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Boss abilities lifted from the bosses: a radius kill with FX, a summon of any creature pool, the Stygian Dragon's lava line and meteor shower, and Medusa's petrifying gaze, plus the timed conditions (paralyze, freeze, poison) the spells and fields apply. See **Abilities** below. |
+| Abilities | `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Cast one named spell as the creature, plus boss abilities lifted from the bosses: a radius kill with FX, a summon of any creature pool, the Stygian Dragon's lava line and meteor shower, and Medusa's petrifying gaze, plus the timed conditions (paralyze, freeze, poison) the spells and fields apply. See **Abilities** below. |
 | World | `world.door`, `world.trap`, `world.sign`, `world.fireField`, `world.teleport`, `region.damage` | `BaseDoor` (locked, key value), `BaseTrap` (damage, passive, reset; warns when the trap type has no writable property), sign type and text (falls back to `Name`), a line of unsaved fire tiles (`CrucibleFireField`) that burn once a second then delete themselves, `MoveToWorld` to a fixed point, and a timed damage rectangle (`CrucibleDamageRegion`) |
 | Flow | `flow.branch`, `flow.delay`, `flow.chance`, `flow.foreach` | True/False pins, `Timer.DelayCall` continuation (never under one second), percent gate, Body/Done over an enumerable |
 | Values | `value.random`, `value.constant`, `value.list` | Pure; `value.list` turns lines of text into a list for `flow.foreach` or another list input |
@@ -355,13 +360,15 @@ spawn node has no command user to show a message to.
 | `GET /api/proto/nodes` | Node registry: ids, categories, pins and declared properties |
 | `GET /api/proto/dependencies[?id=]` | Content graph edges, or one id's dependencies and dependants |
 | `GET /api/proto/registry` | Content registry counts, sources and validation issues |
+| `GET /api/proto/query?kind=&origin=&q=&references=&relation=&source=&limit=` | One read across every descriptor, with optional type-catalog inclusion |
+| `GET /api/proto/impact?id=&depth=` | Every dependant within `depth` levels (default 4, max 8, at most 500), with field and relation |
 | `GET /api/proto/properties?type=X` | Property groups for a base type, with the value a fresh instance carries and the abilities its constructor grants |
-| `GET /api/proto/entries` | Saved definitions with name, kind, base type, capability count. Quest documents share the folder and are left out |
+| `GET /api/proto/entries` | Saved definitions with name, kind, base type, capability count. Quest documents are left out |
 | `GET /api/proto/entry?id=` | Full definition document |
 | `POST /api/proto/entry` | Validate and save (atomic temp-file write); reference `warnings` come back in the response |
 | `POST /api/proto/delete?id=` | Delete, refusing while the content graph or another definition references it |
 | `GET /api/proto/export?id=` | Download the JSON |
-| `POST /api/proto/spawn?id=` | Instantiate the definition in the world (proof of concept, creatures only) |
+| `POST /api/proto/spawn?id=` | Instantiate a creature or item definition in the world (proof of concept; needs an online character or coordinates) |
 
 `[PrototypeSpawn <id> [x y [z]] [map]` (GameMaster) is the client-side
 counterpart to the spawn route; both go through `DefinitionSpawner`.
@@ -819,7 +826,7 @@ that a definition could not approximate.
     written by the test, and the page logged no runtime error.
 - **Node registry unification, 2026-12-11.** `NodeModel.cs` gained the node
   title and the property label, help, options, vocabulary source and table
-  columns; `NodeContentSource.cs` declared all 38 ids at that time (49 today) with pins and
+  columns; `NodeContentSource.cs` declared all 38 ids at that time (50 today) with pins and
   properties; `/api/proto/nodes` emits the full schema and a `coverage` block;
   `prototyping-lab.html` lost its 411-line `NODE_SPECS` table and builds the
   palette from that route. Built with the shard stopped, to the repository

@@ -408,15 +408,13 @@ payout rows for that step.
 
 **Unconfirmed reward items:** a reward from a reward step or a top-donor prize
 is a normal item as soon as it is handed over. The shard confirms it only after
-its next world save. In that time a player can move, trade, merge or use it. On
-restart the shard removes a saved copy by its serial and pays the reward again,
-so a moved or traded item is not duplicated. In the 2026-12-17 real shard
-tests, a crash before the save after moving, merging or using a potion undid
-that change, restored the saved world, and handed over one reward; no second
-copy appeared. A saved merge stayed merged and a saved potion stayed used after
-a clean save and restart. If using the item changed something kept outside the
-world save files, that change can stay while the reward is handed over again.
-There is no way to lock a new reward item. Tell winners to keep a new prize
-unchanged until the next world save when this matters.
+its next world save. Until then the item is locked: a player cannot move, drop,
+store, trade, equip, merge, use or consume it, and a container skips a locked
+stack and refuses it. Trying shows `Your event reward is not confirmed yet. Wait
+for the next world save.` The item unlocks after the next successful world
+save. If the shard stops before that save, the restart removes the saved copy
+and hands the reward over once, so it is not lost or given twice. If using the
+item changed something kept outside the world save files, that change can stay
+while the reward is handed over again.
 
 Need the internals? `../Engineering/event-engine.md`.

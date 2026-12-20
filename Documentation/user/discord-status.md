@@ -356,9 +356,9 @@ Discord channel during setup; it names the cause.
 
 - The endpoint reports only the shard total. There is no per-faction, per-tag or
   per-player list, and no player names.
-- The token file is read again when its timestamp changes. The environment
-  variable is still read once at start up, so a change there needs a shard
-  restart.
+- The token file is read again when its timestamp changes. A change to the
+  environment variable still needs a shard restart (the process reads its own
+  copy of the environment).
 - A wrong token is counted per address: ten wrong tokens in one minute answer
   `429` for the rest of that minute. A good token clears the count.
 - Nothing is posted to Discord by the shard. If you want a "shard is up" message

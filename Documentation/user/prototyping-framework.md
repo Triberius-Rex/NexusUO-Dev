@@ -406,7 +406,7 @@ sets its own properties.
 container stands. To put an item inside, use `[AddToPack <id>` and target the container.
 A creature always lands on the ground, because a creature cannot go in a pack.
 
-The Spawn button in the Lab puts the creature beside the character you are playing. Log a
+The Spawn button in the Lab puts the definition beside the character you are playing. Log a
 character in first, or the button refuses and says so.
 
 ## Checking your work

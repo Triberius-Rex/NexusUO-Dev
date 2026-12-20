@@ -26,9 +26,9 @@ Restart the shard once after the edit; the file is read at startup only.
 ## What players see
 
 One minute before the restart, everyone is told the server is going down in
-about a minute. Ten seconds before, they are told again. Then the world is
-saved, the shard closes, and a new copy starts on its own. Players reconnect
-after the new copy is listening.
+about a minute. At the restart time the world is saved first. Then everyone is
+told the server is going down in about ten seconds, the shard closes, and a new
+copy starts on its own. Players reconnect after the new copy is listening.
 
 ## Restarting by hand
 

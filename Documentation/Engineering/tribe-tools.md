@@ -94,7 +94,8 @@ first. A successful save returns the new revision in the response header and in
   refused.
 
 The page is a normal HTML file served on every request (no build step, no
-client framework) and talks to the shard only through `/api/tribes/`.
+client framework) and talks to `/api/tribes/` for the file and to
+`/api/history/versions` and `/api/history/version` for the History panel.
 
 ## Decisions
 

@@ -400,7 +400,8 @@ header is still required for the signed-in POST because that check runs before
   passwords. A breach check needs an external service or list and is an operator
   decision; `Account.SetPassword` and direct account-file edits bypass the check
   by design. Tests for the name rule are in `AccountPasswordTests` and
-  `WebAccessRulesTests` (not yet built or run).
+  `WebAccessRulesTests`, which passed in the 2026-12-19 build and test run
+  recorded at the end of this page.
 - Web registration has no email check or captcha; both need an operator choice
   (mail provider or captcha service) and are not built. A per-address rate limit
   stops scripts: `RegistrationThrottle` allows three attempts per hour

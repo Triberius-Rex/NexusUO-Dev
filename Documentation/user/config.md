@@ -406,9 +406,9 @@ game client and the web panel share, and the web registration limit.
 | `Accounts.RegistrationLimit` | `3` | Account creation attempts from one address in the web panel per cooldown window; a successful creation also counts | live; `0` turns the limit off |
 | `Accounts.RegistrationCooldown` | `1 hour` | How long a locked address waits before it may create an account again | live; format `dd:hh:mm:ss`, `0` turns the limit off |
 
-`Accounts.RestrictDeletion` is the one deliberate dead setting in the tree. Its built-in
-default is right for both a normal shard and a test-centre shard, so nothing breaks
-today. Remove the `@` only if you want the file to decide.
+`Accounts.RestrictDeletion` is one of the two settings parked behind `@`; the other is
+`Server.Address`. Its built-in default is right for both a normal shard and a test-centre
+shard, so nothing breaks today. Remove the `@` only if you want the file to decide.
 
 #### `Staff.cfg`
 
@@ -761,8 +761,8 @@ The SMTP settings for crash reports and page-help mail.
 | `Email.EmailPassword` | empty | SMTP password for that user | live |
 
 The shard builds the mail connection at start. With `Email.EmailServer` and a sender
-set, a crash report can send; with no server set, a send prints one warning and does
-nothing. Page-help mail has no sender in the shard yet.
+set, crash reports and page-help mail can send; with no server set, a send prints one
+warning and does nothing.
 
 ## Traps worth knowing
 

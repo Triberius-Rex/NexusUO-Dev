@@ -3,9 +3,9 @@
 The smallest end-to-end loop the prototyping framework needs: author a creature
 in the WebUX, put it in the world, fight it.
 
-This is deliberately narrow — creatures only, no items, no capability
-parameters, no respawn management — but every step goes through the real
-pipeline, so widening it means adding cases, not replacing scaffolding.
+This is deliberately narrow — no capability parameters, no respawn
+management — but every step goes through the real pipeline, so widening it means
+adding cases, not replacing scaffolding.
 
 ## The loop
 
@@ -175,27 +175,17 @@ design, edits are snapshots for future spawns.
 
 ## Verification
 
-- `dotnet build NexusUO.sln` — 0 errors.
-- The WebUX button and the API cannot be exercised from the static preview
-  page, so the HTTP path is unverified at runtime until it is tried on a running
-  shard with a staff session. Expected first-run failures are reported as plain
-  JSON errors: missing shard session, unknown base type, or a definition saved
-  by an older editor version without `baseType`.
-- `[PrototypeSpawn` is unverified at runtime: not compiled into a running shard
-  yet, and no client session was used. Its argument handling (rejecting a
-  non-numeric `x`/`y`, unknown facets, too many arguments) is code inspection
-  plus compilation, not an executed check.
-- The stat top-up is compiled but unverified in world; whether a spawned
-  `UberSquirrel` now shows 440/440 hits has not been seen.
-- Loot generation (`loot.pack` nodes) is compiled but unverified in world. The
-  last build was `dotnet build Scripts/Scripts.csproj` because the shard was
-  running and holding the root `Scripts.dll`; a full `dotnet build NexusUO.sln`
-  and a kill test are still needed. Whether the loot count reported by a spawn
-  matches what appears on the corpse has not been observed.
-- A loot count of 0 with a `loot.pack` node present would mean generation ran and
-  produced nothing; a positive count with an empty corpse would mean the pack is
-  not reaching the corpse. The two are distinguished by the new spawn message and
-  console lines; neither has been seen yet.
+- The initial build (`dotnet build NexusUO.sln`) had 0 errors. The first run of
+  this proof of concept recorded the WebUX button, the HTTP spawn route,
+  `[PrototypeSpawn`, the stat top-up and `loot.pack` generation as unverified.
+- Later live-shard runs exercised the spawn route and the definition drop path;
+  see `prototyping-framework.md` Verification for the dated records. A creature
+  spawned through `POST /api/proto/spawn` was killed by a Seer character and the
+  corpse, authored name, stock loot and gold node appeared; `item.create` into
+  a corpse was seen with `node-corpse-test`; `[Add`, `[Tile` and `[Outline`
+  built definitions in the world. `[PrototypeSpawn` itself was still listed
+  there as not run in a client; the route and spawner behind it were run.
+- **Not verified in this review:** no spawn was run while checking this page.
 
 ## Known limits
 

@@ -65,9 +65,9 @@ whether that process is alive:
   a recycled process id no longer refuses the start: `processStarted` is
   compared with the live process's start time (two-second tolerance). An older
   lock file without that line falls back to the pid check.
-- **The lock sits on a network share** → the shard prints one warning at start.
-  A process id from another machine cannot be checked, so the lock is not
-  reliable there.
+- **The lock sits on a mapped network drive (Windows)** → the shard prints one
+  warning at start. A process id from another machine cannot be checked, so the
+  lock is not reliable there. On Linux the drive-type check does not run.
 
 `Core.Kill(restart)` calls `WorldLock.Release()` **before** `StartSelf()`. That
 order matters: `StartSelf` starts the child and then kills this process, so the
@@ -159,12 +159,12 @@ process, so one shard's exit never deletes another shard's lock.
   boot from another working directory, and a restart that restores a web
   session from `Saves/Crucible/web-sessions.json`.
 
-- **Changed 2026-12-19 (not yet built or run):** the lock file carries
-  `processStarted`, `WorldLock.IsLiveShard` compares it with the live process's
-  start time (two-second tolerance), and a network-share path prints a warning
-  at start. `WorldLockTests` cover the recycled id, the old file without the
-  line, a missing pid, and the takeover write of a dead lock. Not seen on Linux
-  or on a real network share.
+- **Changed 2026-12-19 (built and unit-tested in the check below; not seen
+  live):** the lock file carries `processStarted`, `WorldLock.IsLiveShard`
+  compares it with the live process's start time (two-second tolerance), and a
+  network-share path prints a warning at start. `WorldLockTests` cover the
+  recycled id, the old file without the line, a missing pid, and the takeover
+  write of a dead lock. Not seen on Linux or on a real network share.
 
 ## Known gaps and next step
 

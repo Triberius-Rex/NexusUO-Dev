@@ -77,11 +77,11 @@ Three layers coexist:
    `PlayerMobile.Quest`, runs a 0.5 s timer and uses its own offer gump and
    `QuestConversation` classes.
 3. **Quest documents.** `Encyclopedia/quests/*.json` as implemented by the
-   Quest Engine (`Scripts/Crucible/Frameworks/Quests/`). Six documents exist
+   Quest Engine (`Scripts/Crucible/Frameworks/Quests/`). Eight documents exist
    (the three `circle-of-rot` steps plus `magincia-ruin-shard-quest`,
-   `ophidian-brood-cull` and `shadowlords-tear-quest`). They run on the stock
-   `BaseQuest` gumps and are the only quests recorded in
-   `PrototypeQuestState`.
+   `ophidian-brood-cull`, `shadowlords-tear-quest`, `intrinsic-counterattack`
+   and `intrinsic-under-siege`). They run on the stock `BaseQuest` gumps and are
+   the only quests recorded in `PrototypeQuestState`.
 
 The giver path is worth knowing for the comparison. `MondainQuester.OnTalk`
 checks, in order: the ten-quest cap, `QuestHelper.DeliveryArrived`,
@@ -199,7 +199,7 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
 - **Per-player time limits.** The clock is the run's duration. A timed
   objective (`seconds` on `SlayObjective` and the other kinds) has no event
   form.
-- **Custom scripted mechanics.** Steps are the eleven actions above. There are
+- **Custom scripted mechanics.** Steps are the twelve actions above. There are
   no temporary quest items, no scripted NPC or creature behaviour, no
   teleporter or puzzle object built by the event, and no random-mod reward path
   like `BaseReward.Armor` or `Jewlery`.
@@ -296,8 +296,9 @@ From `EventActionKinds`, `EventObjectiveKinds`, `EventCollection` and
   exercised; see `event-engine.md` for the full verification block.
 - On 2026-12-19 the code-level statements were re-checked against current
   source: `fail`, `run`, `stop`, `wait`, `sequence` and `spawner` steps exist,
-  collections accept `points` per drop and pet, and six quest documents are
-  present. The sequence step, wait expiry and spawner radius/respawn options
+  collections accept `points` per drop and pet, and six quest documents were
+  present then (eight by 2026-12-20, after the two `intrinsic` documents were
+  added). The sequence step, wait expiry and spawner radius/respawn options
   were added that day; tests are in `EventGapTests.cs` (build/test state is in
   `event-engine.md`).
 - The Event Engine statements are read from `EventActionKinds.cs`,

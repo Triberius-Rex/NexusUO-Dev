@@ -553,6 +553,7 @@
 <thead><tr><th>Command</th><th>Access</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>[CrucibleVerbose [on|off]</code></td><td>GameMaster</td><td>Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print.</td></tr>
+<tr><td><code>[ConfigAudit</code></td><td>Administrator</td><td>Read-only report of config keys that are not acting: keys set to <code>@</code> (ignored, using the built-in default) and active keys no code has read since startup.</td></tr>
 <tr><td><code>[ContentRegistry list|validate|reload|orphans</code></td><td>Administrator</td><td>Prints what the registry found, or checks every definition's references. <code>reload</code> rebuilds the registry from disk, then validates.</td></tr>
 <tr><td><code>[ContentRegistry nodes|dependants &lt;id&gt;|dependencies &lt;id&gt;|impact &lt;id&gt; [depth&gt;</code></td><td>Administrator</td><td>Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes.</td></tr>
 <tr><td><code>[Kestrel</code></td><td>GameMaster</td><td>Opens the shard's web UI at <code>http://localhost:5000/</code> in your browser. With HTTPS on, the browser then moves on to <code>https://localhost:5001/</code>.</td></tr>
@@ -571,9 +572,8 @@
 <tr><td><code>[where</code></td><td>Counselor</td><td>Prints your position and map.</td></tr>
 <tr><td><code>[help</code></td><td>Player</td><td>Lists the commands your access level allows.</td></tr>
 <tr><td><code>[save</code></td><td>Administrator</td><td>Saves the world.</td></tr>
-<tr><td><code>[shutdown [nosave]</code></td><td>Administrator</td><td>Stops the shard. If the save fails, the shard stays up and prints a warning; <code>nosave</code> skips the final world save; both forms must be run before rebuilding the binaries.</td></tr>
-<tr><td><code>[Shutdown</code></td><td>Administrator</td><td>Announces, saves, then stops the shard about ten seconds later. It stops even if the save fails.</td></tr>
-<tr><td><code>[Restart [true]</code></td><td>Administrator</td><td>Announces, saves, then restarts the shard about ten seconds later; <code>true</code> runs the Windows rebuild script first. It restarts even if the save fails.</td></tr>
+<tr><td><code>[Shutdown</code></td><td>Administrator</td><td>Announces, saves, then stops the shard about ten seconds later. If the save fails, the shard stays up and prints a warning. To stop without a save, type <code>shutdown nosave</code> in the shard console; there is no in-game command for that.</td></tr>
+<tr><td><code>[Restart [true]</code></td><td>Administrator</td><td>Announces, saves, then restarts the shard about ten seconds later; <code>true</code> rebuilds first (on Windows it runs the rebuild script, on Linux and macOS it runs <code>dotnet build NexusUO.sln</code> in place). If the save fails, the shard stays up and prints a warning.</td></tr>
 <tr><td><code>[createworld [nogump]</code></td><td>Administrator</td><td>Generates the standard world content. <code>nogump</code> skips the confirmation gump, which is how <code>[BuildWorld</code> calls it.</td></tr>
 <tr><td><code>[decorate</code></td><td>Administrator</td><td>Applies the decoration data.</td></tr>
 <tr><td><code>[xmlload &lt;file&gt;</code></td><td>Administrator</td><td>Loads an XmlSpawner file, for example <code>[XmlLoad Spawns/Destard.xml</code>. The command's own name is <code>XmlLoad</code>; the file path is the argument.</td></tr>

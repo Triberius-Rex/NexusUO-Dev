@@ -203,11 +203,11 @@ camp and the camp should stay until the node takes it away.
   nodes. The build and boot are checked; `[add OrcCamp` itself has not been run
   in game yet.
 
-- **Guard respawn, 2026-12-19 (not yet built or tested):** `BaseCamp` records
-  each guard's type and offset in `m_GuardSpawns`, and `CheckGuards` puts a new
-  guard in the same spot 60 seconds after one dies. A camp saved before this
-  change rebuilds its slots from each guard's saved `Home` on load. Not seen in
-  game.
+- **Guard respawn, added 2026-12-19 and built (see the check below):**
+  `BaseCamp` records each guard's type and offset in `m_GuardSpawns`, and
+  `CheckGuards` puts a new guard in the same spot 60 seconds after one dies. A
+  camp saved before this change rebuilds its slots from each guard's saved
+  `Home` on load. Not seen in game.
 
 ## Known gaps and next step
 

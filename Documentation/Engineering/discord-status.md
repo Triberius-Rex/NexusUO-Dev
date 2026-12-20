@@ -187,10 +187,12 @@ Discord: status endpoint at /api/discord/status.
   shard is up" needs an outbound webhook, which is a second, write-only path and
   a webhook URL from the operator; it is not built.
 - ~~**The method check runs before the token check.**~~ **Closed 2026-12-19:** the
-  throttle and token check now run before the method check. Not yet built or run.
+  throttle and token check now run before the method check. Built and
+  unit-tested 2026-12-19; not run live.
 - ~~**A wrong token is not counted or delayed.**~~ **Closed 2026-12-19:**
   `DiscordThrottle` counts failures per address and answers `429` after ten in a
-  minute (`DiscordThrottleTests`). Not yet built or run.
+  minute (`DiscordThrottleTests`). Built and unit-tested 2026-12-19; not run
+  live.
 - ~~**The body has no version or build identifier.**~~ **Closed 2026-12-19:** the
   body carries `version` from the assembly version (`BodyReportsTheBuildVersionWhenGiven`).
 - ~~**The token is cached for the life of the process.**~~ **Closed for the file
@@ -203,16 +205,16 @@ Discord: status endpoint at /api/discord/status.
   Node.js sample that reads the JSON by field name, so a change to the body means a
   change to that page as well. Nothing checks the sample against the endpoint: it
   was syntax-checked, not run against Discord.
-- **2026-12-19 changes are not yet built or run.** The reordered check, throttle,
-  version field, token refresh and `426` answer were written with tests; no build
-  or test run followed yet, and no live request was made.
+- **2026-12-19 changes.** The reordered check, throttle, version field, token
+  refresh and `426` answer were written with tests; the 2026-12-19 build and
+  full test check at the end of this page passed, and no live request was made.
 
 ## Next step
 
-Build and run `DiscordStatusTests` and `DiscordThrottleTests` with the shard
-stopped; then enable `Config/Discord.cfg` on a scratch install and call the
-address with no token, a wrong token (eleven times to see `429`) and the right
-one. Confirm the three console lines by flipping the two keys. A start and stop
+The 2026-12-19 build and `DiscordStatusTests`/`DiscordThrottleTests` passed. Next,
+enable `Config/Discord.cfg` on a scratch install and call the address with no
+token, a wrong token (eleven times to see `429`) and the right one. Confirm the
+three console lines by flipping the two keys. A start and stop
 announcement needs an operator-supplied webhook URL and is left open.
 
 ## Build and test check (2026-12-19)

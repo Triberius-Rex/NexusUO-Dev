@@ -287,9 +287,10 @@ line.
 
 ## Verification status
 
-- **Not yet built or tested (2026-12-19):** `[ConvertFillableChests` and
-  `FillableContainer.FillableReplacement` were added without a build or run;
-  the mapping has a unit test, the world scan does not.
+- **Added 2026-12-19; built and the mapping unit test passed (see the build
+  check below):** `[ConvertFillableChests` and `FillableContainer.FillableReplacement`
+  were added; the mapping has a unit test, the world scan does not and has not
+  been run.
 - **Built:** `dotnet build NexusUO.sln --no-incremental`, 2026-12-09, 0 errors
   for the loose-loot change, written to a temporary `OutputPath` because the
   shard was running and holds the root binaries locked. The root build has not
@@ -317,10 +318,11 @@ line.
   Felucca fallback chests can contain one and Trammel ones cannot.
 - The conversion command skips `FullBookcase` (no fillable class), movable
   chests and non-empty chests; there is no report file or dry-run switch.
-- **Not yet built or tested** after the conversion command was added
+- **Built 2026-12-19** after the conversion command was added
   (`FillableContainer.FillableReplacement`, `[ConvertFillableChests`,
-  `Server.Tests/FillableReplacementTests.cs`). The test covers only the class
-  mapping, not the world scan.
+  `Server.Tests/FillableReplacementTests.cs`); see the build and test check
+  below. The test covers only the class mapping, and the world scan has not
+  been run.
 
 ## Build and test check (2026-12-19)
 

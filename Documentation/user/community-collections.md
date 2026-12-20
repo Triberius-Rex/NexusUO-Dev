@@ -64,8 +64,6 @@ each other: a dragon counts as a drake, a nightmare or a unicorn counts as a
 kirin, and a beetle or rune beetle counts as a fire beetle. Any other creature
 gets the message "This Collection is not accepting that type of creature."
 
-You cannot donate a pet while you have a trade open.
-
 ## Tiers and decay
 
 The zoo has ten tiers, and each tier adds animals to the cages: a crane first,

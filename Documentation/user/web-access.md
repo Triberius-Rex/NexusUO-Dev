@@ -44,8 +44,8 @@ sidebar ends it at once, and you should use it on a shared computer.
 
 Open **Account** in the sidebar under **Session**. Enter your current password,
 then the new password twice, and select **Change Password**. The new password
-must be at least **8 characters** and use printable characters. A wrong current
-password counts toward the five-try limit. The same password works in the game
+must be at least **8 characters**, use printable characters, and must not be the
+account name itself. A wrong current password counts toward the five-try limit. The same password works in the game
 client. Changing the password signs out every web panel session for the account
 and disconnects the account from the game client. Sign in again with the new
 password.
@@ -88,14 +88,15 @@ Seer covers almost everything the panel offers:
 | **Shard Feed** | The live console output, in a browser tab |
 | **Command Box** | Runs the event and quest commands from the page |
 
-The nine bold entries are the ones a plain player cannot open. Seer also includes the two ranks
-below it, GameMaster and below, so Spawn Manager and Journal are open to you as well.
+The nine bold entries need more than a plain player's rank, and Documentation and Commands
+need GameMaster as well. Seer includes GameMaster and the ranks below it, so all of them
+are open to you.
 
 ## What Seer does not unlock
 
-- The **account list**. You cannot change another account's password, change a level or ban
-  an account. That needs Administrator, and it is the operator's to hold. You can change your
-  own password on the **Account** page.
+- The **account list** (`/accounts`), which needs Owner. You cannot change another account's
+  password, change a level or ban an account in game; those need Administrator, and they are
+  the operator's to hold. You can change your own password on the **Account** page.
 - **Stopping or restarting the shard**, and the world-building commands.
 - The **Config** page, at `/config`. It writes the settings files the shard reads at start up,
   so it needs Owner. The page itself says which settings it does not offer.

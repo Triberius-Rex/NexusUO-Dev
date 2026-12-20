@@ -23,7 +23,8 @@ token is recorded as `Missing or invalid CSRF token.`; the token itself is never
 written down.
 
 The sign-in and Create Account forms have no page token, because they run before
-a session exists, so a refusal there is not recorded.
+a session exists. They are checked by their origin instead, and a refusal there
+(such as a cross-site request) is still recorded.
 
 ## What it does not record
 

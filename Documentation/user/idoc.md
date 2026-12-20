@@ -63,9 +63,8 @@ An empty plot from a collapse does not open for house placement. It goes to a
 raffle. **Plot Broker's Ledger** stands in the centre of the plot; double-click it to buy
 tickets. The fence is closed, so break a fence barrel to get in. The barrels
 with the house contents lie on random tiles inside the plot, one for every 125
-places, and what is inside a container counts too.
-items. The ledger has one colour while tickets are sold, and changes colour when
-sign-ups close.
+places, and what is inside a container counts too. The ledger has one colour
+while tickets are sold, and changes colour when sign-ups close.
 
 - A raffle lasts 24 to 48 hours. Sign-ups close 30 minutes before the winner is
   drawn.

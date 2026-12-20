@@ -54,12 +54,13 @@ the page says which.
 
 ## Counting nodes per region
 
-While the overlay is on, the page reports a total rather than per-region numbers:
-the status line reads `N regions, M nodes outside any region`. A node counts for
-the region that `Region.Find` reports for its **centre** - the same answer a
-player standing on the node gets - so a node just inside a border counts for that
-side only and never twice. Per-region counts are written by **Export Regions**
-into `_index.json`.
+While the overlay is on, a panel under the map lists every region on the current
+facet with its node count, highest first, and the count of nodes outside any
+region. The status line also reads `N regions, M nodes outside any region`. A
+node counts for the region that `Region.Find` reports for its **centre** - the
+same answer a player standing on the node gets - so a node just inside a border
+counts for that side only and never twice. The same per-region counts are
+written by **Export Regions** into `_index.json`.
 
 ## Exporting the database per region
 

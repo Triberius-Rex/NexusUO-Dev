@@ -238,6 +238,7 @@ See [content-backups.md](content-backups.md).
 | `[CoreLoad <count>` | Administrator | Spawns up to 5,000 creatures around you, spread over 40 tiles, and keeps the list, to load the core for a measurement. |
 | `[CoreLoadClear` | Administrator | Deletes the creatures `[CoreLoad` spawned and reports how many. |
 | `[CrucibleVerbose [on\|off]` | GameMaster | Turns the frameworks' per-entity console chatter (respawns, loot rolls, definition builds) on or off. With no argument it toggles. Warnings always print. |
+| `[ConfigAudit` | Administrator | Read-only report of config keys that are not acting: keys set to `@` (ignored, using the built-in default) and active keys no code has read since startup. |
 | `[ContentRegistry list\|validate\|reload\|orphans` | Administrator | Prints what the registry found, or checks every definition's references. `reload` rebuilds the registry from disk, then validates. |
 | `[ContentRegistry nodes\|dependants <id>\|dependencies <id>\|impact <id> [depth>` | Administrator | Lists the behaviour-graph nodes, or names what needs an id, what an id needs, and what breaks if it changes. |
 | `[Kestrel` | GameMaster | Opens the shard's web UI at `http://localhost:5000/` in your browser. With HTTPS on, the browser then moves on to `https://localhost:5001/`. |
@@ -257,9 +258,8 @@ See [content-backups.md](content-backups.md).
 | `[help` | Player | Lists the commands your access level allows. |
 | `[save` | Administrator | Saves the world. |
 | `[SetSaves <true\|false>` | Administrator | Turns automatic saving on or off for the running shard. It does not save; use `[save` for that. |
-| `[shutdown [nosave]` | Administrator | Stops the shard. If the save fails, the shard stays up and prints a warning; `nosave` skips the final world save; both forms must be run before rebuilding the binaries. |
-| `[Shutdown` | Administrator | Announces, saves,   then stops the shard about ten seconds later. If the save fails, the shard stays up and prints a warning. |
-| `[Restart [true]` | Administrator | Announces, saves,   then restarts the shard about ten seconds later; `true` runs the Windows rebuild script first. If the save fails, the shard stays up and prints a warning. |
+| `[Shutdown` | Administrator | Announces, saves, then stops the shard about ten seconds later. If the save fails, the shard stays up and prints a warning. To stop without a save, type `shutdown nosave` in the shard console; there is no in-game command for that. |
+| `[Restart [true]` | Administrator | Announces, saves, then restarts the shard about ten seconds later; `true` rebuilds first (on Windows it runs the rebuild script, on Linux and macOS it runs `dotnet build NexusUO.sln` in place). If the save fails, the shard stays up and prints a warning. |
 | `[createworld [nogump]` | Administrator | Generates the standard world content. `nogump` skips the confirmation gump, which is how `[BuildWorld` calls it. |
 | `[decorate` | Administrator | Applies the decoration data. |
 | `[xmlload <file>` | Administrator | Loads an XmlSpawner file, for example `[XmlLoad Spawns/Destard.xml`. The command's own name is `XmlLoad`; the file path is the argument. |

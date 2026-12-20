@@ -48,7 +48,7 @@ per version, default 22).
 | `census --seconds N` | Logs in and prints every packet the shard sent, with a count and its size. The first thing to run on a new build. |
 | `sniff --seconds N` | Sends the account login and prints whatever comes back, expecting nothing. For when a login fails. |
 | `fuzz --rounds N [--random]` | Sends broken input on purpose, then proves the shard still serves a fresh login. |
-| `soak --clients N --seconds N` | Opens many sessions at once and reports how many logged in and how many packets each got. |
+| `soak --clients N --seconds N [--parallel N]` | Opens many sessions at once and reports how many logged in and how many packets each got. |
 | `matrix [--player-account name --player-password pass] [--player-character name] [--kick-wait N]` | Logs in once per client version and says which entered the world. With a Player account it runs a second pass and waits `--kick-wait` seconds (default 22) on each version to see whether the shard disconnects the character. |
 | `template MyCheck --out my-check.json` | Writes a check file to edit. |
 | `golden --image gump.png --golden gump.golden.png` | Waits for the next window, draws its text into a PNG, and compares it with a stored one. |
@@ -326,6 +326,6 @@ Exit codes: `0` ok, `1` error, `2` the shard sent a packet the client does not k
 - A scripted `Buy` step names one item type. `Sell` names one and `SellItems` takes a list, so one sell step can name several item types. For an item that does not stack, a sell step with `SellAmount` sends one item at a time, spaced by the trade spacing; `*` sells one item.
 - A staff account is exempt from the shard's client version check; use `--player-account` to test it. A young Player below the required version gets the out-of-date warning gump and stays connected; only a character older than 10 days with more than 25 hours of play time gets the two chat lines and the kick.
 - The client reads the shard's healthbar status packets `0x16` and `0x17`. A staff access change, such as using the Staff Orb, no longer stops a check. Other unknown packets still stop it.
-- The test accounts on this machine are `nobody-here` (unused) and `HeadlessPlayer` (character `Headless Player`, used by the matrix; password in `.env.player`). Delete them with the admin gump when you are done.
+- The matrix test Player account is `HeadlessPlayer` (character `Headless Player`; password in the local, git-ignored `.env.player`). Delete it with the admin gump when you are done.
 
 Need the internals? See `../Engineering/headless-client.md`.

@@ -24,9 +24,12 @@ one EventID, save to local JSON, and only "Commit" sends them to the shard's
 | `lib/Ultima.dll` | UltimaSDK built for net472; reads `artLegacyMUL.uop`, `hues.mul`. Embedded in `Spike.dll`, not shipped beside it |
 | `Hook.cs` | `FindDelegate`, `FromPointer`, `ToPointer`, `Signature` for the callbacks the client calls |
 
-The panel under active work is the newer, separate `InClient` project. It lives
+The newer, separate `InClient` project became the **Wanda** plugin. It lives
 outside this repository, in `Desktop/Seer Plugin/InClient`, and builds
-`Data/Plugins/InClient/InClient.dll`:
+`Wanda.dll`, installed at `Data/Plugins/Wanda/Wanda.dll`. `wanda.md` is its
+current reference, including the single net472 build and the license files. The
+table below keeps the earlier InClient file map; the source file names are
+unchanged and `InClient.csproj` is still the project file:
 
 | File | Owns |
 | --- | --- |

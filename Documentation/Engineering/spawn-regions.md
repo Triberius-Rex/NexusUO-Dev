@@ -247,8 +247,9 @@ picker asks per facet, because a region belongs to exactly one map. See
   manager open on Trammel with **Regions** on. It printed
   `[SpawnWebApi] Regions Trammel: 389 shapes, 31 unnamed regions skipped, 1085
   unregioned nodes, default '(none)'` and one line for Malas, then nothing for
-  twenty-one minutes while the page polled `/api/spawn/regions` every four
-  seconds - every one of those requests was a cache hit. `[GameThread]` read
+  twenty-one minutes while the page stayed open - the page then polled
+  `/api/spawn/regions` every four seconds and every one of those requests was a
+  cache hit. `[GameThread]` read
   26 crossings and 45.1 ms for the first minute (the cold build of both facets)
   and `30 crossings, 0.2 ms` for five of the refresh minutes, with one
   `24 crossings, 5.3 ms` and one `12 crossings, 1.4 ms` in between.

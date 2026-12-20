@@ -8,7 +8,7 @@ server process that serves server-rendered HTML pages and JSON APIs.
 | Path | Role |
 | --- | --- |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | Host, routing, auth, page rendering |
-| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `account`, `journal`, `feed`, `console`, `config`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `wanda`, `login`, `register`, `notfound`) |
+| `Server/Crucible/Pages/*.html` | Pages (`home`, `status`, `my-characters`, `account`, `accounts`, `journal`, `feed`, `console`, `config`, `documentation`, `commands`, `spawn-manager`, `prototyping-lab`, `quest-engine`, `event-engine`, `tribe-tools`, `wanda`, `login`, `register`, `notfound`) |
 | `Server/Crucible/Pages/css/site.css` | Site stylesheet |
 | `Server/Crucible/Pages/mobile-bar.html` | The bar and menu button that open the drawer on a small screen |
 | `Config/Links.cfg` | Addresses for the `Website` (key `Links.Roadmap`) and `Community` sidebar entries |
@@ -110,10 +110,13 @@ reload inside the hand-off, and the save route re-reads the document and upserts
   stricter because they write the same authored-content store: a definition is
   an arbitrary compiled type plus a behaviour graph and loot, and a quest names
   those definitions and moves rewards into the world.
-- Owner only (`WebSessions.OwnerMinimumAccess`): `/config` and `/api/config/*`, the
-  settings editor. It writes the files the shard reads at start up, and a wrong
-  value there can stop the next boot or lock the panel, so it sits above every
-  other page rather than with the builders.
+- Owner only (`WebSessions.OwnerMinimumAccess`): `/config` and `/api/config/*`,
+  the settings editor; `/accounts` and `/api/auth/accounts`, the account list;
+  `/api/backups/*`, the kept backup and queued restore routes; and the
+  Owner check inside `POST /api/auth/signout-all`. The settings editor writes
+  the files the shard reads at start up, and a wrong value there can stop the
+  next boot or lock the panel, so it sits above every other page rather than
+  with the builders.
 
 All six Creation pages write content definitions; player-visible pages do not. A
 lower-ranked account stays signed in - the Lab page or the Quest Builder sends
@@ -121,9 +124,10 @@ it back to `/` with a `302`, and their APIs answer the
 `{"ok":false,"error":"This account does not have Seer access."}` body, rather
 than a redirect to sign in.
 
-**`/api/discord/status` and `/api/agent/*` are the two public paths.** A Discord
-bot has no game account, so its path skips the session check and `DiscordApi`
-checks a shared token from `Config/Discord.cfg` instead. It reports the shard
+**`/api/discord/status` and `/api/agent/*` are the two public paths that check
+their own token.** A Discord bot has no game account, so its path skips the
+session check and `DiscordApi` checks a shared token from `Config/Discord.token`
+(or the `NEXUSUO_DISCORD_TOKEN` environment variable) instead. It reports the shard
 name, an `up` flag, the player count and the uptime, and takes no input. The
 agent bridge skips the session for the same reason and checks loopback plus the
 token in `Config/Agent.token`; `agent-bridge.md` has the full account. The
@@ -176,15 +180,15 @@ over every page after token rendering and removes each `<a href="/...">...</a>`
 whose target this account cannot open according to `RequiredAccess`, so a player
 never sees any Creation page in the sidebar and a
 GameMaster never sees the Seer-only Creation pages (Prototyping Lab, Quest Engine, Event Engine, Tribe Tools, Wanda). The sidebar markup stays
-identical in all seventeen page files that carry it - the filter is the single place
+identical in all eighteen page files that carry it - the filter is the single place
 the rule lives - and typing a hidden URL still refuses, since hiding is
 presentation, not authorisation: the page answers `302` to `/`, the API answers
 `403`.
 
-**One navigation block, seventeen copies.** Every page that shows a sidebar carries
+**One navigation block, eighteen copies.** Every page that shows a sidebar carries
 the same markup: the `NexusUO` wordmark and tagline, then `Hello World` (Home,
 Status, My NexusUO), `Creation` (Prototyping Lab, Spawn Manager, Quest Engine, Event Engine,
-Tribe Tools, Wanda), `Operations` (Journal, Shard Feed, Command Box, Config), `Community` (Documentation, Commands,
+Tribe Tools, Wanda), `Operations` (Journal, Shard Feed, Command Box, Config, Accounts), `Community` (Documentation, Commands,
 Website, Community) and `Session` (Account, Sign Out). Only the `active` class moves - the
 page's own address on its own page, and none on `notfound.html`. Pages are not
 templated, so a new entry is still an edit to each file, but the block is
@@ -232,7 +236,7 @@ The last two entries in the `Community` group have no page here: they point at
 the shard owner's own website and community site. The visible label is
 `Website`; its config key stays `Links.Roadmap` so existing files keep working.
 `Config/Links.cfg` supplies the two addresses, so an owner can link back to
-their own sites without editing seventeen HTML files:
+their own sites without editing eighteen HTML files:
 
 ```
 Roadmap=https://example.com/roadmap
@@ -252,10 +256,11 @@ next entry of this kind without new code.
   used as written, in the same tab.
 - An empty value, a missing key, or a value that is neither of those (say
   `javascript:...` or `//host`) removes the whole anchor from the delivered
-  page. An entry is a promise that something opens, and the shipped file leaves
-  both values empty, so a default install shows no dead links where `/roadmap`
-  and `/community` used to fall through to `notfound.html`. Nothing serves
-  those two paths.
+  page. An entry is a promise that something opens; the shipped
+  `Config/Links.cfg` sets `Roadmap=https://nexusuo.dev/roadmap/` and
+  `Community=https://community.nexusuo.dev/index.php`, so a default install
+  shows both entries as external links. Nothing serves `/roadmap` or
+  `/community` on this shard.
 - The URL is HTML-encoded into the attribute, so a query string (`?a=1&b=2`)
   survives intact.
 - `Config` is loaded once at start up, so an edit to `Links.cfg` needs a shard
@@ -273,8 +278,9 @@ The file holds one `<article data-doc="...">` per guide plus a script that shows
 the article named by the address, marks its entry in the guide list active, and
 rewrites `document.title`. The sidebar and the guide list are written once, so
 adding a guide is one article plus one nav entry, not another page with a copied
-sidebar. Access is the default `Player`; the `Documentation` menu entry already
-existed, it simply had no page behind it.
+sidebar. Access is `WebSessions.MinimumAccess` (GameMaster), the same as
+`/commands`; the `Documentation` menu entry already existed, it simply had no
+page behind it.
 
 The guides are user-facing, not engineering notes: short sentences, buttons
 named as they appear, and only the concepts a creator meets. Their kind lists
@@ -285,10 +291,11 @@ visit, quest),
 the spawn node fields from the manager's form, and the node titles the Lab
 palette returns.
 
-Each creation page links to its own guide: the five tool pages carry a
-`.help-link` pill next to the heading ("How to use this tool") pointing at
-`/documentation/<tool>`. The pill is one rule in `site.css`, so a new tool needs
-the one line, not its own styles.
+Five tool pages carry a `.help-link` pill next to the heading ("How to use
+this tool") pointing at `/documentation/<tool>`: Prototyping Lab, Spawn Manager,
+Quest Engine, Event Engine and Tribe Tools. The Wanda page has no guide article
+yet and no pill. The pill is one rule in `site.css`, so a new tool needs the one
+line, not its own styles.
 
 ## Command reference page
 

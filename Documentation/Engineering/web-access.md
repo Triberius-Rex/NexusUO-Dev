@@ -7,7 +7,7 @@ needs the Lab, the spawn map, the quest and event builders and the tribe table. 
 not need the account list, the ability to stop the shard, or the world-building commands.
 
 The answer is one access level and one account each: **Seer**, the highest rank the content pages
-ask for; only the Owner-only `/config` page sits above it. This page records what those levels
+ask for; only the Owner-only pages (`/config`, `/accounts` and the backup actions) sit above it. This page records what those levels
 open, where the gate lives, and what they deliberately leave closed. The reader page is
 `../user/web-access.md`.
 
@@ -48,17 +48,20 @@ and `Find` extends it on each request.
 `/prototyping-lab`, `/quest-engine`, `/event-engine`, `/tribe-tools`, `/wanda` and their APIs
 (`/api/proto/`, `/api/quests/`, `/api/events/`, `/api/tribes/`, `/api/wanda/`, `/api/scripts/`, `/api/history/`) all return
 `LabMinimumAccess` = Seer. Seer is above GameMaster, so the GameMaster pages (`/spawn-manager`,
-`/spawn`, `/journal` and their APIs) are open too.
+`/spawn`, `/journal`, `/feed`, `/console`, `/documentation`, `/commands` and their APIs) are
+open too.
 
-Nothing in the panel asks for Administrator. The only rule above Seer is `/config` and
-`/api/config/`, which return `WebSessions.OwnerMinimumAccess` = Owner: that page writes the
-files the shard reads at start up, and a wrong value there can stop the next boot or lock the
-panel. Raising a guest from Seer to Administrator still adds no page; Owner adds the settings
-page and the account list.
+Nothing in the panel asks for Administrator. The rules above Seer are Owner
+(`WebSessions.OwnerMinimumAccess`): `/config` and `/api/config/` (the settings editor
+that writes the files the shard reads at start up, where a wrong value can stop the
+next boot or lock the panel); `/api/backups/` (kept backups and queued restores);
+`/accounts` and `/api/auth/accounts` (the account list); and the Owner check inside
+`POST /api/auth/signout-all`. Raising a guest from Seer to Administrator still adds
+no page; Owner adds the settings page, the backup actions and the account list.
 
 ### What Seer leaves closed
 
-- The account list and every account action. `[Admin` is registered at `AccessLevel.Administrator`.
+- The web account list (`/accounts`, Owner only) and every account action. `[Admin`, which changes a level, password or ban, is registered at `AccessLevel.Administrator`.
 - `[Shutdown`, `[Restart` and `[Save`, also Administrator.
 - The world and facet commands: `[Decorate`, `[CreateWorld`, `[DeleteWorld`, `[UnloadTrammel` and
   the rest.
@@ -70,8 +73,9 @@ page and the account list.
 `/register` is public only while `Kestrel.WebAccountCreation` is True in
 `Config/Kestrel.cfg`. The form posts `username`, `password` and `confirmPassword`
 to `POST /api/auth/register`. The route checks the switch itself because
-`/api/auth/` is public, validates the confirmation and password length, and
-runs `AccountHandler.RegisterAccount` inside `GameThread.Run`. It then signs the
+`/api/auth/` is public, validates the confirmation, password length, printable
+characters and that the password is not the account name, and runs
+`AccountHandler.RegisterAccount` inside `GameThread.Run`. It then signs the
 new account in and audits the result. When the switch is False, `/register` is
 not public, the sign-in page link is removed, the API answers 403, and game
 login uses the old automatic account creation path.
@@ -81,7 +85,8 @@ login uses the old automatic account creation path.
 `/account` is a Player page in the `Session` group. The form posts
 `currentPassword`, `newPassword` and `confirmPassword` to
 `POST /api/auth/password`. The route requires a live session, checks the new
-password with `AccountHandler.IsPasswordLongEnough`, and runs the current
+password with `WebAuthApi.IsAcceptableNewPassword` (at least 8 characters,
+printable ASCII, not the account name), and runs the current
 password check and `Account.SetPassword` inside `GameThread.Run`. On success it
 removes every web session for the account with `WebSessions.RemoveAllForUser`,
 clears the cookie, and kicks every matching game `NetState` on the game thread.

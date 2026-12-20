@@ -42,7 +42,7 @@ The read addresses:
 | `/api/agent/awards` | Every top-donor prize: rank, winner, item, points, and the time it was given or is still held |
 | `/api/agent/players` | Who is online: name, serial, account, place, and the item count and weight of the backpack and bank box against their limit. A bank box that the character has not opened this session reads `0` |
 | `/api/agent/journal?count=40` | The content audit trail, newest first: what changed, when, and which account did it. Between 1 and 500 rows |
-| `/api/agent/history?kind=event&id=<id>` | The kept versions of one event, quest, definition or tribe document: when each was replaced, its revision and its size, newest first. Add `&revision=<rev>` to read one version's JSON |
+| `/api/agent/history?kind=event&id=<id>` | The kept versions of one event, quest, definition, tribe or decoration document: when each was replaced, its revision and its size, newest first. Add `&revision=<rev>` to read one version's JSON |
 | `/api/agent/feed?count=40` | The newest console lines the shard printed: the same ring `/feed` shows, between 1 and 500 |
 
 Use `https://127.0.0.1:5001`. The plain HTTP port answers these token routes with

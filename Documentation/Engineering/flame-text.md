@@ -118,6 +118,7 @@ slope; see the gaps.
   past the effect range for players at the far side.
 - The font has no lower case, no accents and no punctuation beyond a hyphen and a
   full stop.
-- Next step: run `[FlameText` on flat ground and look at it. If the letters are
-  unreadable, the cheapest change is `LetterGap`: 0 instead of 1 takes a letter to
-  about three tiles.
+- Next check: trigger the over-length and unknown-character refusals, and look
+  at the word on a slope, near a map edge, and with the sound on. The letter
+  look itself was reported working on 2026-12-13; the remaining gaps are the
+  height and the map edge.

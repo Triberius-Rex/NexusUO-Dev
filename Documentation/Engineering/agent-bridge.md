@@ -40,7 +40,7 @@ acts on an event or a quest through the same table the command box uses; see
 
 `KestrelHost.AuthorizeAsync` asks `IsPublic` first. `/api/agent/` is listed
 there because the caller has no game account, so the session check cannot pass
-it. `AgentApi.HandleAsync` then runs four checks in this order, and the order is
+it. `AgentApi.HandleAsync` then runs its checks in this order, and the order is
 the point: who is calling comes before what they asked for, so a stranger learns
 nothing about the route from a `405`.
 
@@ -83,10 +83,10 @@ belong to the game thread.
 | `/api/agent/events` | `EventEngine.DescribeAll()` - every document with `id`, `name`, `phase`, `enabled`, `manual`, the four timestamps, `durationMinutes`, `repeatMinutes`, `stepCount`, `stepsFired`, `outcome`, `objectives` |
 | `/api/agent/log?count=N` | `EventEngine.LogSnapshot(N)`, newest first, `N` clamped to 1..200, default 40: `atUtc`, `eventId`, `message`, `ok` |
 | `/api/agent/awards` | `EventAwards.Snapshot()`: `eventId`, `occurrenceStartUtc`, `rank`, `name`, `serial`, `points`, `item`, `givenUtc`, `heldUtc`. A null `givenUtc` is a prize still waiting |
-| `/api/agent/players` | `NetState.Instances`: `name`, `serial`, `account`, `map`, `x`, `y`, `alive`, `packItems`, `packMax`, `bankItems`, `bankMax` |
+| `/api/agent/players` | `NetState.Instances`: `name`, `serial`, `account`, `map`, `x`, `y`, `alive`, `packItems`, `packMax`, `packWeight`, `packMaxWeight`, `bankItems`, `bankMax`, `bankWeight`, `bankMaxWeight` |
 | `/api/agent/journal?count=N` | `ContentAudit.Recent(N)`, the same trail the Journal page reads, `N` clamped to 1..500, default 100: `at`, `kind`, `id`, `action`, `actor`, `oldRevision`, `newRevision`, `summary`, plus `auditFile`, `auditDirectory`, `historyDirectory` |
 | `/api/agent/feed?count=N` | The console feed ring (`ShardFeed.Snapshot(0, N)`): `capacity`, `oldest`, `newest` and the newest `lines` (`id`, `at`, `kind`, `text`), `N` clamped to 1..500, default 100 |
-| `/api/agent/history?kind=event&id=<id>` |   `ContentAudit.History`: one row per kept revision of an event, quest, definition or tribe file, newest first, as `at`, `revision`, `bytes` and `times` (every time that revision was kept). With `&revision=` it serves that version's bytes instead - see `content-audit.md` |
+| `/api/agent/history?kind=event&id=<id>` |   `ContentAudit.History`: one row per kept revision of an event, quest, definition, tribe or decoration file, newest first, as `at`, `revision`, `bytes` and `times` (every time that revision was kept). With `&revision=` it serves that version's bytes instead - see `content-audit.md` |
 | `POST /api/agent/run` | One allowlisted line, answered with `ok`, `usage`, `line`, `lines`, `error`. The table is `command-box.md`; `Events start`/`stop` need `"confirm": true` beside `line` or the answer is `428` |
 
 `packItems`/`bankItems` are `Container.TotalItems` against
@@ -252,25 +252,27 @@ is enabled with no token, or
 ## Gaps and next step
 
 - ~~**The `players` answer does not carry weight.**~~ **Closed 2026-12-19:**
-  `packWeight`/`packMaxWeight` and `bankWeight`/`bankMaxWeight` were added. Not
-  yet built or run.
+  `packWeight`/`packMaxWeight` and `bankWeight`/`bankMaxWeight` were added.
+  Built and unit-tested in the check below; not seen live.
 - `run` covers events and quests. Spawn commands are still client-only, and a
   held prize still cannot be handed over without the game client or a staff
   page.
 - ~~**No route onto the console feed ring.**~~ **Closed 2026-12-19:**
   `GET /api/agent/feed?count=N` serves `ShardFeed.Snapshot`, and each bridge
-  `run` prints `Command: agent ran <line>` into the ring. Not yet built or run.
+  `run` prints `Command: agent ran <line>` into the ring. Built and unit-tested
+  in the check below; not seen live.
 - ~~**No rate limit.**~~ **Closed 2026-12-19:** 120 reads and 20 runs per ten
-  seconds per caller address (`AgentRateLimit`, `CommandBoxTests`). Not yet
-  built or run.
+  seconds per caller address (`AgentRateLimit`, `CommandBoxTests`). Built and
+  unit-tested in the check below; not seen live.
 - ~~**The plain HTTP redirect drops the token header.**~~ **Closed 2026-12-19:**
   `/api/agent/` and `/api/discord/` now answer `426` with a JSON error naming
-  HTTPS instead of redirecting. Not yet built or run.
+  HTTPS instead of redirecting. Built and unit-tested in the check below; not
+  seen live.
 - `Events start` and `Events stop` now need `"confirm": true` in the JSON body
   on `/api/agent/run` too; a plain-text body only reads and runs safe rows.
-- **2026-12-19 changes are not yet built or run.** The weight fields, feed route,
-  rate limits, confirmation rule and `426` answer were written with tests; no
-  build or test run followed and no live call was made.
+- **2026-12-19 changes built and unit-tested (see the check below); not run live.**
+  The weight fields, feed route, rate limits, confirmation rule and `426` answer
+  were written with tests; no live call was made.
 
 ## Build and test check (2026-12-19)
 

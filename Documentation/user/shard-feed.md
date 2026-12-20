@@ -27,7 +27,7 @@ you are at the bottom of it, and stops following when you scroll up to read some
 | `INFO` | Everything else: startup, script compilation, the crawl of the world load |
 | `WORLD` | Saves and backups: `World: Saving...`, `Save finished in ...`, the auto-save lines |
 | `CONNECTION` | Clients: `Login: ...`, `Client: ...`, a client that connects or leaves |
-| `COMMAND` | A line that starts with `[Command]`, the staff command log |
+| `COMMAND` | A line that starts with `[Command]` or `Command:`, the staff command log and Command Box or agent-bridge runs |
 | `EVENT` | The event engine: a run that starts, a rank that is paid, a held prize |
 | `WEB` | The web panel: `[Kestrel]`, `[GameThread]`, the spawn manager's own lines |
 | `EXCEPTION` | A failure, with the stack lines under it, in red |

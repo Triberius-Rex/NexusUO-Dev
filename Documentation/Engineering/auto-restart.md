@@ -203,15 +203,16 @@ would restart the host there with nothing to run.
   start, into the same log; two boots in one log is expected, not a duplicate
   shard. Starting the child in a new console would hide a failed start from the
   operator, so it stays this way.
-- **Recompile on Linux and macOS (2026-12-19, not yet built or run).** On a
-  non-Windows host `[Restart true` runs `dotnet build NexusUO.sln -c Debug` (or
-  `Release`) in `Core.BaseDirectory`, waits up to 120 seconds for the result,
-  prints one warning when the build fails or times out, and then restarts on
-  whatever binaries are there. The Windows path still starts the `Compile.WIN`
-  `.bat` as before.
-- **Changed 2026-12-19 (not yet built or tested):** `Core.ArgumentList` and
-  `CoreArgumentsTests` (the list joins to `Core.Arguments` and no flag holds a
-  space); the non-Windows `RecompileOnUnix` path above.
+- **Recompile on Linux and macOS (2026-12-19, built with the check at the end;
+  not run on a non-Windows host).** On a non-Windows host `[Restart true` runs
+  `dotnet build NexusUO.sln -c Debug` (or `Release`) in `Core.BaseDirectory`,
+  waits up to 120 seconds for the result, prints one warning when the build
+  fails or times out, and then restarts on whatever binaries are there. The
+  Windows path still starts the `Compile.WIN` `.bat` as before.
+- **Changed 2026-12-19 (built and unit-tested in the check below; not run on a
+  non-Windows host):** `Core.ArgumentList` and `CoreArgumentsTests` (the list
+  joins to `Core.Arguments` and no flag holds a space); the non-Windows
+  `RecompileOnUnix` path above.
 
 ## Build and test check (2026-12-19)
 

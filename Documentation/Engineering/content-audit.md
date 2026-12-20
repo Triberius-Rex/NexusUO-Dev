@@ -2,8 +2,8 @@
 
 ## Purpose and the problem it solves
 
-Crucible's four content editors — the Prototyping Lab, Quest Engine, Event
-Engine and Tribe Tools — all followed the same contract: the browser read a
+Crucible's content editors — the Prototyping Lab, Quest Engine, Event Engine and
+Tribe Tools — and the Wanda decoration page all followed the same contract: the browser read a
 document and posted the whole thing back. Nothing recorded who saved it, and
 nothing stopped a stale tab from replacing a newer file. Two staff members
 editing one definition ended with whoever clicked last, and the previous version
@@ -13,13 +13,14 @@ This layer adds custody to that contract:
 
 - an append-only audit line for every create, save and delete,
 - a copy of the previous file before it is overwritten,
-- a list of those copies with a one-click restore in all four editors,
+- a list of those copies with a one-click restore in all four editors and on the
+  Wanda scene page,
 - a revision token the editor must return, so a stale editor is refused instead
   of silently winning.
 
 The revision is a hash of the file bytes, not a field inside the document. That
-one decision is why the guard works for old documents, hand edits and all four
-editors without a schema migration.
+one decision is why the guard works for old documents, hand edits and all of
+them without a schema migration.
 
 ## Where each function lives
 
@@ -39,6 +40,8 @@ editors without a schema migration.
 | `Scripts/Crucible/Frameworks/Quests/QuestApi.cs` | Quest save/delete guard and audit |
 | `Scripts/Crucible/Frameworks/Events/EventApi.cs` | Event save/delete guard and audit |
 | `Scripts/Crucible/Frameworks/Tribes/TribeToolsApi.cs` | Tribe save guard and audit |
+| `Scripts/Crucible/Frameworks/Wanda/WandaApi.cs` | Decoration scene save/delete guard and audit |
+| `Server/Crucible/Pages/wanda.html` | The History button, kept-version list and restore for one scene |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `/journal` and `/api/journal/` sit at `WebSessions.MinimumAccess` (GameMaster); `/api/history/` at `WebSessions.LabMinimumAccess` (Seer) |
 
 ## Storage
@@ -54,6 +57,7 @@ Saves/Crucible/
     quest/<id>/<utc>-<revision>.json
     event/<id>/<utc>-<revision>.json
     tribe/tribes/<utc>-<revision>.json
+    decoration/<id>/<utc>-<revision>.json
 ```
 
 - The audit line is JSON with `at`, `kind`, `id`, `action`, `actor`,
@@ -98,7 +102,7 @@ land between the copy out and the copy back and be overwritten by it.
    `X-Content-Revision` header and the JSON `revision` field, so the editor can
    save again without reopening.
 
-The four editors implement the client half:
+The editors and the Wanda page implement the client half:
 
 - `prototyping-lab.html` reads the header through a non-enumerable
   `__revision` property on the loaded object, and sends `state.revision`.
@@ -108,6 +112,8 @@ The four editors implement the client half:
   sends it on save and delete.
 - `tribe-tools.html` reads `state.revision` from `/api/tribes/state` and sends
   it on save.
+- `wanda.html` sends the scene revision from `/api/wanda/list` on save and
+  delete.
 
 Every editor shows the server's conflict message and does not retry with the
 new token; the author has to reload, which is the point.
@@ -116,7 +122,8 @@ new token; the author has to reload, which is the point.
 
 The revision token guards a stale tab. The CSRF token guards a forged request,
 which is the other half of the same save route. Since 2026-12-18 every save and
-delete from the four editors is a `POST` and must also carry `X-CSRF-Token`.
+delete from the four editors and the Wanda page is a `POST` and must also carry
+`X-CSRF-Token`.
 `KestrelHost.AuthorizeAsync` checks it before the API runs: a signed-in request
 with a missing or wrong token answers `403` with
 `{"ok":false,"error":"The CSRF token is missing or stale. Reload the page and try again."}`
@@ -157,9 +164,9 @@ Both answer from `Saves/Crucible/history/<kind>/<id>/` and nothing else.
 | `GET /api/history/version?kind=event&id=<id>&revision=<rev>` | The stored bytes, served as `application/json` |
 | `GET /api/agent/history?...` | The same two answers, behind the loopback check and the token |
 
-`kind` is one of `definition`, `quest`, `event` and `tribe`: the four folder
-names the four editors write. `ContentAudit.IsKind` holds that list for both
-routes, so a kind cannot be a path.
+`kind` is one of `definition`, `quest`, `event`, `tribe` and `decoration`: the
+five folder names the editors and the Wanda page write. `ContentAudit.IsKind`
+holds that list for both routes, so a kind cannot be a path.
 
 The rank is Seer (`WebSessions.LabMinimumAccess`, the rule in `RequiredAccess`),
 not the Journal's GameMaster. The people who edit a definition, a quest or the
@@ -191,10 +198,11 @@ the account that restored, and a tab that is behind gets the usual `409`. A
 version that no longer parses or validates is refused and the live file is left
 alone.
 
-All four editors carry the button, over the kind each one writes: the Event
-Engine (`event`) and the Quest Engine (`quest`) list the open document, the
-Prototyping Lab (`definition`) lists the open definition, and Tribe Tools
-(`tribe`) lists the one `tribes` file. It draws one row per kept version: time,
+All four editors and the Wanda page carry the button, over the kind each one
+writes: the Event Engine (`event`) and the Quest Engine (`quest`) list the open
+document, the Prototyping Lab (`definition`) lists the open definition, Tribe
+Tools (`tribe`) lists the one `tribes` file, and the Wanda page (`decoration`)
+lists the selected scene's saved versions. It draws one row per kept version: time,
 revision, size and a **Restore** button. Restore asks `window.confirm` once,
 posts the bytes to that editor's own save route, then reloads the document and
 the list. The two editor pages that list a document by id refuse while nothing

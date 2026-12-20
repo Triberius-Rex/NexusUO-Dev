@@ -118,7 +118,7 @@ in-memory table loaded at boot, never the file again.
 
 | Switch | File (shipped) | On means | Off means |
 | --- | --- | --- | --- |
-| `Agent.Enabled` | `Agent.cfg` (True) | The `/api/agent/*` addresses answer a tool on the same machine, with the token from `Config/Agent.token`: seven read routes and the allowlisted `run` route | The addresses answer nothing; a missing token does the same |
+| `Agent.Enabled` | `Agent.cfg` (True) | The `/api/agent/*` addresses answer a tool on the same machine, with the token from `Config/Agent.token`: eight read routes and the allowlisted `run` route | The addresses answer nothing; a missing token does the same |
 | `Accounts.PasswordCommandEnabled` | `Accounts.cfg` (False) | `[password` is registered at Player rank, so a player can change their own password | The command is never registered; staff can still set a password |
 | `AutoSave.Enabled` | `AutoSave.cfg` (True) | The save timer writes the world every `Frequency` (15 minutes) after a warning | The timer writes nothing. A save asked for by `shutdown`, `restart` or `shutdown.request` still runs; `[SetSaves` changes the value in the running shard |
 | `AutoSave.BackupsEnabled` | `AutoSave.cfg` (True) | A due save copies `Saves/`, `Encyclopedia/` and `Data/` into the three-slot rotation | The world is saved and no snapshot is taken, so the disk holds only the live world |
@@ -131,7 +131,7 @@ in-memory table loaded at boot, never the file again.
 | `Factions.Enabled` | `Factions.cfg` (True) | The faction war runs: join stones, sigils, elections | Neither the faction war nor VvV runs. While `VvV.Enabled=True` this key is ignored and the console says so, because only one of the two may run |
 | `Honesty.Enabled` | `Honesty.cfg` (True) | The Honesty virtue works; up to `MaxGeneration` (1000) items are placed | No Honesty items are placed and the virtue does nothing |
 | `Idoc.Enabled` | `Idoc.cfg` (True) | A condemned house collapses into barrels behind a fence, and its plot enters the raffle | The old behaviour: the house is deleted and its contents are left on the ground. No barrels, no raffle |
-| `MyRunUO.Enabled` | `MyRunUO.cfg` (True) | The profile pages and the character directory answer a signed-in web account | Those routes answer nothing |
+| `MyRunUO.Enabled` | `MyRunUO.cfg` (True) | The profile pages and the character directory answer a signed-in web account | The page still opens, its API routes answer `404` with `Character profiles are off on this shard.`, and the two commands are not registered |
 | `Store.Enabled` | `Store.cfg` (True) | The Ultima Store opens and spends its currency | The store does not open |
 | `TestCenter.Enabled` | `TestCenter.cfg` (False) | The shard runs in test-centre mode; the `@` default of `Accounts.RestrictDeletion` follows it | Normal play |
 | `VetRewards.Enabled` | `VetRewards.cfg` (True) | Veteran rewards are granted by account age, one level per `RewardInterval` (30 days) | No veteran rewards |
@@ -158,12 +158,11 @@ three were then removed from their files; see the cleanup entry under Verificati
   `Config.Get` named it.
 - **`Accounts.RestrictDeletion`.** Deliberate: `@`-prefixed, so the built-in default
   (`!TestCenter.Enabled`) runs. Unchanged here; removing the `@` is an owner decision.
-- **All eight `Email.*` keys are read but mail never sends.** `Email.Configure()` exists
-  and builds the `SmtpClient`, and nothing in the tree calls it. `Email.Send` then takes
-  `lock (_Client)` on a null field, catches the exception, logs it and returns false, so
-  crash mail and page mail fail quietly on every shard. The keys are correct; the call is
-  missing. Not wired here, because it changes runtime behaviour and needs a decision on
-  where the call belongs (`Start` priority, and whether a failed send should log once).
+- **All eight `Email.*` keys are read.** `Email.Configure()` builds the `SmtpClient` and
+  `CrashGuard.Initialize` calls it at start. `Email.Send` prints one warning and returns
+  false when `Email.EmailServer` is empty, so crash reports and page-help mail
+  (`PageQueue.SendEmail`) then do nothing. With a server and sender set, both paths can
+  send. **Not observed:** a real crash or page-help mail.
 
 ## Mismatches found while documenting
 
@@ -293,7 +292,7 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
 
 ## Gaps
 
-- **Closed in code 2026-12-19 (not yet built or run):** `[ConfigAudit`
+- **Closed in code 2026-12-19 (built and unit-tested in the check at the end; the command's live report was not observed):** `[ConfigAudit`
   (Administrator, `ConfigAuditCommands` + `ConfigAudit`) lists every `@` key the
   shard ignores and every active key no `Config.Get` call has read since start.
   `Config.InternalGet` records each key it asks for, and `Config.UnreadFrom` is
@@ -308,15 +307,17 @@ than the counter. The cleanup below removed seven of those keys, which leaves 16
 - **`Email.Configure()` now has a caller.** `CrashGuard.Initialize` calls it at
   start, so crash reports can send when `Email.EmailServer` and the addresses
   are set. `Email.Send` returns `false` with one warning when no server is
-  configured instead of throwing inside `lock (_Client)`. Not observed: a real
-  crash mail. Page-help mail has no sender in the tree yet.
+  configured instead of throwing inside `lock (_Client)`. Page-help mail goes
+  through `PageQueue.SendEmail` to `Email.AsyncSend` when `Email.FromAddress` and
+  `Email.SpeechLogPageAddresses` are set. **Not observed:** a real crash mail or
+  page-help mail.
 
 ## The config page in the web panel, built 2026-12-14
 
 A page at `/config`, for an Owner account only, that edits the settings in
 `Config/**/*.cfg` in the browser, so an operator starts a shard, sets its options
-there and restarts. Thirty-four files and 192 live keys are the scope; eighteen of
-those keys stay file-only.
+there and restarts. Thirty-four files and 192 live keys are the scope; seventeen of
+those live keys stay file-only.
 
 | Path | What lives there |
 | --- | --- |
@@ -362,11 +363,13 @@ lock the owner out of both. Everything else stays editable.
 | `Client.AllowRegular`, `AllowUOTD`, `AllowGod`, `AllowEC` | client join check | All four at false refuse every game client while the shard and the panel keep running. `KickDelay` in the same file stays editable; it only delays a refused boot |
 | `Kestrel.TrustForwardedProto` | `Server/Crucible/Frameworks/Kestrel/WebSession.cs`, `static readonly bool TrustForwardedProto` | Marks the session cookie Secure from a header any client can send, so a plain HTTP client can claim an encrypted link. With the other five `Kestrel` keys, all six are out and the file is set by hand |
 
-Eighteen of the 192 live keys are excluded and the other 174 stay editable. Three
-files are excluded whole (`DataPath.cfg`, `AutoRestart.cfg`, `Kestrel.cfg`), one is
-seven keys across four files. The whole-file omission of `Kestrel.cfg` includes
-`Kestrel.WebAccountCreation`, added 2026-12-17. Each omission is deliberate: the page will not offer a
-field whose typo needs a file edit and a restart to undo.
+Seventeen of the 192 live keys are excluded and the other 175 stay editable.
+`AutoRestart.cfg` (4 keys) and `Kestrel.cfg` (6 keys) are excluded whole,
+`DataPath.cfg` has no active key (its one documented example is commented out), and
+the other seven are locked keys across four files. The whole-file omission of
+`Kestrel.cfg` includes `Kestrel.WebAccountCreation`, added 2026-12-17. Each omission
+is deliberate: the page will not offer a field whose typo needs a file edit and a
+restart to undo.
 
 **`Config.Save()` is not the write path.** `SaveFile` rebuilds each file from
 `_Entries`: it re-wraps `Entry.Desc` at 100 columns, writes a blank line before
@@ -383,7 +386,7 @@ Hard parts, in order:
    `AutoRestart` path does.
 2. **The file carries no types.** `True`, `1` and `true` are strings until a
    `Config.Get` asks for one. Phase one can only refuse an empty value; a type
-   map built from the user reference's 190 rows would give real validation and
+   map built from the user reference's 195 key rows would give real validation and
    belongs in a second pass.
 3. **A wrong value can stop the boot.** `Server.Port` and the `Kestrel` keys
    decide whether the shard and the panel come back. The page needs a backup of
@@ -425,20 +428,21 @@ Hard parts, in order:
 
 - **No type check.** A value is refused only when it is too long or holds a line break.
   `True`, `1` and `true` are all accepted, and a key that wants `dd:hh:mm:ss` takes anything.
-  The file carries no types; the 190 rows in `Documentation/user/config.md` are the map a
+  The file carries no types; the 195 key rows in `Documentation/user/config.md` are the map a
   second pass would need.
 - **A saved value does not reach the running shard.** `Config.Load()` runs once and each
   reader keeps the value it asked for, so the page writes the file and the operator restarts.
-- **The page trusts the session cookie alone.** The POST carries no second token; `SameSite=Lax`
-  and the Owner gate are the protection, the same as the other write pages.
+- **The page's POST carries the session CSRF token.** `KestrelHost.AuthorizeAsync` checks
+  `X-CSRF-Token` on every signed-in state-changing request, and the injected fetch wrapper
+  adds it; `SameSite=Lax` and the Owner gate remain the second layer.
 
 ## Next step
 
 Sign in as an Owner and walk the page once: change one value, check the line and the copy in
 `Config/Backups`, then restart and watch the key apply. After that, decide on
-`@RestrictDeletion=True` in `Config/Accounts.cfg` and whether to call `Email.Configure()` at
-start up. The second needs a decision on what a failed send should log: one line per
-send, or one line at start up and silence after it.
+`@RestrictDeletion=True` in `Config/Accounts.cfg`. `Email.Configure()` runs at start from
+`CrashGuard.Initialize`; whether a failed send should log once per send or once at start up
+is still open.
 
 ## Build and test check (2026-12-19)
 

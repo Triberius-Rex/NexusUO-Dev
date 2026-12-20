@@ -36,11 +36,11 @@ upload, place, remove or delete a scene, and cannot change shard content.
 | `Scripts/Crucible/Frameworks/Wanda/WandaApi.cs` | `IKestrelApi` for `/api/wanda/`: `list`, `document`, `save`, `delete`, `place`, `remove` |
 | `Scripts/Crucible/Frameworks/Wanda/WandaPlacements.cs` | `WandaPlacement` (one placement and its window) and `WandaPlacements`: `TryPlace`, `TryRemove`, `Initialize` (load, adopt orphaned items, reconcile, 5-second scan), `AdoptOrphans`, `MapForFacet`, `Overview`, `Describe` |
 | `Scripts/Crucible/Frameworks/Wanda/WandaCommands.cs` | `[Wanda list\|place\|remove` at Seer |
-| `Server/Crucible/Pages/wanda.html` | The upload page: file picker, scene id and name fields, Place a Scene form with an optional window, a required scene dropdown that shows one saved scene at a time with its placement state, View, Remove and Delete, and the read-only Scene Viewer |
+| `Server/Crucible/Pages/wanda.html` | The upload page: file picker, scene id and name fields, Place a Scene form with an optional window, a required scene dropdown that shows one saved scene at a time with its placement state, View, History with Restore, Remove and Delete, and the read-only Scene Viewer |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `case "/wanda"` maps the page; `RequiredAccess` names `/wanda` and `/api/wanda/` at `WebSessions.LabMinimumAccess` |
 | `Server/Crucible/Core/ContentAudit.cs` | `Kinds` gains `decoration`, so a save keeps a history snapshot and writes an audit line |
 | `Server/Crucible/Frameworks/Kestrel/Modules/CrucibleJournal/HistoryApi.cs` | Its kind list message names `decoration` |
-| `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 17 pages that carry the sidebar |
+| `Server/Crucible/Pages/*.html` | The sidebar entry **Wanda** under Creation, in the 18 pages that carry the sidebar |
 | `Desktop/Seer Plugin/InClient/` (outside this repo) | The plugin source, built for net472 as `Wanda.dll`: `Engine.cs`, `Stage.cs`, `Batch.cs`, `Art.cs`, `Packets.cs`, `Bundled.cs`, `InClient.csproj` |
 | `Encyclopedia/decorations/<id>.json` | The stored scenes (the folder is created on the first upload) |
 | `Saves/Wanda/placements.json` | Placement state: scene id, who and when, schedule window, `Active` flag, item serials |

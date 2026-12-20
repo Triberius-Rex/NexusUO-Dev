@@ -23,8 +23,8 @@ gump IDs, hues, costs and categories all match the stock store.
 | `Scripts/Services/UltimaStore/PlayerProfile.cs` | Per-account cart persistence. |
 | `Scripts/Services/UltimaStore/SystemConfig.cs` | Store configuration, including `CostMultiplier`. |
 | `Scripts/Services/UltimaStore/PromoCodeSystem.cs` | Promo JSON load/save, redemption, account locks, attempt cooldown, reward mapping. |
-| `Data/UltimaStore.json` | Content data (git-ignored): 239 catalog entries. |
-| `Data/PromoCodes.json` | Content data (git-ignored): standard and timed campaigns. |
+| `Data/UltimaStore.json` | Content data (tracked in git): 239 catalog entries. |
+| `Data/PromoCodes.json` | Content data (tracked in git): standard and timed campaigns plus the milestone list. |
 
 ## Catalog format
 
@@ -96,7 +96,7 @@ The result is 239 entries, 152 unique item types, across `Featured` (6),
 (32). The stock file's two commented `DeluxeStarterPackToken` registrations are
 not included because that type does not exist in this fork.
 
-This JSON is content data and is git-ignored. Regenerating it from a later
+This JSON is content data and is tracked in git. Regenerating it from a later
 upstream stock file should repeat the same parse: track the active
 `cat = StoreCategory.*` assignment, split registration arguments on top-level
 commas, convert decimal/hex literals, and keep the optional trailing constructor
@@ -221,7 +221,7 @@ security guard, not a campaign setting.
 - The regenerated catalog was checked programmatically: 239 entries, 152 unique
   types, all six categories, zero empty `NameNumbers`, 94 entries with named
   constructors and zero unknown constructor names.
-- **Attempt records, 2026-12-19 (not yet built or tested).** `AttemptRecord`
+- **Attempt records, 2026-12-19 (built; see the check below).** `AttemptRecord`
   is now serializable and `PromoCodeSystem.Configure` calls `LoadAttempts`;
   every change to the dictionary calls `SaveAttempts`. Not yet seen on a
   running shard.

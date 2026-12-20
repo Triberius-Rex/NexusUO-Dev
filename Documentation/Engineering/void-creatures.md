@@ -16,10 +16,10 @@ awake, and after 30 to 120 seconds (`MutateCheck`) tries `MutateGrouped`, then
 `Mutate(VoidEvolution.Survival)` if no group changed it first. `Mutate` creates
 the next stage with `Activator.CreateInstance`, moves it to the old creature's
 place, copies `Home`, `RangeHome` and `BuddyMutate`, and deletes the old mobile.
-A mutation calls `SpawnOrtanords` twice, once before and once after the new
-creature is placed, each time with a 5% chance. The bonus `Ortanord` takes a
-slot on the same spawn node and entry as the creature that produced it, so it
-is counted and replaced like the node's other creatures.
+A mutation rolls a 5% chance once and calls `SpawnOrtanords` before the new
+creature is placed. The bonus `Ortanord` takes a slot on the same spawn node and
+entry as the creature that produced it, so it is counted and replaced like the
+node's other creatures.
 
 Two defects on 2026-12-17 made this family expensive and growing on TerMur
 (map 5):
@@ -139,7 +139,7 @@ was on 2026-12-18, the bonus makes the node count one above the cap and its
 death drops the count back to the cap; the queued respawn then finds no room and
 clears with no new creature. The node fills again only after later deaths bring
 the count below the ceiling. Each creature mutates at most three times and each
-mutation calls `SpawnOrtanords` twice, so one lineage adds at most six
+mutation calls `SpawnOrtanords` once, so one lineage adds at most three
 `Ortanord`s before it reaches stage 3 and stops mutating.
 
 ### Cleanup of the leak
@@ -214,9 +214,9 @@ sweep without a console line; the next successful save writes it back.
   `Ortanord` in the save came from `SpawnOrtanords` or a spawn node; the 287
   without an attachment were part of the same mutation leak.
 - **Tie a bonus `Ortanord` to its node's slot instead of capping the number a
-  mutation can add.** A cap of one per mutation would only remove the second of
-  the two 5% rolls; it would not stop growth, because every new creature the
-  node spawns can mutate and add another unowned `Ortanord`. A separate
+  mutation can add.** A cap of one per mutation would not stop growth, because
+  every new creature the node spawns can mutate and add another unowned
+  `Ortanord`. A separate
   per-node bonus counter would need its own saved state and cap rule. Using the
   existing `CurrentCount`, attachment and `Ownership` record makes the node
   count the bonus, keep the count across a restart, and queue a replacement on

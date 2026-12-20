@@ -5,9 +5,10 @@ operators asked "who changed this, and when?".
 
 ## What it is
 
-Four web builders write content: the Prototyping Lab, Quest Engine, Event Engine and
-Tribe Tools. They edit `Encyclopedia/` documents and `Data/Tribes.json`. Each save
-through them now leaves a trail:
+Five web pages write content: the Prototyping Lab, Quest Engine, Event Engine and
+Tribe Tools, plus the Wanda decoration page. They edit `Encyclopedia/`
+documents, `Data/Tribes.json` and decoration scenes. Each save through them now
+leaves a trail:
 
 - one line appended to `Saves/Crucible/content-audit.jsonl` (the current month's
   file; past months sit beside it, see below),
@@ -92,6 +93,7 @@ Saves/Crucible/
     quest/<id>/<utc>-<revision>.json
     event/<id>/<utc>-<revision>.json
     tribe/tribes/<utc>-<revision>.json
+    decoration/<id>/<utc>-<revision>.json
 ```
 
 Each file is the exact previous content, named after the UTC time and the revision
@@ -103,8 +105,8 @@ survive a restart and a restore. See `content-backups.md` for the backup itself.
 
 ## Restoring a version
 
-All four editors have a **History** button: the Event Engine, the Quest Engine,
-the Prototyping Lab and Tribe Tools.
+All four editors and the Wanda page have a **History** button: the Event Engine,
+the Quest Engine, the Prototyping Lab, Tribe Tools and the Wanda scene page.
 
 1. Open the document, then click **History**.
 2. The list shows each version once, with every time it was kept, the first 8
@@ -148,9 +150,9 @@ will be refused until reloaded.
 
 ## What it does not cover
 
-- Only the four web builders. Changes to the spawn database (`Spawns/all_spawns.json`),
-  config files, `Data/` files edited by hand and anything done in game are not in
-  this log.
+- Only the five web pages (the four builders and Wanda). Changes to the spawn
+  database (`Spawns/all_spawns.json`), config files, `Data/` files edited by hand
+  and anything done in game are not in this log.
 - No page compares two versions, so you choose one by its time and its size.
 - A restore needs the old version to pass the editor's checks. If a definition,
   item or class it names no longer exists, the restore is refused and the live

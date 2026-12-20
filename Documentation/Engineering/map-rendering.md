@@ -70,7 +70,8 @@ and replicating the block rule fixed it.
 
 - **Run on a Linux host:** the wrong colours appeared there, and the
   `radarcol.mul` block rule was checked against renders from that machine. This is
-  the only part of the Linux port with runtime evidence attached to it.
+  one of the parts of the Linux port with runtime evidence attached to it;
+  `linux-portability.md` records the others.
 - **Run on Windows:** the radar path (`NEXUSUO_MAP_RENDERER=radar`) reproduces the
   same output here, and it is the path Linux selects by default, so the two
   agree by code path as well as by observation.

@@ -9,7 +9,7 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
-![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2019%20files-orange)
+![Engine](https://img.shields.io/badge/engine-TrueUO%20%2B%2023%20files-orange)
 
 </div>
 
@@ -19,14 +19,16 @@ NexusUO began as an effort to make [TrueUO](https://www.trueuo.com) run natively
 does now — but the port was the easy part, and the project kept going in a different direction
 than a fork usually takes.
 
-**This is not a technological fork.** The engine is still TrueUO's: **19 C# files in `Server/`
-differ from upstream** — fifteen modified, +905/−40, and four new, 1,607 lines: a 168-line login
-throttle, a 557-line config editor, a 561-line backup store and a 321-line world lock — which is
-20 paths with `Server.csproj`, or 0.31 % of upstream's C# files. The changes are the
-Linux portability layer, seven event hooks, a region-path fix, one config-backed constant, a
-console writer that feeds the shard-feed page, the throttle, the config editor, the backup store,
-the world lock, a systemd restart guard in `Server/Main.cs`, and the decode half of the compression
-table, which lets the headless client read our own packets back.
+**This is not a technological fork.** The engine is still TrueUO's: **23 C# files in `Server/`
+differ from upstream** — seventeen modified, +1,093/−53, and six new, 2,192 lines: a 168-line login
+throttle, a 156-line registration throttle, a 557-line config editor, a 789-line backup store,
+a 75-line reward hold lock and a 447-line world lock — which is 24 paths with `Server.csproj`, or
+0.38 % of upstream's C# files. The changes are the Linux portability layer, nine event hooks, a
+region-path fix, a config-backed constant and the config audit's read tracking, a console writer
+that feeds the shard-feed page, the login and registration throttles, the reward hold lock, the
+config editor, the backup store, the world lock, a systemd restart guard in `Server/Main.cs`, the
+decode half of the compression table, which lets the headless client read our own packets back,
+and hardening changes in items, mobiles and world saving.
 Everything else is new work sitting *beside* the core rather than inside it, which is what keeps
 a future upstream merge a merge and not an archaeology project.
 
@@ -61,41 +63,42 @@ on 5000 and warns at startup until `Config/crucible.pfx` is added.
 
 | | |
 | --- | --- |
-| Engine divergence | 19 C# files against upstream — 15 modified (+905/−40) plus 4 new, 1,607 lines — **0.31 %** of upstream's C# files |
-| Crucible (server side) | 67 files, 36,394 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
-| Crucible (script side) | 103 source files at 52,714 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, decoration scenes, backup routes |
-| Web console | 20 HTML files: 18 routed pages, plus not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
-| Documentation | 54 engineering documents, one per distributed system (50 tracked in git, four kept local), plus 39 end-user pages |
-| Tests | 129 test methods in `Server.Tests`: passwords and registration, sign-in limit, sessions, faction switch, Discord token, content audit, config editor, tribe declarations, profile and daily play-time rules, event and quest validation warnings, script-index duplicates, spawn conversion, web access rules, backup retention, IDOC ticket price, headless packet lengths and vendor trades |
+| Engine divergence | 23 C# files against upstream — 17 modified (+1,093/−53) plus 6 new, 2,192 lines — **0.38 %** of upstream's C# files |
+| Crucible (server side) | 69 files, 40,037 lines: framework host, content registry, Discord status, Kestrel web layer, config editor, panel audit, session store |
+| Crucible (script side) | 109 source files at 63,023 lines plus one committed `Ultima.dll`: spawn engine with scheduling, prototyping, events, quests, tribes, character profiles, decoration scenes, backup routes |
+| Web console | 21 HTML files: 19 routed pages, plus not-found and a mobile bar; HTTPS on `:5001` with `:5000` redirecting once a certificate is set; sign-in behind a throttle, and a session that survives a restart |
+| Documentation | 55 engineering documents, one per distributed system (51 tracked in git, four kept local), plus 39 end-user pages |
+| Tests | 272 test methods in `Server.Tests`: passwords and registration, sign-in and registration limits, sessions, faction switch, Discord token, content audit, config editor and audit, tribe declarations, profile and daily play-time rules, event and quest validation warnings, script-index duplicates, spawn conversion, web access rules, backup retention, reward holds, world lock, IDOC ticket price, headless packet lengths and vendor trades |
 
 ## The distance to TrueUO
 
-Measured 2026-12-17 (57 commits, follow-up fixes included),
-against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06), with a fresh clone made that day. Upstream
-had not moved since the November import and is still at that commit, so every difference below is
-this tree's work and none of it is upstream drift. The method, the commands, the limits and the way
-to repeat the pass are in [divergence-audit.md](Documentation/Engineering/divergence-audit.md).
+Measured 2026-12-20 (61 commits; `e9451f2` plus the uncommitted documentation review edits),
+against `TrueUO/TrueUO` `master` `7827f45` (2026-12-06), with a fresh clone made that day.
+Upstream has still not moved since the November import and is at that commit, so every difference
+below is this tree's work and none of it is upstream drift. The method, the commands, the limits
+and the way to repeat the pass are in
+[divergence-audit.md](Documentation/Engineering/divergence-audit.md).
 
 | Measure | Value |
 | --- | --- |
 | Upstream files | 6,436 (6,097 `.cs`) |
-| Our tree | 6,916 files (6,440 `.cs`) |
-| Identical paths | 6,314 |
-| Paths that differ | **622** = 9.7 %: 500 new, 102 modified, 20 removed |
-| `.cs` paths that differ | **434** of 6,440 = 6.7 % |
-| Engine core (`Server/`) | **19 `.cs`**: 15 modified (+905/−40) and 4 new, 1,607 lines (`LoginThrottle.cs` 168, `ConfigEditor.cs` 557, `BackupStore.cs` 561, `WorldLock.cs` 321), plus `Server.csproj` = 20 paths, **0.31 %** |
-| Lines in new files | +435,243 |
-| `Spawns/AccurateSpawn.xml` | 261,017 lines = **60.0 %** of every new line |
+| Our tree | 6,984 files (6,474 `.cs`) |
+| Identical paths | 6,292 |
+| Paths that differ | **712** = 11.1 % of upstream's paths: 568 new, 124 modified, 20 removed |
+| `.cs` paths that differ | **490** of 6,474 = 7.6 % |
+| Engine core (`Server/`) | **23 `.cs`**: 17 modified (+1,093/−53) and 6 new, 2,192 lines (`LoginThrottle.cs` 168, `RegistrationThrottle.cs` 156, `ConfigEditor.cs` 557, `BackupStore.cs` 789, `RewardHoldLock.cs` 75, `WorldLock.cs` 447), plus `Server.csproj` = 24 paths, **0.38 %** |
+| Lines in new files | +463,817 |
+| `Spawns/AccurateSpawn.xml` | 261,017 lines = **56.3 %** of every new line |
 
 Read the last row first. Strip the spawn XML (261,017 lines) and the committed `Ultima.dll`
-(5,200) and the fork is about 168,700 lines of code, tools and documentation, most of it the two
+(5,200) and the fork is about 197,600 lines of code, tools and documentation, most of it the two
 Crucible layers and the 90-file faction port. The 20 removed paths
 are packaging, not lost ability: `Application/TrueUO.*` became the `NexusUO` project, the two
 CrystalPortal gumps were trimmed, and `Data/SpawnDefinitions.xml` became the JSON spawn database.
 
-**What a merge would cost:** 500 new paths land beside upstream untouched, so the work is the 102
-modified paths — 16 of them engine paths, every hunk additive or guarded. Upstream moved two commits
-and one file in five weeks, which makes this the cheapest moment to merge; wait for a busy upstream
+**What a merge would cost:** 568 new paths land beside upstream untouched, so the work is the 124
+modified paths — 18 of them engine paths. Upstream has taken only two commits and one file since
+the November import, which makes this the cheapest moment to merge; wait for a busy upstream
 month and the same merge is dearer.
 
 Two things count against the tidy number. `Scripts/Crucible/`, `Server/Crucible/` and the faction
@@ -166,7 +169,7 @@ document for each.
 
 **The web console**
 
-- **Kestrel inside the process** — 18 routed pages, HTTPS on `:5001` with `:5000` redirecting once
+- **Kestrel inside the process** — 19 routed pages, HTTPS on `:5001` with `:5000` redirecting once
   a certificate is set, session cookies, four signed-in access levels and a sidebar that hides what a page
   cannot open
   ([hello-world-webux.md](Documentation/Engineering/hello-world-webux.md)).
@@ -203,13 +206,14 @@ document for each.
 - **Headless client** — a protocol client beside the shard that logs in like a player and reports
   what the server sent, so a change can be checked without a person at the client
   ([headless-client.md](Documentation/Engineering/headless-client.md)).
-- **Config reference** — 34 files and 190 live keys, with the two ways a setting is silently
+- **Config reference** — 34 files and 192 live keys, with the two ways a setting is silently
   ignored ([config.md](Documentation/Engineering/config.md)).
-- **Tests** — 129 test methods in `Server.Tests` cover the rules that break quietly: password
-  hashing and registration, the sign-in limit, session cookies, the faction switch, the Discord
-  token, content revisions, the config editor, tribe declarations, script-index duplicates, the
-  profile and daily play-time rules, event and quest validation warnings, web access rules, backup
-  retention, the spawn converter, and headless packet and vendor-trade handling.
+- **Tests** — 272 test methods in `Server.Tests` cover the rules that break quietly: password
+  hashing and registration, the sign-in and registration limits, session cookies, the faction
+  switch, the Discord token, content revisions, the config editor and audit, tribe declarations,
+  script-index duplicates, the profile and daily play-time rules, event and quest validation
+  warnings, web access rules, backup retention, reward holds, the world lock, the spawn converter,
+  and headless packet and vendor-trade handling.
 
 ## Requirements
 
@@ -277,8 +281,8 @@ Both are covered in [Documentation/Engineering/config.md](Documentation/Engineer
 ## Repository layout
 
 ```
-Server/              engine core (TrueUO), 19 C# files diverged from upstream
-Server/Crucible/     framework host, definitions registry, Kestrel web layer + 20 HTML files
+Server/              engine core (TrueUO), 23 C# files diverged from upstream
+Server/Crucible/     framework host, definitions registry, Kestrel web layer + 21 HTML files
 Headless/            protocol client for automated in-game checks
 Scripts/             script layer (RunUO / ServUO lineage)
 Scripts/Crucible/    spawn engine, prototyping, events, quests, tribes, character profiles, decoration scenes
@@ -368,7 +372,7 @@ NexusUO is distributed under the **GNU General Public License v3.0**. The full t
 The tree was published as GPL v2.0 until 2026-12-09. It moved to v3 because its files do not all
 carry the same grant:
 
-- **216 NexusUO-authored source files** say GPL **v3 or later** through an SPDX notice
+- **217 NexusUO-authored source files** say GPL **v3 or later** through an SPDX notice
   (`Server/Crucible/**`, `Scripts/Crucible/**`, `Headless/**`, `Server.Tests/**` and four new
   helper files).
 - **8 files** (`Server/HashUtility.cs`, `Server/Logging/*`, `Server/Timer/*`) say GPL **v3 or
