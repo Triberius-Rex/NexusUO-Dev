@@ -27,7 +27,8 @@ The page has two jobs, and the second one decided the design:
 | --- | --- |
 | `Scripts/Crucible/Frameworks/MyRunUO/CharacterProfile.cs` | The profile model, `Listed`, `Matches`, `Select` and `Build` |
 | `Scripts/Crucible/Frameworks/MyRunUO/MyRunUOApi.cs` | `IKestrelApi` for `/api/myrunuo/*`, the routes, the ordering, the guild-aware search and the JSON/PNG answers |
-| `Scripts/Crucible/Frameworks/MyRunUO/PaperDollRenderer.cs` | Captures appearance on the game thread and draws the paper doll PNG from client gump art and client `Ultima.TileData` through `Ultima.dll` |
+| `Scripts/Crucible/Frameworks/MyRunUO/PaperDollRenderer.cs` | Captures appearance on the game thread and picks the body gump |
+| `Scripts/Crucible/Frameworks/MyRunUO/PaperDollArt.cs` | Reads the client gump archive, `tiledata.mul` and `hues.mul` directly and draws the RGBA PNG without GDI+ |
 | `Scripts/Crucible/Frameworks/MyRunUO/MyRunUOCommands.cs` | `[PublicChar`, `[PrivateChar`, the console line |
 | `Scripts/Mobiles/PlayerMobile.cs` | `PrivateMyRunUO` over `PlayerFlag.PublicMyRunUO`, daily play-time buckets and save version 43 |
 | `Server/Crucible/Frameworks/Kestrel/KestrelHost.cs` | `/my-characters` serves the page |
@@ -122,7 +123,7 @@ makes every route answer `404` with `{"ok":false,...}`.
 | `GET /api/myrunuo/me` | `{ok, account, characters}` for every character on the session's account, with full skills, sorted by name |
 | `GET /api/myrunuo/directory?q=&page=` | `{ok, query, page, pageSize, total, hasMore, guilds, characters}` for listed characters whose name, guild name or guild abbreviation contains `q` (case-insensitive), full skills, strongest first, at most 200 per page; `guilds` carries `{name, abbreviation, website}` for each matching guild that has a listed member in the results |
 | `GET /api/myrunuo/character?serial=` | `{ok, character}` for one own or listed character; `400` without a valid serial, `404` for an unknown/private character |
-| `GET /api/myrunuo/paperdoll?serial=` | A `260x237` PNG of the character's paper doll for one own or listed character; `400` without a valid serial, `404` for an unknown/private character, `503` when client art or Windows GDI+ is unavailable |
+| `GET /api/myrunuo/paperdoll?serial=` | A `260x237` PNG of the character's paper doll for one own or listed character; `400` without a valid serial, `404` for an unknown/private character, `503` when the client gump, tiledata or hues files are unavailable |
 
 The web session carries only `Username`; the handler maps it back with
 `Accounts.GetAccount(username)`. `Character` and `PaperDoll` both use
@@ -166,26 +167,33 @@ guild name without a link. Guild entries are sorted by name.
 **Paper doll route.** `PaperDollRenderer.Capture` runs inside `GameThread.Run`
 and copies the race/gender body choice, skin hue, hair/beard and the equipped
 layers' item graphics and hues into a plain `PaperDollSnapshot`. `PaperDollRenderer.RenderPng`
-runs on a worker task under its own lock and uses `Ultima.dll` to read the local
-client files: it calls `Ultima.Files.SetMulPath`, `Ultima.TileData.Initialize`
-and `Ultima.Hues.Initialize`, then reads body gump `0x0C`/`0x0D` (human),
-`0x0E`/`0x0F` (elf), `0x29A`/`0x299` (gargoyle). Each item's graphic is looked
-up in `Ultima.TileData.ItemTable[graphic]` and its `Animation` becomes gump
-`50000 + Animation` for male and `60000 + Animation` for female, with a male
-fallback when the female gump is missing. The gump animation and
-`Ultima.TileFlag.PartialHue` come from the client's own `Ultima.TileData`, which
-is paired with the gump art; the server-side `Server.TileData` copy is not used. Layers are drawn back to front in the
-client order (`Cloak`, `Shirt`, `Pants`, `Shoes`, `InnerLegs`, `Arms`,
-`InnerTorso`, `MiddleTorso`, `Ring`, `Bracelet`, `Face`, `Gloves`, `OuterLegs`,
-`OuterTorso`, `Waist`, `Neck`, `Hair`, `FacialHair`, `Earrings`, `Helm`,
-`OneHanded`, `TwoHanded`, `Talisman`); the backpack is omitted. Skin uses the
-body gump's grey-only tint, item hues use the client `TileFlag.PartialHue` flag,
-and hair/beard fall back to `HairItemID`/`FacialHairItemID` when no layer item
-exists. The client directory comes from the same resolver as the spawn map
-(`Config/DataPath.cfg` through `SpawnMapRenderer.ResolveClientDirectory`), so no
-new art files are added. The route answers `Cache-Control: no-store`, takes the
-same own-or-listed access rule as `/character`, and is Windows-only because
-GDI+ is not available elsewhere.
+runs on a worker task and calls `PaperDollArt.RenderPng`, which reads the local
+client files directly with no GDI+ and no `Ultima.dll`. The gump archive is
+`gumpartLegacyMUL.uop` when present (zlib and Mythic compressed entries,
+move-to-front coding and the UOFiddler hash lookup), with
+`gumpidx.mul`/`gumpart.mul` as the legacy fallback. The client `tiledata.mul`
+supplies each item's `Animation` and `PartialHue` flag (64-bit flag layout for
+the 7.0.9.0 file size, 32-bit otherwise), and client `hues.mul` supplies the
+32-colour hue ramps. The renderer reads body gump `0x0C`/`0x0D` (human),
+`0x0E`/`0x0F` (elf), `0x29A`/`0x299` (gargoyle), computes item gump
+`50000 + Animation` for male and `60000 + Animation` for female, and falls back
+to the male gump when the female gump is missing. The server-side
+`Server.TileData` copy is not used, because the client table is the one paired
+with the gump art. Layers are drawn back to front in the client order (`Cloak`,
+`Shirt`, `Pants`, `Shoes`, `InnerLegs`, `Arms`, `InnerTorso`, `MiddleTorso`,
+`Ring`, `Bracelet`, `Face`, `Gloves`, `OuterLegs`, `OuterTorso`, `Waist`, `Neck`,
+`Hair`, `FacialHair`, `Earrings`, `Helm`, `OneHanded`, `TwoHanded`, `Talisman`);
+the backpack is omitted. Skin uses the body gump's grey-only tint, item hues
+use the client `PartialHue` flag, and hair/beard fall back to
+`HairItemID`/`FacialHairItemID` when no layer item exists. The client directory
+comes from the same resolver as the spawn map (`Config/DataPath.cfg` through
+`SpawnMapRenderer.ResolveClientDirectory`), so no new art files are added. The
+canvas is `260x237` RGBA, encoded with `PngWriter(..., alpha: true)`; the loaded
+archive, tile table and hues are cached per client directory, with at most 128
+decoded gumps. The route answers `Cache-Control: no-store`, takes the same
+own-or-listed access rule as `/character`, and works on Windows and Linux
+wherever those client files exist. The UOFiddler (Beerware) format rules are
+noted in `PaperDollArt.cs` and `licensing.md`.
 
 ### The page
 
@@ -269,15 +277,18 @@ markup is shown as text.
   search and links to that website when it is a safe web address. Rejected:
   putting the link on every character card (noise in the results) and showing a
   card for every guild on a blank search (a wall of cards before the list).
-- **Paper doll from client gumps through `Ultima.dll`.** The client already has
-  the art and `Ultima.dll` already reads it for spawn maps; the server composes
-  the same body and item gumps into a PNG, so the page needs no new asset and
-  shows the character's current equipment and hues. The gump animation is read
-  from the client `Ultima.TileData`, not the server's `Server.TileData`, because
-  the client table is the one the gump indices match; using the server copy
-  selected missing gumps and left the doll naked. Rejected: a static placeholder
-  or rendering the in-game paperdoll packet (which carries only a serial and
-  title; the client composes the art locally).
+- **Paper doll from client gumps, without GDI+.** The client already has the
+  art, so the server composes the same body and item gumps into a PNG and the
+  page needs no new asset; it shows the character's current equipment and hues.
+  `PaperDollArt.cs` reads the UOP/MUL gump archive, `tiledata.mul` and
+  `hues.mul` directly, so the route no longer needs `Ultima.dll` or Windows
+  GDI+ and works on Linux; its output was compared pixel-for-pixel with the old
+  GDI+ renderer on Windows. The gump animation is read from the client
+  `tiledata.mul`, not `Server.TileData`, because the client table is the one the
+  gump indices match. Rejected: keeping the Windows-only `Ultima.dll` path
+  (Linux answered `503`), adding an image library (the repo already has a
+  portable `PngWriter`), and a static placeholder or the in-game paperdoll packet
+  (which carries only a serial and title; the client composes the art locally).
 - **Non-racial skills on the page.** `Build` uses `skill.NonRacialValue` so a
   Human's Jack of All Trades does not put 20 on every skill. Rejected:
   `skill.Base`, which would also hide stat-based and item skill modifiers that
@@ -463,6 +474,22 @@ markup is shown as text.
   warnings, 0 errors; focused `Server.Tests` run -> 77 passed, 0 failed. **Not
   verified live:** concurrent paper-doll and spawn-map requests on a running
   shard.
+- **Portable paper doll renderer, 2026-12-20:** `PaperDollArt.cs` replaced the
+  GDI+/`Ultima.dll` path for `/api/myrunuo/paperdoll`, and `PngWriter` gained an
+  optional RGBA mode. Built with the shard stopped: `dotnet build NexusUO.sln
+  -v q` -> **0 warnings, 0 errors**. A temporary harness in `%TEMP%` (deleted
+  after the run) compared the portable output with the old `Ultima.dll`/GDI+
+  path for three snapshots: human male body without hue (5,716 opaque pixels,
+  0 differing pixels), body with hue 1002 (5,716 opaque, 0 differing), and body
+  with robe, shirt, pants, boots, hair and beard (9,059 opaque, 0 differing). On
+  the restarted Windows shard, signed in as BuffyAdmin,
+  `GET /api/myrunuo/paperdoll?serial=45305` answered `200 image/png`,
+  `Cache-Control: no-store`, 12,173 bytes, 260x237 RGBA PNG (colour type 6); the
+  image showed Demo Dana with a blue outfit and sword. **Not verified:** the
+  renderer was not run on Linux in this chat (it has no platform check and uses
+  no GDI+/`Ultima.dll` call); the `gumpidx.mul`/`gumpart.mul` fallback was not
+  exercised because this client has `gumpartLegacyMUL.uop`; female, elf and
+  gargoyle bodies were not exercised live.
 
 - **Daily play time at save, 2026-12-19 (not yet built or tested).** Online
   players fold the time since the last mark into `m_GameTime` and
@@ -486,10 +513,12 @@ markup is shown as text.
 - A signed-in player can see the online flag of every listed character, and the
   page reads the shard only when it opens, when a card is clicked or when a
   search runs. It is not a presence feed.
-- Paper dolls need Windows GDI+ and the local client gump files; the route
-  answers `503` without them. Only the standard human/elf/gargoyle body and
-  equipment gumps are drawn, so a custom body mod or a shard-specific gump patch
-  is not reproduced.
+- Paper dolls need the local client `gumpartLegacyMUL.uop` (or
+  `gumpidx.mul`/`gumpart.mul`), `tiledata.mul` and `hues.mul`; the route answers
+  `503` without them. Only the standard human/elf/gargoyle body and equipment
+  gumps are drawn, so a custom body mod or a shard-specific gump patch is not
+  reproduced. The portable renderer was tested on Windows and has not been run
+  on Linux here; the legacy MUL fallback is not exercised by this client.
 - The `_guilds_wars` table the old system carried is still not here.
 - The `_status` table the old system wrote for its launcher has no counterpart.
   `/api/discord/status` is the status answer a bot should read.

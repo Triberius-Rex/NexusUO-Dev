@@ -39,6 +39,11 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         private bool m_Disposed;
 
         public PngWriter(Stream output, int width, int height)
+            : this(output, width, height, false)
+        {
+        }
+
+        public PngWriter(Stream output, int width, int height, bool alpha)
         {
             if (output == null)
             {
@@ -58,15 +63,17 @@ namespace Server.Crucible.Frameworks.Spawn.Web
             m_Output = output;
             m_Height = height;
 
-            m_Row = new byte[width * 3];
-            m_Filtered = new byte[width * 3 + 1];
+            int bytesPerPixel = alpha ? 4 : 3;
+
+            m_Row = new byte[width * bytesPerPixel];
+            m_Filtered = new byte[m_Row.Length + 1];
 
             var header = new byte[13];
 
             WriteInt32(header, 0, width);
             WriteInt32(header, 4, height);
             header[8] = 8;  // bit depth
-            header[9] = 2;  // colour type: truecolour RGB
+            header[9] = (byte)(alpha ? 6 : 2); // colour type: RGBA or RGB
             header[10] = 0; // compression: deflate
             header[11] = 0; // filter method
             header[12] = 0; // interlace: none
@@ -78,8 +85,8 @@ namespace Server.Crucible.Frameworks.Spawn.Web
         }
 
         //
-        // Fill with RGB triples (red, green, blue per pixel), then call
-        // CommitRow once per image row.
+        // Fill with RGB triples (red, green, blue per pixel), or RGBA quads
+        // when created with alpha, then call CommitRow once per image row.
         //
         public byte[] Row => m_Row;
 

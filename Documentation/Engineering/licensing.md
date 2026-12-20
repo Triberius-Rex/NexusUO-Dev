@@ -377,7 +377,10 @@ Three binary files were tracked (`git ls-files`) before this change:
   GitHub mirror `necr0potenc3/UltimaSDK` has no license file. UOFiddler's `Ultima/` project is
   derived from that SDK but published under Beerware. No legal review has tested that
   relicensing; record the attribution and raise it with counsel if the lineage matters.
-  `linux-portability.md` records the provenance.
+  `linux-portability.md` records the provenance. The portable paper-doll reader in
+  `Scripts/Crucible/Frameworks/MyRunUO/PaperDollArt.cs` reimplements the same UOFiddler
+  gump UOP/MUL, `tiledata.mul` and `hues.mul` format rules and hue application; the
+  Beerware notice above covers that code as well.
 - **`Wanda.zip`** — the ClassicUO plugin release for net472 x64, repacked on 2026-12-20 with three files:
   `Wanda.dll` (450,560 bytes, SHA-256 `4aca5377…`), `LICENSE` (GPL-3.0 text) and
   `THIRD-PARTY-NOTICES.txt` (4,764 bytes, SHA-256 `d55fb98a…`); the archive is

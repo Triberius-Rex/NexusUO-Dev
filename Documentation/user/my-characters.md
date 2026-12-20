@@ -122,7 +122,7 @@ sits and how a change is picked up.
   It does not update by itself; reload it to see a change.
 - The order is by total skill points. It does not tell a template from a crafter
   with many cheap skills.
-- Paper dolls need the shard's Windows host and the local client art files; on a
+- Paper dolls need the local client art files (gumps, tiledata and hues); on a
   host without that art the detail card shows **Paper doll unavailable** instead.
 
 ## Need the internals?

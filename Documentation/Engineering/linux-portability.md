@@ -22,6 +22,7 @@ so hosting does not require Windows.
 | Bounds generation | `Scripts/Commands/GenBounds.cs` | Guarded off Windows. |
 | Spawn map | `SpawnMapRenderer` / `RadarMapRenderer` / `PngWriter` | Radar renderer is the non-Windows default and needs no GDI+. |
 | Flat fallback | `TerrainMapRenderer` | No client data, no GDI+. |
+| Character paper doll | `PaperDollRenderer` / `PaperDollArt` / `PngWriter` | Reads client gump art, `tiledata.mul` and `hues.mul` directly and writes the RGBA PNG without GDI+; same path on Windows and Linux. |
 
 ## Build and publish
 
@@ -239,3 +240,12 @@ with the variable set, but not yet under a real systemd unit.
   (`NEXUSUO_MAP_RENDERER=radar`) was confirmed on Windows instead. It is the code
   Linux takes by default, which is why the colour fix carries over — an argument
   from the code path, not a run.
+- **Portable paper doll, 2026-12-20.** `PaperDollArt.cs` replaced the
+  `Ultima.dll`/GDI+ path for `/api/myrunuo/paperdoll`: it reads
+  `gumpartLegacyMUL.uop` (or the MUL fallback), `tiledata.mul` and `hues.mul`
+  directly and writes the PNG through `PngWriter`. The solution built with 0
+  warnings and 0 errors. On Windows, the new renderer matched the old GDI+
+  renderer pixel-for-pixel for a body snapshot and a full outfit snapshot
+  (0 differing pixels), and the live route returned a 260x237 RGBA PNG. **Not
+  verified:** not run on Linux in this chat; the MUL fallback was not exercised
+  (this client uses `gumpartLegacyMUL.uop`).
