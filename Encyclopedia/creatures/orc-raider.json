@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "id": "orc-raider",
+  "name": "Orc Raider",
+  "kind": "creature",
+  "baseType": "orc",
+  "overrides": {
+    "TribeOverride": "OrcRaider",
+    "CorpseNameOverride": "an Orcish Raider\u0027s corpse"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-20T18:42:17.650Z"
+  }
+}

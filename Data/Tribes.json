@@ -2,6 +2,14 @@
   "version": 1,
   "groups": [
     {
+      "name": "BanditRaider",
+      "enemies": [ "Orc", "OrcRaider" ]
+    },
+    {
+      "name": "Brigand",
+      "enemies": [ "OrcRaider" ]
+    },
+    {
       "name": "Dragons",
       "enemies": [ "Elemental" ]
     },
@@ -21,6 +29,10 @@
       "enemies": [ "GrayGoblin" ]
     },
     {
+      "name": "NewGroup",
+      "enemies": [ "OrcRaider" ]
+    },
+    {
       "name": "Ophidian",
       "notes": "Serpent people; at war with the Terathans.",
       "enemies": [ "Terathan" ]
@@ -28,7 +40,11 @@
     {
       "name": "Orc",
       "notes": "The orc clans; at war with the savages.",
-      "enemies": [ "Savage" ]
+      "enemies": [ "BanditRaider", "Savage" ]
+    },
+    {
+      "name": "OrcRaider",
+      "enemies": [ "BanditRaider", "Brigand", "NewGroup" ]
     },
     {
       "name": "Predator",

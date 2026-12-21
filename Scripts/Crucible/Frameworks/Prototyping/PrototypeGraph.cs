@@ -30,7 +30,7 @@ namespace Server.Crucible.Frameworks.Prototyping
     //
     //   1. Build pass (ApplyCreature): the nodes that describe the
     //      creature being built - stats, skills, resistances, AI,
-    //      identity, taming and loot - run once, in graph order, with
+    //      identity, taming, mount and loot - run once, in graph order, with
     //      the new creature as their target. Placing one of these nodes
     //      is therefore enough; no wiring is required.
     //
@@ -270,10 +270,13 @@ namespace Server.Crucible.Frameworks.Prototyping
                 "creature.stats",
                 "creature.skills",
                 "creature.resist",
+                "creature.ai",
                 "creature.identity",
                 "creature.taming",
                 "creature.tribe",
                 "creature.faction",
+                "creature.mount",
+                "creature.equipment",
                 "loot.pack",
                 "loot.item",
                 "loot.gold",
@@ -302,6 +305,8 @@ namespace Server.Crucible.Frameworks.Prototyping
             "creature.taming",
             "creature.tribe",
             "creature.faction",
+            "creature.mount",
+            "creature.equipment",
             "item.create",
             "item.resource",
             "item.container",
@@ -863,6 +868,12 @@ namespace Server.Crucible.Frameworks.Prototyping
                 case "creature.faction":
                     return RunFaction(node, context);
 
+                case "creature.mount":
+                    return RunMount(node, context);
+
+                case "creature.equipment":
+                    return RunEquipment(node, context);
+
                 case "item.create":
                 case "item.resource":
                     return RunItemCreate(node, context);
@@ -1177,6 +1188,251 @@ namespace Server.Crucible.Frameworks.Prototyping
             creature.FactionAllegiance = faction;
 
             return 0;
+        }
+
+        private int? RunMount(GraphNode node, GraphContext context)
+        {
+            BaseCreature creature = CreatureIn(node, 1, context);
+
+            if (creature == null)
+            {
+                Warn(context, "creature.mount has no creature target.");
+                return 0;
+            }
+
+            //
+            // Mounts are drawn for human and elf bodies; gargoyles cannot
+            // ride and a monster body has no mount artwork. The body is
+            // read as it stands now, so a creature.identity node that
+            // changes the body must come earlier in the node list.
+            //
+            if (!creature.Body.IsHuman || creature.Body.IsGargoyle)
+            {
+                Warn(
+                    context,
+                    "creature.mount needs a human or elf body; set the body " +
+                    "before this node.");
+                return 0;
+            }
+
+            if (creature.Mount != null)
+            {
+                Warn(context, "creature.mount: the creature is already mounted.");
+                return 0;
+            }
+
+            string mountName = GetString(node, "mount").Trim();
+
+            if (mountName.Length == 0)
+            {
+                Warn(context, "creature.mount needs a mount type.");
+                return 0;
+            }
+
+            Type type = ScriptCompiler.FindTypeByName(mountName);
+
+            if (type == null ||
+                type.IsAbstract ||
+                type.GetConstructor(Type.EmptyTypes) == null ||
+                (!typeof(BaseMount).IsAssignableFrom(type) &&
+                 !typeof(EtherealMount).IsAssignableFrom(type)))
+            {
+                Warn(context, $"creature.mount: '{mountName}' is not a mount.");
+                return 0;
+            }
+
+            object created;
+
+            try
+            {
+                created = Activator.CreateInstance(type);
+            }
+            catch (Exception ex)
+            {
+                Warn(
+                    context,
+                    $"creature.mount: '{mountName}' failed to create: " +
+                    ex.Message);
+                return 0;
+            }
+
+            try
+            {
+                if (created is EtherealMount ethereal)
+                {
+                    ethereal.Rider = creature;
+                }
+                else if (created is BaseMount mount)
+                {
+                    mount.Rider = creature;
+                }
+                else
+                {
+                    if (created is Mobile mobile)
+                    {
+                        mobile.Delete();
+                    }
+                    else if (created is Item item)
+                    {
+                        item.Delete();
+                    }
+
+                    Warn(context, $"creature.mount: '{mountName}' is not a mount.");
+                    return 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (created is Mobile failedMobile)
+                {
+                    failedMobile.Delete();
+                }
+                else if (created is Item failedItem)
+                {
+                    failedItem.Delete();
+                }
+
+                Warn(
+                    context,
+                    $"creature.mount: '{mountName}' could not mount: " +
+                    ex.Message);
+                return 0;
+            }
+
+            CrucibleLog.Detail($"[Definition] Mount: {mountName}.");
+
+            return 0;
+        }
+
+        private int? RunEquipment(GraphNode node, GraphContext context)
+        {
+            BaseCreature creature = CreatureIn(node, 1, context);
+
+            if (creature == null)
+            {
+                Warn(context, "creature.equipment has no creature target.");
+                return 0;
+            }
+
+            int equipped = 0;
+            int rowIndex = 0;
+
+            foreach (Row row in Rows(node, "items"))
+            {
+                rowIndex++;
+
+                string typeName = row.Text("type").Trim();
+
+                if (typeName.Length == 0)
+                {
+                    Warn(
+                        context,
+                        $"creature.equipment: row {rowIndex} has no item type.");
+                    continue;
+                }
+
+                Layer layer = Layer.Invalid;
+                string layerText = row.Text("layer").Trim();
+
+                if (layerText.Length > 0 && !TryEnum(layerText, out layer))
+                {
+                    Warn(
+                        context,
+                        $"creature.equipment: row {rowIndex} has unknown layer " +
+                        $"'{layerText}'.");
+                    continue;
+                }
+
+                Item item = CreateItem(typeName, context);
+
+                if (item == null)
+                {
+                    continue;
+                }
+
+                //
+                // An empty layer falls back to the item's own normal layer.
+                //
+                if (layer == Layer.Invalid)
+                {
+                    layer = item.Layer;
+                }
+
+                if (!IsWearableLayer(layer))
+                {
+                    Warn(
+                        context,
+                        $"creature.equipment: '{typeName}' has no wearable layer " +
+                        $"in row {rowIndex}.");
+                    item.Delete();
+                    continue;
+                }
+
+                item.Layer = layer;
+
+                int hue = row.Int("hue", 0);
+
+                if (hue != 0)
+                {
+                    item.Hue = hue;
+                }
+
+                //
+                // The author chooses what is worn on this layer, so a piece
+                // the base class already put there is replaced.
+                //
+                Item existing = creature.FindItemOnLayer(layer);
+
+                if (existing != null)
+                {
+                    existing.Delete();
+                }
+
+                if (!creature.EquipItem(item))
+                {
+                    Warn(
+                        context,
+                        $"creature.equipment: '{typeName}' could not be worn on " +
+                        $"layer '{layer}'.");
+                    item.Delete();
+                    continue;
+                }
+
+                equipped++;
+            }
+
+            if (equipped == 0)
+            {
+                Warn(context, "creature.equipment equipped nothing.");
+            }
+
+            //
+            // Blessed is the engine's unstealable, unlootable state. Every
+            // worn item is set to it, including gear inherited from the base
+            // class, so the clothing does not reach the corpse.
+            //
+            foreach (Item worn in creature.Items)
+            {
+                if (worn != null &&
+                    !worn.Deleted &&
+                    worn.Parent == creature &&
+                    IsWearableLayer(worn.Layer))
+                {
+                    worn.LootType = LootType.Blessed;
+                }
+            }
+
+            CrucibleLog.Detail($"[Definition] Equipment: {equipped} item(s).");
+
+            return 0;
+        }
+
+        private static bool IsWearableLayer(Layer layer)
+        {
+            byte value = (byte)layer;
+
+            return value >= (byte)Layer.FirstValid &&
+                   value <= (byte)Layer.LastUserValid;
         }
 
         // ------------------------------------------------------------

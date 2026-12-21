@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "id": "bandit-leader",
+  "name": "Bandit Leader",
+  "kind": "creature",
+  "baseType": "Brigand",
+  "overrides": {
+    "HitsMaxSeed": "598",
+    "Title": "the Bandit Leader",
+    "TribeOverride": "BanditRaider"
+  },
+  "capabilities": [
+    "ArmorIgnore",
+    "MortalStrike",
+    "ManaDrain",
+    "LifeLeech"
+  ],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-20T19:29:24.044Z"
+  }
+}

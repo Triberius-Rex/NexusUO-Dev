@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "id": "bandit-surgeon",
+  "name": "Bandit Surgeon",
+  "kind": "creature",
+  "baseType": "Brigand",
+  "overrides": {
+    "CorpseNameOverride": "a bandit\u0027s corpse",
+    "Title": "the bandit surgeon",
+    "ManaMaxSeed": "258",
+    "HitsMaxSeed": "325",
+    "TribeOverride": "BanditRaider"
+  },
+  "capabilities": [
+    "Heal"
+  ],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [
+    {
+      "id": "n2",
+      "type": "creature.ai",
+      "title": "Set AI",
+      "x": 24,
+      "y": 24,
+      "props": {
+        "aiType": "AI_TribeHealer",
+        "fightMode": "Defensive",
+        "perception": "10"
+      }
+    },
+    {
+      "id": "n3",
+      "type": "creature.skills",
+      "title": "Set Skills",
+      "x": 312,
+      "y": 24,
+      "props": {
+        "skills": [
+          {
+            "skill": "Magery",
+            "min": "60",
+            "max": "80"
+          },
+          {
+            "skill": "Alchemy",
+            "min": "60",
+            "max": "80"
+          },
+          {
+            "skill": "Meditation",
+            "min": "60",
+            "max": "80"
+          },
+          {
+            "skill": "EvalInt",
+            "min": "60",
+            "max": "80"
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-20T21:18:41.208Z"
+  }
+}

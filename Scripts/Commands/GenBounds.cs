@@ -32,6 +32,8 @@ namespace Server.Bounds
                 Console.Write("Generating Bounds.bin...");
                 Utility.PopColor();
 
+                Directory.CreateDirectory("Data/Binary");
+
                 FileStream fs = new FileStream("Data/Binary/Bounds.bin", FileMode.Create, FileAccess.Write);
 
                 BinaryWriter bin = new BinaryWriter(fs);

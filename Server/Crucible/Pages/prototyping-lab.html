@@ -903,7 +903,7 @@
 
     var AI_TYPES = [
         "AI_Melee", "AI_Archer", "AI_Mage", "AI_Animal", "AI_Vendor",
-        "AI_Healer", "AI_Thief"
+        "AI_Healer", "AI_Thief", "AI_TribeHealer"
     ];
 
     var FIGHT_MODES = ["Aggressive", "Defensive", "Passive", "All"];
@@ -1680,6 +1680,27 @@
 
                 field.columns.forEach(function (column) {
                     var cellValue = row[column.key];
+
+                    if (column.type === "select" &&
+                        column.options &&
+                        column.options.length) {
+                        var selected = cellValue === undefined
+                            ? (column.def || column.options[0])
+                            : cellValue;
+                        var cellOptions = column.options.map(function (option) {
+                            return '<option value="' + esc(option) + '"' +
+                                (String(selected) === String(option) ? " selected" : "") +
+                                ">" + esc(option) + "</option>";
+                        }).join("");
+
+                        html.push(
+                            '<td><select data-row="' + field.key +
+                            '" data-index="' + index +
+                            '" data-column="' + column.key + '">' +
+                            cellOptions + "</select></td>"
+                        );
+                        return;
+                    }
 
                     html.push('<td><input type="' +
                         (column.type === "number" ? "number" : "text") +

@@ -514,7 +514,7 @@ namespace Server.Crucible.Frameworks.Prototyping
 
                 //
                 // Graph nodes that describe the creature itself - stats,
-                // skills, resistances, AI, identity, taming and loot -
+                // skills, resistances, AI, identity, taming, mount and loot -
                 // run here, in graph order, with the new creature as
                 // their target. Dropping a node in is enough; no wiring
                 // is required for it to take effect.

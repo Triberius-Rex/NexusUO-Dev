@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 
 using Server.Crucible.Definitions;
+using Server.Mobiles;
 
 namespace Server.Crucible.Content
 {
@@ -66,11 +67,87 @@ namespace Server.Crucible.Content
                 { "AI_TYPES", new[]
                     {
                         "AI_Melee", "AI_Archer", "AI_Mage", "AI_Animal", "AI_Vendor",
-                        "AI_Healer", "AI_Thief"
+                        "AI_Healer", "AI_Thief", "AI_TribeHealer"
                     } },
                 { "FIGHT_MODES", new[] { "Aggressive", "Defensive", "Passive", "All" } },
-                { "LOOT_PACKS", new[] { "Meager", "Average", "Rich", "FilthyRich", "UltraRich" } }
+                { "LOOT_PACKS", new[] { "Meager", "Average", "Rich", "FilthyRich", "UltraRich" } },
+                { "MOUNTS", BuildMountVocabulary() },
+                { "LAYERS", BuildLayerVocabulary() }
             };
+
+        //
+        // Every rideable class, so the Mount choice matches the compiled
+        // mounts: all concrete public BaseMount and EtherealMount types
+        // with a parameterless constructor, sorted by name.
+        //
+        private static string[] BuildMountVocabulary()
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Type[] types;
+
+            try
+            {
+                types = typeof(BaseMount).Assembly.GetTypes();
+            }
+            catch (System.Reflection.ReflectionTypeLoadException ex)
+            {
+                types = ex.Types;
+            }
+
+            foreach (Type type in types)
+            {
+                if (type == null ||
+                    !type.IsClass ||
+                    type.IsAbstract ||
+                    type.IsGenericTypeDefinition ||
+                    !(type.IsPublic || type.IsNestedPublic) ||
+                    type.GetConstructor(Type.EmptyTypes) == null)
+                {
+                    continue;
+                }
+
+                if (!typeof(BaseMount).IsAssignableFrom(type) &&
+                    !typeof(EtherealMount).IsAssignableFrom(type))
+                {
+                    continue;
+                }
+
+                names.Add(type.Name);
+            }
+
+            var sorted = new List<string>(names);
+            sorted.Sort(StringComparer.OrdinalIgnoreCase);
+            return sorted.ToArray();
+        }
+
+        //
+        // Every layer an item can be worn on, in enum order. The aliases
+        // FirstValid / LastUserValid and the non-worn layers (backpack,
+        // mount, vendor, bank, trade) stay out so a row cannot pick them.
+        //
+        private static string[] BuildLayerVocabulary()
+        {
+            var names = new List<string>();
+
+            foreach (string name in Enum.GetNames(typeof(Layer)))
+            {
+                if (string.Equals(name, nameof(Layer.FirstValid), StringComparison.Ordinal) ||
+                    string.Equals(name, nameof(Layer.LastUserValid), StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                Layer layer = (Layer)Enum.Parse(typeof(Layer), name);
+
+                if ((byte)layer >= (byte)Layer.FirstValid &&
+                    (byte)layer <= (byte)Layer.LastUserValid)
+                {
+                    names.Add(name);
+                }
+            }
+
+            return names.ToArray();
+        }
 
         public string Name
         {
@@ -244,6 +321,35 @@ namespace Server.Crucible.Content
                     .In("Target", "ref")
                     .Out("Out")
                     .Choice("faction", "Faction", "None", "None", "Council of Mages", "Minax", "Shadowlords", "True Britannians"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "creature.mount",
+                    "Creatures",
+                    "Mounts the creature on a mount. Needs a human or elf body.",
+                    true)
+                    .WithTitle("Mount Creature")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .ChoiceFrom("mount", "Mount", "Horse", "MOUNTS"));
+
+            nodes.Register(
+                new NodeDescriptor(
+                    "creature.equipment",
+                    "Creatures",
+                    "Wears equipment and clothing by layer and hue; worn items are blessed and unlootable.",
+                    true)
+                    .WithTitle("Set Equipment")
+                    .In("In")
+                    .In("Target", "ref")
+                    .Out("Out")
+                    .Table(
+                        "items",
+                        "Worn items",
+                        NodeDescriptor.Column("layer", "Layer", NodePropertyType.Choice).WithSource("LAYERS"),
+                        NodeDescriptor.Column("type", "Item type", NodePropertyType.Item),
+                        NodeDescriptor.Column("hue", "Hue", NodePropertyType.Number, "0")));
 
             // ---------------- items ----------------
 
@@ -487,7 +593,7 @@ namespace Server.Crucible.Content
                     "creature.ai",
                     "Stats",
                     "Sets the AI profile, fight mode and perception range.",
-                    false)
+                    true)
                     .WithTitle("Set AI")
                     .In("In")
                     .In("Target", "ref")

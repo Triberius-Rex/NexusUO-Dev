@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "id": "bandit-raider",
+  "name": "Bandit Raider",
+  "kind": "creature",
+  "baseType": "Brigand",
+  "overrides": {
+    "TribeOverride": "BanditRaider",
+    "CorpseNameOverride": "a Bandit Raider",
+    "Title": "the Bandit Raider"
+  },
+  "capabilities": [],
+  "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
+  "editor": "hello-world/prototyping-lab",
+  "nodes": [],
+  "connections": [],
+  "meta": {
+    "updated": "2026-12-20T18:41:25.972Z"
+  }
+}

@@ -301,9 +301,10 @@ namespace Server.Crucible.Definitions
 
         //
         // A choice whose values are a shared vocabulary the page owns:
-        // SKILLS, SLAYERS, AI_TYPES, FIGHT_MODES, LOOT_PACKS or
-        // RESISTANCES. Several nodes read the same list, so it is not
-        // node metadata and does not belong in the descriptor.
+        // SKILLS, SLAYERS, AI_TYPES, FIGHT_MODES, LOOT_PACKS,
+        // RESISTANCES, MOUNTS or LAYERS. Several nodes read the same
+        // list, so it is not node metadata and does not belong in the
+        // descriptor.
         //
         public NodeDescriptor ChoiceFrom(
             string name,

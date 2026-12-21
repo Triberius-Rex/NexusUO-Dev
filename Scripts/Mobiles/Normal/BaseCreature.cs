@@ -3285,6 +3285,9 @@ namespace Server.Mobiles
                 case AIType.AI_Necro:
                     m_AI = new NecroAI(this);
                     break;
+                case AIType.AI_TribeHealer:
+                    m_AI = new TribeHealerAI(this);
+                    break;
             }
         }
 

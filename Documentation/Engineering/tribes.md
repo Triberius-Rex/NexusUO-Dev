@@ -22,8 +22,13 @@ authored without touching C#.
 | `Scripts/Crucible/Frameworks/Tribes/TribeToolsApi.cs` | `/api/tribes/` routes |
 | `Server/Crucible/Pages/tribe-tools.html` | WebUX editor — see `tribe-tools.md` |
 | `Scripts/Mobiles/Normal/BaseCreature.cs` | `Tribe`, `TribeOverride`, `TribeName`, `IsTribeEnemy`, `IsEnemy`, `IsFriend` |
-| `Scripts/Mobiles/AI/BaseAI.cs` | Aggressor acquisition asks `TribeName` instead of the enum |
-| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | `creature.tribe` node |
+| `Scripts/Mobiles/AI/BaseAI.cs` | Aggressor acquisition asks `TribeName` instead of the enum; `AIType.AI_TribeHealer` is appended after `AI_Necro` |
+| `Scripts/Mobiles/AI/HealerAI.cs` | Healer AI; `IsAlly` is virtual so the tribe rule replaces `Team`; `Find` skips dead and deleted mobiles |
+| `Scripts/Mobiles/AI/TribeHealerAI.cs` | `AI_TribeHealer`: Cure, Greater Heal and Heal on the healer's own tribe |
+| `Scripts/Crucible/Frameworks/Definitions/NodeContentSource.cs` | `AI_TYPES` lists `AI_TribeHealer`; `creature.ai` is a build-pass node |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeApi.cs` | `SafeOverrides` accepts `AI` |
+| `Server/Crucible/Pages/prototyping-lab.html` | `AI_TYPES` list for the Set AI picker |
+| `Scripts/Crucible/Frameworks/Prototyping/PrototypeGraph.cs` | `creature.tribe` node; `creature.ai` is in `_declarative` |
 
 ## Data format
 
@@ -86,6 +91,34 @@ add a value to the enum in `BaseCreature.cs` and override `Tribe` on the class,
 then name the group here. (`Rabbit`, `Chicken` and the wolf classes are examples
 of classes with no tribe at all.)
 
+## Tribe healers
+
+`AIType.AI_TribeHealer` is a healer that treats its own tribe as its patients.
+`TribeHealerAI` derives from `HealerAI`; the base class already casts Cure
+(mana 6), Greater Heal (mana 11) and Heal (mana 4) and drives the target
+cursor. The new class changes only who counts as an ally: `HealerAI.IsAlly` was
+`Team == Team`, and `TribeHealerAI.IsAlly` is "self, or a `BaseCreature` with
+the same non-null `TribeName`", compared without case.
+
+- **Priority.** The nearest ally within `RangePerception` that is poisoned or
+  hurt is chosen. Poisoned: Cure. Below `HitsMax - 40`: Greater Heal, falling
+  back to Heal when that cast does not start. Below `HitsMax - 10`: Heal. With
+  nobody to help the healer guards: `AcquireFocusMob` at `FightMode.Weakest`
+  and `WalkMobileRange`, or `WalkRandomInHome(3, 2, 1)`. It never attacks.
+- **Dead and hidden are skipped.** `HealerAI.Find` refuses `Deleted` and
+  not-`Alive` mobiles for both AIs; `AI_Healer` keeps its `Team` rule.
+- **Mana and skill matter.** A cast needs the spell's mana and the cure chance
+  and both heal amounts scale with Magery, so a healer definition wants `Mana`,
+  `Int` and `Magery` values. There is no minimum skill check in the AI.
+- **How to create one.** A definition sets `"AI": "AI_TribeHealer"` in
+  `overrides` (`PrototypeApi.SafeOverrides` now accepts `AI`), or carries a
+  `creature.ai` node with `aiType` `AI_TribeHealer`. `creature.ai` is now a
+  build-pass node (`_declarative` and its descriptor), so dropping the node on
+  a definition applies it at spawn; it is refused inside an event chain by
+  `DoubleRunErrors`. The tribe comes from the base class, `TribeOverride` or a
+  `creature.tribe` node, as above. `AI_TYPES` in `NodeContentSource` and in
+  `prototyping-lab.html` both list the new value.
+
 ## Lookup and fallback
 
 `TribeRegistry.AreEnemies(a, b)` returns true when either group lists the other.
@@ -119,9 +152,23 @@ the built-in pairs.`).
   clause in `IsTribeEnemy`, and a `Data/Tribes.json` edit, with no changes to
   creature classes. Prey would never initiate but would still defend itself,
   because `BaseAI.IsHostile` treats `from.Combatant == m_Mobile` as hostile.
+- **A new AI type, not a change to `HealerAI`.** `AI_Healer` keeps its old
+  `Team` rule; tribe healers use `AI_TribeHealer`. A graph node that finds and
+  casts on a tribe member was rejected: targeted spells hand the cursor to the
+  caster's AI, so the AI owns the target choice. Appending `AI_TribeHealer` after
+  `AI_Necro` keeps every serialised `(int)AIType` value the same.
+- **`creature.ai` is build pass.** The node was event-only and did not run when
+  placed on a definition without wiring, so the Lab's Set AI node did nothing on
+  `ubersquirrel` and `ragingbull`; it now runs at build like `creature.stats`.
+  Rejected: a second AI-only node, or requiring the `AI` override instead.
 
 ## Verification
 
+- 2026-12-20: built to a temp output path while the shard ran (`dotnet build
+  NexusUO.sln`, 0 warnings, 0 errors). `PrototypeGapTests` 7 pass and
+  `TribeDeclarationTests` pass. **Not run in the world:** no healer NPC was
+  spawned, no hurt or poisoned tribe member was healed or cured, and the
+  `AI_TribeHealer` choice was not opened in the Lab.
 - `dotnet build Scripts/Scripts.csproj` - Build succeeded, 0 errors, with the
   registry, commands, node and BaseCreature changes.
 - `Data/Tribes.json` parsed with bun (`JSON.parse`) after being converted to
@@ -145,6 +192,9 @@ the built-in pairs.`).
 
 ## Gaps
 
+- **`AI_TribeHealer` is verified by build and unit tests only.** No live healer
+  has cast Cure, Heal or Greater Heal on a tribe member, and the `AI` override
+  and `creature.ai` build-pass change have not been spawned in the world.
 - The WebUX editor (`tribe-tools.md`) authors the file but still cannot show
   which creature classes report a group: `Tribe` is an instance property, so
   membership needs an instance per class. "Used by" counts encyclopedia

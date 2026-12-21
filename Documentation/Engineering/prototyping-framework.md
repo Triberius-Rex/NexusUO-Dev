@@ -105,7 +105,7 @@ working.
   **World presence** group for creatures: unique, facets, respawn delay (see
   **Unique definitions**).
 - **Behaviour graph**: the palette is read from `/api/proto/nodes` when the page
-  opens, so it lists exactly the nodes the shard can execute - 51 ids across
+  opens, so it lists exactly the nodes the shard can execute - 53 ids across
   Events / Creatures / Items / Abilities / Stats / Equipment / Loot / Vendors /
   World / Flow / Values - with pan, wheel zoom, draggable nodes, exec/data pins,
   drag-to-wire and node delete. New nodes go to a free grid slot near the viewport
@@ -151,14 +151,22 @@ One C# ledger describes every node; nothing else does.
   errors. Every descriptor is a closed schema, including the event nodes that
   take no properties: a prop on `event.onDeath` or `flow.foreach` is an error.
   `ability.summonUndead` declares the same eight fields as `ability.summonAdds`.
-- Six choices read a shared vocabulary - `SKILLS`, `SLAYERS`, `AI_TYPES`,
-  `FIGHT_MODES`, `LOOT_PACKS` and `RESISTANCES` - through `source`. The lists
-  live in `NodeContentSource` beside the descriptors; `FillVocabulary` copies
-  them into the registered property's `options` before the API serves the
-  ledger, so save validation checks `Choice` values and table cells (a skill
-  row, a resistance row) against the same lists the page draws. A type field
-  (`NodePropertyType.Item` / `Creature`) is also checked at save: the value must
-  be a compiled class of that kind or a definition id of that kind.
+- Eight choices read a shared vocabulary - `SKILLS`, `SLAYERS`, `AI_TYPES`,
+  `FIGHT_MODES`, `LOOT_PACKS`, `RESISTANCES`, `MOUNTS` and `LAYERS` - through
+  `source`. The lists live in `NodeContentSource` beside the descriptors;
+  `FillVocabulary` copies them into the registered property's `options` before
+  the API serves the ledger, so save validation checks `Choice` values and table
+  cells (a skill row, a resistance row, an equipment layer row) against the same
+  lists the page draws. `MOUNTS` is built by reflection from the loaded
+  `BaseMount` and `EtherealMount` types (concrete, public, parameterless
+  constructor), so the `creature.mount` dropdown offers every compiled mount.
+  `LAYERS` is the `Layer` enum from `Layer.FirstValid` to `Layer.LastUserValid`
+  without the `FirstValid` / `LastUserValid` alias names, so table rows offer
+  every wearable layer and never backpack, mount, bank or vendor layers. In the
+  Lab, a table column whose type is `select` draws a dropdown, matching the
+  validator. A type field (`NodePropertyType.Item` / `Creature`) is also checked
+  at save: the value must be a compiled class of that kind or a definition id of
+  that kind.
 - `NodeRegistry.ValidateNode` reports an undeclared property as an `Error`; the
   earlier warning escaped the check when a descriptor declared no properties.
 - `PrototypeGraph.NodeIds` is the executor's list. `VerifyRegistry()` compares
@@ -183,10 +191,13 @@ wiring is needed: dropping one of these nodes in is the entire authoring step.
 | `creature.stats` | `SetHits` / `SetStam` / `SetMana` / `SetDamage` from the min/max props |
 | `creature.skills` | `Skills[skill].Base` rolled inside each row's min-max |
 | `creature.resist` | `SetResistance(type, value)` per row |
+| `creature.ai` | `AI`, `FightMode` and `RangePerception` from the `aiType`, `fightMode` and `perception` props; build pass since 2026-12-20 (it was event-only and did not apply to the definition itself) |
 | `creature.identity` | name, title, body, hue |
 | `creature.taming` | `Tamable`, `ControlSlots` |
 | `creature.tribe` | `TribeOverride` from the group name; empty keeps the compiled tribe |
 | `creature.faction` | `FactionAllegiance` from the `faction` choice (`None` clears it); serialized with the creature at save version 34 |
+| `creature.mount` | Mounts the creature on the mount chosen from the `MOUNTS` dropdown (a `BaseMount` or `EtherealMount` type, set through `Rider`); needs a human or elf body (`Body.IsHuman` and not `Body.IsGargoyle`), so a `creature.identity` node that changes the body must run first; warns when the creature is already mounted |
+| `creature.equipment` | Wears the rows of `items` (`layer`, `type`, `hue`): creates each item, sets its layer (the row's `Layer` choice, or the item's own layer when empty) and hue, removes any item already on that layer, equips it with `EquipItem`, then sets `LootType.Blessed` on every worn item in a user-valid layer - both the node's items and any base-class gear - so the clothing is blessed and non-lootable. An item with no wearable layer, or one that cannot be equipped, warns and is deleted |
 | `loot.pack` | pack generated into the backpack at death stage |
 | `loot.item` | item rolled into the backpack (chance, min-max amount) |
 | `loot.gold` | `Gold` rolled into the backpack |
@@ -206,7 +217,7 @@ in a chain:
 | | `item.container`, `item.fill` | Container creation and chance/min-max content |
 | | `item.give`, `item.equip` | Backpack/bank, or `EquipItem` |
 | | `item.artifact` | Sets `ArtifactRarity` (or `Rarity`) when the item has one; warns when the type exposes neither |
-| Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Same setters as the build pass; `ai` sets `AI`, `FightMode`, `RangePerception` |
+| Stats | `creature.stats`, `creature.skills`, `creature.resist` | Same setters as the build pass; `creature.ai` moved to the build pass |
 | Equipment | `weapon.config`, `armor.config` | `MinimumDamage`/`MaximumDamage`, `Skill` and `Slayer` on a `BaseWeapon`; `BaseArmorRating` and durability on a `BaseArmor` |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | Against the wired creature, or the current one |
 | Abilities | `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Cast one named spell as the creature, plus boss abilities lifted from the bosses: a radius kill with FX, a summon of any creature pool, the Stygian Dragon's lava line and meteor shower, and Medusa's petrifying gaze, plus the timed conditions (paralyze, freeze, poison) the spells and fields apply. See **Abilities** below. |
@@ -488,7 +499,7 @@ addresses them with a dotted path:
   `Property '<name>' is not in the safe override list.`, and
   `DefinitionSpawner.ApplyOverrides` skips the same key with a warning. The list
   covers identity and display fields (`Name`, `Title`, `TribeOverride`,
-  `CorpseNameOverride`, `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`,
+  `AI`, `CorpseNameOverride`, `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`,
   `HitsMaxSeed`, `StamMaxSeed`, `ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`,
   `Fame`, `VirtualArmor`), damage and resists (`DamageMin`, `DamageMax`,
   `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
@@ -500,7 +511,8 @@ addresses them with a dotted path:
   from their own props. `TribeOverride` was added to `SafeOverrides` on
   2026-12-20 so a definition's `overrides` can set the tribe; before that a
   Tribe Lab save was refused with `Property 'TribeOverride' is not in the safe
-  override list.` even though the tribes page documented the key.
+  override list.` even though the tribes page documented the key. `AI` is accepted
+  the same way, so `"AI": "AI_TribeHealer"` picks the tribe healer AI (`tribes.md`).
 - One setter backs all three authoring paths: definition `overrides`
   (`DefinitionSpawner`), behaviour-graph property nodes
   (`PrototypeGraph.SetProperty`) and a JSON spawn node's entry `Properties`
@@ -1267,10 +1279,23 @@ The tiles are never saved; a copy restored from an old save deletes itself in
   (`event.onDeath`, `event.onDoubleClick`, `event.onDamaged`,
   `event.onSpellDamaged`, `event.onGaveMelee`, `item.equip`, `flow.foreach`);
   `ability.summonUndead` now declares the same eight fields as `ability.summonAdds`.
-  The six shared vocabularies are copied into the descriptors by
+  The eight shared vocabularies are copied into the descriptors by
   `NodeContentSource.FillVocabulary`, so choice values and table cells are
-  checked at save; the page's `NODE_VOCAB` still owns its pickers and must be
-  kept in step with that copy.
+  checked at save. `MOUNTS` is generated from the compiled mount types and
+  `LAYERS` from the `Layer` enum, so a new mount class or layer appears in the
+  dropdown without a list edit. The page's `NODE_VOCAB` mirrors the fixed lists,
+  but the Lab uses the descriptor's `options` first, so it needs no copy of
+  `MOUNTS` or `LAYERS`. Table columns of type `select` now draw a `<select>`
+  instead of a text input, which also turns the skill and resistance rows into
+  real pickers.
+- `creature.mount` mounts the NPC at spawn and does not delete the mount when
+  the rider dies. The stock `BaseMount` / `MountItem` path drops the mount to
+  the world on death, so a mounted NPC can leave its mount behind.
+- `creature.equipment` changes only the layers named in its rows. It replaces an
+  item already on a named layer and blesses every worn item, but leaves items on
+  other layers alone (they are blessed too), and it does not touch pack contents.
+  `LootType.Blessed` is the engine's "unstealable, unlootable" state; the node
+  does not set `Insured` or `BlessedFor`, so a GM can still take the item.
 - Property reads instantiate types; classes with side-effecting constructors may
   create transient objects. `[PrototypeInfo` builds one temporary creature to
   report a tribe and deletes it in a `finally`, so a heavy constructor is
@@ -1533,3 +1558,6 @@ The tiles are never saved; a copy restored from an old save deletes itself in
 - Full `dotnet test Server.Tests/Server.Tests.csproj --no-build` -> 285 passed, 0 failed, 0 skipped.
 - `creature.faction` (`Set Faction Alignment`) was added on 2026-12-20. `PrototypeGapTests.CreatureFactionNodeIsDeclaredAndValidatesChoices` checks that the node is declared as build-pass and that `Minax` and `None` are accepted while an unknown faction is refused. Applying it at spawn was exercised in the 2026-12-20 scratch-world Ethics check: an `Orc` definition with the node set to `Shadowlords` spawned with `[PrototypeSpawn`, reported `Spawned Ethics Lab Sentry ...`, and was killed on Felucca by a True Britannians character for the 15-silver backpack share of the 30-silver reward (15 to the faction treasury); it gave no Ethic Power. Saving and reloading the aligned creature across a world save were still not exercised.
 - The 2026-12-19 notes above were written before this build. This check supersedes their "not yet built or tested" wording for the build and unit tests. The live shard was restarted on the new binaries. Runtime behaviour that this file does not record as seen was not run.
+- **Tribe healer AI, 2026-12-20.** Added `AIType.AI_TribeHealer` / `TribeHealerAI`, the `AI` safe override, `AI_TribeHealer` in `AI_TYPES` and moved `creature.ai` to the build pass (`_declarative` plus its descriptor). Built to a temp output path while the shard ran: 0 warnings, 0 errors; `PrototypeGapTests` 7 pass and `TribeDeclarationTests` pass. **Not run in the world:** no healer spawned, no heal or cure observed, and the Lab's AI picker was not opened.
+- **Mount node, 2026-12-20.** Added `creature.mount` (build pass) with a `MOUNTS` choice filled from the compiled `BaseMount` and `EtherealMount` types. Built to a temp output path while the shard ran: 0 warnings, 0 errors; `PrototypeGapTests` 7 pass and `TribeDeclarationTests` pass. **Not run in the world:** no mounted NPC spawned, no mount seen, and the Lab's Mount dropdown was not opened.
+- **Equipment node, 2026-12-20.** Added `creature.equipment` (build pass) with the `items` table (`layer`, `type`, `hue`), the `LAYERS` vocabulary and dropdown rendering for `select` columns in the Lab's tables. Built to a temp output path while the shard ran: 0 warnings, 0 errors; `PrototypeGapTests` 7 pass and `TribeDeclarationTests` pass. **Not run in the world:** no equipped NPC spawned, no item blessed in game, and the Lab's Worn items table was not opened in a browser.

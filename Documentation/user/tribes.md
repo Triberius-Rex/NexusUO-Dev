@@ -76,6 +76,31 @@ To see where one creature ends up, run `[PrototypeInfo <definition id>` or
 `[PrototypeInfo <class name>`. It prints the group the creature will fight in and
 where that group came from: the definition, a graph node, or the class.
 
+## Healer NPCs
+
+A tribe healer casts Cure, Heal and Greater Heal on creatures of its own group,
+and on itself. It picks the nearest hurt or poisoned group member within its
+perception range. Poison comes first, then a bigger wound, then a smaller one.
+When nobody needs help it guards the area and it does not attack.
+
+To make one in the Prototyping Lab:
+
+1. Pick a caster base type, such as `OrcishMage`, `SavageShaman` or
+   `OphidianMage`. Give the creature `Magery` skill, `Mana` and `Int`: the
+   amount healed and the chance to cure scale with Magery, and Heal costs 4
+   mana, Cure 6 and Greater Heal 11.
+2. Put the creature in its group with `TribeOverride` or a `creature.tribe`
+   node. A healer only helps its own group.
+3. Set the AI to `AI_TribeHealer` in one of two ways: add `"AI":
+   "AI_TribeHealer"` to `overrides`, or drop a **Set AI** node and choose
+   `AI_TribeHealer`. Set its perception range to the distance it should watch
+   (10 by default).
+4. Save and spawn the creature near two hurt or poisoned group members.
+
+`AI_TribeHealer` replaces the base type's own AI, so an `OrcishMage`-based
+healer stops casting attack spells and only heals and cures. The old
+`AI_Healer` still works on the `Team` value and not on the tribe.
+
 ## Editing safely
 
 1. Read what is there first: run `[TribeList`, which re-reads the file and prints

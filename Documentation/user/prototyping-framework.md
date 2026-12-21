@@ -90,7 +90,7 @@ The Lab lists these leaves under their dotted names, so you normally click rathe
 them.
 
 Only property names on the shard's safe override list can be saved. The list covers
-identity and display fields (`Name`, `Title`, `TribeOverride`, `CorpseNameOverride`,
+identity and display fields (`Name`, `Title`, `TribeOverride`, `AI`, `CorpseNameOverride`,
 `BodyValue`, `Female`, `Hue`, `NameHue`), stats (`Hits`, `Stam`, `Mana`, `HitsMaxSeed`, `StamMaxSeed`,
 `ManaMaxSeed`, `Str`, `Dex`, `Int`, `Karma`, `Fame`, `VirtualArmor`), damage and resists
 (`DamageMin`, `DamageMax`, `PhysicalResistanceSeed`, `FireResistSeed`, `ColdResistSeed`,
@@ -147,17 +147,33 @@ the instance as it is created. Dropping them in is the whole step.
 
 ## The behaviour graph
 
-The palette holds 51 entries in eleven families (one of them, Summon Undead, is an old name
+The palette holds 53 entries in eleven families (one of them, Summon Undead, is an old name
 for Summon Adds). It is read from the shard when the page opens, so it always lists the nodes
 that shard can actually run. There are two ways a node can run, and the difference is the
 whole authoring model.
 
 **Build pass** - these describe the instance and run in graph order with no wiring at all:
-`creature.stats`, `creature.skills`, `creature.resist`, `creature.identity`,
-`creature.taming`, `creature.tribe`, `creature.faction`, `loot.pack`, `loot.item`,
-`loot.gold` and `vendor.catalogue`. Drop one in and it applies to the entity being built.
+`creature.stats`, `creature.skills`, `creature.resist`, `creature.ai`, `creature.identity`,
+`creature.taming`, `creature.tribe`, `creature.faction`, `creature.mount`, `creature.equipment`,
+`loot.pack`, `loot.item`, `loot.gold` and `vendor.catalogue`. Drop one in and it applies to
+the entity being built.
+`creature.ai` sets the AI type (`AI_Melee`, `AI_Mage`, `AI_TribeHealer` and the rest
+of the list), the fight mode and the perception range. `AI_TribeHealer` makes a
+caster heal and cure members of its own tribe; see [tribes.md](tribes.md).
 `creature.faction` (`Set Faction Alignment`) chooses the creature's faction: None, Council of
 Mages, Minax, Shadowlords or True Britannians. The choice is saved with the creature.
+`creature.mount` (`Mount Creature`) mounts the NPC on the mount picked in its **Mount**
+dropdown, which lists every mount the shard can create, normal and ethereal. It works on
+human and elf bodies. The body must already be set when the node runs, so if the base type
+is not a human or elf, put `creature.identity` before `creature.mount` in the node list. An
+NPC that already rides a mount is left alone and reports a warning.
+`creature.equipment` (`Set Equipment`) wears a table of items on the creature. Each row has
+a **Layer** dropdown (Helm, InnerTorso, Cloak, OneHanded and so on), an **Item type** and a
+**Hue** (0 keeps the item's own colour). The item goes on the chosen layer and replaces
+whatever the creature wore on that layer. If **Layer** is empty, the item uses its own
+normal layer. Every worn item on the creature is marked blessed and non-lootable,
+including gear it inherited from its base type. An item that cannot be worn reports a
+warning and is removed.
 
 **Event pass** - `event.onDeath`, `event.onThink`, `event.onDoubleClick`,
 `event.onProximity`, `event.onDamaged`, `event.onSpellDamaged` and `event.onGaveMelee`
@@ -170,7 +186,7 @@ pin, or it never runs.
 | Creatures | `creature.spawn`, `creature.group` | Create a class or definition nearby; the output feeds later nodes |
 | Creatures | `creature.identity`, `creature.taming`, `creature.tribe`, `creature.faction` | Same setters, on a wired target; `creature.faction` sets the faction alignment |
 | Items | `item.create`, `item.resource`, `item.container`, `item.fill`, `item.give`, `item.equip`, `item.artifact` | Create, fill, hand over, equip or set artifact rarity |
-| Stats | `creature.stats`, `creature.skills`, `creature.resist`, `creature.ai` | Stats again, plus AI, fight mode and perception range |
+| Stats | `creature.stats`, `creature.skills`, `creature.resist` | Stats again; `creature.ai` is in the build pass |
 | Equipment | `weapon.config`, `armor.config` | Weapon damage, skill and slayer; armour rating and durability |
 | Loot | `loot.pack`, `loot.item`, `loot.gold` | A loot pack, one named item, or coins on the creature |
 | Abilities | `ability.castSpell`, `ability.powerWordKill`, `ability.summonAdds`, `ability.fireColumn`, `ability.meteorShower`, `ability.gaze`, `ability.statusEffect` | Cast one named spell; radius kill with FX; summon a pool of adds; a line of fire; a meteor shower; a petrifying look; paralyze, freeze or poison |

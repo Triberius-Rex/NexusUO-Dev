@@ -27,6 +27,9 @@
     "DoubleStrike"
   ],
   "suppress": [],
+  "unique": false,
+  "uniqueMaps": "",
+  "uniqueDelay": 0,
   "editor": "hello-world/prototyping-lab",
   "nodes": [
     {
@@ -55,24 +58,11 @@
       }
     },
     {
-      "id": "n3",
-      "type": "loot.item",
-      "title": "Add Loot Item",
-      "x": 470,
-      "y": 166,
-      "props": {
-        "type": "KelpWovenLeggings",
-        "chance": 100,
-        "min": 1,
-        "max": 1
-      }
-    },
-    {
       "id": "n4",
       "type": "loot.gold",
       "title": "Pack Gold",
-      "x": 472,
-      "y": 270,
+      "x": 467,
+      "y": 168,
       "props": {
         "min": 500,
         "max": 1500
@@ -96,22 +86,12 @@
         "pin": 1
       },
       "to": {
-        "node": "n3",
-        "pin": 1
-      }
-    },
-    {
-      "from": {
-        "node": "n1",
-        "pin": 1
-      },
-      "to": {
         "node": "n4",
         "pin": 1
       }
     }
   ],
   "meta": {
-    "updated": "2026-12-05T10:07:21.319Z"
+    "updated": "2026-12-20T21:05:21.019Z"
   }
 }

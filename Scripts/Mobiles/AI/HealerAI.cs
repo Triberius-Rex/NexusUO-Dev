@@ -131,6 +131,15 @@ namespace Server.Mobiles
             }
         }
 
+        //
+        // Who this healer may help. HealerAI keeps the original rule - the
+        // same Team - and TribeHealerAI overrides it to use the tribe.
+        //
+        protected virtual bool IsAlly(Mobile m)
+        {
+            return m is BaseCreature c && c.Team == m_Mobile.Team;
+        }
+
         private Mobile Find(params NeedDelegate[] funcs)
         {
             if (m_Mobile.Deleted)
@@ -146,7 +155,7 @@ namespace Server.Mobiles
 
                 foreach (Mobile m in eable)
                 {
-                    if (!m_Mobile.CanSee(m) || !(m is BaseCreature) || ((BaseCreature)m).Team != m_Mobile.Team)
+                    if (m.Deleted || !m.Alive || !m_Mobile.CanSee(m) || !IsAlly(m))
                         continue;
 
                     for (int i = 0; i < funcs.Length; ++i)

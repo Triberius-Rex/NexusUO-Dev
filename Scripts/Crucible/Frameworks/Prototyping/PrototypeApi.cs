@@ -58,6 +58,7 @@ namespace Server.Crucible.Frameworks.Prototyping
                 "Name",
                 "Title",
                 "TribeOverride",
+                "AI",
                 "CorpseNameOverride",
                 "BodyValue",
                 "Female",
